@@ -2092,6 +2092,7 @@ const arCatalog = <String, String>{
   'You\'re on {0} now, with {1} in your routines.': 'أنت الآن على مستوى {0}، مع {1} في روتيناتك.',
   'You\'re on {0} now.': 'أنت الآن على مستوى {0}.',
   'You\'re on {0} now. {1} couldn\'t be set up; try again from Settings › Training.': 'أنت الآن على مستوى {0}. تعذّر إعداد {1}؛ حاول مجددًا من الإعدادات › التدريب.',
+  'You\'re on {0}. Change it any time in Settings › Training.': 'أنت على مستوى {0}. غيّره متى شئت من الإعدادات › التدريب.',
   'You\'re signed out, but the workouts on this phone couldn\'t be removed. Erase them from Settings › Data if you want them gone.': 'سُجّل خروجك، لكن تعذّر حذف التمارين من هذا الهاتف. امسحها من الإعدادات › البيانات إن أردت.',
   'You\'ve used your free 14-day preview.': 'لقد استخدمت تجربتك المجانية لمدة 14 يومًا.',
   'Your 1 custom setting stays; routines and history don\'t change.': 'إعدادك المخصص الوحيد يبقى؛ الروتينات والسجل لا يتغيران.',

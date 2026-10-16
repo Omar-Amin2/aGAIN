@@ -4,9 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_routes.dart';
+import '../../data/onboarding_questions.dart';
 import '../../models/experience_level.dart';
+import '../../state/settings_controller.dart';
 import '../../state/training_profile.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/unit_default.dart';
+import '../training_settings_screen.dart' show openTrainingSettings;
 import '../../widgets/adaptive.dart';
 import '../../widgets/glass.dart';
 import '../../l10n/l10n.dart';
@@ -43,22 +47,76 @@ void restartOnboarding(BuildContext context) {
   );
 }
 
-/// Skip: today's app (Intermediate), no program, past Welcome, on Home.
-Future<void> skipOnboarding(BuildContext context) async {
+/// Skip: past Welcome, on Home, keeping what was [answers]ed (keyed by
+/// `OnboardingKeys`): the level, or Intermediate (today's app) when
+/// question 1 wasn't, and the days and equipment when they were. No
+/// program, no weekly goal, no prompt. The unit is the phone's default
+/// (`UnitDefault`, as the plan page offers it) unless one was chosen. A
+/// Skip before any answer says which level that is, and where to change it.
+Future<void> skipOnboarding(BuildContext context, [Map<String, Object> answers = const {}]) async {
   final nav = Navigator.of(context);
-  await context.read<TrainingProfile>().completeOnboarding(level: ExperienceLevel.intermediate);
+  final messenger = ScaffoldMessenger.of(context);
+  final settings = context.read<SettingsController>();
+  final training = context.read<TrainingProfile>();
+  final locale = View.of(context).platformDispatcher.locale;
+  final answered = ExperienceLevel.fromName(answers[OnboardingKeys.level]);
+  final level = answered ?? ExperienceLevel.intermediate;
+  try {
+    final days = answers[OnboardingKeys.days];
+    if (days is int) {
+      await training.setDaysPerWeek(days.clamp(TrainingProfile.minDaysPerWeek, TrainingProfile.maxDaysPerWeek));
+    }
+    final equipment = EquipmentAccess.fromName(answers[OnboardingKeys.equipment]);
+    if (equipment != null) await training.setEquipment(equipment);
+  } catch (e) {
+    // Onboarding still ends; these can be set in Settings.
+    debugPrint('Skip: answers not kept ($e)');
+  }
+  await training.completeOnboarding(level: level);
   nav.popUntil((r) => r.isFirst);
+  if (!settings.unitChosen) {
+    // Once Home is open: the time zone is a platform call.
+    unawaited(UnitDefault.device(locale: locale).then((unit) async {
+      if (!settings.unitChosen) await settings.setUnit(unit);
+    }).catchError((Object e) => debugPrint('Skip: unit not set ($e)')));
+  }
+  if (answered != null) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(tr('You\'re on {0}. Change it any time in Settings › Training.', [level.label])),
+      action: SnackBarAction(
+        label: tr('Change'),
+        onPressed: () {
+          if (nav.mounted) openTrainingSettings(nav.context);
+        },
+      ),
+    ));
 }
 
 /// An onboarding page: back, the step's progress bar and Skip on top,
 /// [children] scrolling below and [bottom] pinned under them.
 class OnboardingFrame extends StatelessWidget {
-  const OnboardingFrame({super.key, required this.step, required this.children, this.bottom});
+  const OnboardingFrame({
+    super.key,
+    required this.step,
+    required this.children,
+    this.bottom,
+    this.onSkip,
+    this.skipEnabled = true,
+  });
 
   /// 0 for question 1; [kOnboardingSteps] − 1 for the plan.
   final int step;
   final List<Widget> children;
   final Widget? bottom;
+
+  /// What Skip does; null is [skipOnboarding] with nothing answered. Each
+  /// page passes its own, so Skip keeps its answers.
+  final Future<void> Function()? onSkip;
+
+  /// False while the page is busy (its plan installing): Skip waits.
+  final bool skipEnabled;
 
   /// The column on a tablet: wide enough for the equipment grid's three
   /// columns, narrow enough to read.
@@ -74,7 +132,10 @@ class OnboardingFrame extends StatelessWidget {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.sm),
-            child: AdaptiveTextButton(label: tr('Skip'), onPressed: () => skipOnboarding(context)),
+            child: AdaptiveTextButton(
+              label: tr('Skip'),
+              onPressed: skipEnabled ? () => (onSkip ?? () => skipOnboarding(context))() : null,
+            ),
           ),
         ],
         bottom: PreferredSize(

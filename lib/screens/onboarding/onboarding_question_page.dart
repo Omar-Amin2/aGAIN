@@ -97,6 +97,12 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
     final kind = _question['kind'];
     return OnboardingFrame(
       step: _index,
+      // Skip keeps the answers, this page's too (one tapped inside the
+      // advance, or held by the Beginner note).
+      onSkip: () {
+        _advance?.cancel();
+        return skipOnboarding(context, {..._answers, _id: ?_picked});
+      },
       bottom: _holdsForNote
           ? Padding(
               padding: const EdgeInsets.fromLTRB(

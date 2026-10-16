@@ -5,9 +5,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
@@ -19,6 +19,7 @@ import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
@@ -236,6 +237,20 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('How to export in English'), findsNothing);
+  });
+
+  testWidgets("from Welcome, a file without units starts on the phone's unit, not written", (tester) async {
+    const zones = MethodChannel('flutter_timezone');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(zones, (_) async => 'America/New_York');
+    addTearDown(() => messenger.setMockMethodCallHandler(zones, null));
+    final app = await pumpApp(tester, onboarded: false);
+    await _tap(tester, find.text(kImportPrompt));
+    await _chooseFile(tester, app, _doc('strong_classic.csv'));
+    expect(find.text('Were these weights in kg or lb?'), findsOneWidget);
+    expect(tester.widget<SegmentedButton<WeightUnit>>(find.byType(SegmentedButton<WeightUnit>)).selected,
+        {WeightUnit.lb}, reason: 'English (US) in New York');
+    expect(app.settings.unitChosen, isFalse, reason: 'the plan page still offers it');
   });
 
   testWidgets('a Strong file without units asks kg or lb, with a sample set', (tester) async {

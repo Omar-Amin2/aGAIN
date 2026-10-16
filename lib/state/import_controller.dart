@@ -230,6 +230,17 @@ class ImportController extends ChangeNotifier {
 
   void setWeightUnit(WeightUnit unit) {
     _weightUnit = unit;
+    _unitPicked = true;
+    _changed();
+  }
+
+  bool _unitPicked = false;
+
+  /// The phone's unit, read once the screen is open (before onboarding
+  /// chose one): it replaces the default unless the lifter picked one.
+  void suggestWeightUnit(WeightUnit unit) {
+    if (_unitPicked || unit == _weightUnit) return;
+    _weightUnit = unit;
     _changed();
   }
 

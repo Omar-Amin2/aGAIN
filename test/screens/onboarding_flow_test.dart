@@ -263,22 +263,62 @@ void main() {
     expect(app.routines.programs, isEmpty);
   });
 
-  testWidgets('Skip on any page gives Intermediate, no program, onboarded, Home', (tester) async {
-    for (final depth in [0, 2, 3]) {
+  testWidgets('Skip on any page keeps the answers: no program, goal or prompt, on Home', (tester) async {
+    const said = "You're on Intermediate. Change it any time in Settings › Training.";
+    for (final depth in [0, 1, 2, 3]) {
       final app = await fresh(tester);
       final tap = _Taps(tester);
       await tap(find.text('Start training'));
       if (depth >= 1) await tap(find.text("I'm new"));
       if (depth >= 2) await tap(find.text('4'));
       if (depth >= 3) await tap(find.text('No equipment'));
+      if (depth >= 3) expect(find.byType(PlanPreviewPage), findsOneWidget, reason: 'Skip on the plan');
       await tap(find.text('Skip'));
       expect(find.byType(MainShell), findsOneWidget, reason: 'Skip at $depth');
       expect(app.training.isOnboarded, isTrue);
-      expect(app.training.level, ExperienceLevel.intermediate);
+      // Today's app only when nothing was answered, and then it says so.
+      expect(app.training.level, depth == 0 ? ExperienceLevel.intermediate : ExperienceLevel.beginner,
+          reason: 'Skip at $depth');
+      expect(find.text(said), depth == 0 ? findsOneWidget : findsNothing, reason: 'Skip at $depth');
+      if (depth >= 2) expect(app.training.daysPerWeek, 4);
+      if (depth >= 3) expect(app.training.equipment, EquipmentAccess.none);
       expect(app.routines.routines, isEmpty);
       expect(app.routines.programs, isEmpty);
       expect(app.goals.goals, isEmpty);
       expect(app.alerts.permissionRequests, 0, reason: 'nothing asked on the way');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets("Experienced, then Skip on the plan: Advanced, with the unit the page shows", (tester) async {
+    _timeZone(tester, 'Africa/Cairo');
+    final app = await fresh(tester);
+    final tap = _Taps(tester);
+    await tap(find.text('Start training'));
+    await tap(find.text("I'm experienced"));
+    await tap(find.text('lb'));
+    await tap(find.text('Skip'));
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(app.training.level, ExperienceLevel.advanced, reason: 'not taken down to Intermediate');
+    expect(app.settings.unit, WeightUnit.lb, reason: 'the lifter picked lb over the kg shown');
+    expect(app.routines.programs, isEmpty);
+    expect(app.goals.goals, isEmpty);
+    expect(app.alerts.permissionRequests, 0);
+  });
+
+  testWidgets("Skip takes the phone's unit, as the plan page would, unless one was chosen", (tester) async {
+    for (final (zone, prefs, unit) in [
+      ('America/New_York', const <String, Object>{}, WeightUnit.lb),
+      ('Africa/Cairo', const <String, Object>{}, WeightUnit.kg),
+      ('America/New_York', const <String, Object>{'settings.unit': 'kg'}, WeightUnit.kg),
+    ]) {
+      _timeZone(tester, zone);
+      _locale(tester, const Locale('en', 'US'));
+      final app = await fresh(tester, prefs: prefs);
+      final tap = _Taps(tester);
+      await tap(find.text('Start training'));
+      await tap(find.text('Skip'));
+      expect(app.settings.unit, unit, reason: '$zone $prefs');
       await tester.pumpWidget(const SizedBox());
     }
   });

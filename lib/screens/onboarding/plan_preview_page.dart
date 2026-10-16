@@ -272,6 +272,11 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     if (navContext.mounted) then(navContext);
   }
 
+  /// Skip, here: no program, goal or prompt, but what the page shows is
+  /// kept, as on the questions: the level, the days and equipment, the
+  /// unit and the alert switch. Nothing follows it on the tabs.
+  Future<void> _skip() => _ownWay((_) {});
+
   /// The last, optional step (owner, 13 Oct): daily calorie and macro
   /// targets, offered once. Skip, Back and Continue all go on. Only on
   /// "I'll start at the gym": a path that opens a workout or the builder
@@ -300,6 +305,9 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     final days = program == null ? const <PlannedDay>[] : _plan(program);
     return OnboardingFrame(
       step: kOnboardingSteps - 1,
+      // Not mid-install: a program would be left on a lifter who skipped.
+      onSkip: _skip,
+      skipEnabled: !_busy,
       children: [
         Semantics(
           header: true,
