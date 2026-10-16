@@ -64,7 +64,9 @@ Future<AppHarness> _openTrends(WidgetTester tester, {String? level, bool proOnSa
 /// Brings the card's period choice to the middle of the screen, clear of
 /// the tab bar above and the floating nav bar below.
 Future<void> _showCard(WidgetTester tester) async {
-  await tester.scrollUntilVisible(find.byType(MuscleMap), 300, scrollable: find.byType(Scrollable).first);
+  // Overview's list, below the Body weight card (not the tabs' pager).
+  final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+  await tester.scrollUntilVisible(find.byType(MuscleMap), 300, scrollable: list);
   await Scrollable.ensureVisible(tester.element(find.text('Last week')), alignment: 0.4);
   await tester.pumpAndSettle();
 }
@@ -73,12 +75,11 @@ void main() {
   testWidgets('this week so far: the map and the bars, each in words, against 10–20', (tester) async {
     final semantics = tester.ensureSemantics();
     await _openTrends(tester);
-    expect(find.text('Hard sets per muscle'), findsOneWidget);
     await _showCard(tester);
+    expect(find.text('Hard sets per muscle'), findsOneWidget);
     // The band's caveat stays in sight; the counting rules are behind (?).
     expect(find.textContaining('a commonly cited range, not a prescription'), findsOneWidget);
     expect(find.textContaining('RPE 7'), findsNothing);
-    expect(find.byTooltip('How weekly totals are counted'), findsOneWidget);
     await tester.tap(find.byTooltip('How hard sets are counted'));
     await tester.pumpAndSettle();
     expect(find.textContaining('RPE 7 or harder'), findsOneWidget);
@@ -219,6 +220,26 @@ void main() {
     expect(notes(), allOf(containsPair('Quads', '6 to go'), containsPair('Chest', 'In range')));
     expect(app.training.setTargets, {MuscleBucket.quads: 4, MuscleBucket.chest: 14}, reason: 'kept');
     semantics.dispose();
+  });
+
+  testWidgets('on a phone Body weight comes before the long muscle card, whose Hard sets | Weight leads it',
+      (tester) async {
+    await _openTrends(tester);
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    await tester.scrollUntilVisible(find.text('Hard sets per muscle'), 200,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+    expect(top(find.text('Body weight')), lessThan(top(find.text('Hard sets per muscle'))));
+    await _showCard(tester);
+    final weight = find.widgetWithText(ChoiceChip, 'Weight');
+    expect(top(weight), lessThan(top(find.text('Last week'))), reason: 'what, then when, then the data');
+    expect(top(weight), lessThan(top(find.byType(MuscleMap))));
+
+    // Tapped, it is still in view to tap back: the rows below it go, not it
+    // (at the bottom it went out of sight with them).
+    await tester.tap(weight);
+    await tester.pumpAndSettle();
+    expect(find.text('Weight lifted by muscle group'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Hard sets').hitTestable(), findsOneWidget);
   });
 
   testWidgets('Weight shows the weight lifted by muscle group, all time', (tester) async {

@@ -103,7 +103,8 @@ void main() {
     final app = await _pumpArabic(tester, seed: _muscles);
     await logExercises(app, ['seed-bench-press', 'seed-back-squat'], ago: const Duration(minutes: 90));
     await _openTrends(tester);
-    await tester.scrollUntilVisible(find.byType(MuscleMap), 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.byType(MuscleMap), 300,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
 
     final map = tester.widget<MuscleMap>(find.byType(MuscleMap));
     expect(_english(map.semanticLabel), isEmpty, reason: map.semanticLabel);

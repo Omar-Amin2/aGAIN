@@ -538,6 +538,8 @@ class _Parts {
         child: (_) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            toggle,
+            const SizedBox(height: AppSpacing.md),
             HorizontalBars(
               data: [
                 for (final e in data.byGroup)
@@ -545,8 +547,6 @@ class _Parts {
               ],
               valueLabel: formatCompact,
             ),
-            const SizedBox(height: AppSpacing.sm),
-            toggle,
           ],
         ),
       );
@@ -941,8 +941,10 @@ class _Tabs extends StatelessWidget {
                     : [
                         parts.statTiles,
                         parts.weekly(context).stacked,
-                        if (parts.strengthCharts) parts.muscles(context).stacked,
+                        // The short body card (and its way to Measures and
+                        // the photos) before the long muscle card.
                         parts.body(context).stacked,
+                        if (parts.strengthCharts) parts.muscles(context).stacked,
                         _insightsPlus,
                       ]),
                 page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
@@ -1384,6 +1386,10 @@ class _HardSetsBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // What, then when, then the data: the toggle at the top, where it
+        // stays put when tapped, not under some 1,000 dp of rows.
+        toggle,
+        const SizedBox(height: AppSpacing.md),
         GlassSegmented<HardSetPeriod>(
           values: HardSetPeriod.values,
           selected: period,
@@ -1450,8 +1456,6 @@ class _HardSetsBody extends StatelessWidget {
               ? tr('{0}: 1 hard set, {1}', [d.label, spoken[d.label]!])
               : tr('{0}: {1} hard sets, {2}', [d.label, formatNumber(d.value), spoken[d.label]!]),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        toggle,
       ],
     );
   }

@@ -60,7 +60,7 @@ void main() {
     await _openTrends(tester);
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -4000));
     await tester.pumpAndSettle();
-    expect(find.text('Body weight'), findsWidgets, reason: 'at the end of Overview');
+    expect(find.text('Abs'), findsWidgets, reason: "the muscle card's last row, at the end of Overview");
     expect(find.text('Insights+', skipOffstage: false), findsNothing);
   });
 
