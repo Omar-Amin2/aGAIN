@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -188,38 +186,24 @@ class _RepRangeDialogState extends State<_RepRangeDialog> {
   String? _fromError;
   String? _toError;
 
+  /// While either field is focused, the iOS bar above the number pad
+  /// submits.
+  late final VoidCallback _unbindDone;
+
   @override
   void initState() {
     super.initState();
-    _fromFocus.addListener(_registerDoneAction);
-    _toFocus.addListener(_registerDoneAction);
+    _unbindDone = bindKeyboardDone([_fromFocus, _toFocus], KeyboardDoneAction(tr('Set'), _submit));
   }
 
   @override
   void dispose() {
-    final done = KeyboardDismissScope.doneAction;
-    if (done.value == _submit) {
-      // The tree is locked while this dialog unmounts.
-      scheduleMicrotask(() {
-        if (done.value == _submit) done.value = null;
-      });
-    }
+    _unbindDone();
     _fromFocus.dispose();
     _toFocus.dispose();
     _from.dispose();
     _to.dispose();
     super.dispose();
-  }
-
-  /// While either field is focused, the iOS bar above the number pad
-  /// submits.
-  void _registerDoneAction() {
-    final done = KeyboardDismissScope.doneAction;
-    if (_fromFocus.hasFocus || _toFocus.hasFocus) {
-      done.value = _submit;
-    } else if (done.value == _submit) {
-      done.value = null;
-    }
   }
 
   static String? _count(String text) {

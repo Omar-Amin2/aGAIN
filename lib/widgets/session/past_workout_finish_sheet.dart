@@ -5,6 +5,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../buttons.dart';
 import '../common.dart';
+import '../keyboard_dismiss.dart';
 import '../../l10n/l10n.dart';
 
 /// Finishing a past workout (History's "Log a past workout", H19): Finish
@@ -41,8 +42,21 @@ class _PastWorkoutFinishSheetState extends State<_PastWorkoutFinishSheet> {
   late final _minutes = TextEditingController(text: '${widget.estimate.inMinutes}');
   String? _error;
 
+  /// While the minutes are focused, iOS's bar over the number pad (no
+  /// return key) says Finish and finishes, as Android's done key does.
+  final _focus = FocusNode();
+  late final VoidCallback _unbindDone;
+
+  @override
+  void initState() {
+    super.initState();
+    _unbindDone = bindKeyboardDone([_focus], KeyboardDoneAction(tr('Finish'), _finish));
+  }
+
   @override
   void dispose() {
+    _unbindDone();
+    _focus.dispose();
     _minutes.dispose();
     super.dispose();
   }
@@ -63,6 +77,9 @@ class _PastWorkoutFinishSheetState extends State<_PastWorkoutFinishSheet> {
     final minutes = _value;
     if (minutes == null || minutes < 1 || minutes > widget.max.inMinutes) {
       setState(() => _error = tr('Enter 1 to {0} minutes.', [widget.max.inMinutes]));
+      // Kept up and reselected, to type it again.
+      _focus.requestFocus();
+      _minutes.selection = TextSelection(baseOffset: 0, extentOffset: _minutes.text.length);
       return;
     }
     Navigator.pop(context, Duration(minutes: minutes));
@@ -95,6 +112,7 @@ class _PastWorkoutFinishSheetState extends State<_PastWorkoutFinishSheet> {
               Expanded(
                 child: TextField(
                   controller: _minutes,
+                  focusNode: _focus,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
                   textAlign: TextAlign.center,

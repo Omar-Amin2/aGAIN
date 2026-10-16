@@ -22,7 +22,9 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/charts.dart';
+import 'package:workout_tracker/widgets/keyboard_dismiss.dart';
 import 'package:workout_tracker/widgets/measurement_sheet.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
@@ -496,6 +498,46 @@ void main() {
         expect(find.text('Couldn\'t put the measurement back. Try again.'), findsOneWidget);
       });
     });
+  });
+
+  group("iOS: the bar over the decimal pad, which has no return key", () {
+    /// The bar's Save: a Save that isn't the sheet's button.
+    final barSave = find.byElementPredicate((e) =>
+        e.widget is Text &&
+        (e.widget as Text).data == 'Save' &&
+        e.findAncestorWidgetOfExactType<PrimaryButton>() == null);
+
+    testWidgets("says Save and saves, as Android's done key does", (tester) async {
+      final app = await pumpApp(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      await _open(tester);
+      await tester.tap(find.byTooltip('Log measurement'));
+      await tester.pumpAndSettle();
+      expect(barSave, findsOneWidget, reason: 'while the value is focused');
+      await tester.enterText(_valueField, '82.4');
+      await tester.tap(barSave);
+      await tester.pumpAndSettle();
+      expect(app.body.latest(MeasurementKind.weight)!.value, 82.4);
+      expect(find.byType(MeasurementForm), findsNothing);
+      expect(KeyboardDismissScope.doneAction.value, isNull, reason: 'back to Done with the sheet gone');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('a rejected value keeps the keyboard up, reselected', (tester) async {
+      final app = await pumpApp(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      await _open(tester);
+      await tester.tap(find.byTooltip('Log measurement'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_valueField, '0');
+      await tester.tap(barSave);
+      await tester.pumpAndSettle();
+      expect(find.text('Must be above 0'), findsOneWidget);
+      expect(app.body.isEmpty, isTrue);
+      final field = tester.widget<TextField>(_valueField);
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.selection, const TextSelection(baseOffset: 0, extentOffset: 1));
+      expect(barSave, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
   group('once Pro is on sale, a free lifter', () {

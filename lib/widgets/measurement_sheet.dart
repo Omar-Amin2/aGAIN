@@ -19,6 +19,7 @@ import '../utils/validators.dart';
 import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'keyboard_dismiss.dart';
 import 'progress_photo_image.dart';
 import 'undo_snack.dart';
 import '../l10n/l10n.dart';
@@ -160,8 +161,22 @@ class _MeasurementFormState extends State<MeasurementForm> {
 
   bool get _editing => widget.editing != null;
 
+  /// The value field's focus. While it has it, iOS's bar over the decimal
+  /// pad (which has no return key) says Save and saves, as Android's done
+  /// key does, rather than only closing the keyboard over the Save button.
+  final _valueFocus = FocusNode();
+  late final VoidCallback _unbindDone;
+
+  @override
+  void initState() {
+    super.initState();
+    _unbindDone = bindKeyboardDone([_valueFocus], KeyboardDoneAction(tr('Save'), _save));
+  }
+
   @override
   void dispose() {
+    _unbindDone();
+    _valueFocus.dispose();
     _value.dispose();
     _note.dispose();
     super.dispose();
@@ -243,6 +258,10 @@ class _MeasurementFormState extends State<MeasurementForm> {
     });
     final value = _parse();
     if (value == null) {
+      // A rejected value keeps the keyboard up, reselected (§B2's rule), as
+      // a Save from the keyboard would otherwise close it.
+      _valueFocus.requestFocus();
+      _value.selection = TextSelection(baseOffset: 0, extentOffset: _value.text.length);
       setState(() {});
       return;
     }
@@ -327,6 +346,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
           ],
           TextField(
             controller: _value,
+            focusNode: _valueFocus,
             autofocus: !_editing && !_fellBack,
             enabled: !_saving,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
