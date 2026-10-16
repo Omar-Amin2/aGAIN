@@ -99,6 +99,34 @@ void main() {
       expect(find.byType(PrToast), findsNothing);
     });
 
+    testWidgets("a record on a single-side set's second side: its medal and label on that side's line (F259)",
+        (tester) async {
+      final s = await pumpSession(tester, beforeStart: (app) async {
+        await lastWeek(app, [(100, 5), (100, 5)]);
+        // No weaker side: left is listed first, right second.
+        await app.library.setDetails('seed-back-squat', isUnilateral: true);
+      });
+      final squat = s.controller.exercises.single;
+
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      expect(find.byType(PrMedal), findsNothing, reason: 'the left side only tied');
+      s.controller.updateDraft(squat, weight: 105);
+      await tester.pump();
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+
+      expect(find.byType(PrMedal), findsOneWidget, reason: "on the right side's line, the second");
+      expect(find.bySemanticsLabel('Set 1, right side, personal record'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('personal record')), findsOneWidget, reason: 'the left side has none');
+      final medal = tester.getRect(find.byType(PrMedal));
+      final leftTag = tester.getRect(find.text('L').first);
+      expect(medal.top, greaterThan(leftTag.bottom), reason: 'below the first line, not on it');
+      expect(find.textContaining('Back Squat · Right'), findsOneWidget, reason: 'the toast names the side');
+      expect(announced(tester),
+          contains('Personal record, Back Squat, right side: best estimated one-rep max, 122.5 kilograms'));
+    });
+
     testWidgets('a rep max alone is recorded quietly: no toast, no medal', (tester) async {
       final haptics = recordHaptics(tester);
       final s = await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (60, 12)]));

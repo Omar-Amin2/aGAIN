@@ -60,6 +60,31 @@ void main() {
     s.rest.skip();
   });
 
+  testWidgets("a changed weight's note is its real share of the training max, and says what was planned (F251)",
+      (tester) async {
+    final s = await pumpSession(tester, items: [_wendler]);
+    final c = s.controller;
+    final set3 = find.bySemanticsLabel('Set 3 weight');
+    expect(tester.getSemantics(set3).value, '85 kilograms, 85% of the training max, 100 kg');
+
+    c.updateDraft(c.exercises.single, weight: 90, row: (setNumber: 3, side: null));
+    await tester.pump();
+    expect(find.text('85%'), findsNothing, reason: 'the plan no longer says what the cell holds');
+    expect(find.text('90%'), findsOneWidget);
+    expect(tester.getSemantics(set3).value, '90 kilograms, 90% of the training max, 100 kg, planned 85%');
+
+    // A weight off a whole percent rounds to one, never "87.5%".
+    c.updateDraft(c.exercises.single, weight: 87.5, row: (setNumber: 3, side: null));
+    await tester.pump();
+    expect(find.text('88%'), findsOneWidget);
+
+    // Back to the plan: its own note again.
+    c.updateDraft(c.exercises.single, weight: 85, row: (setNumber: 3, side: null));
+    await tester.pump();
+    expect(find.text('85%'), findsOneWidget);
+    expect(find.text('65%'), findsOneWidget, reason: 'other rows are untouched');
+  });
+
   testWidgets('the "+" set reads as one on the dock and the lock screen, which offers no Complete set (F248)',
       (tester) async {
     final s = await pumpSession(tester, items: [_wendler]);
