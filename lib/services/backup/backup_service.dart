@@ -85,6 +85,10 @@ class BackupPreview {
   /// What this phone holds under [key] now.
   int currentCount(String key) => sections.fold(0, (n, s) => n + _value(s.current, key));
 
+  /// What a restore takes off this phone under [key] (`workouts`) that the
+  /// backup doesn't bring back ([PreparedSection.removes]).
+  int replaceRemoves(String key) => _prepared.fold(0, (n, s) => n + _value(s.removes, key));
+
   /// Restoring replaces a workout that is still open on this phone.
   bool get replacesWorkoutInProgress => currentCount('in_progress') > 0;
 }

@@ -12,6 +12,7 @@ import '../services/backup/backup_service.dart';
 import '../services/document_picker.dart';
 import '../services/file_sharer.dart';
 import '../services/rest_alert_service.dart';
+import '../state/account_controller.dart';
 import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
@@ -34,17 +35,18 @@ const kRestorePrompt = 'Restore from a backup';
 
 /// Opens Settings › Data › Back up and restore (also Welcome's and the
 /// plan page's "Restore from a backup"). With [file] (a backup opened from
-/// another app) it is checked at once, as if chosen.
+/// another app) it is checked at once, as if chosen; with [safetyCopy] (a
+/// restore's Go back) that copy is.
 ///
 /// After a restore or a merge, [onRestored] runs once the screen has closed
 /// (the plan page pops the questions under it), and only then does a restore
 /// that couldn't finish say so in "Almost restored": shown by the screen
 /// itself, the dialog went with the routes popped after it, unread.
 Future<void> openBackupScreen(BuildContext context,
-    {PickedDocument? file, void Function(NavigatorState nav)? onRestored}) async {
+    {PickedDocument? file, File? safetyCopy, void Function(NavigatorState nav)? onRestored}) async {
   final nav = Navigator.of(context);
-  final restored =
-      await nav.push(MaterialPageRoute<_Restored>(builder: (_) => BackupScreen(file: file)));
+  final restored = await nav.push(MaterialPageRoute<_Restored>(
+      builder: (_) => BackupScreen(file: file, safetyCopy: safetyCopy, offerGoBack: onRestored == null)));
   if (restored == null) return;
   onRestored?.call(nav);
   final incomplete = restored.incomplete;
@@ -90,10 +92,18 @@ enum RestoreMode {
 /// one: pick it, see what it holds next to what this phone has (the dry
 /// run), then replace this phone's data, after a safety copy.
 class BackupScreen extends StatefulWidget {
-  const BackupScreen({super.key, this.file});
+  const BackupScreen({super.key, this.file, this.safetyCopy, this.offerGoBack = true});
 
   /// A backup to check as the screen opens: one opened from another app.
   final PickedDocument? file;
+
+  /// A safety copy to check as the screen opens: a restore's Go back.
+  final File? safetyCopy;
+
+  /// Whether a restore's snackbar offers Go back. Not when the restore
+  /// finishes onboarding (the plan page's): going back would leave an empty
+  /// phone under routes it already closed.
+  final bool offerGoBack;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -124,6 +134,10 @@ class _BackupScreenState extends State<BackupScreen> {
     if (widget.file case final file?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _inspect(file.bytes, file.name);
+      });
+    } else if (widget.safetyCopy case final copy?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openSafetyCopy(copy);
       });
     }
   }
@@ -247,6 +261,9 @@ class _BackupScreenState extends State<BackupScreen> {
   Future<void> _restore() async {
     final preview = _preview!;
     final mode = _mode;
+    // What Replace takes for good, said again at the moment of commitment.
+    final lost =
+        replaceLossNote(preview, backsUp: context.read<AccountController?>()?.backupEnabled ?? false);
     final ok = await confirmDialog(
       context,
       title: mode == RestoreMode.merge
@@ -254,13 +271,18 @@ class _BackupScreenState extends State<BackupScreen> {
           : tr('Replace this phone\'s data?'),
       message: mode == RestoreMode.merge
           ? tr('The backup\'s workouts, routines, exercises, goals and measurements that this phone doesn\'t have are added; what\'s here stays as it is. A safety copy is saved first.')
-          : tr('Workouts, routines, exercises, goals, measurements, settings and photos on this phone are replaced by the backup\'s. A safety copy of what\'s here now is saved first.'),
+          : [
+              ?lost,
+              tr('Workouts, routines, exercises, goals, measurements, settings and photos on this phone are replaced by the backup\'s. A safety copy of what\'s here now is saved first.'),
+            ].join('\n\n'),
       confirmLabel: mode.label,
       destructive: mode == RestoreMode.replace,
     );
     if (!ok || !mounted) return;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final reader = MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
+    final offerGoBack = widget.offerGoBack;
     final live = context.read<LiveWorkout?>();
     final restAlerts = context.read<RestAlerts>();
     final settings = context.read<SettingsController>();
@@ -279,14 +301,17 @@ class _BackupScreenState extends State<BackupScreen> {
 
     String? incomplete;
     MergeResult? merged;
+    // What was here before: Go back opens it.
+    File? safety;
     try {
       if (mode == RestoreMode.merge) {
         merged = await _service.merge(preview);
+        safety = merged.safetyCopy;
       } else {
         // The restore replaces an unfinished workout (the summary warns),
         // so a minimised one ends first; a merge leaves it alone.
         live?.end();
-        await _service.restore(preview);
+        safety = await _service.restore(preview);
       }
     } on RestoreIncompleteException catch (e) {
       incomplete = tr('Your workouts and routines were restored, but not everything else ({0}). Restore the backup again to finish.', [e.failedSteps.map(tr).join(listComma)]);
@@ -326,9 +351,27 @@ class _BackupScreenState extends State<BackupScreen> {
         : merged.count('workouts') + merged.count('routines') == 0
             ? tr('Nothing to add: this phone already had everything in the backup from {0}.', [when])
             : tr('Added {0} and {1} from the backup of {2}.', [plural(merged.count('workouts'), 'workout'), plural(merged.count('routines'), 'routine'), when]);
+    // Go back, not Undo: it opens the safety copy's preview and asks, where
+    // the app's Undo (showUndoSnack) puts things back at once. Only when the
+    // phone had something to go back to.
+    final hadData = preview.currentCount('workouts') + preview.currentCount('routines') > 0;
+    final goBack = offerGoBack && hadData && safety != null;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+      ..showSnackBar(SnackBar(
+        content: Text(text),
+        // Long enough to reach, and kept while a screen reader is on.
+        duration: Duration(seconds: goBack ? 10 : 4),
+        persist: goBack && reader,
+        action: goBack
+            ? SnackBarAction(
+                label: tr('Go back'),
+                onPressed: () {
+                  if (nav.mounted) openBackupScreen(nav.context, safetyCopy: safety);
+                },
+              )
+            : null,
+      ));
   }
 
   @override
@@ -588,6 +631,10 @@ class _PreviewView extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final when = DateFormat('EEE, MMM d, y, HH:mm').format(preview.createdAt);
+    final lost = mode == RestoreMode.replace
+        ? replaceLossNote(preview,
+            backsUp: context.select<AccountController?, bool>((a) => a?.backupEnabled ?? false))
+        : null;
     final numbers =
         TextStyle(fontFeatures: const [FontFeature.tabularFigures()], color: p.textPrimary);
     final head = TextStyle(color: p.textSecondary, fontSize: 12.5, fontWeight: FontWeight.w600);
@@ -646,6 +693,10 @@ class _PreviewView extends StatelessWidget {
             onChanged: onMode,
           ),
         ),
+        // Right under the choice it is about: the control above is the way
+        // to keep them.
+        if (lost != null)
+          _Note(icon: Icons.warning_amber_rounded, color: p.dangerText, text: lost),
         if (mode == RestoreMode.replace)
           _Note(
             icon: Icons.swap_horiz_rounded,
@@ -676,6 +727,27 @@ class _PreviewView extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What a Replace of [preview] takes off this phone that the backup doesn't
+/// bring back ("3 workouts on this phone aren't in this backup…"), or null
+/// when nothing. With [backsUp] (Back up & sync on), those already in the
+/// account aren't lost: a restore deletes nothing there, and the next sync
+/// brings them back (`erase_restore_sync_test`).
+String? replaceLossNote(BackupPreview preview, {required bool backsUp}) {
+  final workouts = preview.replaceRemoves('workouts');
+  final routines = preview.replaceRemoves('routines');
+  if (workouts + routines == 0) return null;
+  final what = listAnd([
+    if (workouts > 0) plural(workouts, 'workout'),
+    if (routines > 0) plural(routines, 'routine'),
+  ]);
+  return [
+    workouts + routines == 1
+        ? tr('{0} on this phone isn\'t in this backup. Replace removes it; Merge keeps it.', [what])
+        : tr('{0} on this phone aren\'t in this backup. Replace removes them; Merge keeps them.', [what]),
+    if (backsUp) tr('Those already in your account come back at the next sync.'),
+  ].join(' ');
 }
 
 class _Note extends StatelessWidget {

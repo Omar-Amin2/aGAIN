@@ -325,6 +325,76 @@ void main() {
       expect((await tester.runAsync(app.backup.safetyCopies))!, hasLength(1));
     });
 
+    /// A backup of the seeded phone; afterwards a workout is logged here
+    /// that the backup lacks.
+    Future<Uint8List> backupThenLogOne(WidgetTester tester, AppHarness app) async {
+      final backup = (await tester.runAsync(app.backup.createBackup))!;
+      final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+      final ms = _start.millisecondsSinceEpoch + 86400000;
+      await app.db.db.insert('workout_sessions', {'id': 'later', 'date': ms, 'finished_at': ms + 3600000});
+      await app.history.load();
+      return bytes;
+    }
+
+    Future<void> pickBackup(WidgetTester tester, AppHarness app, Uint8List bytes) async {
+      app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: bytes);
+      await _openBackup(tester);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+    }
+
+    const lostOne = '1 workout on this phone isn\'t in this backup. Replace removes it; Merge keeps it.';
+
+    testWidgets('Replace says which workouts only this phone has, and asks again; Merge doesn\'t',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await pickBackup(tester, app, await backupThenLogOne(tester, app));
+      expect(find.text(lostOne, skipOffstage: false), findsOneWidget);
+      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining(lostOne)),
+          findsOneWidget, reason: 'the confirm says it too');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Merge').first);
+      await tester.pumpAndSettle();
+      expect(find.text(lostOne, skipOffstage: false), findsNothing, reason: 'a merge keeps it');
+    });
+
+    testWidgets('with Back up & sync on, the warning says the account brings them back',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await app.account.recordConsent(bodyData: false);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      expect(app.account.backupEnabled, isTrue);
+      await pickBackup(tester, app, await backupThenLogOne(tester, app));
+      expect(find.text('$lostOne Those already in your account come back at the next sync.',
+          skipOffstage: false), findsOneWidget);
+    });
+
+    testWidgets('after a Replace, the snackbar\'s Go back opens the safety copy', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await pickBackup(tester, app, await backupThenLogOne(tester, app));
+      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.widgetWithText(TextButton, 'Replace')));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      await tester.pumpAndSettle();
+      expect(app.history.sessions.map((s) => s.id), ['s']);
+      expect(find.textContaining('Restored the backup from'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Go back'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
+      expect(find.descendant(of: row('Workouts'), matching: find.text('2')), findsOneWidget,
+          reason: 'the copy holds the workout logged since');
+    });
+
     testWidgets('weekly copies are listed and open like a backup', (tester) async {
       final app = await pumpApp(tester, seed: _seedWorkout);
       expect(await tester.runAsync(app.backup.writeWeeklyCopyIfDue), isNotNull);
