@@ -17,6 +17,7 @@ import 'package:workout_tracker/widgets/tip_card.dart';
 
 import '../support/harness.dart';
 import '../support/navigation.dart';
+import '../support/workouts.dart';
 
 const _on = {Tips.enabledKey: true};
 
@@ -31,11 +32,25 @@ void main() {
     await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
     expect(find.text(Tip.previous.text), findsNothing, reason: 'no last time to copy yet');
+    expect(find.text(Tip.best.text), findsNothing, reason: 'no best to show yet');
     expect(find.text(Tip.cardMenu.text), findsOneWidget);
     await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
+    expect(find.text(Tip.pause.text), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
     expect(find.byType(TipCard), findsNothing);
-    expect(s.app.prefs.getStringList(Tips.seenKey), unorderedEquals(['swipeSet', 'setType', 'cardMenu']));
+    expect(s.app.prefs.getStringList(Tips.seenKey), unorderedEquals(['swipeSet', 'setType', 'cardMenu', 'pause']));
+  });
+
+  testWidgets('with a last time, holding PREVIOUS for the best is taught after tapping it', (tester) async {
+    await pumpSession(tester,
+        prefs: {..._on, Tips.seenKey: ['swipeSet', 'setType']},
+        beforeStart: (app) => logFinished(app, null, ago: const Duration(days: 2)));
+    expect(find.text(Tip.previous.text), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+    expect(find.text(Tip.best.text), findsOneWidget);
   });
 
   testWidgets('a rest counting down hides the tip; it comes back after, not marked seen', (tester) async {
@@ -94,6 +109,9 @@ void main() {
     for (final tip in Tip.values) {
       expect(find.text(tip.text), findsOneWidget, reason: tip.name);
     }
+    // Below the eight tips.
+    await tester.scrollUntilVisible(find.text('Show tips'), 200,
+        scrollable: find.descendant(of: find.byType(TipsScreen), matching: find.byType(Scrollable)).first);
     await tester.tap(find.text('Show tips'));
     await tester.pumpAndSettle();
     expect(app.settings.tips.enabled, isFalse);

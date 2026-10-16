@@ -586,5 +586,7 @@
   "Log {0} anyway": "تسجيل {0} على أي حال",
   "Start a freeform workout anyway": "بدء تمرين حر على أي حال",
   "Start a new {0}": "بدء {0} جديد",
-  "Start {0} anyway": "بدء {0} على أي حال"
+  "Start {0} anyway": "بدء {0} على أي حال",
+  "Hold PREVIOUS to see your best at those reps.": "اضغط مطولًا على السابق لترى أفضل أداء لك بهذا العدد من التكرارات.",
+  "Tap the workout's name or timer at the top to pause it or change when you started.": "اضغط اسم التمرين أو المؤقت في الأعلى لإيقافه مؤقتًا أو لتغيير وقت البدء."
 }
