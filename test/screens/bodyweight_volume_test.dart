@@ -115,14 +115,29 @@ void main() {
   testWidgets("Trends' volume captions say whether the body weight is counted, as the switch is", (tester) async {
     final app = await _pullUps(tester);
     await _goTo(tester, AppTab.trends);
+    // In the weekly card's (?) sheet, beside how Duration and Sets count.
+    Future<void> explain() async {
+      await tester.tap(find.byTooltip('How weekly totals are counted'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> close() async {
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+    }
+
+    await explain();
     expect(find.textContaining('your body weight counted where it is the load'), findsOneWidget);
     expect(find.textContaining('body weight not counted'), findsNothing);
+    await close();
 
     await app.settings.setBodyweightInVolume(false);
     await tester.pumpAndSettle();
     expect(_statValue(tester, 'kg lifted'), '0');
+    await explain();
     expect(find.textContaining('body weight not counted, as set in Settings › Body & health'), findsOneWidget);
     expect(find.textContaining('your body weight counted'), findsNothing);
+    await close();
   });
 
   testWidgets('starts off when the preference says so', (tester) async {

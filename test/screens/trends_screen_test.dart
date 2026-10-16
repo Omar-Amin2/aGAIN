@@ -107,6 +107,9 @@ void main() {
 
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Volume')).selected, isTrue);
     expect(bars(), [for (final w in weeks) w.volume]);
+    // One caption line whatever the chip: the chips stay under the thumb.
+    final chips = tester.getTopLeft(find.widgetWithText(ChoiceChip, 'Volume')).dy;
+    expect(find.text('Last 8 weeks. The outlined bar is this week so far.'), findsOneWidget);
     expect(find.textContaining('this week · ${weeks.last.sessions} workout'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Duration'));
@@ -117,6 +120,7 @@ void main() {
     expect(bars().reduce((a, b) => a + b), 7 * 60, reason: 'seven one-hour workouts');
     expect(find.semantics.byLabel(RegExp(r'^Time trained per week, last 8 weeks: .*this week so far')),
         findsOne);
+    expect(tester.getTopLeft(find.widgetWithText(ChoiceChip, 'Volume')).dy, chips);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Sets'));
     await tester.pumpAndSettle();
@@ -124,6 +128,16 @@ void main() {
     expect(bars(), [for (final w in weeks) w.sets.toDouble()]);
     expect(bars().reduce((a, b) => a + b), 13, reason: 'two sets a week for six weeks, plus one');
     expect(find.text(plural(weeks.last.sets, 'set')), findsOneWidget, reason: 'the headline');
+    expect(tester.getTopLeft(find.widgetWithText(ChoiceChip, 'Volume')).dy, chips);
+
+    // How each is counted, all three whatever the chip, behind the (?).
+    await tester.tap(find.byTooltip('How weekly totals are counted'));
+    await tester.pumpAndSettle();
+    expect(find.text('Each workout from start to finish, added up'), findsOneWidget);
+    expect(find.textContaining('Reps × weight, added up over every working set'), findsOneWidget);
+    expect(find.textContaining('Every working set logged'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
 
     for (final g in [androidTapTargetGuideline, labeledTapTargetGuideline]) {
       await expectLater(tester, meetsGuideline(g));

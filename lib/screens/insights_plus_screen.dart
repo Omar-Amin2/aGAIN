@@ -1,6 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
@@ -24,7 +24,9 @@ import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/number_entry.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import 'pro_screen.dart';
 
@@ -218,7 +220,19 @@ class _SetTargets extends StatelessWidget {
             if (!targets.containsKey(b)) ChooserOption(value: b, label: b.label, icon: Icons.flag_outlined),
         ],
       );
-      if (bucket != null) await training.setSetTarget(bucket, 10);
+      if (bucket == null) return;
+      // Where the muscle is now, so most targets are a tap or two away; an
+      // untrained one starts at the band's low end, not at 1.
+      final average = StatsService.averageHardSets(
+        sessions: history.sessions,
+        setsBySession: history.setsBySession,
+        exercises: library.byId,
+        thisWeekStart: weekStart,
+      )[bucket];
+      final start = average == null || average < 1
+          ? StatsService.hardSetBand.low.round()
+          : average.round().clamp(1, TrainingProfile.maxSetTarget);
+      await training.setSetTarget(bucket, start);
     }
 
     return Column(
@@ -247,11 +261,36 @@ class _SetTargets extends StatelessWidget {
   }
 }
 
+enum _TargetAction { edit, remove }
+
 class _TargetRow extends StatelessWidget {
   const _TargetRow({required this.bucket, required this.target, required this.done});
   final MuscleBucket bucket;
   final int target;
   final double done;
+
+  /// Any number at once, rather than tap by tap from where it is.
+  Future<void> _edit(BuildContext context, TrainingProfile training) async {
+    final n = await showNumberEntry(
+      context,
+      title: tr('Weekly target for {0}', [bucket.label]),
+      initial: target,
+      kind: NumberKind.integer,
+      min: 1,
+      max: TrainingProfile.maxSetTarget,
+    );
+    if (n != null) await training.setSetTarget(bucket, n.toInt());
+  }
+
+  /// Removes it at once, with Undo (owner, UX round 1: a removal gets an
+  /// Undo, not a question first), as a goal's Delete does.
+  Future<void> _remove(BuildContext context, TrainingProfile training) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final old = target;
+    await training.setSetTarget(bucket, null);
+    showUndoSnack(messenger, tr('Removed the target for {0}', [bucket.label]),
+        undo: () => training.setSetTarget(bucket, old));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -275,16 +314,33 @@ class _TargetRow extends StatelessWidget {
                   ],
                 ),
               ),
+              // Stops at 1: removing is the menu's, with Undo, not a silent
+              // last tap.
               IconButton(
                 tooltip: tr('Fewer sets for {0}', [bucket.label]),
-                onPressed: () => training.setSetTarget(bucket, target - 1),
-                icon: Icon(Icons.remove_rounded, color: p.textPrimary),
+                onPressed: target > 1 ? () => training.setSetTarget(bucket, target - 1) : null,
+                icon: Icon(Icons.remove_rounded, color: target > 1 ? p.textPrimary : p.textTertiary),
               ),
               IconButton(
                 tooltip: tr('More sets for {0}', [bucket.label]),
                 onPressed:
                     target < TrainingProfile.maxSetTarget ? () => training.setSetTarget(bucket, target + 1) : null,
                 icon: Icon(Icons.add_rounded, color: p.textPrimary),
+              ),
+              PopupMenuButton<_TargetAction>(
+                tooltip: tr('Target options for {0}', [bucket.label]),
+                icon: Icon(AppIcons.more, color: p.textSecondary),
+                onSelected: (a) => switch (a) {
+                  _TargetAction.edit => _edit(context, training),
+                  _TargetAction.remove => _remove(context, training),
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: _TargetAction.edit, child: Text(tr('Edit'))),
+                  PopupMenuItem(
+                    value: _TargetAction.remove,
+                    child: Text(tr('Remove'), style: TextStyle(color: p.dangerText)),
+                  ),
+                ],
               ),
             ],
           ),
@@ -448,13 +504,18 @@ class _YearChart extends StatelessWidget {
           label: tr('{0} against {1}', ['${yoy.year}', '${yoy.year - 1}']),
           child: SizedBox(
             height: SparkLine.minHeight,
-            child: CustomPaint(
-              painter: _YearPainter(
-                thisYear: [for (final pt in yoy.thisYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
-                lastYear: [for (final pt in yoy.lastYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
-                color: p.selectionEdge,
-                faint: p.textTertiary,
-                grid: p.glassBorder,
+            // January at the start edge, as SparkLine's oldest point is
+            // (right to left in Arabic); the painter draws no text.
+            child: Transform.flip(
+              flipX: Directionality.of(context) == TextDirection.rtl,
+              child: CustomPaint(
+                painter: _YearPainter(
+                  thisYear: [for (final pt in yoy.thisYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
+                  lastYear: [for (final pt in yoy.lastYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
+                  color: p.selectionEdge,
+                  faint: p.textTertiary,
+                  grid: p.glassBorder,
+                ),
               ),
             ),
           ),
