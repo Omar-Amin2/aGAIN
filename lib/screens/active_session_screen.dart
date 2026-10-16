@@ -9,10 +9,12 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../config/rest_limits.dart';
+import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
 import '../services/health_exporter.dart';
 import '../services/rest_permission_flow.dart';
 import '../services/screen_awake.dart';
+import '../services/stats_service.dart';
 import '../state/active_session_controller.dart';
 import '../state/hold_timer.dart';
 import '../state/history_store.dart';
@@ -43,6 +45,7 @@ import '../widgets/session/set_keypad.dart';
 import '../widgets/tip_card.dart';
 import '../widgets/session/workout_settings_sheet.dart';
 import '../widgets/volume_context.dart';
+import '../widgets/workout_bar.dart' show DiscardWorkoutSheet, discardOpenWorkout;
 import '../widgets/workout_notes.dart';
 import 'exercise_library_screen.dart';
 import 'workout_summary_screen.dart';
@@ -638,20 +641,54 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     await _close(save: true);
   }
 
-  /// The list's Discard workout (H11), confirmed: its sets are deleted.
-  /// With nothing logged there is nothing to lose, so no question.
+  /// The list's Discard workout (H11). With nothing logged there is
+  /// nothing to lose, so no question. Otherwise it asks as the bar's
+  /// Discard does ([DiscardWorkoutSheet]), and is as safe: back to the
+  /// tabs, the workout leaves at once with Undo and is deleted once that
+  /// runs out ([discardOpenWorkout]; it was deleted at once, with no way
+  /// back, over decisions.md's "kept as questions").
   Future<void> _discard() async {
     if (_closing) return;
-    if (_c.hasEntries) {
-      final ok = await confirmDialog(
-        context,
-        title: tr('Discard this workout?'),
-        message: tr('All sets logged in this session will be deleted.'),
-        confirmLabel: tr('Discard'),
-      );
-      if (!ok || !mounted) return;
+    if (!_c.hasEntries) {
+      await _close(save: false);
+      return;
     }
-    await _close(save: false);
+    final title = workoutTitle(_c);
+    final ok = await showGlassSheet<bool>(
+      context,
+      builder: (_) =>
+          DiscardWorkoutSheet(title: title, sets: StatsService.loggedCount(_c.exercises.expand((e) => e.sets))),
+    );
+    if (ok != true || !mounted || _closing || _minimised) return;
+    final live = _live;
+    // Without a keeper (a test without the app) it goes at once.
+    if (live == null) {
+      await _close(save: false);
+      return;
+    }
+    final history = context.read<HistoryStore>();
+    final repo = context.read<SessionRepository>();
+    final alerts = context.read<RestAlerts>();
+    final messenger = ScaffoldMessenger.of(context);
+    final id = _c.session.id;
+    _closing = true;
+    _minimised = true;
+    // Out of the bar's sight before it is kept, so the bar never shows it
+    // (or its first-time line) as this screen goes.
+    live.setDiscarding(id, on: true);
+    live.keep(_c, _rest);
+    _kept = true;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    discardOpenWorkout(
+      live: live,
+      history: history,
+      repo: repo,
+      settings: _settings,
+      alerts: alerts,
+      messenger: messenger,
+      id: id,
+      title: title,
+    );
   }
 
   /// The header's chevron and the system Back (H11): back to the tabs
@@ -726,7 +763,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           context,
           save
               ? tr('Couldn\'t save. Your sets are safe, try again.')
-              : tr('Couldn\'t discard the workout. Please try again.'),
+              : tr('Couldn\'t discard the workout. Try again.'),
         );
       }
       return;

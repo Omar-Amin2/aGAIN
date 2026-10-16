@@ -93,6 +93,7 @@ import 'package:workout_tracker/state/tips.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/state/workout_live_activity.dart';
+import 'package:workout_tracker/widgets/undo_snack.dart' show kUndoDuration;
 
 import '../db/fixtures/schema_v3.dart';
 import 'fake_live_activities.dart';
@@ -1181,9 +1182,11 @@ Future<void> leaveSummary(WidgetTester tester) async {
 }
 
 /// Scrolls to the end of the workout's list and taps "Discard workout"
-/// (H11), then the dialog's Discard when [confirm] (a workout with sets
-/// asks first). A snackbar still up (a failed discard's) goes first: the
-/// end of the list sits right above the dock, where snackbars show.
+/// (H11), then when [confirm] the sheet's "Discard workout" (a workout with
+/// sets asks first, as the bar's Discard does) and lets its Undo run out,
+/// so the workout is deleted. A snackbar still up (a failed discard's) goes
+/// first: the end of the list sits right above the dock, where snackbars
+/// show.
 Future<void> discardFromList(WidgetTester tester, {bool confirm = true}) async {
   final button = find.text('Discard workout');
   await tester.scrollUntilVisible(button, 300, scrollable: find.byType(Scrollable).first);
@@ -1193,7 +1196,9 @@ Future<void> discardFromList(WidgetTester tester, {bool confirm = true}) async {
   await tester.tap(button);
   await tester.pumpAndSettle();
   if (!confirm) return;
-  expect(find.text('Discard this workout?'), findsOneWidget);
-  await tester.tap(find.text('Discard'));
+  expect(find.text('Discard workout'), findsNWidgets(2), reason: "the list's and the sheet's");
+  await tester.tap(find.text('Discard workout').last);
+  await tester.pumpAndSettle();
+  await tester.pump(kUndoDuration);
   await tester.pumpAndSettle();
 }

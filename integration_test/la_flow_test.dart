@@ -477,9 +477,11 @@ Future<void> _pass(String mode) async {
       final list = find.descendant(of: find.byType(ActiveSessionScreen), matching: find.byType(Scrollable)).first;
       await _t.scrollUntilVisible(find.text('Discard workout'), 300, scrollable: list);
       await _tap(find.text('Discard workout'));
-      await _waitFor(find.text('Discard this workout?'));
-      await _tap(find.text('Discard').last);
+      // The bar's question, then its Undo (F191): deleted once that runs out.
+      await _waitFor(find.textContaining(RegExp(r'^Discard .+\?$')));
+      await _tap(find.text('Discard workout').last);
       await _waitGone(find.byType(ActiveSessionScreen));
+      await _waitGone(find.textContaining('Discarded '));
     }
     await _cardWhen((c) => c == null, 'the card to go');
     expect(await _platformCards(), isEmpty, reason: 'ActivityKit ended it');

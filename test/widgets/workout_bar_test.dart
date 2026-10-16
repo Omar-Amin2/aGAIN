@@ -624,6 +624,36 @@ void main() {
       expect(find.byType(MainShell), findsOneWidget);
       expect(workoutBar, findsNothing);
     });
+
+    testWidgets("the list's Discard asks as the bar's does, and has its Undo: the workout comes back on the bar, "
+        'its rest running again', (tester) async {
+      await FakeClock().run(() async {
+        final s = await pumpSession(tester);
+        final c = s.controller;
+        await logSet(tester);
+        final rest = s.rest;
+        await discardFromList(tester, confirm: false);
+        expect(find.text('Discard Legs?'), findsOneWidget);
+        await tester.tap(find.text('Discard workout').last);
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'back to the tabs');
+        expect(workoutBar, findsNothing, reason: 'never shown on its way out');
+        expect(find.text('Discarded Legs.'), findsOneWidget);
+        expect(rest.isPaused, isTrue);
+        expect(await s.app.sessions.getSession(c.session.id), isNotNull, reason: 'not yet');
+
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(workoutBar, findsOneWidget);
+        expect(rest.isRunning && !rest.isPaused, isTrue);
+        expect(live(tester).kept, same(c));
+        await waitOutUndo(tester);
+        expect(await s.app.sessions.getSession(c.session.id), isNotNull, reason: 'Undo kept it');
+        await resumeFromBar(tester);
+        expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller, same(c));
+        s.rest.skip();
+      });
+    });
   });
 
   group('layout', () {
