@@ -32,6 +32,7 @@ class PlannedItem {
     this.targetRpe,
     this.setPlan,
     this.trainingMaxKg,
+    this.warmups = 0,
   });
 
   final Exercise exercise;
@@ -51,6 +52,9 @@ class PlannedItem {
   /// What [setPlan]'s percentages are of, in kg; null without them, or
   /// before the lifter gave it.
   final double? trainingMaxKg;
+
+  /// Warm-up sets before the working ones ([ItemTemplate.warmups]).
+  final int warmups;
 
   /// "3 × 8–12", "3 × 5", or a plan's "5 · 5 · 5+".
   String get targetLabel =>
@@ -192,6 +196,7 @@ class ProgramInstaller {
             targetRpe: t.targetRpe,
             setPlan: setPlan,
             trainingMaxKg: tm != null && tm > 0 ? tm : null,
+            warmups: t.warmups,
           ),
         );
       }
@@ -288,6 +293,7 @@ class ProgramInstaller {
               orderInRoutine: i,
               setPlan: day.items[i].setPlan,
               trainingMaxKg: day.items[i].trainingMaxKg,
+              warmupSets: day.items[i].warmups,
             ),
         ],
       ));
