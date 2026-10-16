@@ -16,12 +16,15 @@ import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/user_profile.dart';
 import 'package:workout_tracker/screens/body_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/charts.dart';
+import 'package:workout_tracker/widgets/keyboard_dismiss.dart';
 import 'package:workout_tracker/widgets/measurement_sheet.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
@@ -391,8 +394,8 @@ void main() {
       final m = app.body.measurements.single;
       expect(app.progressPhotos.photoForMeasurement(m.id)!.id, photoId);
       final open = find.descendant(of: _row(m.id), matching: find.byTooltip('Open the progress photo'));
-      // The saved snackbar goes first: with the nutrition card above the
-      // chart, the row sits where it shows.
+      // The saved snackbar goes first: with the nutrition row above the
+      // history, the row sits where it shows.
       ScaffoldMessenger.of(tester.element(find.byType(BodyScreen))).removeCurrentSnackBar();
       await tester.pumpAndSettle();
       await _tap(tester, open);
@@ -494,6 +497,171 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Couldn\'t put the measurement back. Try again.'), findsOneWidget);
       });
+    });
+  });
+
+  group('Save and add another: a check-in of several kinds in one sheet', () {
+    testWidgets('keeps the day and the photo, moves on to a kind logged before, and Save still closes',
+        (tester) async {
+      await FakeClock().run(() async {
+        final app = await pumpApp(tester);
+        await app.body.add(kind: MeasurementKind.waist, value: 88, measuredAt: DateTime(2025, 12, 1));
+        await app.body.add(kind: MeasurementKind.weight, value: 83, measuredAt: DateTime(2025, 12, 1));
+        final photoId = await _photo(tester, app, DateTime(2026, 1, 4, 9));
+        await _open(tester);
+        await tester.tap(find.byType(FloatingActionButton));
+        await tester.pumpAndSettle();
+        await _pickDay(tester, DateTime(2026, 1, 4));
+        await _tap(tester, find.text('Add photo'));
+        await tester.tap(find.bySemanticsLabel(RegExp(r'^Progress photo, Jan 4, 2026')));
+        await tester.pumpAndSettle();
+        await tester.enterText(_valueField, '82.4');
+        await _tap(tester, find.text('Save and add another'));
+
+        expect(find.byType(MeasurementForm), findsOneWidget, reason: 'still open');
+        expect(tester.widget<TextField>(_valueField).controller!.text, isEmpty, reason: "Save can't log a copy");
+        expect(tester.widget<TextField>(_valueField).focusNode!.hasFocus, isTrue);
+        // Waist was logged before; body fat, first in the chips, never was.
+        expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Waist').last).selected, isTrue);
+        expect(find.text('Logged for Sun, Jan 4: Body weight 82.4 kg'), findsOneWidget);
+        expect(find.descendant(of: find.byType(MeasurementForm), matching: find.text('Jan 4, 2026')),
+            findsNWidgets(2), reason: 'the day and the photo stay');
+        await _enterAndSave(tester, '86');
+
+        expect(find.byType(MeasurementForm), findsNothing);
+        expect(find.text('2 measurements logged'), findsOneWidget);
+        final weight = app.body.latest(MeasurementKind.weight)!, waist = app.body.latest(MeasurementKind.waist)!;
+        expect((weight.value, weight.measuredAt), (82.4, DateTime(2026, 1, 4, 12)));
+        expect((waist.value, waist.measuredAt), (86, DateTime(2026, 1, 4, 12)));
+        expect(app.progressPhotos.find(photoId)!.measurementIds, unorderedEquals([weight.id, waist.id]));
+      });
+    });
+
+    testWidgets('closed with its X after two, it reports both', (tester) async {
+      final app = await pumpApp(tester);
+      await _open(tester);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(_valueField, '82');
+      await _tap(tester, find.text('Save and add another'));
+      await tester.enterText(_valueField, '18');
+      await _tap(tester, find.text('Save and add another'));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MeasurementForm), findsNothing);
+      expect(app.body.measurements, hasLength(2));
+      expect(find.text('2 measurements logged'), findsOneWidget);
+    });
+
+    testWidgets('on sale, a free lifter moves on to waist, never a Pro kind, then no more', (tester) async {
+      final app = await pumpApp(tester, proOnSale: true);
+      await _open(tester);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(_valueField, '82');
+      await _tap(tester, find.text('Save and add another'));
+      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Waist').last).selected, isTrue);
+      expect(find.text('Save and add another'), findsNothing, reason: 'nothing free is left to log today');
+      await _enterAndSave(tester, '86');
+      expect(app.body.latest(MeasurementKind.waist)!.value, 86);
+    });
+
+    testWidgets("not on an edit, nor on Settings' weigh-in shortcut", (tester) async {
+      final app = await pumpApp(tester);
+      await _seedWeights(app, [(82, DateTime(2026, 1, 1))]);
+      await _open(tester);
+      await _tap(tester, _row(app.body.measurements.single.id));
+      expect(find.text('Save and add another'), findsNothing);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await openSettingsGroup(tester, SettingsGroup.body);
+      await _tap(tester, find.widgetWithText(TextButton, 'Log'));
+      expect(find.byType(MeasurementForm), findsOneWidget);
+      expect(find.text('Save and add another'), findsNothing);
+    });
+  });
+
+  group("iOS: the bar over the decimal pad, which has no return key", () {
+    /// The bar's Save: a Save that isn't the sheet's button.
+    final barSave = find.byElementPredicate((e) =>
+        e.widget is Text &&
+        (e.widget as Text).data == 'Save' &&
+        e.findAncestorWidgetOfExactType<PrimaryButton>() == null);
+
+    testWidgets("says Save and saves, as Android's done key does", (tester) async {
+      final app = await pumpApp(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      await _open(tester);
+      await tester.tap(find.byTooltip('Log measurement'));
+      await tester.pumpAndSettle();
+      expect(barSave, findsOneWidget, reason: 'while the value is focused');
+      await tester.enterText(_valueField, '82.4');
+      await tester.tap(barSave);
+      await tester.pumpAndSettle();
+      expect(app.body.latest(MeasurementKind.weight)!.value, 82.4);
+      expect(find.byType(MeasurementForm), findsNothing);
+      expect(KeyboardDismissScope.doneAction.value, isNull, reason: 'back to Done with the sheet gone');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('a rejected value keeps the keyboard up, reselected', (tester) async {
+      final app = await pumpApp(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      await _open(tester);
+      await tester.tap(find.byTooltip('Log measurement'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_valueField, '0');
+      await tester.tap(barSave);
+      await tester.pumpAndSettle();
+      expect(find.text('Must be above 0'), findsOneWidget);
+      expect(app.body.isEmpty, isTrue);
+      final field = tester.widget<TextField>(_valueField);
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.selection, const TextSelection(baseOffset: 0, extentOffset: 1));
+      expect(barSave, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
+
+  group('once Pro is on sale, a free lifter', () {
+    testWidgets("sees the Pro kinds marked; a chip still shows its chart, and the empty card offers Pro, "
+        "not a Log that opens on body weight", (tester) async {
+      final app = await pumpApp(tester, proOnSale: true);
+      await _seedWeights(app, [(82, DateTime(2026, 1, 1))]);
+      await _open(tester);
+      expect(find.widgetWithText(ChoiceChip, 'Waist'), findsOneWidget, reason: 'free');
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Chest · Pro'));
+      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Chest · Pro')).selected, isTrue);
+      expect(find.byType(ProScreen), findsNothing, reason: 'the chip is the chart, not an upsell');
+      expect(find.text('Logging chest is Pro. Body weight and waist stay free.'), findsOneWidget);
+      expect(find.text('Log chest'), findsNothing);
+
+      // The floating button on a Pro kind: body weight, said so, no keyboard yet.
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Chest is Pro; this logs body weight.'), findsOneWidget);
+      expect(find.text('Body weight (kg)'), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.context?.widget, isNot(isA<EditableText>()));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      await _tap(tester, find.text('See what Pro adds'));
+      expect(find.byType(ProScreen), findsOneWidget);
+      // Bought: the kinds open up on the way back.
+      app.billing.grantLifetime();
+      await app.pro.refresh();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'Chest'), findsOneWidget);
+      expect(find.text('Log chest'), findsOneWidget);
+    });
+
+    testWidgets('reads on the empty page what stays free', (tester) async {
+      await pumpApp(tester, proOnSale: true);
+      await _open(tester);
+      expect(find.text('Log your body weight to chart it here, and your waist when you measure it. Body fat, '
+          'chest, arms and more are Pro.'), findsOneWidget);
+      expect(find.textContaining('free for now'), findsNothing);
     });
   });
 
@@ -650,6 +818,20 @@ void main() {
           }
           await _tap(tester, find.text('Add photo'));
           expect(find.text('Choose a progress photo'), findsOneWidget);
+          Navigator.of(tester.element(find.text('Choose a progress photo'))).pop();
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Close'));
+          await tester.pumpAndSettle();
+
+          // A new entry's second button.
+          await tester.tap(platform == TargetPlatform.iOS
+              ? find.byTooltip('Log measurement')
+              : find.byType(FloatingActionButton));
+          await tester.pumpAndSettle();
+          final another = find.text('Save and add another');
+          await tester.ensureVisible(another);
+          await tester.pumpAndSettle();
+          expect(another.hitTestable(), findsOneWidget);
           // A RenderFlex overflow anywhere would have failed the test by now.
         });
       });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_palette.dart';
@@ -10,8 +12,9 @@ void dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 /// * tapping anywhere outside a text field closes the keyboard;
 /// * on iOS, a "Done" bar sits on top of the keyboard, because the number
 ///   pad (weights, reps, height) has no return key to close it. While a
-///   field registers a [doneAction] (a number dialog's submit), the bar
-///   shows "Set" and runs it instead.
+///   field registers a [doneAction] ([bindKeyboardDone]: a number dialog's
+///   "Set", the measurement sheet's "Save"), the bar shows its label and
+///   runs it instead, as Android's done key does.
 ///
 /// The bar's height is added to the keyboard inset seen by the app, so
 /// screens resize and fields scroll clear of it.
@@ -21,9 +24,10 @@ class KeyboardDismissScope extends StatelessWidget {
 
   static const barHeight = 44.0;
 
-  /// What the iOS bar's button does for the focused field; null closes the
-  /// keyboard. Fields set it while focused and clear it when they lose focus.
-  static final doneAction = ValueNotifier<VoidCallback?>(null);
+  /// What the iOS bar's button says and does for the focused field; null
+  /// closes the keyboard. Fields set it while focused and clear it when they
+  /// lose focus ([bindKeyboardDone]).
+  static final doneAction = ValueNotifier<KeyboardDoneAction?>(null);
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +66,43 @@ class KeyboardDismissScope extends StatelessWidget {
   }
 }
 
+/// What the iOS bar's button says ([label], short enough for the bar at
+/// large text) and does ([run]) while a field that registered it is focused.
+class KeyboardDoneAction {
+  const KeyboardDoneAction(this.label, this.run);
+  final String label;
+  final VoidCallback run;
+}
+
+/// While any of [nodes] has focus, the iOS bar shows [action]. Returns the
+/// disposer, for the field's `dispose` (before the nodes are disposed).
+VoidCallback bindKeyboardDone(List<FocusNode> nodes, KeyboardDoneAction action) {
+  final done = KeyboardDismissScope.doneAction;
+  void listen() {
+    if (nodes.any((n) => n.hasFocus)) {
+      done.value = action;
+    } else if (identical(done.value, action)) {
+      done.value = null;
+    }
+  }
+
+  for (final n in nodes) {
+    n.addListener(listen);
+  }
+  return () {
+    for (final n in nodes) {
+      n.removeListener(listen);
+    }
+    if (identical(done.value, action)) {
+      // The tree is locked while the field's route unmounts, so the bar
+      // can't rebuild yet.
+      scheduleMicrotask(() {
+        if (identical(done.value, action)) done.value = null;
+      });
+    }
+  };
+}
+
 class _DoneBar extends StatelessWidget {
   const _DoneBar();
 
@@ -78,13 +119,13 @@ class _DoneBar extends StatelessWidget {
             ValueListenableBuilder(
               valueListenable: KeyboardDismissScope.doneAction,
               builder: (context, action, _) => TextButton(
-                onPressed: action ?? dismissKeyboard,
+                onPressed: action?.run ?? dismissKeyboard,
                 style: TextButton.styleFrom(
                   foregroundColor: p.accentText,
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                   textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
-                child: Text(action == null ? tr('Done') : tr('Set')),
+                child: Text(action?.label ?? tr('Done')),
               ),
             ),
           ],

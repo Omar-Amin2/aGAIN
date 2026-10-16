@@ -456,8 +456,9 @@ Future<void> _explain(BuildContext context, PhotoFailure failure) {
 /// What Delete photo says, with Undo: earlier backups still have it.
 const kPhotoDeletedMessage = 'Photo deleted. Backups made before now still have it.';
 
-/// Opens progress photo [id] full size, with its note, its weigh-in and
-/// Delete (from the grid, and from a measurement it was logged with).
+/// Opens progress photo [id] full size, with its date (and Change date),
+/// its note, its weigh-in and Delete (from the grid, and from a measurement
+/// it was logged with).
 Future<void> openProgressPhoto(BuildContext context, String id) => Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => _PhotoViewer(id: id)),
     );
@@ -545,6 +546,10 @@ class _PhotoViewer extends StatelessWidget {
                 ),
               ),
               Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, 0),
+                child: _DateRow(photo: photo, onChange: store.canSave ? () => _changeDate(context, photo) : null),
+              ),
+              Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                     AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, AppSpacing.xs),
                 child: PhotoWeighInLine(photo: photo),
@@ -577,6 +582,60 @@ class _PhotoViewer extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Change date: the day [photo] was taken, for one dated wrong (a library
+/// batch shares one date; Compare's "days apart" and the nearest weigh-in
+/// follow it). Today is now and a past day midday, as adding does; a cancel
+/// or the same day changes nothing. Not Pro: like its note, the lifter's to
+/// correct after Pro ends.
+Future<void> _changeDate(BuildContext context, ProgressPhoto photo) async {
+  final store = context.read<ProgressPhotoStore>();
+  final now = clock.now();
+  final today = DateUtils.dateOnly(now);
+  final first = DateTime(2000);
+  // A date from a phone whose clock was wrong (in its backup) is outside
+  // the picker's range, which it would refuse.
+  final taken = DateUtils.dateOnly(photo.takenAt);
+  final initial = taken.isAfter(today) ? today : (taken.isBefore(first) ? first : taken);
+  final day = await showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: first,
+    lastDate: today,
+    currentDate: now,
+    helpText: tr('When was it taken?'),
+  );
+  if (day == null || DateUtils.isSameDay(day, photo.takenAt)) return;
+  final at = DateUtils.isSameDay(day, now) ? now : DateTime(day.year, day.month, day.day, 12);
+  try {
+    await store.setTakenAt(photo.id, at);
+  } catch (e) {
+    debugPrint('Progress photos: date change failed: $e');
+    if (context.mounted) showSnack(context, tr('Couldn\'t change the date. Try again.'));
+  }
+}
+
+/// "October 3, 2026   Change date" under the photo (History's date line),
+/// the button under the date at large text.
+class _DateRow extends StatelessWidget {
+  const _DateRow({required this.photo, required this.onChange});
+
+  final ProgressPhoto photo;
+  final VoidCallback? onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final date = Text(DateFormat.yMMMMd().format(photo.takenAt),
+        style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 15));
+    if (onChange == null) return date;
+    final button = AdaptiveTextButton(label: tr('Change date'), onPressed: onChange);
+    if (isLargeText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [date, button]);
+    }
+    return Row(children: [Expanded(child: date), button]);
   }
 }
 

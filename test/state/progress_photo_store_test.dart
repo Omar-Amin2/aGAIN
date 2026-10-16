@@ -258,6 +258,25 @@ void main() {
     expect(store.find('mixed')!.measurementIds, ['m']);
   });
 
+  test('a new date is stored exactly; the file, note and links stay, and the map keeps its shape', () async {
+    final store = await ProgressPhotoStore.open(documents);
+    final photo = (await store.add([picked('a.jpg')], takenAt: DateTime(2026, 10, 3, 7, 42))).single;
+    await store.setNote(photo.id, 'End of cut');
+    await store.linkMeasurement('m1', photo.id);
+    await store.setTakenAt(photo.id, DateTime(2026, 9, 1, 12));
+    final moved = store.find(photo.id)!;
+    expect((moved.takenAt, moved.imagePath, moved.note), (DateTime(2026, 9, 1, 12), photo.imagePath, 'End of cut'));
+    expect(moved.measurementIds, ['m1']);
+    // Back to the old moment to the millisecond, as an Undo would.
+    await store.setTakenAt(photo.id, DateTime(2026, 10, 3, 7, 42));
+    expect(Hive.box<dynamic>(ProgressPhotoStore.boxName).get(photo.id), {
+      'imagePath': photo.imagePath,
+      'takenAt': DateTime(2026, 10, 3, 7, 42).millisecondsSinceEpoch,
+      'note': 'End of cut',
+      'measurementIds': ['m1'],
+    });
+  });
+
   test("a box file that can't be opened opens empty, with adding off so no photo is lost",
       () async {
     final ok = await ProgressPhotoStore.open(documents);
@@ -274,5 +293,6 @@ void main() {
     await expectLater(store.add([picked('a.jpg')], takenAt: DateTime(2026, 9, 1)), throwsStateError);
     expect(Directory(p.join(documents.path, ProgressPhotoStore.folder)).existsSync(), isFalse,
         reason: 'no file copied in for a record that would be forgotten');
+    await expectLater(store.setTakenAt('any', DateTime(2026, 9, 1)), throwsStateError);
   });
 }

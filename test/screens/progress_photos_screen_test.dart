@@ -418,6 +418,64 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("Change date moves a photo to the day picked; a cancel or its own day changes nothing",
+      (tester) async {
+    await FakeClock().run(() async {
+      final (app, picker) = await _open(tester);
+      Future<String> add(DateTime at) async => (await app.progressPhotos
+              .add([(await picker.pickImage(source: ImageSource.camera))!.path], takenAt: at))
+          .single
+          .id;
+      final moved = await add(DateTime(2025, 12, 1, 7, 42));
+      await add(DateTime(2025, 12, 20, 12));
+      await tester.pumpAndSettle();
+      await tester.tap(_tile(DateTime(2025, 12, 1)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Change date'));
+      await tester.pumpAndSettle();
+      expect(find.text('When was it taken?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change date'));
+      await tester.pumpAndSettle();
+      await _pickDate(tester, DateTime(2025, 12, 1), confirm: 'OK');
+      expect(app.progressPhotos.find(moved)!.takenAt, DateTime(2025, 12, 1, 7, 42), reason: 'its own moment kept');
+
+      await tester.tap(find.text('Change date'));
+      await tester.pumpAndSettle();
+      await _pickDate(tester, DateTime(2025, 12, 25), confirm: 'OK');
+      expect(app.progressPhotos.find(moved)!.takenAt, DateTime(2025, 12, 25, 12), reason: 'a past day at midday');
+      expect(find.widgetWithText(AppBar, 'December 25, 2025'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(app.progressPhotos.photos.first.id, moved, reason: 'newest first in the grid');
+      expect(tester.getTopLeft(_tile(DateTime(2025, 12, 25))).dx,
+          lessThan(tester.getTopLeft(_tile(DateTime(2025, 12, 20))).dx));
+    });
+  });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('${platform.name}, 200% text on a 360 dp phone: the viewer\'s Change date is in reach',
+        (tester) async {
+      AppPlatform.debugIsIOS = platform == TargetPlatform.iOS;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final picker = FakeImagePicker();
+      addTearDown(() => picker.dir.deleteSync(recursive: true));
+      final app = await pumpApp(tester, imagePicker: picker, size: const Size(360, 640));
+      final photo = (await app.progressPhotos
+              .add([(await picker.pickImage(source: ImageSource.camera))!.path], takenAt: DateTime(2026, 9, 14, 12)))
+          .single;
+      await tester.pumpAndSettle();
+      openProgressPhoto(tester.element(find.byType(Navigator).first), photo.id);
+      await tester.pumpAndSettle();
+      expect(find.text('Change date').hitTestable(), findsOneWidget);
+      expect(find.text('Add note').hitTestable(), findsOneWidget);
+      // A RenderFlex overflow would have failed the test by now.
+    });
+  }
+
   testWidgets('the grid and the viewer meet the tap-target and label guidelines', (tester) async {
     final semantics = tester.ensureSemantics();
     final (app, picker) = await _open(tester);

@@ -29,10 +29,11 @@ class ProgressPhoto {
   /// it again; readers skip ids they can't find.
   final List<String> measurementIds;
 
-  ProgressPhoto copyWith({String? Function()? note, List<String>? measurementIds}) => ProgressPhoto(
+  ProgressPhoto copyWith({DateTime? takenAt, String? Function()? note, List<String>? measurementIds}) =>
+      ProgressPhoto(
         id: id,
         imagePath: imagePath,
-        takenAt: takenAt,
+        takenAt: takenAt ?? this.takenAt,
         note: note != null ? note() : this.note,
         measurementIds: measurementIds ?? this.measurementIds,
       );

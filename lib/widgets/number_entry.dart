@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -91,35 +89,21 @@ class _NumberEntryDialogState extends State<_NumberEntryDialog> {
     return parts.fold<int>(0, (total, p) => total * 60 + int.parse(p));
   }
 
+  /// While the field is focused, the iOS bar above the number pad submits.
+  late final VoidCallback _unbindDone;
+
   @override
   void initState() {
     super.initState();
-    _focus.addListener(_registerDoneAction);
+    _unbindDone = bindKeyboardDone([_focus], KeyboardDoneAction(tr('Set'), _submit));
   }
 
   @override
   void dispose() {
-    final done = KeyboardDismissScope.doneAction;
-    if (done.value == _submit) {
-      // The tree is locked while this dialog unmounts, so the bar can't
-      // rebuild yet.
-      scheduleMicrotask(() {
-        if (done.value == _submit) done.value = null;
-      });
-    }
+    _unbindDone();
     _focus.dispose();
     _ctrl.dispose();
     super.dispose();
-  }
-
-  /// While the field is focused, the iOS bar above the number pad submits.
-  void _registerDoneAction() {
-    final done = KeyboardDismissScope.doneAction;
-    if (_focus.hasFocus) {
-      done.value = _submit;
-    } else if (done.value == _submit) {
-      done.value = null;
-    }
   }
 
   void _submit() {
