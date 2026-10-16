@@ -500,6 +500,89 @@ void main() {
     });
   });
 
+  group('Save and add another: a check-in of several kinds in one sheet', () {
+    testWidgets('keeps the day and the photo, moves on to a kind logged before, and Save still closes',
+        (tester) async {
+      await FakeClock().run(() async {
+        final app = await pumpApp(tester);
+        await app.body.add(kind: MeasurementKind.waist, value: 88, measuredAt: DateTime(2025, 12, 1));
+        await app.body.add(kind: MeasurementKind.weight, value: 83, measuredAt: DateTime(2025, 12, 1));
+        final photoId = await _photo(tester, app, DateTime(2026, 1, 4, 9));
+        await _open(tester);
+        await tester.tap(find.byType(FloatingActionButton));
+        await tester.pumpAndSettle();
+        await _pickDay(tester, DateTime(2026, 1, 4));
+        await _tap(tester, find.text('Add photo'));
+        await tester.tap(find.bySemanticsLabel(RegExp(r'^Progress photo, Jan 4, 2026')));
+        await tester.pumpAndSettle();
+        await tester.enterText(_valueField, '82.4');
+        await _tap(tester, find.text('Save and add another'));
+
+        expect(find.byType(MeasurementForm), findsOneWidget, reason: 'still open');
+        expect(tester.widget<TextField>(_valueField).controller!.text, isEmpty, reason: "Save can't log a copy");
+        expect(tester.widget<TextField>(_valueField).focusNode!.hasFocus, isTrue);
+        // Waist was logged before; body fat, first in the chips, never was.
+        expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Waist').last).selected, isTrue);
+        expect(find.text('Logged for Sun, Jan 4: Body weight 82.4 kg'), findsOneWidget);
+        expect(find.descendant(of: find.byType(MeasurementForm), matching: find.text('Jan 4, 2026')),
+            findsNWidgets(2), reason: 'the day and the photo stay');
+        await _enterAndSave(tester, '86');
+
+        expect(find.byType(MeasurementForm), findsNothing);
+        expect(find.text('2 measurements logged'), findsOneWidget);
+        final weight = app.body.latest(MeasurementKind.weight)!, waist = app.body.latest(MeasurementKind.waist)!;
+        expect((weight.value, weight.measuredAt), (82.4, DateTime(2026, 1, 4, 12)));
+        expect((waist.value, waist.measuredAt), (86, DateTime(2026, 1, 4, 12)));
+        expect(app.progressPhotos.find(photoId)!.measurementIds, unorderedEquals([weight.id, waist.id]));
+      });
+    });
+
+    testWidgets('closed with its X after two, it reports both', (tester) async {
+      final app = await pumpApp(tester);
+      await _open(tester);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(_valueField, '82');
+      await _tap(tester, find.text('Save and add another'));
+      await tester.enterText(_valueField, '18');
+      await _tap(tester, find.text('Save and add another'));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MeasurementForm), findsNothing);
+      expect(app.body.measurements, hasLength(2));
+      expect(find.text('2 measurements logged'), findsOneWidget);
+    });
+
+    testWidgets('on sale, a free lifter moves on to waist, never a Pro kind, then no more', (tester) async {
+      final app = await pumpApp(tester, proOnSale: true);
+      await _open(tester);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(_valueField, '82');
+      await _tap(tester, find.text('Save and add another'));
+      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Waist').last).selected, isTrue);
+      expect(find.text('Save and add another'), findsNothing, reason: 'nothing free is left to log today');
+      await _enterAndSave(tester, '86');
+      expect(app.body.latest(MeasurementKind.waist)!.value, 86);
+    });
+
+    testWidgets("not on an edit, nor on Settings' weigh-in shortcut", (tester) async {
+      final app = await pumpApp(tester);
+      await _seedWeights(app, [(82, DateTime(2026, 1, 1))]);
+      await _open(tester);
+      await _tap(tester, _row(app.body.measurements.single.id));
+      expect(find.text('Save and add another'), findsNothing);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await openSettingsGroup(tester, SettingsGroup.body);
+      await _tap(tester, find.widgetWithText(TextButton, 'Log'));
+      expect(find.byType(MeasurementForm), findsOneWidget);
+      expect(find.text('Save and add another'), findsNothing);
+    });
+  });
+
   group("iOS: the bar over the decimal pad, which has no return key", () {
     /// The bar's Save: a Save that isn't the sheet's button.
     final barSave = find.byElementPredicate((e) =>
@@ -735,6 +818,20 @@ void main() {
           }
           await _tap(tester, find.text('Add photo'));
           expect(find.text('Choose a progress photo'), findsOneWidget);
+          Navigator.of(tester.element(find.text('Choose a progress photo'))).pop();
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Close'));
+          await tester.pumpAndSettle();
+
+          // A new entry's second button.
+          await tester.tap(platform == TargetPlatform.iOS
+              ? find.byTooltip('Log measurement')
+              : find.byType(FloatingActionButton));
+          await tester.pumpAndSettle();
+          final another = find.text('Save and add another');
+          await tester.ensureVisible(another);
+          await tester.pumpAndSettle();
+          expect(another.hitTestable(), findsOneWidget);
           // A RenderFlex overflow anywhere would have failed the test by now.
         });
       });

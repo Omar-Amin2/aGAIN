@@ -28,13 +28,19 @@ import '../l10n/l10n.dart';
 /// or, with [deleted], asked for it to be deleted (the caller deletes it,
 /// with Undo: [deleteMeasurementWithUndo]).
 class MeasurementSheetResult {
-  const MeasurementSheetResult.saved(this.measurement, {this.unlinkedPhotoId}) : deleted = false;
+  const MeasurementSheetResult.saved(this.measurement, {this.unlinkedPhotoId, this.earlier = const []})
+      : deleted = false;
   const MeasurementSheetResult.deleted(this.measurement)
       : deleted = true,
-        unlinkedPhotoId = null;
+        unlinkedPhotoId = null,
+        earlier = const [];
 
   final BodyMeasurement measurement;
   final bool deleted;
+
+  /// Logged before [measurement] in the same sheet ("Save and add another"),
+  /// oldest first.
+  final List<BodyMeasurement> earlier;
 
   /// The progress photo a corrected entry was linked to and no longer is
   /// (its Remove photo): the save's snackbar offers Undo, which links it
@@ -49,16 +55,33 @@ class MeasurementSheetResult {
 /// was taken with (H21). Once Pro is on sale a free lifter logs body weight
 /// and waist; the other kinds' chips open Pro ([EarlyAccess]).
 ///
-/// Null when the sheet is closed without saving.
+/// With [allowAnother] (Measures' own Log, not the weigh-in shortcuts in
+/// Trends and Settings), a new entry also offers "Save and add another",
+/// which keeps the day and the photo and moves on to the next kind: a
+/// check-in of several tape measurements in one sheet (hevy-reference §4.5).
+///
+/// Null when the sheet is closed without saving; closed after "Save and add
+/// another", the last of those, with the rest in `earlier`.
 Future<MeasurementSheetResult?> showMeasurementSheet(
   BuildContext context, {
   MeasurementKind kind = MeasurementKind.weight,
   BodyMeasurement? editing,
-}) =>
-    showGlassSheet<MeasurementSheetResult>(
-      context,
-      builder: (_) => MeasurementForm(kind: editing?.kind ?? kind, editing: editing),
-    );
+  bool allowAnother = false,
+}) async {
+  // The X, the barrier, a drag down and Back all pop null: what was logged
+  // meanwhile is kept here.
+  final logged = <BodyMeasurement>[];
+  final popped = await showGlassSheet<MeasurementSheetResult>(
+    context,
+    builder: (_) => MeasurementForm(
+      kind: editing?.kind ?? kind,
+      editing: editing,
+      onAnother: allowAnother && editing == null ? logged.add : null,
+    ),
+  );
+  if (popped != null || logged.isEmpty) return popped;
+  return MeasurementSheetResult.saved(logged.last, earlier: logged.sublist(0, logged.length - 1));
+}
 
 /// What a snackbar says after the sheet saved [m]: "Body weight logged".
 String measurementSavedMessage(BodyMeasurement m, {required bool edited}) =>
@@ -71,7 +94,9 @@ String measurementSavedMessage(BodyMeasurement m, {required bool edited}) =>
 void announceMeasurementSaved(BuildContext context, MeasurementSheetResult result, {required bool edited}) {
   final m = result.measurement;
   final unlinked = result.unlinkedPhotoId;
-  final saved = measurementSavedMessage(m, edited: edited);
+  final count = result.earlier.length + 1;
+  final saved =
+      count > 1 ? tr('{0} logged', [plural(count, 'measurement')]) : measurementSavedMessage(m, edited: edited);
   if (unlinked == null) {
     showSnack(context, saved);
     return;
@@ -118,10 +143,13 @@ Future<void> deleteMeasurementWithUndo(BuildContext context, BodyMeasurement m) 
 /// The sheet's form. Public for the tests; open it with
 /// [showMeasurementSheet].
 class MeasurementForm extends StatefulWidget {
-  const MeasurementForm({super.key, required this.kind, this.editing});
+  const MeasurementForm({super.key, required this.kind, this.editing, this.onAnother});
 
   final MeasurementKind kind;
   final BodyMeasurement? editing;
+
+  /// Offers "Save and add another", told each entry it logs.
+  final ValueChanged<BodyMeasurement>? onAnother;
 
   @override
   State<MeasurementForm> createState() => _MeasurementFormState();
@@ -158,6 +186,9 @@ class _MeasurementFormState extends State<MeasurementForm> {
   String? _valueError;
   String? _error;
   bool _saving = false;
+
+  /// Logged by "Save and add another", oldest first.
+  final _another = <BodyMeasurement>[];
 
   bool get _editing => widget.editing != null;
 
@@ -250,7 +281,39 @@ class _MeasurementFormState extends State<MeasurementForm> {
     });
   }
 
-  Future<void> _save() async {
+  /// The kind "Save and add another" moves on to: one logged before, then
+  /// any, in the chips' order, with no entry on the day and none from this
+  /// sheet. Never one that is Pro for this lifter: setting [_kind] here
+  /// skips the chip's Pro screen. Null when none is left.
+  MeasurementKind? _nextKind() {
+    final body = context.read<BodyStore>();
+    bool open(MeasurementKind k) =>
+        k != _kind &&
+        !(_proLocked && EarlyAccess.isProMeasurement(k)) &&
+        !_another.any((m) => m.kind == k) &&
+        !body.history(k).any((m) => DateUtils.isSameDay(m.measuredAt, _day));
+    final left = MeasurementKind.values.where(open);
+    return left.where((k) => body.latest(k) != null).firstOrNull ?? left.firstOrNull;
+  }
+
+  /// "Logged for Sun, Jan 4: Body weight 82.4 kg · Waist 86 cm", a line a
+  /// day: the date, not "today", since the point is often back-dating.
+  String _anotherLine() {
+    final byDay = <DateTime, List<BodyMeasurement>>{};
+    for (final m in _another) {
+      byDay.putIfAbsent(DateUtils.dateOnly(m.measuredAt), () => []).add(m);
+    }
+    return [
+      for (final MapEntry(key: day, value: list) in byDay.entries)
+        tr('Logged for {0}: {1}', [
+          DateFormat.MMMEd().format(day),
+          list.map((m) => '${m.kind.label} ${m.kind.format(m.value, _unit)}').join(' · '),
+        ]),
+    ].join('\n');
+  }
+
+  /// [another]: "Save and add another", which stays open for the next kind.
+  Future<void> _save({bool another = false}) async {
     FocusScope.of(context).unfocus();
     setState(() {
       _valueError = null;
@@ -301,7 +364,24 @@ class _MeasurementFormState extends State<MeasurementForm> {
         debugPrint('Measures: photo link failed: $e');
       }
     }
-    nav.pop(MeasurementSheetResult.saved(saved, unlinkedPhotoId: unlinked));
+    if (another) {
+      widget.onAnother!(saved);
+      _another.add(saved);
+      final next = _nextKind();
+      // The day and the photo stay (one photo may hold several entries,
+      // P8c1); the value and the note start empty, so Save can't log a copy.
+      setState(() {
+        _saving = false;
+        _value.clear();
+        _note.clear();
+        _valueError = null;
+        if (next != null) _kind = next;
+      });
+      // Autofocus fired once, and the save unfocused it.
+      _valueFocus.requestFocus();
+      return;
+    }
+    nav.pop(MeasurementSheetResult.saved(saved, unlinkedPhotoId: unlinked, earlier: [..._another]));
   }
 
   @override
@@ -339,6 +419,11 @@ class _MeasurementFormState extends State<MeasurementForm> {
                   ),
             ],
           ),
+          if (_another.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            // Read as it changes, so each save is heard.
+            Semantics(liveRegion: true, child: Text(_anotherLine(), style: context.secondaryText)),
+          ],
           const SizedBox(height: AppSpacing.md),
           if (_fellBack && _kind == MeasurementKind.weight) ...[
             Text(tr('{0} is Pro; this logs body weight.', [widget.kind.label]), style: context.secondaryText),
@@ -403,6 +488,15 @@ class _MeasurementFormState extends State<MeasurementForm> {
             loading: _saving,
             onPressed: _save,
           ),
+          if (widget.onAnother != null && !_editing && _nextKind() != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Center(
+              child: AdaptiveTextButton(
+                label: tr('Save and add another'),
+                onPressed: _saving ? null : () => _save(another: true),
+              ),
+            ),
+          ],
           if (_editing) ...[
             const SizedBox(height: AppSpacing.sm),
             Center(

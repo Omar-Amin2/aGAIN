@@ -65,7 +65,8 @@ class _BodyScreenState extends State<BodyScreen> {
   late MeasurementKind _kind = widget.initialKind;
   ChartRange _range = ChartRange.threeMonths;
 
-  Future<void> _log() async => _after(await showMeasurementSheet(context, kind: _kind), edited: false);
+  Future<void> _log() async =>
+      _after(await showMeasurementSheet(context, kind: _kind, allowAnother: true), edited: false);
 
   Future<void> _edit(BodyMeasurement m) async =>
       _after(await showMeasurementSheet(context, editing: m), edited: true);
