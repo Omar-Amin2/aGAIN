@@ -21,7 +21,9 @@ import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -1214,7 +1216,9 @@ class _BestSetRow extends StatelessWidget {
 
 /// The hard-sets card's panel: the week picked, the muscle map shaded by
 /// it, and a bar per muscle against the 10–20 band with what it means in
-/// words ("Below range", "In range", "Above range").
+/// words ("Below range", "In range", "Above range"; this week, still under
+/// way, "6 to go" below the band). A Pro lifter's own weekly target from
+/// Insights+ takes the band's place in its row's words ("Target 12 met").
 class _HardSetsBody extends StatelessWidget {
   const _HardSetsBody({
     required this.sets,
@@ -1247,18 +1251,38 @@ class _HardSetsBody extends StatelessWidget {
   /// Each muscle row's pictogram.
   static const pictogramSize = 32.0;
 
-  /// Where [n] hard sets stand against the band, in words.
-  static String status(double n) {
+  /// Where [n] hard sets in [period] stand, in words: against the lifter's
+  /// own weekly [target] when they set one, otherwise against the band.
+  /// This week is still filling up, as the weekly chart's outlined bar is,
+  /// so below the band it says what is left rather than judging a week that
+  /// has barely started (a Monday, or a Saturday in Egypt, read "Below
+  /// range" on every muscle). Finished weeks keep "Below range".
+  static String status(double n, HardSetPeriod period, {int? target}) {
+    if (target != null) return n >= target ? tr('Target {0} met', [target]) : tr('Target {0}', [target]);
     final band = StatsService.hardSetBand;
-    if (n < band.low) return tr('Below range');
+    if (n < band.low) {
+      return period == HardSetPeriod.thisWeek ? tr('{0} to go', [formatNumber(band.low - n)]) : tr('Below range');
+    }
     if (n > band.high) return tr('Above range');
     return tr('In range');
   }
+
+  /// [status] in a sentence: "below range", "target 12, met".
+  static String spokenStatus(double n, HardSetPeriod period, {int? target}) => target == null
+      ? status(n, period).toLowerCase()
+      : n >= target
+          ? tr('target {0}, met', [target])
+          : tr('target {0}', [target]);
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final band = StatsService.hardSetBand;
+    // A Pro lifter's own targets (Insights+). When Pro ends they stay stored
+    // and the rows go back to the band, as Pro's other features do
+    // (roadmap.md: what was made with Pro stays, the feature doesn't).
+    final isPro = context.select<ProController, bool>((p) => p.isPro);
+    final targets = isPro ? context.watch<TrainingProfile>().setTargets : const <MuscleBucket, int>{};
     // The 14 muscles always, so a week without one shows it; the coarse
     // groups (exercises without muscle data) only with sets.
     final rows = [
@@ -1274,6 +1298,7 @@ class _HardSetsBody extends StatelessWidget {
     final some = names((n) => n > 0 && n < band.low);
     final none = names((n) => n == 0);
     final total = rows.fold(0.0, (t, r) => t + r.$2);
+    final spoken = {for (final (b, n) in rows) b.label: spokenStatus(n, period, target: targets[b])};
     final mapLabel = [
       tr('Muscle map of hard sets, {0}', [_spoken]),
       if (full.isNotEmpty) tr('{0} or more: {1}', [formatNumber(band.low), full]),
@@ -1328,7 +1353,9 @@ class _HardSetsBody extends StatelessWidget {
                 b.label,
                 n,
                 color: p.accentLarge,
-                note: status(n),
+                note: status(n, period, target: targets[b]),
+                // This week so far, outlined as the weekly chart's is.
+                partial: period == HardSetPeriod.thisWeek,
                 // UX round 1's pictogram, the muscle lit as the thumbnails
                 // light it (the merge of main into ux1).
                 leading: MusclePictogram.muscles(
@@ -1344,8 +1371,8 @@ class _HardSetsBody extends StatelessWidget {
           // Hard sets can be fractions (a muscle an exercise also works
           // counts half), so the count is written out rather than plural().
           semanticsOf: (d) => d.value == 1
-              ? tr('{0}: 1 hard set, {1}', [d.label, d.note!.toLowerCase()])
-              : tr('{0}: {1} hard sets, {2}', [d.label, formatNumber(d.value), d.note!.toLowerCase()]),
+              ? tr('{0}: 1 hard set, {1}', [d.label, spoken[d.label]!])
+              : tr('{0}: {1} hard sets, {2}', [d.label, formatNumber(d.value), spoken[d.label]!]),
         ),
         const SizedBox(height: AppSpacing.sm),
         toggle,

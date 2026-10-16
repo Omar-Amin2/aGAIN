@@ -526,5 +526,13 @@
   "Reps × weight, added up over every working set (warm-ups left out; body weight not counted, as set in Settings › Body & health)": "التكرارات × الوزن، مجموعة عبر كل مجموعة أساسية (بدون الإحماء؛ ولا يُحسب وزن الجسم، كما ضُبط في الإعدادات › الجسم والصحة)",
   "All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health": "كل الأوقات، التكرارات × الوزن عبر كل مجموعة أساسية؛ ولا يُحسب وزن الجسم، كما ضُبط في الإعدادات › الجسم والصحة",
   "Your body weight isn't counted now: Settings › Body & health.": "وزن جسمك لا يُحسب الآن: الإعدادات › الجسم والصحة.",
-  "Finish your first workout to see weight lifted, personal records and estimated 1RM here.": "أنهِ أول تمرين لترى هنا الأوزان المرفوعة والأرقام القياسية وأقصى تكرار تقديري."
+  "Finish your first workout to see weight lifted, personal records and estimated 1RM here.": "أنهِ أول تمرين لترى هنا الأوزان المرفوعة والأرقام القياسية وأقصى تكرار تقديري.",
+  "{0} to go": "متبقٍ {0}",
+  "Target {0} met": "تحقق الهدف {0}",
+  "Target {0}": "الهدف {0}",
+  "target {0}, met": "الهدف {0}، تحقق",
+  "target {0}": "الهدف {0}",
+  "Weekly target for {0}": "الهدف الأسبوعي لـ{0}",
+  "Removed the target for {0}": "حُذف هدف {0}",
+  "Target options for {0}": "خيارات هدف {0}"
 }

@@ -90,14 +90,15 @@ void main() {
     expect(find.byType(InsightsPlusScreen), findsOneWidget);
     expect(find.textContaining('No lift has stalled'), findsOneWidget);
 
+    // A muscle with no sets starts at the band's low end.
     await tester.tap(find.text('Add a target'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Chest').last);
+    await tester.tap(find.text('Back').last);
     await tester.pumpAndSettle();
-    expect(app.training.setTargets, {MuscleBucket.chest: 10});
-    await tester.tap(find.byTooltip('More sets for Chest'));
+    expect(app.training.setTargets, {MuscleBucket.back: 10});
+    await tester.tap(find.byTooltip('More sets for Back'));
     await tester.pumpAndSettle();
-    expect(app.training.setTargets[MuscleBucket.chest], 11);
+    expect(app.training.setTargets[MuscleBucket.back], 11);
 
     await _scrollTo(tester, find.text('Custom chart'));
     expect(find.text('Est. 1RM, RPE-adjusted'), findsOneWidget);
@@ -110,6 +111,42 @@ void main() {
     await tester.tap(share);
     await tester.pumpAndSettle();
     expect(app.sharer.sharedText.single, contains('Logged with aGAIN'));
+  });
+
+  testWidgets("a target's menu sets any number and removes it with Undo; the minus stops at 1", (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 1));
+    await app.training.setSetTarget(MuscleBucket.calves, 2);
+    InsightsPlusScreen.push(tester.element(find.byType(Navigator).first));
+    await tester.pumpAndSettle();
+
+    final fewer = find.byTooltip('Fewer sets for Calves');
+    await tester.tap(fewer);
+    await tester.pumpAndSettle();
+    expect(app.training.setTargets[MuscleBucket.calves], 1);
+    expect(tester.widget<IconButton>(find.ancestor(of: fewer, matching: find.byType(IconButton))).onPressed, isNull,
+        reason: 'at 1 it no longer removes the target unasked');
+
+    await tester.tap(find.byTooltip('Target options for Calves'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '16');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(app.training.setTargets[MuscleBucket.calves], 16);
+
+    await tester.tap(find.byTooltip('Target options for Calves'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(app.training.setTargets, isEmpty);
+    expect(find.text('Removed the target for Calves'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.training.setTargets, {MuscleBucket.calves: 16}, reason: 'the same target back');
   });
 
   testWidgets('a free lifter who reaches the screen sees what it does, not their data', (tester) async {
