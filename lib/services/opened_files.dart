@@ -8,9 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../utils/csv.dart';
 import 'backup/backup_archive.dart';
 import 'backup/backup_format.dart';
 import 'document_picker.dart';
+import 'import/workout_csv_parser.dart';
 import 'routine_share.dart';
 import '../l10n/l10n.dart';
 
@@ -24,8 +26,9 @@ enum OpenedFileError {
 }
 
 /// A file another app opened in this one (P7): a `.wtroutine` or
-/// `.wtbackup` tapped in Files, Drive, Mail or a chat app (Android's
-/// `ACTION_VIEW` intent filters on `MainActivity`; iOS's document types in
+/// `.wtbackup` tapped in Files, Drive, Mail or a chat app, or a Strong or
+/// Hevy export shared to it (Android's `ACTION_VIEW` and `ACTION_SEND`
+/// intent filters on `OpenFileActivity`; iOS's document types in
 /// `Info.plist`). The platform copies it into the app's temporary folder
 /// ([path]) under the name the other app gave it ([name]), or says why it
 /// couldn't ([error]).
@@ -79,6 +82,11 @@ enum OpenedFileKind {
   /// A backup ([BackupFormat]).
   backup,
 
+  /// A Strong, Hevy or own CSV export, told by its header
+  /// ([WorkoutCsvParser.formatOf]), whatever its name: the import reads it.
+  /// Another CSV (a bank's) is [other].
+  workoutCsv,
+
   /// Anything else.
   other;
 
@@ -99,7 +107,17 @@ enum OpenedFileKind {
     if (BackupArchive.startsWithMarker(head)) return backup;
     final whole = (size ?? head.length) <= head.length && head.length <= sniffBytes;
     if (whole && _isRoutine(head)) return routine;
+    if (_isWorkoutCsv(head)) return workoutCsv;
     return other;
+  }
+
+  /// Whether [head]'s first line is a workout export's header. Only that
+  /// line is decoded: [head] may be a cut of a larger file.
+  static bool _isWorkoutCsv(Uint8List head) {
+    final text = utf8.decode(head.length > 4096 ? head.sublist(0, 4096) : head, allowMalformed: true);
+    final end = text.indexOf('\n');
+    final records = Csv.decode(end == -1 ? text : text.substring(0, end));
+    return records.isNotEmpty && WorkoutCsvParser.formatOf(records.first) != null;
   }
 
   /// UTF-8 text that names the routine format, or holds the message's

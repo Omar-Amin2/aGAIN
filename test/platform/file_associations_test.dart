@@ -62,12 +62,33 @@ void main() {
     test('and by the types they are shared as, where a chat app hides the name', () {
       final filters = viewFilters(activity('.OpenFileActivity').body);
       final byType = filters.where((f) => f.data.every((d) => d['pathPattern'] == null)).single;
-      expect(byType.data.map((d) => d['mimeType']).whereType<String>(),
-          unorderedEquals(['application/octet-stream', SharedRoutine.mimeType, BackupFormat.mimeType]));
+      // A CSV's too (F137): a Strong or Hevy export opens in the import.
+      expect(byType.data.map((d) => d['mimeType']).whereType<String>(), unorderedEquals([
+        'application/octet-stream', SharedRoutine.mimeType, BackupFormat.mimeType, 'text/csv',
+        'text/comma-separated-values',
+      ]));
       expect(byType.data.map((d) => d['scheme']).whereType<String>(), ['content']);
       for (final f in filters) {
         expect(f.categories, contains('android.intent.category.DEFAULT'), reason: 'implicit intents need it');
       }
+    });
+
+    test("Strong's and Hevy's share sheets list the app for a CSV, and the stream goes on as if opened",
+        () {
+      final body = activity('.OpenFileActivity').body;
+      final send = [
+        for (final f in RegExp(r'<intent-filter>(.*?)</intent-filter>', dotAll: true).allMatches(body))
+          if (f.group(1)!.contains('<action android:name="android.intent.action.SEND"/>')) f.group(1)!,
+      ].single;
+      expect(send, contains('android.intent.category.DEFAULT'));
+      expect(
+          [for (final d in RegExp(r'<data\b([^>]*)/>').allMatches(send)) _attributes(d.group(1)!)['mimeType']],
+          unorderedEquals(['text/csv', 'text/comma-separated-values']),
+          reason: 'not text/plain: every text file would list the app');
+      // Without this the share sheet would list the app and the tap do nothing.
+      expect(openFileActivity, contains('Intent.ACTION_SEND -> sharedStream(from)'));
+      expect(openFileActivity, contains('getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)'));
+      expect(openFileActivity, contains('Intent(Intent.ACTION_VIEW)'), reason: 'forwarded as a VIEW');
     });
 
     test('a file never starts a second MainActivity in the other app\'s task', () {
@@ -165,9 +186,12 @@ void main() {
       expect([for (final d in docs) d['LSItemContentTypes']], [
         ['com.againgym.app.routine'],
         ['com.againgym.app.backup'],
+        // A Strong or Hevy export (F137): offered, never claimed.
+        ['public.comma-separated-values-text'],
       ]);
       for (final d in docs) {
-        expect(d['LSHandlerRank'], 'Owner');
+        final csv = (d['LSItemContentTypes']! as List).contains('public.comma-separated-values-text');
+        expect(d['LSHandlerRank'], csv ? 'Alternate' : 'Owner', reason: 'ours are owned, CSV only offered');
         expect(d['CFBundleTypeRole'], 'Viewer');
       }
       expect(plist['LSSupportsOpeningDocumentsInPlace'], isFalse);

@@ -279,12 +279,15 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
 
   /// "Restore from a backup": a restore finishes onboarding (the backup's
   /// lifter is past it), so the questions and this page go too, before a
-  /// restore that couldn't finish says so (`openBackupScreen`).
-  Future<void> _restore() async {
+  /// restore that couldn't finish says so (`openBackupScreen`). The same
+  /// after a backup chosen on the import by mistake (`openWorkoutImport`).
+  Future<void> _restore() => openBackupScreen(context, restoreFirst: true, onRestored: _onRestored());
+
+  void Function(NavigatorState nav) _onRestored() {
     final training = context.read<TrainingProfile>();
-    await openBackupScreen(context, restoreFirst: true, onRestored: (nav) {
+    return (nav) {
       if (training.isOnboarded) nav.popUntil((r) => r.isFirst);
-    });
+    };
   }
 
   @override
@@ -423,7 +426,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       label: tr(kImportLabel),
       icon: Icons.upload_file_rounded,
       expand: true,
-      onPressed: _busy ? null : () => openWorkoutImport(context),
+      onPressed: _busy ? null : () => openWorkoutImport(context, onRestored: _onRestored()),
     ),
     const SizedBox(height: AppSpacing.md),
     Wrap(

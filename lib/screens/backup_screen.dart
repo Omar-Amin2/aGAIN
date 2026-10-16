@@ -11,6 +11,7 @@ import '../services/backup/backup_format.dart';
 import '../services/backup/backup_service.dart';
 import '../services/document_picker.dart';
 import '../services/file_sharer.dart';
+import '../services/opened_files.dart';
 import '../services/rest_alert_service.dart';
 import '../state/account_controller.dart';
 import '../state/body_store.dart';
@@ -28,6 +29,8 @@ import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/routine_share_sheets.dart';
+import 'import/workout_import_screen.dart' show openWorkoutImport;
 import '../l10n/l10n.dart';
 
 /// The line Welcome and onboarding's plan page use to offer a restore.
@@ -50,10 +53,17 @@ Future<void> openBackupScreen(BuildContext context,
     bool restoreFirst = false,
     void Function(NavigatorState nav)? onRestored}) async {
   final nav = Navigator.of(context);
-  final restored = await nav.push(MaterialPageRoute<_Restored>(
+  final result = await nav.push(MaterialPageRoute<Object>(
       builder: (_) => BackupScreen(
           file: file, safetyCopy: safetyCopy, restoreFirst: restoreFirst, offerGoBack: onRestored == null)));
-  if (restored == null) return;
+  // A workout export chosen here: the import, in this screen's place, with
+  // the same [onRestored] should a backup be chosen there in turn.
+  if (result is _ImportInstead) {
+    if (nav.mounted) await openWorkoutImport(nav.context, file: result.doc, onRestored: onRestored);
+    return;
+  }
+  if (result is! _Restored) return;
+  final restored = result;
   onRestored?.call(nav);
   final incomplete = restored.incomplete;
   if (incomplete == null || !nav.mounted) return;
@@ -72,6 +82,13 @@ Future<void> openBackupScreen(BuildContext context,
 class _Restored {
   const _Restored(this.incomplete);
   final String? incomplete;
+}
+
+/// What [BackupScreen] closes with when the file chosen was a workout
+/// export: [openBackupScreen] opens the import on it.
+class _ImportInstead {
+  const _ImportInstead(this.doc);
+  final PickedDocument doc;
 }
 
 /// "Last backup: Tue, Oct 6, 2026", or null before the first.
@@ -140,6 +157,10 @@ class _BackupScreenState extends State<BackupScreen> {
   /// another app), not of a safety or weekly copy on this phone: restoring
   /// it puts every workout here in a file (`BackupService.markCoveredByFile`).
   bool _fromOutsideFile = false;
+
+  /// The refused file is one the app opens elsewhere (a workout export, a
+  /// shared routine): the error offers the way there.
+  ({OpenedFileKind kind, PickedDocument doc})? _misfiled;
 
   /// The overview's error, scrolled to once shown: a file can be refused
   /// with the list scrolled anywhere (at 200% "Choose a backup file" sits
@@ -227,9 +248,11 @@ class _BackupScreenState extends State<BackupScreen> {
 
   /// Shows [error] where the lifter is: in the preview's bar, or in the
   /// overview's Restore card, scrolled into view.
-  void _showRestoreError(String error, {_Stage? stage}) {
+  void _showRestoreError(String error,
+      {_Stage? stage, ({OpenedFileKind kind, PickedDocument doc})? misfiled}) {
     setState(() {
       _restoreError = error;
+      _misfiled = misfiled;
       if (stage != null) _stage = stage;
     });
     if (_stage != _Stage.overview) return;
@@ -283,7 +306,19 @@ class _BackupScreenState extends State<BackupScreen> {
       });
     } on BackupException catch (e) {
       debugPrint('Backup rejected: $e');
-      if (mounted) _showRestoreError(e.message, stage: _Stage.overview);
+      if (!mounted) return;
+      // Told as an opened file is: an export or a routine is named, with
+      // the way to where it opens.
+      final kind = e is NotABackupException ? OpenedFileKind.of(name, bytes) : OpenedFileKind.other;
+      final elsewhere = kind == OpenedFileKind.workoutCsv || kind == OpenedFileKind.routine;
+      _showRestoreError(
+          switch (kind) {
+            OpenedFileKind.workoutCsv => tr('This is a workout export, not a backup.'),
+            OpenedFileKind.routine => tr('This is a shared routine, not a backup.'),
+            _ => e.message,
+          },
+          stage: _Stage.overview,
+          misfiled: elsewhere ? (kind: kind, doc: PickedDocument(name: name, bytes: bytes)) : null);
     } catch (e) {
       debugPrint('Backup check failed: $e');
       if (mounted) {
@@ -544,6 +579,19 @@ class _BackupScreenState extends State<BackupScreen> {
           if (_restoreError != null) ...[
             const SizedBox(height: AppSpacing.md),
             InlineError(_restoreError!, key: _restoreErrorKey),
+            if (_misfiled case final m?)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  icon: Icon(m.kind == OpenedFileKind.workoutCsv ? Icons.download_rounded : Icons.playlist_add_rounded,
+                      size: 20),
+                  label: Text(m.kind == OpenedFileKind.workoutCsv ? tr('Import it') : tr('Add it')),
+                  // The import takes this screen's place: no second pick.
+                  onPressed: () => m.kind == OpenedFileKind.workoutCsv
+                      ? Navigator.of(context).pop(_ImportInstead(m.doc))
+                      : showAddSharedRoutine(context, file: m.doc),
+                ),
+              ),
           ],
           const SizedBox(height: AppSpacing.lg),
           if (restoreFirst)

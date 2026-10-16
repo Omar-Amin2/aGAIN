@@ -569,5 +569,16 @@
   "Imported with a best guess ({0})": "استُورد بتخمين ({0})",
   "If one is wrong, undo the import and pick its match.": "إن كان أحدها خطأ، تراجع عن الاستيراد واختر مطابقته.",
   "Discard your matches?": "تجاهل المطابقات التي اخترتها؟",
-  "The exercise matches you changed ({0}) aren't saved until you import.": "مطابقات التمارين التي غيّرتها ({0}) لا تُحفظ حتى تستورد."
+  "The exercise matches you changed ({0}) aren't saved until you import.": "مطابقات التمارين التي غيّرتها ({0}) لا تُحفظ حتى تستورد.",
+  "{0} opens shared routines ({1}), backups ({2}) and Strong or Hevy exports (.csv). {3} is none of these.": "{0} يفتح الروتينات المشاركة ({1}) والنسخ الاحتياطية ({2}) وملفات التصدير من Strong أو Hevy ‏(.csv). {3} ليس أيًا منها.",
+  "The import opens once you finish or minimise this workout.": "يُفتح الاستيراد عندما تُنهي هذا التمرين أو تصغّره.",
+  "The import opens when you go back.": "يُفتح الاستيراد عند الرجوع.",
+  "This is an {0} backup, not a workout export.": "هذه نسخة احتياطية من {0}، وليست ملف تصدير تمارين.",
+  "This is a shared routine, not a workout export.": "هذا روتين مُشارك، وليس ملف تصدير تمارين.",
+  "Open Back up and restore": "افتح النسخ الاحتياطي والاستعادة",
+  "Add it": "أضفه",
+  "Save the file to your phone, or to Drive or iCloud. Or share it to {0} from Strong or Hevy.": "احفظ الملف على هاتفك، أو في Drive أو iCloud. أو شاركه إلى {0} من Strong أو Hevy.",
+  "This is a workout export, not a backup.": "هذا ملف تصدير تمارين، وليس نسخة احتياطية.",
+  "This is a shared routine, not a backup.": "هذا روتين مُشارك، وليس نسخة احتياطية.",
+  "Import it": "استورده"
 }

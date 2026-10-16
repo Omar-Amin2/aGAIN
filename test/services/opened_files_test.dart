@@ -80,6 +80,23 @@ void main() {
       expect(OpenedFileKind.of('document', _backupBytes(dir), size: 1 << 30), OpenedFileKind.backup);
     });
 
+    test('a Strong, Hevy or own export by its header, whatever its name; another CSV is other', () {
+      Uint8List text(String s) => Uint8List.fromList(utf8.encode(s));
+      for (final (name, header) in [
+        ('strong.csv', 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps\n2024-01-15 07:05:12,'),
+        ('workout_data.csv', '"title","start_time","end_time","exercise_title","set_type","weight_kg","reps"\n'),
+        ('aGAIN.csv', '\uFEFFworkout_id,workout_name,start_time,exercise_id,exercise_name\n'),
+        ('1234', 'Date;Workout Name;Exercise Name;Set Order;Weight;Reps\r\n'),
+      ]) {
+        expect(OpenedFileKind.of(name, text(header)), OpenedFileKind.workoutCsv, reason: name);
+      }
+      // A cut of a large export is told by its first line.
+      expect(OpenedFileKind.of('big.csv', text('Date,Exercise Name,Set Order\n2024'), size: 1 << 30),
+          OpenedFileKind.workoutCsv);
+      expect(OpenedFileKind.of('bank.csv', text('Date,Description,Amount\n2024-01-15,Coffee,-3.50\n')),
+          OpenedFileKind.other);
+    });
+
     test('anything else is neither', () {
       expect(OpenedFileKind.of('photo.jpg', Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0])), OpenedFileKind.other);
       expect(OpenedFileKind.of('data.json', Uint8List.fromList(utf8.encode('{"a": 1}'))), OpenedFileKind.other);

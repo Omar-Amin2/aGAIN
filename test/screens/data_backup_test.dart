@@ -490,6 +490,23 @@ void main() {
       expect((await tester.runAsync(app.backup.safetyCopies))!, isEmpty);
     });
 
+    testWidgets('a Strong export chosen here says so, and opens the import on it', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      app.picker.next = PickedDocument(
+          name: 'strong.csv',
+          bytes: Uint8List.fromList(utf8.encode('Date,Workout Name,Exercise Name,Set Order,Weight,Reps\n'
+              '2024-01-15 07:05:12,Legs,Squat (Barbell),1,100,5\n')));
+      await _openBackup(tester);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text('This is a workout export, not a backup.'), findsOneWidget);
+      await _tapRow(tester, 'Import it');
+      expect(find.byType(BackupScreen), findsNothing, reason: 'the import in its place');
+      expect(find.text('Strong export'), findsOneWidget, reason: 'read at once, no second pick');
+      expect(app.picker.picks, 1);
+    });
+
     testWidgets('the screen and the summary fit a 360 dp phone at text scale 1.3', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

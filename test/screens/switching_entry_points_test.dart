@@ -122,6 +122,27 @@ void main() {
       expect(app.routines.routines.single.name, 'Push');
     });
 
+    testWidgets("a backup chosen on the plan page's Import opens Back up and restore, and still leaves onboarding",
+        (tester) async {
+      final app = await pumpApp(tester, onboarded: false);
+      await _backupInPicker(tester, app);
+      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text("I'm experienced"));
+      await _tap(tester, find.text(kImportLabel));
+      await tester.tap(find.text('Choose CSV file'));
+      await tester.pumpAndSettle();
+      expect(find.text('This is an aGAIN backup, not a workout export.'), findsOneWidget);
+      // Checked with real file I/O: its spinner never settles on its own.
+      await tester.tap(find.text('Open Back up and restore'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      expect(find.byType(WorkoutImportScreen), findsNothing, reason: 'in its place, not over it');
+      await tester.tap(find.text('Restore'));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      expect(find.byType(PlanPreviewPage), findsNothing, reason: "the plan page's own leaving ran");
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(app.routines.routines.single.name, 'Push');
+    });
+
     testWidgets("from the plan page, a restore that couldn't finish still says so on the tabs",
         (tester) async {
       final app = await pumpApp(tester, onboarded: false);
