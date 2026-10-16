@@ -320,9 +320,10 @@ class _LanguageCard extends StatelessWidget {
       child: GlassSegmented<AppLanguage>(
         values: AppLanguage.values,
         selected: settings.language,
-        // Each language in its own words, so it can be found from either.
+        // Each language in its own words, so it can be found from either;
+        // the phone's (or tablet's) is "System", as Mode says.
         labelOf: (l) => switch (l) {
-          AppLanguage.system => tr('Phone'),
+          AppLanguage.system => tr('System'),
           AppLanguage.english => tr('English'),
           AppLanguage.arabic => 'العربية',
         },

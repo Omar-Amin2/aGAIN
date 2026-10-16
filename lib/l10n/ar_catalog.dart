@@ -909,6 +909,7 @@ const arCatalog = <String, String>{
   'Imported {0}': 'استُورد {0}',
   'Imported {0} of {1}…': 'استُورد {0} من {1}…',
   'In Strong or Hevy, export your workouts as a CSV file (you\'ll find it in that app\'s settings).': 'في Strong أو Hevy، صدّر تمارينك كملف CSV (ستجده في إعدادات ذلك التطبيق).',
+  'In pounds, dumbbells move 5 lb and machines and cables 10 lb.': 'بالرطل، الدمبل يتحرك 5 lb والأجهزة والكابلات 10 lb.',
   'In pounds, dumbbells move 5 lb and machines and cables 10 lb. Switch Settings to kilograms to change them.': 'بالرطل، الدمبل يتحرك 5 lb والأجهزة والكابلات 10 lb. حوّل الإعدادات إلى الكيلوجرام لتغييرها.',
   'In progress on another phone': 'جارٍ على هاتف آخر',
   'In range': 'ضمن النطاق',

@@ -145,6 +145,14 @@ void main() {
     // A RenderFlex overflow would have failed the test by now.
   });
 
+  testWidgets("Language's first choice is System, as Mode's is", (tester) async {
+    await pumpApp(tester);
+    await openSettingsGroup(tester, SettingsGroup.appearance);
+    await revealInSettings(tester, find.text('English'));
+    expect(find.text('System'), findsNWidgets(2), reason: 'Mode, then Language');
+    expect(find.text('Phone'), findsNothing, reason: 'wrong on a tablet, unclear in English');
+  });
+
   testWidgets("Welcome's Start training is on the first screen of a phone", (tester) async {
     await pumpApp(tester, onboarded: false);
     final button = tester.getRect(find.text('Start training'));

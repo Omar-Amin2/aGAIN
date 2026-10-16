@@ -676,6 +676,29 @@ void main() {
       await openTraining(tester);
       expect(find.byType(SegmentedButton<double>), findsNothing);
       expect(find.textContaining('In pounds, dumbbells move 5 lb'), findsOneWidget);
+      expect(find.textContaining('kilograms'), findsNothing, reason: 'no "switch the app to kg" advice');
+    });
+
+    testWidgets("equipment goes by the plans' names: segments when they fit, chips that wrap when they don't",
+        (tester) async {
+      final app = await pumpApp(tester);
+      await openTraining(tester);
+      for (final label in ['Full gym', 'Dumbbells', 'No equipment']) {
+        expect(segment<EquipmentAccess>(label), findsOneWidget, reason: label);
+      }
+      expect(find.text('None'), findsNothing, reason: 'read like "not set"');
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(find.byType(SegmentedButton<EquipmentAccess>), findsNothing, reason: '"No equipm…" at 200%');
+      final none = find.widgetWithText(ChoiceChip, 'No equipment');
+      await tester.ensureVisible(none);
+      await tester.pumpAndSettle();
+      await tester.tap(none);
+      await tester.pumpAndSettle();
+      expect(app.training.equipment, EquipmentAccess.none);
+      expect(tester.widget<ChoiceChip>(none).selected, isTrue);
     });
 
     testWidgets("rating follows the level until picked", (tester) async {

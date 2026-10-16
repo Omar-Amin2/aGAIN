@@ -578,16 +578,39 @@ class _HowYouTrain extends StatelessWidget {
           Text(tr('Equipment'), style: heading),
           Text(tr('Picks the plans and swaps that fit what you train with.'), style: caption),
           const SizedBox(height: AppSpacing.sm),
-          GlassSegmented<EquipmentAccess>(
-            values: EquipmentAccess.values,
-            selected: training.equipment,
-            labelOf: (e) => switch (e) {
-              EquipmentAccess.gym => tr('Gym'),
-              EquipmentAccess.dumbbells => tr('Dumbbells'),
-              EquipmentAccess.none => tr('None'),
-            },
-            onChanged: training.setEquipment,
-          ),
+          // The starter plans' names for them ("Full gym", not "Gym" beside
+          // the gyms above). Three segments when the longest fits; chips
+          // that wrap when it doesn't (a small phone, large text, Arabic),
+          // so none is cut to "No equipm…".
+          LayoutBuilder(builder: (context, c) {
+            final style = DefaultTextStyle.of(context).style.copyWith(fontWeight: FontWeight.w600);
+            var widest = 0.0;
+            for (final e in EquipmentAccess.values) {
+              final label = TextPainter(
+                text: TextSpan(text: e.label, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                maxLines: 1,
+              )..layout();
+              widest = math.max(widest, label.width);
+              label.dispose();
+            }
+            if (widest + AppSpacing.md <= (c.maxWidth - 8) / EquipmentAccess.values.length) {
+              return GlassSegmented<EquipmentAccess>(
+                values: EquipmentAccess.values,
+                selected: training.equipment,
+                labelOf: (e) => e.label,
+                onChanged: training.setEquipment,
+              );
+            }
+            return Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                for (final e in EquipmentAccess.values)
+                  GlassChip(label: e.label, selected: e == training.equipment, onTap: () => training.setEquipment(e)),
+              ],
+            );
+          }),
           const SizedBox(height: AppSpacing.lg),
           Text(tr('Weight steps'), style: heading),
           Text(tr('How far a suggested weight moves.'), style: caption),
@@ -607,8 +630,11 @@ class _HowYouTrain extends StatelessWidget {
               onChanged: training.setMachineStepKg,
             ),
           ] else
+            // Fixed in pounds, as §4.4's lb column has no choice (P5 p5a1);
+            // switching the whole app to kilograms for a step is advice
+            // nobody takes.
             Text(
-              tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb. Switch Settings to kilograms to change them.'),
+              tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb.'),
               style: context.secondaryText,
             ),
           // Beginners always get suggestions; for the other levels a

@@ -210,7 +210,7 @@ void main() {
         'Starter Full Body',
         'How it progresses',
         'Free, always',
-        'Weights in',
+        'Weight units',
         'Buzz me when rest is over',
         'Start Full Body A',
         "I'll start at the gym",
@@ -365,7 +365,7 @@ void main() {
       for (final text in ['Your log, your way', 'Start freeform workout', 'Create a routine', 'Browse starter plans']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      expect(find.text('Weights in'), findsOneWidget, reason: 'units always show');
+      expect(find.text('Weight units'), findsOneWidget, reason: 'units always show');
       _noPricing('the Experienced plan page');
       await _shot('13_plan_experienced');
 

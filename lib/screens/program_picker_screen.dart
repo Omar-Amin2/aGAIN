@@ -151,11 +151,7 @@ class _PlanTile extends StatelessWidget {
   final ProgramTemplate template;
   final bool showPro;
 
-  static String placeLabel(EquipmentAccess e) => switch (e) {
-    EquipmentAccess.gym => tr('Full gym'),
-    EquipmentAccess.dumbbells => tr('Dumbbells'),
-    EquipmentAccess.none => tr('No equipment'),
-  };
+  static String placeLabel(EquipmentAccess e) => e.label;
 
   @override
   Widget build(BuildContext context) {

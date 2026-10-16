@@ -184,7 +184,7 @@ void main() {
     for (final offer in ['Start freeform workout', 'Create a routine', 'Browse starter plans']) {
       expect(find.text(offer), findsOneWidget, reason: offer);
     }
-    expect(find.text('Weights in'), findsOneWidget, reason: 'units always show');
+    expect(find.text('Weight units'), findsOneWidget, reason: 'units always show');
 
     await tap(find.text('Start freeform workout'));
     // Nothing stands between the third tap and the workout (roadmap §4.5):
