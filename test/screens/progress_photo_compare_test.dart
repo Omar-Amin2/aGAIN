@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/progress_photo_compare_screen.dart';
@@ -143,6 +144,33 @@ void main() {
     await tester.tap(find.text('Side by side'));
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsNothing);
+  });
+
+  testWidgets('right to left (Arabic): the line, the tags and the slider mirror together', (tester) async {
+    await L10n.init();
+    addTearDown(L10n.reset);
+    final app = await _withPhotos(tester, prefs: {SettingsController.languageKey: AppLanguage.arabic.name});
+    final [newest, _, oldest] = _ids(app);
+    unawaited(openPhotoCompare(tester.element(find.byType(MainShell)), newest, oldest));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(CompareMode.slider.label));
+    await tester.pumpAndSettle();
+    final before = find.text(tr('Before')), after = find.text(tr('After'));
+    // On the picture first, then the captions under the slider.
+    double x(Finder f) => tester.getCenter(f).dx;
+    expect(x(before.first), greaterThan(x(after.first)), reason: 'Before on the right, as side by side has it');
+    expect(x(before.last), greaterThan(x(after.last)), reason: 'each tag over its caption');
+
+    // A tap a quarter from the left is three quarters from the start.
+    final frame = find.ancestor(of: after.first, matching: find.byType(GestureDetector)).first;
+    final box = tester.getRect(frame);
+    await tester.tapAt(Offset(box.left + box.width * 0.25, box.center.dy));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(find.byType(Slider)).value, closeTo(0.75, 0.02));
+    // The slider's thumb grows to the left too: dragged left, all before.
+    await tester.drag(find.byType(Slider), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 1);
   });
 
   testWidgets('a photo logged with a weigh-in shows that one, in lb when Settings says so',
