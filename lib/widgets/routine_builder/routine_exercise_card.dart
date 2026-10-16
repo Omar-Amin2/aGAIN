@@ -434,8 +434,13 @@ class RoutineExerciseCard extends StatelessWidget {
         await _editRange(context);
       case RepsTyped():
         await _typeReps(context, advanced: advanced);
-      case RepsShowAdvanced():
+      // The builder stays open underneath, edits and all; with ranges on,
+      // the sheet opens again with them.
+      case RepsOpenSettings():
         await openTrainingSettings(context, focus: Feature.builderAdvanced);
+        if (context.mounted && context.featureNow(Feature.builderAdvanced)) {
+          await _editReps(context, advanced: true);
+        }
       case null:
         break;
     }

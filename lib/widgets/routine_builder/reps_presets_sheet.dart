@@ -45,17 +45,18 @@ class RepsOtherRange extends RepsPick {
   const RepsOtherRange();
 }
 
-/// A Beginner's "Change in Training settings": Training, on Advanced
-/// targets, once the sheet has closed.
-class RepsShowAdvanced extends RepsPick {
-  const RepsShowAdvanced();
+/// "Change in Training settings", under the line saying where ranges are:
+/// Training settings on Advanced targets, the builder kept underneath.
+class RepsOpenSettings extends RepsPick {
+  const RepsOpenSettings();
 }
 
 /// The routine editor's reps (owner, 12 Oct): the common counts, ranges
 /// and schemes a tap away ([repCounts], [repRanges], [repSchemes]), set by
 /// set, or a number typed. Ranges, schemes with a range and plans set by
 /// set are the editor's advanced targets: without [advanced] they are left
-/// out and a line says where they are.
+/// out, and a line says where they are with the way there, as the builder's
+/// other hidden-feature notes have it.
 Future<RepsPick?> showRepsPresetSheet(
   BuildContext context, {
   required String title,
@@ -179,7 +180,7 @@ class RepsPresetSheet extends StatelessWidget {
             row(tr('Different reps each set'), tr('Set each working set on its own, like 10, 8, 6'),
                 () => pick(const RepsPerSet()), icon: Icons.format_list_numbered_rounded),
           row(tr('Type a number'), tr('Any count from 1 to 999'), () => pick(const RepsTyped()), icon: Icons.dialpad_rounded),
-          if (!advanced) ...[
+          if (!advanced)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Text(
@@ -187,22 +188,20 @@ class RepsPresetSheet extends StatelessWidget {
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
             ),
-            // The sheet closes first ([RepsShowAdvanced]): Training opened
-            // over it would come back to a sheet that still hides them.
+          if (!advanced)
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: Semantics(
                 button: true,
-                label: tr('Turn on Advanced targets in Training settings'),
-                onTap: () => pick(const RepsShowAdvanced()),
+                label: tr('Change rep ranges in Training settings'),
+                onTap: () => pick(const RepsOpenSettings()),
                 excludeSemantics: true,
                 child: TextButton(
-                  onPressed: () => pick(const RepsShowAdvanced()),
+                  onPressed: () => pick(const RepsOpenSettings()),
                   child: Text(tr('Change in Training settings')),
                 ),
               ),
             ),
-          ],
         ],
       ),
     );

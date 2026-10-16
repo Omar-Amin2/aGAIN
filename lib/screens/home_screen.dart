@@ -67,40 +67,22 @@ class _HomeScreenState extends State<HomeScreen> {
   /// or starting (or ending) a program, brings the rotation back. A new
   /// program then starts on its first day, as its start said (the merge's
   /// review: a pick from before it had kept Up next on another day).
+  /// The Routines tab marks the same one ([offeredNext]).
   NextWorkout? _upNext(RoutineStore routines, HistoryStore history, Set<String> withExercises) {
     final store = context.read<SettingsController>().upNextPick;
     final pick = store.read();
-    if (pick != null) {
-      final picked = routines.find(pick.routineId);
-      if (picked != null &&
-          withExercises.contains(picked.id) &&
-          pick.programId == routines.activeProgram?.id &&
-          pick.afterSessionId == history.sessions.firstOrNull?.id) {
-        return NextWorkout(
-          routine: picked,
-          lastDone: NextWorkout.lastDoneByRoutine(history.sessions)[picked.id],
-        );
-      }
-      // Moved on (another workout, another program, the routine gone or
-      // emptied): the pick goes for good, so undoing that doesn't bring it
-      // back either.
-      store.clear();
-    }
-    return _suggested(routines, history, withExercises);
+    // Moved on (another workout, another program, the routine gone or
+    // emptied): the pick goes for good, so undoing that doesn't bring it
+    // back either.
+    if (pick != null && !pick.holds(routines, history, withExercises)) store.clear();
+    return offeredNext(routines, history, withExercises, pick: pick);
   }
 
   /// What Up next is with no pick: the running program's next day, or the
   /// routine in rotation. Nothing but the answer, so the Change sheet can
   /// ask too.
   NextWorkout? _suggested(RoutineStore routines, HistoryStore history, Set<String> withExercises) =>
-      NextWorkout.resolve(
-        routines: routines.routines,
-        withExercises: withExercises,
-        sessions: history.sessions,
-        now: DateTime.now(),
-        activeProgramId: routines.activeProgram?.id,
-        programStartedAt: routines.activeProgram?.startedAt,
-      );
+      offeredNext(routines, history, withExercises);
 
   Future<void> _change(Routine current, Set<String> withExercises) async {
     final routines = context.read<RoutineStore>();

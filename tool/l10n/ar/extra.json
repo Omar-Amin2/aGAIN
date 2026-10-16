@@ -757,5 +757,7 @@
   "The AI's plan has a mistake the app can't read. Ask it to write the code again, as the prompt shows.": "في خطة الذكاء الاصطناعي خطأ لا يستطيع التطبيق قراءته. اطلب منه كتابة الكود مرة أخرى، كما يوضح الطلب.",
   "When it writes the plan, copy its whole answer": "عندما يكتب الخطة، انسخ إجابته كاملة",
   "Its first replies are usually questions. Come back with the one that has the routines; you see every routine before anything is added.": "ردوده الأولى عادةً أسئلة. ارجع بالرد الذي فيه الروتينات؛ سترى كل روتين قبل إضافة أي شيء.",
-  "Subscribed while signed in? Sign in to get Pro back.": "اشتركت وأنت مسجّل الدخول؟ سجّل الدخول لاستعادة Pro."
+  "Subscribed while signed in? Sign in to get Pro back.": "اشتركت وأنت مسجّل الدخول؟ سجّل الدخول لاستعادة Pro.",
+  "{0} (copy)": "{0} (نسخة)",
+  "Saved \"{0}\" in {1}.": "حُفظ \"{0}\" في {1}."
 }

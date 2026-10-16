@@ -6,6 +6,7 @@ import '../db/repositories/routine_repository.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
+import '../l10n/l10n.dart';
 
 /// The lifter's routines with their items, and the programs whose days some
 /// of them are. One store for both, since a program's days are routines: a
@@ -343,14 +344,15 @@ class RoutineStore extends ChangeNotifier {
   }
 
   /// Saves a copy of [routine], with its exercises and targets, right
-  /// after it in the list, named "[routine] (copy)", in the same folder.
+  /// after it in the list, named "[routine] (copy)" (in the lifter's
+  /// language), in the same folder.
   /// The copy is the lifter's own even when [routine] is a program day (and
   /// then in no folder). Returns the copy.
   Future<Routine> duplicate(Routine routine, {DateTime? now}) async {
     const uuid = Uuid();
     final copy = Routine(
       id: uuid.v4(),
-      name: '${routine.name} (copy)',
+      name: tr('{0} (copy)', [routine.name]),
       createdAt: now ?? DateTime.now(),
       folder: routine.programId == null ? routine.folder : null,
     );
