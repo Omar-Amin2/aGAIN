@@ -477,6 +477,29 @@ void main() {
       expect(rows(c, e).last, (10, 50.0), reason: "today's 50 carries on; Easy adds nothing now");
     });
 
+    test('the reps done set by hand leave it going: Hard and short steps the weight down (F228)', () async {
+      final c = await start([legPress]);
+      final e = c.exercises.single;
+      c.updateDraft(e, reps: 8);
+      expect(e.progression!.calibrating, isTrue, reason: 'a weight stops it, the reps done do not');
+      c.ratePending(e, c.currentRowOf(e), effort: Effort.hard);
+      final first = await log(c, e);
+      expect((first.actualReps, first.actualWeight), (8, 40.0));
+      expect(e.progression!.calibrating, isTrue);
+      expect(rows(c, e).skip(1), [(10, 35.0), (10, 35.0)], reason: 'a step off, still aiming for 10');
+    });
+
+    test("the next set's reps set by hand keep their reps, and the weight still follows the ratings",
+        () async {
+      final c = await start([legPress]);
+      final e = c.exercises.single;
+      await log(c, e);
+      c.updateDraft(e, reps: 12);
+      await c.rateLastSet(e, null, effort: Effort.easy);
+      expect(rows(c, e).skip(1), [(12, 45.0), (10, 45.0)]);
+      expect(c.draftOf(e).weightKg, 45, reason: 'the dock too');
+    });
+
     test('a warm-up set by hand leaves it going', () async {
       final c = await start([legPress.copyWith(warmupSets: 1)]);
       final e = c.exercises.single;

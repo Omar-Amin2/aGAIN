@@ -245,10 +245,12 @@ void main() {
         prefs: {'training.level': 'beginner'},
         items: [eightSquats, twoExercises.last],
         beforeStart: squatHistory);
-    expect(find.text('↑ 5 kg · Why?'), findsOneWidget, reason: 'the whole chip, "Why?" too');
+    // Beside "Not today", wider than "Undo" was (F233), it takes its two
+    // lines: the whole chip, "Why?" too.
+    expect(find.text('↑ 5 kg\nWhy?'), findsOneWidget, reason: 'the whole chip, "Why?" too');
     expectOnScreen(tester, find.text('Brace, sit down between your heels, then drive up.'), 'the cue');
     expect(rowsInView(tester), greaterThanOrEqualTo(5), reason: 'idle');
-    expectOnScreen(tester, find.text('Undo'), 'Undo');
+    expectOnScreen(tester, find.text('Not today'), 'Not today');
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
     expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'resting');
@@ -539,7 +541,7 @@ void main() {
           ))
           .ignore();
       await tester.pumpAndSettle();
-      expect(find.text(level == ExperienceLevel.beginner ? 'Undo' : 'Use'), findsOneWidget);
+      expect(find.text(level == ExperienceLevel.beginner ? 'Not today' : 'Use'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'^Form tip: ')), findsWidgets);
       final list = tester.state<ScrollableState>(
           find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)));

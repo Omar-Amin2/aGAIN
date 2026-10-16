@@ -37,8 +37,10 @@ class Calibration {
   /// edit stops it: the sets still to do start from what it had found.
   final double? weightKg;
 
-  /// The lifter changed a draft by hand: their numbers rule from then on,
-  /// and ratings no longer move the drafts.
+  /// The lifter set a working draft's weight by hand: their numbers rule
+  /// from then on, and ratings no longer move the drafts. Reps, a time or a
+  /// distance changed by hand don't stop it (F228): "Hard, and short of the
+  /// reps" is how it steps down.
   final bool stopped;
 
   @override
@@ -84,8 +86,8 @@ class ExercisePlan {
   /// Undo: the drafts go back to last time's numbers (plain prefill).
   ExercisePlan undo() => _copy(applied: false);
 
-  /// The lifter changed one of this exercise's drafts by hand: calibration
-  /// stops, so their numbers lead. The weight it had found stays the
+  /// The lifter set one of this exercise's working weights by hand:
+  /// calibration stops, so their numbers lead. The weight it had found stays the
   /// starting point of the sets still to do (it doesn't fall back to the
   /// routine's), which today's sets then move as prefill does.
   ExercisePlan edited() => calibrating
@@ -270,8 +272,12 @@ abstract final class SessionPlanner {
     final calibrated = plan != null && plan.calibrating ? plan.calibration!.weightKg : null;
     if (calibrated != null && work) {
       final base = seed(previous, target, prefillFrom);
-      if (base.source == PrefillSource.userEdit || base.source == PrefillSource.otherSide) {
-        return base;
+      if (base.source == PrefillSource.otherSide) return base;
+      // Reps (or a time) set by hand stay; the weight follows the ratings,
+      // since one set by hand would have stopped calibrating (F228).
+      if (base.source == PrefillSource.userEdit) {
+        return DraftSeed(
+            reps: base.reps, weightKg: calibrated, seconds: base.seconds, metres: base.metres, source: base.source);
       }
       // The plan's reps at the new weight: a set short of them, or past
       // them, doesn't move the target the weight is being found for.

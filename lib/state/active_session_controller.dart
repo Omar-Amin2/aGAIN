@@ -1950,8 +1950,10 @@ class ActiveSessionController extends ChangeNotifier {
         : plan.rated(rated, rated.effort!, exercise: e.exercise, settings: _progression);
   }
 
-  /// The lifter set a value on [e]'s working row [row] by hand: their
-  /// numbers lead from now on, so calibration stops (§4.8).
+  /// The lifter set the weight of [e]'s working row [row] by hand: their
+  /// numbers lead from now on, so calibration stops (§4.8). Reps, a time or
+  /// a distance set by hand don't: logging the reps done is how a Hard set
+  /// short of them steps the weight down (F228; it was any value, p5b2).
   void _editedByHand(SessionExercise e, SetRowKey row) {
     if (!e.typeOf(row.setNumber).countsTowardTarget) return;
     final before = e.progression;
@@ -3061,8 +3063,9 @@ class ActiveSessionController extends ChangeNotifier {
       // A value typed for a row that is no longer current (the dialog was
       // open while the focus moved): it still goes to that row.
       if (e.isLogged(row)) return;
-      e._edits[row] = values(rowValues(e, row, exercise: exercise));
-      _editedByHand(e, row);
+      final shown = rowValues(e, row, exercise: exercise);
+      e._edits[row] = values(shown);
+      if (_weightMoved(weight, shown)) _editedByHand(e, row);
       _changed([e]);
       return;
     }
@@ -3071,9 +3074,10 @@ class ActiveSessionController extends ChangeNotifier {
     // isn't current: an untouched row's fallback seed is read live (the
     // level's, which can change mid-workout), so the draft filled in at the
     // last reseed may be behind what the dock shows.
-    final next = values(rowValues(e, current, exercise: exercise));
+    final shown = rowValues(e, current, exercise: exercise);
+    final next = values(shown);
     e._edits[current] = next;
-    _editedByHand(e, current);
+    if (_weightMoved(weight, shown)) _editedByHand(e, current);
     e
       ..draftReps = next.reps
       ..draftWeight = next.weightKg
@@ -3081,17 +3085,23 @@ class ActiveSessionController extends ChangeNotifier {
     _changed([e]);
   }
 
+  /// Whether [weight], set by hand, differs from the [shown] row's: what
+  /// stops calibration ([_editedByHand]).
+  static bool _weightMoved(double? weight, DraftSeed shown) =>
+      weight != null && (weight - shown.weightKg).abs() > 1e-9;
+
   /// Copies last time's set ([entry], the PREVIOUS cell) into [row] and
   /// makes it current.
   void copyToRow(SessionExercise e, SetRowKey row, SetEntry entry, {Exercise? exercise}) {
     if (e.isLogged(row)) return;
+    final moved = _weightMoved(entry.actualWeight, rowValues(e, row, exercise: exercise));
     e._edits[row] = (
       reps: entry.actualReps,
       weightKg: entry.actualWeight,
       seconds: entry.durationSeconds ?? 0,
       metres: entry.distanceM ?? 0,
     );
-    _editedByHand(e, row);
+    if (moved) _editedByHand(e, row);
     focusRow(e, row, exercise: exercise);
   }
 
@@ -3699,6 +3709,13 @@ class ActiveSessionController extends ChangeNotifier {
     final logged = [for (final s in e.sets) if (s.setNumber == setNumber) s];
     e.plan[setNumber - 1] = type;
     e._planIsFallback = false;
+    // A warm-up made a working set keeps a weight that may have been set by
+    // hand, which calibration would then overwrite: it stops instead.
+    if (!oldPlan.countsTowardTarget && type.countsTowardTarget && logged.isEmpty) {
+      for (final row in [...e._edits.keys.where((r) => r.setNumber == setNumber)]) {
+        _editedByHand(e, row);
+      }
+    }
     for (final s in logged) {
       _replace(e, s.id, (x) => x.copyWith(setType: type));
     }

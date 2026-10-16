@@ -150,7 +150,7 @@ class PlanChoice {
   /// they were done under the other plan (the first so many by log time).
   final int? logsBefore;
 
-  /// A value set by hand on a working row stopped calibration (§4.8), at
+  /// A weight set by hand on a working row stopped calibration (§4.8), at
   /// [calibrationKg], the weight it had found (null: none yet).
   final bool calibrationStopped;
   final double? calibrationKg;

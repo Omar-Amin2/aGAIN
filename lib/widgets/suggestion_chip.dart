@@ -104,10 +104,12 @@ class SuggestionCopy {
   /// What a screen reader says for the button: "Use 62.5 kg × 8".
   final String? actionSpoken;
 
-  /// The button's label.
+  /// The button's label. An applied plan's is "Not today", the word the
+  /// Why? sheet turns it down with: a Beginner's plan was applied for them,
+  /// and "Undo" beside it read as undoing the set just logged (F233).
   String? get actionLabel => switch (action) {
         SuggestionAction.use => tr('Use'),
-        SuggestionAction.undo => tr('Undo'),
+        SuggestionAction.undo => tr('Not today'),
         null => null,
       };
 
@@ -150,14 +152,19 @@ class SuggestionCopy {
         actionSpoken: tr('Use {0} for {1}', [tryText.plan, exercise.displayName]),
       );
     }
+    final toggles = plan.applied && state.canToggle;
+    // A hold whose rows differ from last time (its short set brought up to
+    // the reps) says what they are, so "Not today" beside it says what it
+    // would change; with no button, "Same weight" is all there is to say.
+    final shown = same && toggles ? tryText.plan : change;
     return SuggestionCopy(
-      text: tr('{0} · Why?', [change]),
-      short: _shortChange(s, unit),
-      stacked: tr('{0}\nWhy?', [change]),
+      text: tr('{0} · Why?', [shown]),
+      short: same && toggles ? tryText.plan : _shortChange(s, unit),
+      stacked: tr('{0}\nWhy?', [shown]),
       spoken: tr('Today {0}{1}. {2}', [tryText.plan, same ? '' : ', ${_spokenChange(s, unit)}', why]),
       icon: icon,
-      action: plan.applied && state.canToggle ? SuggestionAction.undo : null,
-      actionSpoken: tr('Undo: {0} back to last time', [exercise.displayName]),
+      action: toggles ? SuggestionAction.undo : null,
+      actionSpoken: tr('Not today: {0} back to last time\'s numbers', [exercise.displayName]),
     );
   }
 
