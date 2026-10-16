@@ -112,13 +112,14 @@ Future<bool> confirmEndProgram(BuildContext context, Program program) async {
   final ok = await confirmDialog(
     context,
     title: tr('End {0}?', [program.name]),
-    message: tr('{0} in your routines, and Up next goes back to your own. Your history doesn\'t change.', [days == 1 ? 'Its workout stays' : 'Its $days workouts stay']),
+    message: tr('{0} in your routines, and Up next goes back to your own. Your history doesn\'t change.',
+        [days == 1 ? tr('Its workout stays') : tr('Its {0} stay', [plural(days, 'workout')])]),
     confirmLabel: tr('End program'),
   );
   if (!ok || !context.mounted) return false;
   try {
     await routines.endProgram(program.id);
-    showUndoSnack(messenger, '${program.name} ended.',
+    showUndoSnack(messenger, tr('{0} ended.', [program.name]),
         undo: () => routines.resumeProgram(program.id),
         failed: tr('Couldn\'t start {0} again. Try again.', [program.name]));
     return true;
@@ -187,15 +188,22 @@ Future<bool> confirmDeleteProgram(BuildContext context, Program program,
     builder: (_) => DeleteProgramSheet(program: program),
   );
   if (withRoutines == null) return false;
+  // Kept days go back to the folders they name, the others to My routines.
+  final filed = routines.routinesIn(program.id).any((r) => r.folder != null);
   try {
     final removed = await routines.deleteProgram(program.id, withRoutines: withRoutines);
     await history.reread(removed.sessions.keys);
     final count = removed.routines.length;
+    final mine = tr(RoutineSection.mineTitle);
     showUndoSnack(
       m,
       withRoutines && count > 0
-          ? tr('Deleted {0} and {1}.', [program.name, count == 1 ? 'its routine' : 'its $count routines'])
-          : tr('Deleted {0}. Its routines are in {1}.', [program.name, tr(RoutineSection.mineTitle)]),
+          ? count == 1
+              ? tr('Deleted {0} and its routine.', [program.name])
+              : tr('Deleted {0} and its {1}.', [program.name, plural(count, 'routine')])
+          : filed
+              ? tr('Deleted {0}. Its routines are yours now, each in its folder or {1}.', [program.name, mine])
+              : tr('Deleted {0}. Its routines are in {1}.', [program.name, mine]),
       undo: () async {
         await routines.restore(removed);
         await history.reread(removed.sessions.keys);
@@ -256,7 +264,8 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
                     title: Text(tr('Keep its routines in {0}', [tr(RoutineSection.mineTitle)])),
                     subtitle: Text(n == 0
                         ? tr('It has no routines left.')
-                        : tr('{0}, to start or edit like any other.', [n == 1 ? 'Its routine stays' : 'Its $n routines stay'])),
+                        : tr('{0}, to start or edit like any other.',
+                            [n == 1 ? tr('Its routine stays') : tr('Its {0} stay', [plural(n, 'routine')])])),
                   ),
                   RadioListTile<bool>.adaptive(
                     value: true,
@@ -451,7 +460,8 @@ class ProgramDetailsSheet extends StatelessWidget {
           Text(
             archived == null
                 ? tr('Up next rotates through these in order. Edit them like any routine.')
-                : tr('These are your routines now. Edit, start or delete them like any other.'),
+                // Not filed or picked by Up next while it is there.
+                : tr('Start or edit them here; Start again picks up where you left off. To file one in a folder, use its ⋯ › Move to folder, which takes it out of the program.'),
             style: context.secondaryText,
           ),
           const SizedBox(height: AppSpacing.md),

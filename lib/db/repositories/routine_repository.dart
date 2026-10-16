@@ -136,8 +136,11 @@ class RoutineRepository {
   /// does, in one transaction: a routine dropped into a folder lands where
   /// it was dropped, or nothing changes. A blank [folder] throws an
   /// [ArgumentError] before anything is written (the column's CHECK).
-  /// Returns how many routines it filed; unknown ids are ignored.
-  Future<int> setFolder(Iterable<String> ids, String? folder, {List<String>? order}) {
+  /// Returns how many routines it filed; unknown ids are ignored. Those in
+  /// [leaving] (days of an ended program, filed from their ⋯) leave their
+  /// program in the same write, the lifter's own from then on.
+  Future<int> setFolder(Iterable<String> ids, String? folder,
+      {List<String>? order, Set<String> leaving = const {}}) {
     if (folder != null && folder.replaceAll(' ', '').isEmpty) {
       throw ArgumentError.value(folder, 'folder', 'blank');
     }
@@ -145,10 +148,31 @@ class RoutineRepository {
     return _db.transaction((txn) async {
       var count = 0;
       for (final id in list) {
-        count += await txn.update(routines, {'folder': folder}, where: 'id = ?', whereArgs: [id]);
+        count += await txn.update(
+            routines,
+            {
+              'folder': folder,
+              if (leaving.contains(id)) ...{'program_id': null, 'program_day': null},
+            },
+            where: 'id = ?',
+            whereArgs: [id]);
       }
       if (order != null) await _reorder(txn, order);
       return count;
+    });
+  }
+
+  /// Puts routines [days] back in their programs, at their days and in
+  /// their folders, as [setFolder]'s [leaving] took them out (that move's
+  /// Undo); with [order] the list in that order too. One transaction.
+  Future<void> rejoinPrograms(Map<String, ({String programId, int? day, String? folder})> days,
+      {List<String>? order}) {
+    return _db.transaction((txn) async {
+      for (final MapEntry(key: id, value: d) in days.entries) {
+        await txn.update(routines, {'program_id': d.programId, 'program_day': d.day, 'folder': d.folder},
+            where: 'id = ?', whereArgs: [id]);
+      }
+      if (order != null) await _reorder(txn, order);
     });
   }
 

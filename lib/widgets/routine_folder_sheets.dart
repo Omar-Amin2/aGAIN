@@ -71,7 +71,7 @@ Future<void> showMoveToFolderSheet(BuildContext context, Routine routine) async 
   if (pick.isNew) {
     final folders = _folders(context);
     // Any of the lifter's routines may be ticked in the sheet.
-    final before = folders.snapshot([for (final r in folders.movable) r.id]);
+    final before = folders.snapshot([routine.id, for (final r in folders.movable) r.id]);
     final made = await showNewFolderSheet(context, moving: {routine.id});
     if (made == null) return;
     // The lifter may have unticked it, or ticked others too.
@@ -91,6 +91,9 @@ Future<void> showMoveToFolderSheet(BuildContext context, Routine routine) async 
           folders: {
             for (final id in made.moved)
               if (before.folders.containsKey(id)) id: before.folders[id],
+          },
+          days: {
+            for (final id in made.moved) id: ?before.days[id],
           },
           order: before.order,
         ));
@@ -293,7 +296,12 @@ class _NewFolderSheetState extends State<_NewFolderSheet> {
     final folders = _folders(context);
     context.watch<RoutineStore>();
     final problem = folders.problem(_name.text);
-    final movable = folders.movable;
+    // An ended program's day it was opened for shows too.
+    final movable = [
+      for (final id in widget.moving)
+        if (folders.routines.find(id) case final r? when folders.routines.isEndedDay(r)) r,
+      ...folders.movable,
+    ];
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -622,7 +630,10 @@ class _MoveToFolderSheet extends StatelessWidget {
     final p = context.palette;
     final store = context.watch<RoutineStore>();
     final folders = _folders(context);
-    final current = store.find(routine.id)?.folder ?? routine.folder;
+    // A day of an ended program is in no folder yet: filing it takes it out.
+    final day = store.find(routine.id) ?? routine;
+    final leaves = store.isEndedDay(day) ? store.findProgram(day.programId) : null;
+    final current = leaves != null ? null : day.folder;
     String count(String? folder) => plural(store.routinesInFolder(folder).length, 'routine');
     Widget row(IconData icon, String title, String? subtitle, _Destination to) => ListTile(
           contentPadding: EdgeInsets.zero,
@@ -645,9 +656,13 @@ class _MoveToFolderSheet extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(tr('Now in {0}.', [current ?? tr(RoutineSection.mineTitle)]), style: context.secondaryText),
+            Text(
+                leaves != null
+                    ? tr('It leaves {0}. Start again won\'t include it.', [leaves.name])
+                    : tr('Now in {0}.', [current ?? tr(RoutineSection.mineTitle)]),
+                style: context.secondaryText),
             const SizedBox(height: AppSpacing.sm),
-            if (current != null)
+            if (current != null || leaves != null)
               row(Icons.folder_off_outlined, tr(RoutineSection.mineTitle), count(null),
                   const _Destination.folder(null)),
             for (final name in folders.names)

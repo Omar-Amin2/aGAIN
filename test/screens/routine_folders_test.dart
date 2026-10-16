@@ -300,6 +300,31 @@ void main() {
     expect(find.text('Move to folder'), findsNothing);
   });
 
+  testWidgets("an ended program's day: Move to folder takes it out of the program; Undo puts it back at its day",
+      (tester) async {
+    final app = await pumpApp(tester, size: tallPhone);
+    await fill(app);
+    final program = await app.routines.createProgram('Split', ['push', 'pull', 'legs']);
+    await app.routines.endProgram(program.id);
+    await openRoutinesTab(tester);
+    // Its section is collapsed once ended.
+    await tap(tester, find.textContaining('Split ·'));
+    await routineMenu(tester, 'Pull', 'Move to folder');
+    expect(find.text("It leaves Split. Start again won't include it."), findsOneWidget);
+    await tap(tester, find.widgetWithText(ListTile, 'Summer'));
+    expect(find.text('Moved Pull to Summer.'), findsOneWidget);
+    final pull = app.routines.find('pull')!;
+    expect([pull.programId, pull.programDay, pull.folder], [null, null, 'Summer']);
+    expect(app.routines.isOwn(pull), isTrue);
+    expect(app.routines.routinesIn(program.id).map((r) => r.id), ['push', 'legs']);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    final back = app.routines.find('pull')!;
+    expect([back.programId, back.programDay], [program.id, 1]);
+    expect(app.routines.routinesIn(program.id).map((r) => r.id), ['push', 'pull', 'legs']);
+  });
+
   group("Hevy's long-press drag into another folder", () {
     testWidgets('onto a folder\'s header: it lights up, and the routine goes first in it',
         (tester) async {

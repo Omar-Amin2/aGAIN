@@ -1288,7 +1288,8 @@ enum _RoutineAction { edit, rename, duplicate, share, move, delete }
 /// A routine as Hevy lays it out: name, when it was last done, its
 /// exercises, and a full-width Start. Tap to edit; drag to reorder (or into
 /// another folder); swipe left to delete; ⋯ for Edit, Rename, Duplicate,
-/// Share, Move to folder (the lifter's own routines) and Delete. Delete
+/// Share, Move to folder (the lifter's own routines, and an ended program's
+/// days, which it takes out of the program) and Delete. Delete
 /// asks nothing: its workouts stay, and the snackbar's Undo brings the
 /// routine back as it was. The one Home's Up next offers says "Up next"
 /// over its name, as Home's card does: starting another day of a program
@@ -1425,8 +1426,9 @@ class _RoutineCard extends StatelessWidget {
                   // A routine with no exercises has nothing to share.
                   if (items > 0)
                     PopupMenuItem(value: _RoutineAction.share, child: Text(tr('Share'))),
-                  // A program's day stays with its program.
-                  if (store.isOwn(routine))
+                  // A running program's day stays with it; an ended one's
+                  // leaves it to be filed.
+                  if (store.isOwn(routine) || store.isEndedDay(routine))
                     PopupMenuItem(value: _RoutineAction.move, child: Text(tr('Move to folder'))),
                   PopupMenuItem(
                     value: _RoutineAction.delete,
