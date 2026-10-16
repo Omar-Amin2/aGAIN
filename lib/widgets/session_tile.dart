@@ -36,6 +36,7 @@ import 'common.dart';
 import 'effort_picker.dart';
 import 'exercise_details_sheet.dart' show openExerciseDetail;
 import 'glass.dart';
+import 'rename_sheet.dart';
 import 'save_as_routine.dart';
 import 'session/set_table.dart' show SetTable;
 import 'superset_tag.dart';
@@ -70,6 +71,14 @@ class SessionTile extends StatelessWidget {
     context.watch<RoutineStore>();
     final sets = context.watch<HistoryStore>().setsFor(session.id);
     final volume = StatsService.totalVolume(sets, rules: context.watchVolumeRules(), on: session.date);
+    // What was trained, as a routine's card and Home's Up next list it: a
+    // freeform workout's title says nothing of it, so "the deadlift day" is
+    // found without opening each one. The same exercise twice is named once.
+    final library = context.watch<LibraryStore>();
+    final exercises = [
+      for (final id in {for (final card in RoutineChangeSet.cardsInGroupOrder(sets)) card.exerciseId})
+        ?library.find(id)?.displayName,
+    ].join(listComma);
     final when = showDay
         ? '${relativeDay(session.date)} · ${DateFormat.jm().format(session.date)}'
         : DateFormat.jm().format(session.date);
@@ -108,6 +117,13 @@ class SessionTile extends StatelessWidget {
                     '$when · ${formatWorkoutLength(session.durationSeconds)}',
                     style: TextStyle(color: p.textSecondary, fontSize: 12.5),
                   ),
+                  if (exercises.isNotEmpty)
+                    Text(
+                      exercises,
+                      maxLines: isLargeText(context) ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.secondaryText.copyWith(fontSize: 13),
+                    ),
                 ],
               ),
             ),
@@ -257,6 +273,24 @@ class _SessionDetailState extends State<_SessionDetail> {
           _changed = null;
         });
       },
+    );
+  }
+
+  /// A freeform, past or imported workout's own name, in the routine
+  /// builder's rename sheet; blank goes back to "Freeform workout".
+  void _rename(WorkoutSession session) {
+    final history = context.read<HistoryStore>();
+    final fallback = tr('Freeform workout');
+    showRenameSheet(
+      context,
+      title: tr('Rename workout'),
+      label: tr('Workout name'),
+      initial: sessionTitle(context, session),
+      maxLength: 60, // as Save as routine's name
+      problem: (_) => null,
+      // The default title is not stored, so it stays in the app's language.
+      save: (name) => history.updateName(session.id, name == fallback ? null : name),
+      failed: tr('Couldn\'t rename the workout. Try again.'),
     );
   }
 
@@ -428,8 +462,19 @@ class _SessionDetailState extends State<_SessionDetail> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(sessionTitle(context, session),
-              style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            children: [
+              Expanded(child: Text(sessionTitle(context, session), style: Theme.of(context).textTheme.titleLarge)),
+              // Only where the stored name is the one shown: a routine's
+              // workout is titled by the routine (renamed in its builder).
+              if (session.isFinished && !session.isDeleted && (session.routineId == null || session.isImported))
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: tr('Rename workout'),
+                  onPressed: () => _rename(session),
+                ),
+            ],
+          ),
           const SizedBox(height: 4),
           _DateLine(
             text: '${DateFormat('EEEE, MMM d · h:mm a').format(session.date)} · '

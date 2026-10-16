@@ -9,6 +9,7 @@ import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/state/up_next_pick.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
+import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/harness.dart';
 import '../support/workouts.dart';
@@ -28,7 +29,9 @@ void main() {
     expect(upNext('Legs'), findsOneWidget);
     // 3 sets of 40 s with 90 s between them: 5 minutes.
     expect(find.text('1 exercise · about 5 min · Not done yet'), findsOneWidget);
-    expect(find.text('Back Squat'), findsOneWidget, reason: 'its exercises');
+    // Not Recent activity's tiles, which name what each workout trained.
+    expect(find.text('Back Squat').evaluate().where((e) => e.findAncestorWidgetOfExactType<SessionTile>() == null),
+        hasLength(1), reason: 'its exercises');
 
     await tester.tap(find.text('Start workout'));
     await tester.pumpAndSettle();

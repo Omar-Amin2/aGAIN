@@ -241,6 +241,16 @@ class SessionRepository {
         whereArgs: [id],
       );
 
+  /// Renames a freeform or imported workout (History's workout sheet):
+  /// trimmed, and back to no name ("Freeform workout") when blank, as
+  /// [cleanNotes] stores notes.
+  Future<void> updateName(String id, String? name) => _db.update(
+        sessions,
+        {'name': cleanNotes(name)},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
   /// [notes] as stored: trimmed, null when blank.
   static String? cleanNotes(String? notes) {
     final text = notes?.trim();

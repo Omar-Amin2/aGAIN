@@ -268,6 +268,16 @@ class HistoryStore extends ChangeNotifier {
     applyEdit(id, session: s.copyWith(notes: () => text));
   }
 
+  /// Renames workout [id] (History's workout sheet), or takes its name away
+  /// with null (or blank). Throws if the write fails.
+  Future<void> updateName(String id, String? name) async {
+    final text = SessionRepository.cleanNotes(name);
+    await _repo.updateName(id, text);
+    final s = sessionById(id) ?? _deletedById(id);
+    if (s == null) return;
+    applyEdit(id, session: s.copyWith(name: () => text));
+  }
+
   /// Fixes a set in a finished workout.
   Future<void> updateSet(SetEntry e) async {
     await _repo.updateSet(e);

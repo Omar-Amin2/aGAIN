@@ -74,7 +74,10 @@ void main() {
     await app.history.load();
     showSessionDetail(tester.element(find.byType(MainShell)), app.history.sessions.single).ignore();
     await tester.pumpAndSettle();
-    expect(find.text('Barbell Bench Press'), findsNWidgets(2), reason: 'one heading per card');
+    // In the sheet, not History's tile under it, which names it once.
+    final headings = find.text('Barbell Bench Press').evaluate();
+    expect(headings.where((e) => e.findAncestorWidgetOfExactType<SessionTile>() == null), hasLength(2),
+        reason: 'one heading per card');
     expect(find.text('Set 1'), findsNWidgets(2));
     expect(find.text('Set 2'), findsOneWidget);
     expect(find.text('60 kg × 12'), findsOneWidget);
