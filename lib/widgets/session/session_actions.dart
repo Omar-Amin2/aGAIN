@@ -46,7 +46,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
     } else {
-      _celebrate(context, item, records);
+      _celebrate(context, item, records, entryId: entry.id);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -56,11 +56,17 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 
 /// A personal record: the heavy haptic, the toast and the announcement
 /// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
-/// room from the set table.
-void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records) {
+/// room from the set table. The toast goes once [entryId] is no record any
+/// more (Undo, a swipe, a failed save).
+void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, {required String entryId}) {
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
-  context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit);
+  context.read<PrToaster?>()?.show(context,
+      exercise: item.exercise,
+      records: records,
+      unit: unit,
+      entryId: entryId,
+      session: context.read<ActiveSessionController>());
   _announce(context, tr('Personal record, {0}: {1}', [item.exercise.displayName, spokenRecord(records.first, unit)]));
 }
 

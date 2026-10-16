@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/exercise.dart';
 import '../../services/pr_service.dart';
+import '../../state/active_session_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
@@ -42,27 +43,47 @@ String spokenRecord(PrHit hit, WeightUnit unit) {
 /// record replacing the one on screen. The screen owns it, so a toast
 /// never outlives the workout.
 class PrToaster {
+  /// [below] is where the toast goes: the global y of the screen's header's
+  /// bottom edge, so it never covers the header's buttons (it did, letting
+  /// taps through to them unseen, over H6's place for it). Under the status
+  /// bar when null.
+  PrToaster({this.below});
+
+  final double? Function()? below;
+
   OverlayEntry? _entry;
+  VoidCallback? _unfollow;
   bool _disposed = false;
 
   /// Toasts [records] (headline records, the one to name first first) of
   /// [exercise] in the overlay above [context]. Nothing for no records.
+  /// With [entryId] of [session], it goes as soon as that set is no record
+  /// any more: undone, deleted, corrected, or its save failed.
   void show(
     BuildContext context, {
     required Exercise exercise,
     required List<PrHit> records,
     required WeightUnit unit,
+    String? entryId,
+    ActiveSessionController? session,
   }) {
     if (_disposed || records.isEmpty) return;
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
     _remove();
+    final y = below?.call();
+    final box = overlay.context.findRenderObject();
+    final top = y == null || box is! RenderBox ? null : box.globalToLocal(Offset(0, y)).dy;
+    // A key of its own: a newer toast is a new one, not this one moved.
+    final toast = GlobalKey<_PrToastState>();
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => PrToast(
+        key: toast,
         exercise: exercise,
         records: records,
         unit: unit,
+        top: top,
         onDone: () {
           if (identical(_entry, entry)) _remove();
         },
@@ -70,9 +91,27 @@ class PrToaster {
     );
     _entry = entry;
     overlay.insert(entry);
+    if (entryId != null && session != null) {
+      void follow() {
+        if (session.exercises.any((x) => x.prEntryIds.contains(entryId))) return;
+        _unfollow?.call();
+        _unfollow = null;
+        final shown = toast.currentState;
+        if (shown != null) {
+          shown.leave();
+        } else if (identical(_entry, entry)) {
+          _remove();
+        }
+      }
+
+      session.addListener(follow);
+      _unfollow = () => session.removeListener(follow);
+    }
   }
 
   void _remove() {
+    _unfollow?.call();
+    _unfollow = null;
     final entry = _entry;
     _entry = null;
     entry
@@ -86,10 +125,11 @@ class PrToaster {
   }
 }
 
-/// A personal record (H6): a glass pill that slides down under the status
-/// bar for [hold], then back up. It takes no layout space, so nothing on
-/// the screen moves, and it lets taps through to the header beneath it.
-/// Screen readers hear the record from `logSet`'s announcement instead.
+/// A personal record (H6): a glass pill that slides down under the
+/// workout's header ([top]) for [hold], then back up. It takes no layout
+/// space, so nothing on the screen moves. A tap or a swipe up sends it
+/// away at once, and nothing under it gets the tap. Screen readers hear the
+/// record from `logSet`'s announcement instead.
 class PrToast extends StatefulWidget {
   const PrToast({
     super.key,
@@ -97,6 +137,7 @@ class PrToast extends StatefulWidget {
     required this.records,
     required this.unit,
     required this.onDone,
+    this.top,
   });
 
   final Exercise exercise;
@@ -107,6 +148,9 @@ class PrToast extends StatefulWidget {
 
   /// Called once it has gone.
   final VoidCallback onDone;
+
+  /// Where its top is in the overlay; under the status bar when null.
+  final double? top;
 
   static const slide = Duration(milliseconds: 250);
   static const hold = Duration(milliseconds: 2500);
@@ -126,6 +170,23 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
     ..forward();
 
   static double get _edge => PrToast.slide.inMilliseconds / _total.inMilliseconds;
+
+  /// Slides out now, from wherever it is: in, it turns back; held, it
+  /// leaves. With reduced motion it just goes.
+  void leave() {
+    if (!mounted) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      widget.onDone();
+      return;
+    }
+    final v = _controller.value;
+    if (v < _edge) {
+      _controller.value = 1 - v;
+    } else if (v < 1 - _edge) {
+      _controller.value = 1 - _edge;
+    }
+    _controller.forward();
+  }
 
   late final Animation<Offset> _offset = TweenSequence<Offset>([
     TweenSequenceItem(
@@ -204,17 +265,22 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
       ),
     );
     return Positioned(
-      top: MediaQuery.paddingOf(context).top + AppSpacing.sm,
+      top: (widget.top ?? MediaQuery.paddingOf(context).top) + AppSpacing.sm,
       left: AppSpacing.gutter,
       right: AppSpacing.gutter,
-      child: IgnorePointer(
-        child: ExcludeSemantics(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Material(
-                type: MaterialType.transparency,
-                // Reduced motion: it appears and goes, without sliding.
+      child: ExcludeSemantics(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Material(
+              type: MaterialType.transparency,
+              // Reduced motion: it appears and goes, without sliding.
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: leave,
+                onVerticalDragEnd: (d) {
+                  if ((d.primaryVelocity ?? 0) < 0) leave();
+                },
                 child: still ? pill : SlideTransition(position: _offset, child: pill),
               ),
             ),

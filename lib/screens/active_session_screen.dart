@@ -125,8 +125,15 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// doesn't dispose them.
   bool _kept = false;
 
-  /// The PR toast (H6), removed with the screen.
-  final _toaster = PrToaster();
+  /// The PR toast (H6), removed with the screen, under the header.
+  late final _toaster = PrToaster(below: _headerBottom);
+  final _headerKey = GlobalKey();
+
+  /// The header's bottom edge, globally.
+  double? _headerBottom() {
+    final box = _headerKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.localToGlobal(Offset(0, box.size.height)).dy : null;
+  }
 
   /// Keeps the screen on while this screen is mounted (H22); null only in
   /// tests without the app.
@@ -827,6 +834,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
             child: Column(
               children: [
                 _Header(
+                  key: _headerKey,
                   onMinimise: _closing ? null : _minimise,
                   onAddExercise: () => _addExercise(reveal: true),
                   onFinish: _finish,
@@ -874,6 +882,7 @@ String workoutTitleFor(String title, {DateTime? loggedFor}) =>
 
 class _Header extends StatelessWidget {
   const _Header({
+    super.key,
     required this.onMinimise,
     required this.onAddExercise,
     required this.onFinish,

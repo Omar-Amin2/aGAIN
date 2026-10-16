@@ -121,15 +121,29 @@ void main() {
       expect(find.textContaining('Best: 100 × 5'), findsOneWidget);
     });
 
-    testWidgets('taps reach the header through the toast, and the toast goes with the workout', (tester) async {
+    /// Logs a 110 kg squat over last week's 100, and lets its toast slide in.
+    Future<SessionHarness> logRecord(WidgetTester tester) async {
       final s = await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5)]));
       s.controller.updateDraft(s.controller.exercises.single, weight: 110);
       await tester.pump();
       await tester.tap(find.byType(LogSetButton));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(PrToast), findsOneWidget);
+      return s;
+    }
 
-      // Finish sits under the toast.
+    testWidgets('the toast sits under the header, whose buttons stay in reach, and goes with the workout',
+        (tester) async {
+      await logRecord(tester);
+      final toast = tester.getRect(find.byType(PrToast));
+      for (final button in [find.byTooltip('Minimise workout'), find.text('Finish'), find.byTooltip('Start rest')]) {
+        expect(toast.top, greaterThanOrEqualTo(tester.getRect(button).bottom), reason: 'below $button');
+      }
+      // A tap on it is its own: nothing under it gets it.
+      final viewport = tester.renderObject(find.descendant(of: find.byType(ListView), matching: find.byType(Viewport)));
+      final hit = tester.hitTestOnBinding(toast.center).path.map((e) => e.target);
+      expect(hit, isNot(contains(viewport)));
+
       await tester.tap(find.text('Finish'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -141,6 +155,50 @@ void main() {
       expect(find.byType(ActiveSessionScreen), findsNothing);
       await tester.pump();
       expect(find.byType(PrToast), findsNothing, reason: 'well before its 3 s were up');
+    });
+
+    testWidgets('a tap or a swipe up sends the toast away at once', (tester) async {
+      final s = await logRecord(tester);
+      await tester.tap(find.byType(PrToast));
+      await tester.pump();
+      await tester.pump(PrToast.slide);
+      await tester.pump();
+      expect(find.byType(PrToast), findsNothing);
+      expect(find.byType(ActiveSessionScreen), findsOneWidget);
+
+      s.rest.skip();
+      s.controller.updateDraft(s.controller.exercises.single, weight: 120);
+      await tester.pump();
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(PrToast), findsOneWidget);
+      await tester.fling(find.byType(PrToast), const Offset(0, -60), 800);
+      await tester.pump();
+      await tester.pump(PrToast.slide);
+      await tester.pump();
+      expect(find.byType(PrToast), findsNothing);
+      s.rest.skip();
+    });
+
+    testWidgets("Undo takes the toast back with the record; so does a deleted set's", (tester) async {
+      final s = await logRecord(tester);
+      await tester.tap(find.byType(UndoLogButton));
+      await tester.pump();
+      await tester.pump(PrToast.slide);
+      await tester.pump();
+      expect(find.byType(PrToast), findsNothing, reason: 'nothing left to celebrate');
+      expect(find.byType(PrMedal), findsNothing);
+
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(PrToast), findsOneWidget);
+      final squat = s.controller.exercises.single;
+      await s.controller.removeSet(squat, 1)!.saved;
+      await tester.pump();
+      await tester.pump(PrToast.slide);
+      await tester.pump();
+      expect(find.byType(PrToast), findsNothing);
+      s.rest.skip();
     });
   });
 
