@@ -778,5 +778,6 @@
   "Not saved to {0} yet: access is off. Allow it in the Health app (Sharing › Apps › {1}), then come back.": "لم يُحفظ في {0} بعد: الوصول متوقف. اسمح به من تطبيق الصحة (المشاركة › التطبيقات › {1})، ثم عُد إلى هنا.",
   "Not saved to {0} yet. It goes the next time you open the app.": "لم يُحفظ في {0} بعد. سيُرسل في المرة القادمة التي تفتح فيها التطبيق.",
   "Each workout you finish from now on, with its time, as strength training. Your sets stay in the app.": "كل تمرين تُنهيه من الآن فصاعدًا، بوقته، كتمرين قوة. مجموعاتك تبقى في التطبيق.",
-  "Add your earlier workouts ({0})": "أضف تمارينك السابقة ({0})"
+  "Add your earlier workouts ({0})": "أضف تمارينك السابقة ({0})",
+  "Workouts saved to {0} stay there. To remove them too, in the Health app: Sharing › Apps › {1} › Delete All Data.": "التمارين المحفوظة في {0} تبقى هناك. لحذفها أيضًا، من تطبيق الصحة: المشاركة › التطبيقات › {1} › حذف جميع البيانات."
 }

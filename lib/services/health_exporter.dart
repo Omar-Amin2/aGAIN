@@ -231,6 +231,10 @@ class HealthExport {
 
   bool get backfilled => _prefs.getBool(backfilledKey) ?? false;
 
+  /// Whether a workout went from this phone (and so may be in Health still;
+  /// turning the switch off doesn't forget them). The erase says so: F277.
+  bool get hasSent => _sent.isNotEmpty;
+
   /// Turns it on (asking for access first; off again when refused) or off.
   /// Off forgets the workouts still waiting: none goes after the lifter
   /// said stop. Returns whether it is on.

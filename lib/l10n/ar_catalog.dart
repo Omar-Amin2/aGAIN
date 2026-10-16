@@ -2244,6 +2244,7 @@ const arCatalog = <String, String>{
   'Workouts on this phone are removed too, once the account is gone.': 'التمارين على هذا الهاتف ستُحذف أيضًا بعد حذف الحساب.',
   'Workouts on this phone stay, and the app keeps working offline.': 'التمارين على هذا الهاتف تبقى، ويستمر التطبيق في العمل بدون إنترنت.',
   'Workouts per week': 'تمارين في الأسبوع',
+  'Workouts saved to {0} stay there. To remove them too, in the Health app: Sharing › Apps › {1} › Delete All Data.': 'التمارين المحفوظة في {0} تبقى هناك. لحذفها أيضًا، من تطبيق الصحة: المشاركة › التطبيقات › {1} › حذف جميع البيانات.',
   'Workouts this week': 'تمارين هذا الأسبوع',
   'Workouts you delete from History stay here for {0} days, so you can put them back.': 'التمارين التي تحذفها من السجل تبقى هنا {0} يومًا، لتتمكن من إعادتها.',
   'Workouts, routines, exercises and goals on this phone are deleted, then this account downloads. Progress photos stay. This can\'t be undone.': 'تُحذف التمارين والروتينات والتمارين المخصصة والأهداف على هذا الهاتف، ثم يُنزَّل هذا الحساب. صور التقدم تبقى. لا يمكن التراجع عن هذا.',
