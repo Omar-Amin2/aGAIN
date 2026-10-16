@@ -88,7 +88,7 @@ class _ImportView extends StatelessWidget {
                   child: switch (c.stage) {
                     ImportStage.start => const _StartView(),
                     ImportStage.reading => _BusyView(
-                        label: tr('Reading {0}…', [c.fileName ?? 'the file']),
+                        label: tr('Reading {0}…', [c.fileName ?? tr('the file')]),
                       ),
                     ImportStage.review => const _ReviewView(),
                     ImportStage.importing => const _ProgressView(),
@@ -109,7 +109,9 @@ class _ImportView extends StatelessWidget {
 }
 
 /// The steps for exporting again with English dates: Hevy writes its
-/// months in the phone's language, which the import can't read. Works
+/// months in the language it runs in, and the import reads English and the
+/// main European ones (`WorkoutCsvParser.hevyLanguages`). Hevy's own
+/// language, or the per-app one, is tried before the whole phone's. Works
 /// offline.
 Future<void> showEnglishExportHelp(BuildContext context) => showGlassSheet<void>(
       context,
@@ -136,12 +138,12 @@ Future<void> showEnglishExportHelp(BuildContext context) => showGlassSheet<void>
               Text(tr('Export in English'), style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                  tr('Hevy writes the dates in your phone\'s language ("22 déc. 2025"), and this import reads English months only. Your workouts are fine; the file just needs English dates.'),
+                  tr('Hevy writes the dates in the language it runs in, and this import can\'t read that one\'s months. Your workouts are fine; the file just needs English dates.'),
                   style: _secondary(ctx)),
-              step(1, tr('Open your phone\'s Settings and set its language to English for now (iPhone: General › Language & Region; Android: System › Languages).')),
+              step(1, tr('Set Hevy to English for now: in Hevy\'s settings if it has a language there, or the app\'s own language in your phone\'s Settings (iPhone: Settings › Hevy › Language; Android 13 and later: Settings › Apps › Hevy › Language). Otherwise set the whole phone to English.')),
               step(2, tr('Open Hevy and export your workouts again from its settings.')),
               step(3, tr('Come back here and choose the new file.')),
-              step(4, tr('Set your phone\'s language back. Your imported workouts keep their dates.')),
+              step(4, tr('Set the language back. Your imported workouts keep their dates.')),
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
             ],
@@ -347,7 +349,7 @@ class _ReviewView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('${parsed.format} export', style: AppType.title(22, color: p.textPrimary)),
+              Text(tr('{0} export', [parsed.format]), style: AppType.title(22, color: p.textPrimary)),
               if (c.fileName != null)
                 Text(c.fileName!,
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: _secondary(context, 12.5)),
@@ -378,6 +380,21 @@ class _ReviewView extends StatelessWidget {
                 Text(
                     tr('{0} aren\'t sets (rest timers, notes) or couldn\'t be read.', [plural(parsed.skipped.total, 'row')]),
                     style: _secondary(context, 13)),
+              // Some months read and some not: whole months would be left out
+              // quietly, so the help shows here too, before the import.
+              if (parsed.skipped.badDates > 0) ...[
+                Text(
+                    tr('{0} with a date that couldn\'t be read ("{1}")', [plural(parsed.skipped.badDates, 'row'), parsed.skipped.firstBadDate]),
+                    style: TextStyle(color: p.warningText, fontSize: 13)),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.help_outline_rounded, size: 20),
+                    label: Text(tr('How to export in English')),
+                    onPressed: () => showEnglishExportHelp(context),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -500,8 +517,8 @@ class _ItemTile extends StatelessWidget {
     final target = c.targetOf(item);
     final choice = c.choiceFor(item);
     final destination = switch (choice) {
-      CreateExercise(:final spec) => tr('New exercise · {0} · {1}', [spec.muscleGroup, spec.equipment]),
-      UseExercise() => target?.name ?? tr('Exercise'),
+      CreateExercise(:final spec) => tr('New exercise · {0} · {1}', [trMuscle(spec.muscleGroup), tr(spec.equipment)]),
+      UseExercise() => target?.displayName ?? tr('Exercise'),
     };
     return GlassPanel(
       radius: AppRadii.md,
@@ -510,9 +527,9 @@ class _ItemTile extends StatelessWidget {
       child: Semantics(
         button: true,
         label: tr('{0}, {1}, imports as {2}, {3}', [item.name, plural(item.sets, 'set'), destination, switch (status) {
-          MatchStatus.matched => 'matched',
-          MatchStatus.check => 'needs a check',
-          MatchStatus.create => 'new exercise',
+          MatchStatus.matched => tr('matched'),
+          MatchStatus.check => tr('needs a check'),
+          MatchStatus.create => tr('new exercise'),
         }]),
         excludeSemantics: true,
         child: Row(
@@ -679,8 +696,8 @@ class _DoneView extends StatelessWidget {
     if (r == null) return const SizedBox.shrink();
     final lines = <String>[
       if (r.sets > 0) plural(r.sets, 'set'),
-      if (r.exercisesCreated > 0) '${plural(r.exercisesCreated, 'exercise')} created',
-      if (r.routinesCreated > 0) '${plural(r.routinesCreated, 'routine')} created',
+      if (r.exercisesCreated > 0) tr('{0} created', [plural(r.exercisesCreated, 'exercise')]),
+      if (r.routinesCreated > 0) tr('{0} created', [plural(r.routinesCreated, 'routine')]),
     ];
     // Not left out: written into the notes, which History shows.
     final keptInNotes = r.setsKeptInNotes == 0

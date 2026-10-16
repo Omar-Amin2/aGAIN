@@ -70,7 +70,8 @@ class BackupPreview {
   final List<String> skipped;
 
   /// This app's sections that the backup doesn't have: the phone keeps its
-  /// own (labels).
+  /// own (English labels, shown through `tr`). Those whose counts the
+  /// preview doesn't list are left out.
   final List<String> kept;
 
   final List<PreparedSection> _prepared;
@@ -84,8 +85,16 @@ class BackupPreview {
   /// What this phone holds under [key] now.
   int currentCount(String key) => sections.fold(0, (n, s) => n + _value(s.current, key));
 
+  /// What a restore takes off this phone under [key] (`workouts`) that the
+  /// backup doesn't bring back ([PreparedSection.removes]).
+  int replaceRemoves(String key) => _prepared.fold(0, (n, s) => n + _value(s.removes, key));
+
   /// Restoring replaces a workout that is still open on this phone.
   bool get replacesWorkoutInProgress => currentCount('in_progress') > 0;
+
+  /// This phone holds nothing of the lifter's ([BackupService.holdsData]):
+  /// Replace and Merge end the same, and there is nothing to warn about.
+  bool get phoneIsEmpty => !sections.any((s) => BackupService.holdsData(s.current));
 }
 
 /// Restored, but some later step failed. The database (and every section
@@ -237,6 +246,12 @@ class BackupService {
   /// bookkeeping: `data.*` never travels in a backup.
   static const lastBackupKey = 'data.lastBackupAt';
 
+  /// When a backup file from elsewhere (picked, or opened from another app)
+  /// last became everything this phone has (epoch ms): its workouts are in
+  /// that file, though this phone made none ([lastBackupKey] stays as it
+  /// was, so "Last backup" names only this phone's). Device-local too.
+  static const coveredKey = 'data.fileCoveredAt';
+
   static Future<Directory> _defaultShareDirectory() async =>
       Directory(p.join((await getTemporaryDirectory()).path, folder));
 
@@ -276,6 +291,13 @@ class BackupService {
     return ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
   }
 
+  /// When a restore last left this phone holding just a backup file's
+  /// data ([coveredKey]); null if never.
+  late final ValueNotifier<DateTime?> fileCoveredAt = ValueNotifier(() {
+    final ms = _prefs.get(coveredKey);
+    return ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+  }());
+
   /// When the lifter last closed the Home nudge; null if never.
   late final ValueNotifier<DateTime?> nudgeDismissedAt = ValueNotifier(() {
     final ms = _prefs.get(nudgeDismissedKey);
@@ -283,13 +305,35 @@ class BackupService {
   }());
 
   /// Whether Home should suggest a backup now: [workouts] finished
-  /// workouts, at least [nudgeMinWorkouts], none of them in a backup file
-  /// for [nudgeAfter], and the nudge not closed in that time. A weekly copy
+  /// workouts, at least [nudgeMinWorkouts], none of them in a backup for
+  /// [nudgeAfter], and the nudge not closed in that time. A backup is a
+  /// file this phone made, one it was just restored from ([fileCoveredAt]),
+  /// or the account's last sync ([cloudBackedUpAt], null while Back up &
+  /// sync is off or stuck): those aren't phone-only copies. A weekly copy
   /// doesn't count: it stays on this phone.
-  bool shouldNudge({required int workouts, DateTime? now}) {
+  bool shouldNudge({required int workouts, DateTime? cloudBackedUpAt, DateTime? now}) {
     final at = now ?? clock.now();
     bool old(DateTime? t) => t == null || at.difference(t) >= nudgeAfter;
-    return workouts >= nudgeMinWorkouts && old(lastBackupAt.value) && old(nudgeDismissedAt.value);
+    final backedUp = [lastBackupAt.value, fileCoveredAt.value, cloudBackedUpAt]
+        .whereType<DateTime>()
+        .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    return workouts >= nudgeMinWorkouts && old(backedUp) && old(nudgeDismissedAt.value);
+  }
+
+  /// Whether [counts] (a section's [BackupSection.currentCounts]) hold
+  /// anything of the lifter's: a figure the restore preview lists, or a
+  /// workout in progress. Settings and Routines tab state don't count: a
+  /// fresh phone writes some at once.
+  static bool holdsData(List<BackupCount> counts) =>
+      counts.any((c) => (c.shown || c.key == 'in_progress') && c.value > 0);
+
+  /// Whether this phone has anything a backup would carry ([holdsData]):
+  /// without it, Back up has nothing to save.
+  Future<bool> phoneHasData() async {
+    for (final s in _sections) {
+      if (holdsData(await s.currentCounts())) return true;
+    }
+    return false;
   }
 
   /// Closes the nudge for [nudgeAfter].
@@ -297,6 +341,15 @@ class BackupService {
     final now = clock.now();
     nudgeDismissedAt.value = now;
     await _prefs.setInt(nudgeDismissedKey, now.millisecondsSinceEpoch);
+  }
+
+  /// Records that this phone now holds just what a backup file from
+  /// elsewhere has ([coveredKey]): a Replace, or a merge onto a phone with
+  /// no workouts. Not for a safety or weekly copy, which stay here.
+  Future<void> markCoveredByFile() async {
+    final now = clock.now();
+    fileCoveredAt.value = now;
+    await _prefs.setInt(coveredKey, now.millisecondsSinceEpoch);
   }
 
   /// Records that [backup] left the phone: the lifter picked a target in
@@ -378,7 +431,9 @@ class BackupService {
       final info = listed[s.id];
       if (info == null) {
         if (s.isRequired) throw BackupDamagedException('no ${s.id} section');
-        kept.add(s.label);
+        // Named only when the preview would list what it holds: an older
+        // backup needn't say the phone keeps its Routines tab state.
+        if ((await s.currentCounts()).any((c) => c.shown)) kept.add(s.label);
         continue;
       }
       final version = info is Map<String, Object?> ? info['version'] : null;
@@ -542,6 +597,7 @@ class BackupService {
   /// ("Erase all data", which also clears [lastBackupKey]).
   Future<void> clear() async {
     lastBackupAt.value = null;
+    fileCoveredAt.value = null;
     nudgeDismissedAt.value = null;
     await _clear(await _shareDirectory());
     await _clear(await _safetyDirectory());

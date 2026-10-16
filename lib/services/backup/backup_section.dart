@@ -8,14 +8,21 @@ import 'backup_format.dart';
 
 /// One figure of a section's summary: "Workouts: 120".
 class BackupCount {
-  const BackupCount(this.key, this.label, this.value);
+  const BackupCount(this.key, this.label, this.value, {this.shown = true});
 
   /// Stable, for the manifest (`workouts`).
   final String key;
 
-  /// For the lifter (`Workouts`).
+  /// For the lifter (`Workouts`): the English, which the screen shows
+  /// through `tr` so it follows a language changed since launch.
   final String label;
   final int value;
+
+  /// Whether the restore preview lists it. Counts that mean nothing to a
+  /// lifter (the number of preference keys, Routines tab state, an open
+  /// workout, which has its own warning) are kept for the code and the
+  /// manifest but not shown.
+  final bool shown;
 
   @override
   String toString() => '$label: $value';
@@ -95,10 +102,16 @@ abstract class PreparedSection {
   /// One made of [counts] and the callbacks. Without [merge], merging
   /// leaves this phone's copy as it is and adds nothing.
   factory PreparedSection(List<BackupCount> counts, Future<void> Function() apply,
-      {Future<List<BackupCount>> Function()? merge}) = _Prepared;
+      {Future<List<BackupCount>> Function()? merge, List<BackupCount> removes}) = _Prepared;
 
   /// What the backup holds.
   List<BackupCount> get counts;
+
+  /// What this phone has that [apply] takes away and the backup doesn't
+  /// bring back (workouts logged since it was made), in the same terms as
+  /// [counts]: the preview warns before a Replace. Empty when the section
+  /// doesn't say.
+  List<BackupCount> get removes;
 
   /// Replaces this phone's data with the backup's.
   Future<void> apply();
@@ -111,11 +124,14 @@ abstract class PreparedSection {
 
 /// A [PreparedSection] made of callbacks.
 class _Prepared implements PreparedSection {
-  _Prepared(this.counts, this._apply, {Future<List<BackupCount>> Function()? merge})
+  _Prepared(this.counts, this._apply,
+      {Future<List<BackupCount>> Function()? merge, this.removes = const []})
       : _merge = merge;
 
   @override
   final List<BackupCount> counts;
+  @override
+  final List<BackupCount> removes;
   final Future<void> Function() _apply;
   final Future<List<BackupCount>> Function()? _merge;
 
@@ -156,6 +172,7 @@ class JsonBackupSection implements BackupSection {
     void Function(Object? json)? validate,
     Future<int> Function(Object? json)? merge,
     this.version = 1,
+    this.showCount = true,
   })  : _read = read,
         _write = write,
         _count = count,
@@ -171,6 +188,9 @@ class JsonBackupSection implements BackupSection {
 
   /// What [count] counts ("Favourites").
   final String countLabel;
+
+  /// Whether the restore preview lists the count ([BackupCount.shown]).
+  final bool showCount;
   final Future<Object?> Function() _read;
   final Future<void> Function(Object? json) _write;
   final int Function(Object? json) _count;
@@ -186,12 +206,12 @@ class JsonBackupSection implements BackupSection {
   Future<List<BackupCount>> export(BackupWriter out) async {
     final value = await _read();
     out.addJson(_entry, {'value': value});
-    return [BackupCount(id, countLabel, _count(value))];
+    return [BackupCount(id, countLabel, _count(value), shown: showCount)];
   }
 
   @override
   Future<List<BackupCount>> currentCounts() async =>
-      [BackupCount(id, countLabel, _count(await _read()))];
+      [BackupCount(id, countLabel, _count(await _read()), shown: showCount)];
 
   @override
   Future<PreparedSection> prepare(BackupReader backup, {required int version}) async {
@@ -204,11 +224,11 @@ class JsonBackupSection implements BackupSection {
       _validate?.call(value);
       final merge = _merge;
       return PreparedSection(
-        [BackupCount(id, countLabel, _count(value))],
+        [BackupCount(id, countLabel, _count(value), shown: showCount)],
         () => _write(value),
         merge: merge == null
             ? null
-            : () async => [BackupCount(id, countLabel, await merge(value))],
+            : () async => [BackupCount(id, countLabel, await merge(value), shown: showCount)],
       );
     } on Object catch (e) {
       throw BackupDamagedException('$id: $e');
@@ -230,6 +250,7 @@ class DirectoryBackupSection implements BackupSection {
     required Future<Directory> Function() directory,
     bool Function()? writable,
     this.version = 1,
+    this.showCount = true,
   })  : _directory = directory,
         _writable = writable;
 
@@ -242,6 +263,9 @@ class DirectoryBackupSection implements BackupSection {
 
   /// What a file is called in the summary ("Photos").
   final String countLabel;
+
+  /// Whether the restore preview lists the count ([BackupCount.shown]).
+  final bool showCount;
   final Future<Directory> Function() _directory;
 
   /// False while the folder's files can't be kept with what lists them
@@ -282,12 +306,13 @@ class DirectoryBackupSection implements BackupSection {
     // An empty folder still writes an entry, so a restore knows the section
     // was there and empties the phone's folder.
     out.addJson('$id.json', {'files': [for (final (relative, _) in files) relative]});
-    return [BackupCount(id, countLabel, files.length)];
+    return [BackupCount(id, countLabel, files.length, shown: showCount)];
   }
 
   @override
   Future<List<BackupCount>> currentCounts() async =>
-      [BackupCount(id, countLabel, (await _files(await _directory())).length)];
+      [BackupCount(id, countLabel, (await _files(await _directory())).length,
+          shown: showCount)];
 
   @override
   Future<PreparedSection> prepare(BackupReader backup, {required int version}) async {
@@ -326,10 +351,11 @@ class DirectoryBackupSection implements BackupSection {
         await part.rename(file.path);
         added++;
       }
-      return [BackupCount(id, countLabel, added)];
+      return [BackupCount(id, countLabel, added, shown: showCount)];
     }
 
-    return PreparedSection([BackupCount(id, countLabel, names.length)], merge: merge, () async {
+    return PreparedSection([BackupCount(id, countLabel, names.length, shown: showCount)],
+        merge: merge, () async {
       _checkWritable();
       final dir = await _directory();
       final staging = Directory('${dir.path}.restoring');

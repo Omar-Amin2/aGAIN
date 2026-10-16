@@ -14,8 +14,9 @@ import '../l10n/l10n.dart';
 /// days. It never blocks anything.
 ///
 /// When it shows is `HomeNudges`' call: once there are 10 workouts and none
-/// has been in a backup file for 30 days ([BackupService.shouldNudge]), on
-/// a day P3's `NudgeQueue` allows ([Nudge.backup]).
+/// has been in a backup for 30 days ([BackupService.shouldNudge]: a file
+/// this phone made or was restored from, or the account's working Back up
+/// & sync), on a day P3's `NudgeQueue` allows ([Nudge.backup]).
 class BackupNudgeCard extends StatelessWidget {
   const BackupNudgeCard({super.key, required this.workouts});
 

@@ -189,11 +189,24 @@ void main() {
     });
 
     test('a file whose dates are all unreadable names the first one', () {
-      const german = '"title","start_time","end_time","exercise_title","set_type","weight_kg","reps"\n'
-          '"Push","22 Dez. 2025, 08:00","22 Dez. 2025, 09:00","Bench","normal","60","5"\n';
-      expect(() => WorkoutCsvParser.parse(german),
+      // Months the import has no names for (CJK writes them with digits).
+      const chinese = '"title","start_time","end_time","exercise_title","set_type","weight_kg","reps"\n'
+          '"Push","2025年12月22日 08:00","2025年12月22日 09:00","Bench","normal","60","5"\n';
+      expect(() => WorkoutCsvParser.parse(chinese),
           throwsA(isA<WorkoutCsvException>()
-              .having((e) => e.message, 'message', contains('"22 Dez. 2025, 08:00"'))));
+              .having((e) => e.kind, 'kind', WorkoutCsvError.badDate)
+              .having((e) => e.badDate, 'badDate', '2025年12月22日 08:00')
+              .having((e) => e.datesNotEnglish, 'datesNotEnglish', isTrue)
+              .having((e) => e.message, 'message', contains('"2025年12月22日 08:00"'))));
+    });
+
+    test('the kinds of file it turns away, for the screen to word', () {
+      expect(() => WorkoutCsvParser.parse(''),
+          throwsA(isA<WorkoutCsvException>().having((e) => e.kind, 'kind', WorkoutCsvError.empty)));
+      expect(() => WorkoutCsvParser.parse('foo,bar\n1,2'),
+          throwsA(isA<WorkoutCsvException>()
+              .having((e) => e.kind, 'kind', WorkoutCsvError.notAnExport)
+              .having((e) => e.datesNotEnglish, 'datesNotEnglish', isFalse)));
     });
 
     test('a bad byte becomes a replacement character instead of failing the file', () {
@@ -236,6 +249,38 @@ void main() {
       expect(WorkoutCsvParser.parseHevyDate('5 Sep 2025, 13:15 PM'), isNull);
       expect(WorkoutCsvParser.parseHevyDate('2025-09-05 18:00:00'), DateTime(2025, 9, 5, 18),
           reason: "Strong's format is accepted too");
+    });
+
+    test("Hevy's months in the languages it runs in, from the platform's own names", () {
+      final cases = {
+        '22 déc. 2025, 08:00': DateTime(2025, 12, 22, 8), // French
+        '3 juin 2025, 08:00': DateTime(2025, 6, 3, 8),
+        '3 juil. 2025, 08:00': DateTime(2025, 7, 3, 8), // "jui" alone would be either
+        '22. Dez. 2025, 08:00': DateTime(2025, 12, 22, 8), // German
+        '1 März 2025, 07:30': DateTime(2025, 3, 1, 7, 30),
+        '22 dic 2025, 08:00': DateTime(2025, 12, 22, 8), // Spanish, Italian
+        '22 ene. 2025, 8:00 p. m.': DateTime(2025, 1, 22, 20),
+        '22 дек. 2025 г., 08:00': DateTime(2025, 12, 22, 8), // Russian
+        '22 Ara 2025, 08:00': DateTime(2025, 12, 22, 8), // Turkish
+        '٢٢ ديسمبر ٢٠٢٥, ٠٨:٠٠': DateTime(2025, 12, 22, 8), // Arabic, its own digits
+        '22\u00a0Dec\u00a02025, 08:00': DateTime(2025, 12, 22, 8), // no-break spaces
+      };
+      for (final MapEntry(key: text, value: at) in cases.entries) {
+        expect(WorkoutCsvParser.parseHevyDate(text), at, reason: text);
+      }
+      expect(WorkoutCsvParser.parseHevyDate('22 Foo 2025, 08:00'), isNull);
+    });
+
+    test('no month name stands for two months, nor for another than English reads it as', () {
+      final english = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      for (final MapEntry(key: token, value: month) in WorkoutCsvParser.foreignMonths.entries) {
+        expect(month, inInclusiveRange(1, 12), reason: token);
+        if (token.length >= 3 && english.contains(token.substring(0, 3))) {
+          expect(english.indexOf(token.substring(0, 3)) + 1, month,
+              reason: '$token is read by its English first letters');
+        }
+      }
+      expect(WorkoutCsvParser.foreignMonths['décembre'], 12);
     });
 
     test('set kinds', () {

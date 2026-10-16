@@ -8,6 +8,7 @@ import '../services/backup/backup_service.dart';
 import '../services/nudge_queue.dart';
 import '../state/history_store.dart';
 import '../state/settings_controller.dart';
+import '../state/sync_controller.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -35,12 +36,19 @@ class HomeNudges extends StatelessWidget {
     final nudges = context.read<SettingsController>().nudges;
     final workouts = context.select<HistoryStore, int>((h) => h.sessions.length);
     final levelPick = context.select<TrainingProfile, bool>((t) => t.legacyIntroPending);
+    // The account's backup, when it works: its last sync. Off, signed out
+    // or waiting on the merge-or-erase choice, it backs nothing up (and
+    // lastSyncedAt outlives a sign-out).
+    final cloudAt = context.select<SyncController?, DateTime?>((s) => s == null ||
+            const {BackupStatus.off, BackupStatus.needsSignIn, BackupStatus.needsChoice}.contains(s.status)
+        ? null
+        : s.lastSyncedAt);
     return ListenableBuilder(
-      listenable: Listenable.merge([backup.lastBackupAt, backup.nudgeDismissedAt]),
+      listenable: Listenable.merge([backup.lastBackupAt, backup.fileCoveredAt, backup.nudgeDismissedAt]),
       builder: (context, _) {
         final candidates = [
           if (levelPick) Nudge.levelPick,
-          if (backup.shouldNudge(workouts: workouts)) Nudge.backup,
+          if (backup.shouldNudge(workouts: workouts, cloudBackedUpAt: cloudAt)) Nudge.backup,
         ];
         final shown = nudges.pick(NudgeScreen.home, candidates).firstOrNull;
         if (shown == null) return const SizedBox.shrink();

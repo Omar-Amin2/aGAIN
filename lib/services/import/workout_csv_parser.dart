@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:intl/date_symbol_data_local.dart';
+
 import '../../config/app_info.dart';
 import '../../models/exercise.dart';
 import '../../models/exercise_tracking.dart';
@@ -9,20 +11,48 @@ import '../../utils/csv.dart';
 import '../../utils/units.dart';
 import 'imported_workout.dart';
 
-/// A file that isn't a workout export we can read; [message] is for the
-/// lifter.
+/// Why a file isn't a workout export the import can read.
+enum WorkoutCsvError {
+  /// Nothing in it.
+  empty,
+
+  /// Not a Strong, Hevy or own export ([WorkoutCsvParser.notAnExport]).
+  notAnExport,
+
+  /// No date could be read ([WorkoutCsvException.badDate] is the first).
+  badDate,
+}
+
+/// A file that isn't a workout export we can read. [kind] is for the
+/// lifter, worded by the import screen in the app's language: the parser
+/// runs in `Isolate.run`, where the language was never set. [message] is
+/// the English, for logs.
 class WorkoutCsvException implements Exception {
-  const WorkoutCsvException(this.message, {this.datesNotEnglish = false});
-  final String message;
+  const WorkoutCsvException(this.kind, {this.badDate});
+  final WorkoutCsvError kind;
+
+  /// The first date that couldn't be read, with [WorkoutCsvError.badDate].
+  final String? badDate;
 
   /// No date could be read, most likely because the app wrote its months
-  /// in the phone's language (Hevy): the import offers the steps to export
-  /// again in English.
-  final bool datesNotEnglish;
+  /// in a language the import doesn't know: the import offers the steps to
+  /// export again in English.
+  bool get datesNotEnglish => kind == WorkoutCsvError.badDate;
+
+  String get message => switch (kind) {
+        WorkoutCsvError.empty => 'The file is empty.',
+        WorkoutCsvError.notAnExport => WorkoutCsvParser.notAnExport,
+        WorkoutCsvError.badDate =>
+          'Couldn\'t read the date "$badDate". Export the file again in English, then try again.',
+      };
 
   @override
   String toString() => 'WorkoutCsvException: $message';
 }
+
+/// The exports the import reads, told by their header
+/// ([WorkoutCsvParser.formatOf]).
+enum WorkoutCsvFormat { strong, hevy, own }
 
 /// Reads Strong, Hevy and our own CSV exports (`docs/plan/design/logging.md`
 /// §11) into plain workouts. Pure and synchronous: the import runs it in
@@ -47,27 +77,31 @@ class WorkoutCsvParser {
   /// export, or one whose dates can't be read at all.
   static ParsedWorkoutCsv parse(String text) {
     final records = Csv.decode(text);
-    if (records.isEmpty) throw const WorkoutCsvException('The file is empty.');
+    if (records.isEmpty) throw const WorkoutCsvException(WorkoutCsvError.empty);
     final header = _Header(records.first);
     final rows = records.sublist(1);
-    final ParsedWorkoutCsv parsed;
-    if (header.has('exercise_title') && header.has('start_time')) {
-      parsed = _parseHevy(header, rows);
-    } else if (header.has('exercise name') && header.has('date') && header.has('set order')) {
-      parsed = _parseStrong(header, rows);
-    } else if (header.has('workout_id') && header.has('exercise_id')) {
-      parsed = _parseOwn(header, rows);
-    } else {
-      throw const WorkoutCsvException(notAnExport);
-    }
+    final parsed = switch (formatOf(records.first)) {
+      WorkoutCsvFormat.hevy => _parseHevy(header, rows),
+      WorkoutCsvFormat.strong => _parseStrong(header, rows),
+      WorkoutCsvFormat.own => _parseOwn(header, rows),
+      null => throw const WorkoutCsvException(WorkoutCsvError.notAnExport),
+    };
     final bad = parsed.skipped.firstBadDate;
     if (parsed.workouts.isEmpty && bad != null) {
-      throw WorkoutCsvException(
-          'Couldn\'t read the date "$bad". Export the file again with '
-          'your phone set to English, then try again.',
-          datesNotEnglish: true);
+      throw WorkoutCsvException(WorkoutCsvError.badDate, badDate: bad);
     }
     return parsed;
+  }
+
+  /// Which export [header] (a file's first row) starts: the same test
+  /// [parse] reads it by, so a file another app hands over is told by it
+  /// too (`OpenedFileKind`). Null for any other CSV.
+  static WorkoutCsvFormat? formatOf(List<String> header) {
+    final h = _Header(header);
+    if (h.has('exercise_title') && h.has('start_time')) return WorkoutCsvFormat.hevy;
+    if (h.has('exercise name') && h.has('date') && h.has('set order')) return WorkoutCsvFormat.strong;
+    if (h.has('workout_id') && h.has('exercise_id')) return WorkoutCsvFormat.own;
+    return null;
   }
 
   // ---- Strong ----
@@ -408,18 +442,70 @@ class WorkoutCsvParser {
     'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', //
   ];
 
-  static final _hevyDate = RegExp(
-      r'^(\d{1,2}) ([A-Za-z]{3})[A-Za-z]*\.? (\d{4}),? (\d{1,2}):(\d{2})(?::(\d{2}))?'
-      r'(?:\s*([AaPp])\.?[Mm]\.?)?$');
+  /// The languages Hevy's months may come in besides English. Hevy writes
+  /// them in the language it runs in; no real export of each has been seen
+  /// (logging.md §11.8 makes one a release gate), so only what the platform
+  /// locale data says is read, never guessed spellings.
+  static const hevyLanguages = ['de', 'es', 'fr', 'it', 'pt', 'nl', 'pl', 'ru', 'tr', 'sv', 'ar'];
 
-  /// Hevy's `22 Dec 2025, 08:00` (local time; English months, full or
-  /// short, with an optional AM/PM). Anything else is tried as Strong's
-  /// format.
+  /// Every month name and abbreviation of [hevyLanguages] (intl's locale
+  /// data: as written in a date and standing alone), lowercased with its
+  /// dot dropped, to its month. A token two languages give different months
+  /// (`listopad` is October in Croatian, November in Polish) is left out:
+  /// a wrong month would import silently, worse than the error.
+  static final Map<String, int> foreignMonths = () {
+    final symbols = dateTimeSymbolMap();
+    final found = <String, Set<int>>{};
+    for (final language in hevyLanguages) {
+      final s = symbols[language];
+      if (s == null) continue;
+      for (final names in [s.MONTHS, s.SHORTMONTHS, s.STANDALONEMONTHS, s.STANDALONESHORTMONTHS]) {
+        for (final (i, name) in names.indexed) {
+          found.putIfAbsent(_monthToken(name), () => {}).add(i + 1);
+        }
+      }
+    }
+    return {
+      for (final MapEntry(:key, :value) in found.entries)
+        if (value.length == 1 && key.isNotEmpty) key: value.single,
+    };
+  }();
+
+  static String _monthToken(String name) => name.toLowerCase().replaceAll('.', '').trim();
+
+  /// The month [token] names: English by its first three letters (`Sept`,
+  /// `September`), else a whole name or abbreviation of [foreignMonths]
+  /// (`juin` and `juil.` both start with "jui"). 0 when none.
+  static int _month(String token) {
+    final t = _monthToken(token);
+    final english = t.length >= 3 ? _months.indexOf(t.substring(0, 3)) + 1 : 0;
+    return english > 0 ? english : foreignMonths[t] ?? 0;
+  }
+
+  static final _hevyDate = RegExp(
+      r'^(\d{1,2})\.?\s+([\p{L}\p{M}]+)\.?\s+(\d{4})(?:\s*г\.)?,?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?'
+      r'(?:\s*([AaPp])\.?\s?[Mm]\.?)?$',
+      unicode: true);
+
+  /// Arabic-Indic and Eastern Arabic-Indic digits as ASCII, and the narrow
+  /// and no-break spaces locale formats use as plain ones.
+  static String _plainDigits(String v) => v.replaceAllMapped(
+      RegExp('[\u0660-\u0669\u06F0-\u06F9\u00A0\u202F]'),
+      (m) => switch (m[0]!.codeUnitAt(0)) {
+            final c when c >= 0x0660 && c <= 0x0669 => '${c - 0x0660}',
+            final c when c >= 0x06F0 && c <= 0x06F9 => '${c - 0x06F0}',
+            _ => ' ',
+          });
+
+  /// Hevy's `22 Dec 2025, 08:00` (local time; months full or short, with
+  /// an optional AM/PM): in English, or in a language of [hevyLanguages]
+  /// (`22 déc. 2025`, `22. Dez. 2025`, `22 дек. 2025 г.`). Anything else is
+  /// tried as Strong's format.
   static DateTime? parseHevyDate(String value) {
-    final v = value.trim();
+    final v = _plainDigits(value).trim();
     final m = _hevyDate.firstMatch(v);
     if (m == null) return parseStrongDate(v);
-    final month = _months.indexOf(m[2]!.toLowerCase()) + 1;
+    final month = _month(m[2]!);
     if (month == 0) return null;
     var hour = int.parse(m[4]!);
     final meridiem = m[7]?.toLowerCase();

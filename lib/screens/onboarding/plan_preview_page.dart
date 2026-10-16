@@ -282,7 +282,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
   /// restore that couldn't finish says so (`openBackupScreen`).
   Future<void> _restore() async {
     final training = context.read<TrainingProfile>();
-    await openBackupScreen(context, onRestored: (nav) {
+    await openBackupScreen(context, restoreFirst: true, onRestored: (nav) {
       if (training.isOnboarded) nav.popUntil((r) => r.isFirst);
     });
   }

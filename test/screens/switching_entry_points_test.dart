@@ -56,18 +56,16 @@ Future<void> _backupInPicker(WidgetTester tester, AppHarness app) async {
 }
 
 /// On Back up and restore: chooses the picked file and replaces this
-/// phone's data with it.
+/// phone's data with it. The phone is new (nothing on it), so there is no
+/// Replace | Merge and no confirm.
 Future<void> _restorePicked(WidgetTester tester) async {
   expect(find.byType(BackupScreen), findsOneWidget);
   await tester.ensureVisible(find.text('Choose a backup file'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Choose a backup file'));
   await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
-  await tester.ensureVisible(find.text('Restore'));
-  await tester.pumpAndSettle();
+  expect(find.text('This phone has nothing yet, so it becomes the backup.'), findsOneWidget);
   await tester.tap(find.text('Restore'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(TextButton, 'Replace')));
   await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
 }
 

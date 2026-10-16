@@ -117,12 +117,12 @@ class PreferencesBackupSection implements BackupSection {
       if (type != null) entries.add({'key': key, 'type': type, 'value': value});
     }
     out.addJson(entry, {'entries': entries});
-    return [BackupCount('settings', 'Settings', entries.length)];
+    return [BackupCount('settings', 'Settings', entries.length, shown: false)];
   }
 
   @override
   Future<List<BackupCount>> currentCounts() async =>
-      [BackupCount('settings', 'Settings', _portableKeys().length)];
+      [BackupCount('settings', 'Settings', _portableKeys().length, shown: false)];
 
   @override
   Future<PreparedSection> prepare(BackupReader backup, {required int version}) async {
@@ -156,11 +156,13 @@ class PreferencesBackupSection implements BackupSection {
           if (!_prefs.containsKey(key)) key: value,
       };
       await _write(missing);
-      return [BackupCount('settings', 'Settings', missing.length)];
+      return [BackupCount('settings', 'Settings', missing.length, shown: false)];
     }
 
-    return PreparedSection([BackupCount('settings', 'Settings', values.length)], merge: merge,
-        () async {
+    // A count of preference keys means nothing to a lifter: not a row of
+    // the preview, whose notes say what happens to settings.
+    return PreparedSection([BackupCount('settings', 'Settings', values.length, shown: false)],
+        merge: merge, () async {
       for (final key in _portableKeys()) {
         if (!values.containsKey(key)) await _prefs.remove(key);
       }

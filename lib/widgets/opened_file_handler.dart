@@ -125,7 +125,7 @@ class _OpenedFileHandlerState extends State<OpenedFileHandler> {
       return;
     }
     _backup = null;
-    unawaited(openBackupScreen(context, file: doc));
+    unawaited(openBackupScreen(context, file: doc, restoreFirst: true));
   }
 
   @override

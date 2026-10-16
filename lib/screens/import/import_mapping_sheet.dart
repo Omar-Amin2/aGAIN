@@ -196,7 +196,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                   dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
                   decoration: InputDecoration(labelText: tr('Muscle group')),
                   items: [
-                    for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(g)),
+                    for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(trMuscle(g))),
                   ],
                   onChanged: (v) => setState(() => _group = v!),
                 ),
@@ -207,7 +207,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                   dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
                   decoration: InputDecoration(labelText: tr('Equipment')),
                   items: [
-                    for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(e)),
+                    for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(tr(e))),
                   ],
                   onChanged: (v) => setState(() => _equipment = v!),
                 ),
