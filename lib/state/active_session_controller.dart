@@ -3149,7 +3149,10 @@ class ActiveSessionController extends ChangeNotifier {
     final tracking = ex.tracking;
     final error = logRefusal(values, tracking: tracking);
     if (error != null) return LogOutcome._(error: error, saved: Future.value(error));
-    // A hold running on this row is done: the set logs what it shows.
+    // Logged another way (Log without timer, the lock screen), a hold
+    // running on this row is dropped: the set logs the row's own time. The
+    // row's ✓ stops it first (`logSet`), as Done does, since its TIME cell
+    // shows the time held.
     if (holds.isRunning(e, row)) holds.cancel(e);
     // Before the set goes in, so it is exactly what [previewRest] showed.
     final (:decision, :rotation) = _decideWith(e, row, ex);

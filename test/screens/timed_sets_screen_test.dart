@@ -68,6 +68,21 @@ void main() {
     s.rest.skip();
   });
 
+  testWidgets("the row's ✓ while its hold runs logs the time held, as Done does (F26)", (tester) async {
+    final s = await pumpSession(tester, items: [item('my-plank', 0, seconds: 45)], seed: ownExercises);
+    final plank = s.controller.exercises.single;
+    await tester.tap(find.text('Start 0:45 hold'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 65));
+    await tester.tap(find.bySemanticsLabel('Mark set 1 done').first);
+    await tester.pump();
+    final stored = await s.app.sessions.getAllSets();
+    expect(stored.single.durationSeconds, 65, reason: 'not the 0:45 target');
+    expect(s.controller.holds.isRunning(plank, (setNumber: 1, side: null)), isFalse);
+    expect(s.rest.isRunning, isTrue);
+    s.rest.skip();
+  });
+
   testWidgets("Log without timer logs the row's time; a hold's time is typed on the keypad", (tester) async {
     final s = await pumpSession(tester, items: [item('my-plank', 0, seconds: 45)], seed: ownExercises);
     await tester.tap(find.bySemanticsLabel('Time'));
