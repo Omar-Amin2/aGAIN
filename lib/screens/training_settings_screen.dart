@@ -453,6 +453,11 @@ class _TrainingBodyState extends State<_TrainingBody> {
                     on: training.isOn(f),
                     custom: overrides.containsKey(f),
                     marked: _marked == f,
+                    // Turning it off ends a first workout's calibration too,
+                    // which needs the simple scale (F234).
+                    note: f == Feature.autoApplyProgression && training.effortScale == EffortScale.simple
+                        ? tr('With Easy / Good / Hard, a first workout finds your weight from your ratings.')
+                        : null,
                     onChanged: (on) => training.setFlag(f, on),
                   ),
               ],
@@ -747,9 +752,14 @@ class FeatureSwitchTile extends StatelessWidget {
     required this.custom,
     required this.onChanged,
     this.marked = false,
+    this.note,
   });
 
   final Feature feature;
+
+  /// A line after its description, for what it does with the lifter's
+  /// other settings.
+  final String? note;
 
   /// The level whose default the subtitle names.
   final ExperienceLevel level;
@@ -778,7 +788,7 @@ class FeatureSwitchTile extends StatelessWidget {
           activeTrackColor: p.success,
           title: Text(feature.title),
           subtitle: Text(
-            '${feature.description}\n$defaultLine',
+            '${feature.description}${note == null ? '' : '\n$note'}\n$defaultLine',
             style: TextStyle(color: p.textTertiary, fontSize: 12.5),
           ),
           isThreeLine: true,

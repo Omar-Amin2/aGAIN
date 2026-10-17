@@ -64,9 +64,20 @@ ExercisePlan _plan(Exercise e, RoutineExercise item, List<SetEntry> history,
     )[item.id]!;
 
 SuggestionCopy _copy(ExercisePlan plan, Exercise e,
-        {bool canToggle = true, bool workDone = false, double? lastWorkKg, WeightUnit unit = WeightUnit.kg}) =>
+        {bool canToggle = true,
+        bool workDone = false,
+        double? lastWorkKg,
+        double? nextSetKg,
+        double? nextTimeKg,
+        WeightUnit unit = WeightUnit.kg}) =>
     SuggestionCopy.of(
-      SuggestionState(plan: plan, canToggle: canToggle, workDone: workDone, lastWorkKg: lastWorkKg),
+      SuggestionState(
+          plan: plan,
+          canToggle: canToggle,
+          workDone: workDone,
+          lastWorkKg: lastWorkKg,
+          nextSetKg: nextSetKg,
+          nextTimeKg: nextTimeKg),
       exercise: e,
       unit: unit,
     );
@@ -90,6 +101,36 @@ void main() {
       expect(copy.actionSpoken, 'Use 105 kg × 5 for Back Squat');
       final used = _copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate).use(), _squat);
       expect((used.text, used.actionLabel), ('↑ 5 kg · Why?', 'Not today'));
+    });
+
+    test('a return from a break says it eases in, not that it dropped (F236)', () {
+      final away = _workout(_squat, 90, [5, 5, 5], daysAgo: 28);
+      // A Beginner's, applied: the cause in every form; the rows have the number.
+      final b = _copy(_plan(_squat, item, away), _squat);
+      expect((b.text, b.stacked, b.short, b.actionLabel),
+          ('Easing in ↓ 10 kg · Why?', 'Easing in ↓ 10 kg\nWhy?', 'Easing in', 'Not today'));
+      expect(b.icon, Icons.history_rounded, reason: "not a deload's arrow");
+      // An Intermediate's, before Use: about as wide as "Try 80 kg × 5".
+      final i = _copy(_plan(_squat, item, away, level: ExperienceLevel.intermediate), _squat);
+      expect((i.text, i.compact, i.short, i.stacked, i.actionLabel),
+          ('Ease in 80 kg × 5 (4 weeks off)', 'Ease in 80 kg × 5', 'Easing in', null, 'Use'));
+      expect(i.spoken, contains("It's been 4 weeks. Easing in at 90%: 80 kg."));
+      // Reps mode: the same again, and still easing in, with Use.
+      final pushUps = _item(_pushUps, rule: ProgressionRule.doubleProgression, reps: 8, max: 15, kg: 0);
+      final reps = _copy(
+          _plan(_pushUps, pushUps, _workout(_pushUps, 0, [10, 10, 10], daysAgo: 28),
+              level: ExperienceLevel.intermediate),
+          _pushUps);
+      expect((reps.text, reps.short, reps.actionLabel), ('Ease in 3 × 8 (4 weeks off)', 'Easing in', 'Use'));
+      expect(_copy(_plan(_pushUps, pushUps, _workout(_pushUps, 0, [10, 10, 10], daysAgo: 28)), _pushUps).text,
+          'Easing in · Why?');
+      // Advanced: the rule as usual, the weeks off in the sentence and for a
+      // screen reader; the plan alone on a phone.
+      final a = _copy(
+          _plan(_squat, item, _workout(_squat, 90, [5, 5, 5], daysAgo: 42), level: ExperienceLevel.advanced),
+          _squat);
+      expect((a.text, a.compact, a.stacked), ('Try 95 kg × 5 (+5) · 6 weeks off', 'Try 95 kg × 5', null));
+      expect(a.spoken, endsWith("It's been 6 weeks since you last did it. Ease in if you need to."));
     });
 
     test('no button when it would change no row still to do', () {
@@ -128,14 +169,19 @@ void main() {
           'Last time was 2 of 3 sets. The same again, to finish all 3.');
     });
 
-    test('never done, not calibrating: "Pick a weight you could lift for R reps with about 2 left."', () {
+    test('never done, not calibrating: the reps its rows show, "8–12" (F231)', () {
       final press = _item(_legPress, rule: ProgressionRule.doubleProgression, reps: 10, max: 12, kg: 40);
       final copy = _copy(_plan(_legPress, press, const [], level: ExperienceLevel.intermediate), _legPress);
       expect((copy.text, copy.short, copy.actionLabel),
-          ('Pick a weight you could lift for 12 reps with about 2 left.', 'Pick a weight', null));
+          ('Pick a weight you could lift for 10–12 reps with about 2 left.', 'Pick a weight', null));
+      expect(copy.spoken, 'Pick a weight you could lift for 10 to 12 reps with about 2 left.');
       final pushUps = _item(_pushUps, rule: ProgressionRule.doubleProgression, reps: 8, max: 15, kg: 0);
-      expect(_copy(_plan(_pushUps, pushUps, const []), _pushUps).text,
-          'Aim for 15 reps, stopping with about 2 left.');
+      final aim = _copy(_plan(_pushUps, pushUps, const []), _pushUps);
+      expect((aim.text, aim.short), ('Aim for 8–15 reps, stopping with about 2 left.', 'Aim for 8–15 reps'));
+      // No range: the one number, never a made-up top.
+      final single = _item(_legPress, rule: ProgressionRule.doubleProgression, reps: 10, kg: 40);
+      expect(_copy(_plan(_legPress, single, const [], level: ExperienceLevel.intermediate), _legPress).text,
+          'Pick a weight you could lift for 10 reps with about 2 left.');
     });
   });
 
@@ -157,9 +203,9 @@ void main() {
       expect((moreReps.stacked, moreReps.compact), (null, 'Try 40 kg × 11'), reason: 'more reps show in the reps');
       expect(_copy(_plan(_squat, item, hit), _squat).compact, isNull, reason: 'only a suggestion to try has one');
       expect(_copy(_plan(_legPress, press, const [], level: ExperienceLevel.intermediate), _legPress).stacked,
-          'Pick a weight for\n12 reps, about 2 left.');
+          'Pick a weight for\n10–12, about 2 left.');
       final pushUps = _item(_pushUps, rule: ProgressionRule.doubleProgression, reps: 8, max: 15, kg: 0);
-      expect(_copy(_plan(_pushUps, pushUps, const []), _pushUps).stacked, 'Aim for 15 reps\nwith about 2 left.');
+      expect(_copy(_plan(_pushUps, pushUps, const []), _pushUps).stacked, 'Aim for 8–15 reps\nwith about 2 left.');
     });
 
     test("calibration's lines", () {
@@ -168,14 +214,15 @@ void main() {
       final rated = plan.rated(set, Effort.easy, exercise: _legPress, settings: ProgressionSettings.preset(
           ExperienceLevel.beginner));
       expect(_copy(rated, _legPress).stacked, 'Finding your weight\nNext set: 45 kg');
-      expect(_copy(rated.edited(), _legPress).stacked, 'Your numbers\nfrom here');
+      expect(_copy(rated, _legPress, nextSetKg: 47.5).stacked, 'Finding your weight\nNext set: 47.5 kg',
+          reason: 'a weight set on the row by hand leads (F227)');
       expect(_copy(rated, _legPress, workDone: true, lastWorkKg: 50).stacked, 'Next time starts\nat 50 kg');
     });
 
     testWidgets('widthOf: the longer line; none for two lines taller than the 48 dp line (large text)',
         (tester) async {
       final copy = _copy(_plan(_legPress, press, const [], level: ExperienceLevel.intermediate), _legPress);
-      expect(copy.stacked, 'Pick a weight for\n12 reps, about 2 left.');
+      expect(copy.stacked, 'Pick a weight for\n10–12, about 2 left.');
       final tryIt = _copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate), _squat);
       late double? stacked, plain, big, compact, tryPlain, tryStacked;
       await tester.pumpWidget(MaterialApp(
@@ -222,10 +269,11 @@ void main() {
       ));
       final machine = _copy(_plan(_legPress, press, const []), _legPress);
       expect((machine.text, machine.stacked, machine.short), (
-        'Pick a weight or pin you can do 12 times.',
-        'Pick a weight or pin\nyou can do 12 times.',
-        'Pick a pin for 12',
-      ), reason: 'no form leaves out the start weight, or the pin');
+        'Pick a weight or pin for 10–12 reps.',
+        'Pick a weight or pin\nfor 10–12 reps',
+        'Pin for 10–12 reps',
+      ), reason: 'no form leaves out the start weight, or the pin; the reps are the rows\' (F231)');
+      expect(machine.spoken, 'Pick a weight or pin for 10 to 12 reps.');
     });
 
     test('after a rating, an edit, and with every set done', () {
@@ -233,8 +281,18 @@ void main() {
       final set = _workout(_legPress, 40, [10], daysAgo: 0).single;
       final rated = plan.rated(set, Effort.easy, exercise: _legPress, settings: settings);
       expect(_copy(rated, _legPress).text, 'Finding your weight. Next set: 45 kg.');
-      expect(_copy(rated.edited(), _legPress).text, 'Your numbers from here');
+      expect(_copy(rated, _legPress, nextSetKg: 50).text, 'Finding your weight. Next set: 50 kg.',
+          reason: "the row's weight set by hand, as the dock shows it (F227)");
       expect(_copy(rated, _legPress, workDone: true, lastWorkKg: 50).text, 'Next time starts at 50 kg');
+      // The last set hard and short of the reps: a step lighter (F238), in
+      // words as long, and why for a screen reader.
+      final eased = _copy(rated, _legPress, workDone: true, lastWorkKg: 50, nextTimeKg: 45);
+      expect((eased.text, eased.short), ('Next time starts at 45 kg', 'Next time: 45 kg'));
+      expect(eased.spoken,
+          'Your last set was hard and short of the reps: next time starts a step easier, at 45 kg.');
+      expect(progressionRuleText(rated.suggestion, press, WeightUnit.kg, level: ExperienceLevel.beginner,
+              calibrating: true),
+          endsWith('Your last set is where next time starts, a step lighter if it was hard and short.'));
     });
   });
 
@@ -259,6 +317,9 @@ void main() {
           'Every set reached 15 reps. Ready for the harder version: Pushups.');
       expect(words(const ProgressionReason.calibrated(weightKg: 45)),
           'Your first workout found 45 kg: you start from there.');
+      expect(words(const ProgressionReason.calibrated(weightKg: 45, fromKg: 50, reps: 6, targetReps: 8)),
+          'Your first workout found 45 kg: its last set, 50 kg × 6, was hard and short of 8 reps, so you start a '
+          'step easier.');
       expect(words(const ProgressionReason.hitTarget(reps: [5, 5, 5], fromKg: 100, toKg: 105), unit: WeightUnit.lb),
           'Last time 3 × 5 at 220.5 lb: every rep. Next is 231.5 lb.');
     });
@@ -277,6 +338,8 @@ void main() {
           'Today was 2 of 3 sets. Same weight, 60 kg, to finish all 3.');
       expect(today(const ProgressionReason.moreReps(from: [10, 9, 9], to: [10, 10, 9])),
           'Today 10, 9, 9. One more rep: 10, 10, 9.');
+      expect(today(const ProgressionReason.calibrated(weightKg: 45, fromKg: 50, reps: 6, targetReps: 8)),
+          'Today 50 kg × 6 was hard and short of 8 reps, so next time starts a step easier: 45 kg.');
     });
 
     test("the summary's plan and change words", () {

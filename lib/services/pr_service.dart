@@ -11,7 +11,8 @@ import '../models/workout_session.dart';
 typedef PrSet = ({double weightKg, int reps, DateTime date});
 
 /// The kinds of personal record, in the order they are named when one set
-/// sets several: the first is the one the toast shows.
+/// sets several: the first is the one the toast shows. Without estimated
+/// maxes (a Beginner's) the estimate goes last ([PrService.toName]).
 enum PrKind {
   /// Best estimated one-rep max (Epley), from sets of 1–12 reps.
   e1rm,
@@ -92,6 +93,17 @@ class PrService {
     if (reps <= 0 || weight <= 0) return 0;
     if (reps == 1) return weight;
     return weight * (1 + reps / 30);
+  }
+
+  /// [hits] in the order they are named: [PrKind]'s, or with [estimates]
+  /// off (`Feature.strengthCharts`, off for Beginners: they see no
+  /// estimated maxes, decisions.md:9321) the estimated 1RM last, so a toast
+  /// leads with "Heaviest weight · 62.5 kg", a number that was on the bar
+  /// (F262). The toast, its announcement, the summary and the records
+  /// sheet all name them in this order.
+  static List<PrHit> toName(Iterable<PrHit> hits, {required bool estimates}) {
+    int rank(PrKind k) => !estimates && k == PrKind.e1rm ? PrKind.values.length : k.index;
+    return [...hits]..sort((a, b) => rank(a.kind).compareTo(rank(b.kind)));
   }
 
   /// The headline record of [hits] to name first (in [PrKind] order), or

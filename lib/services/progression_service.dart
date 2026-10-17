@@ -223,18 +223,24 @@ sealed class ProgressionReason {
   const ProgressionReason();
 
   /// Never done, and not calibrating: "Pick a weight you could lift for
-  /// [reps] reps with about 2 left." [weighted] is false for bodyweight work.
-  const factory ProgressionReason.firstTime({required int reps, required bool weighted}) =
+  /// 8–12 reps with about 2 left." [weighted] is false for bodyweight work.
+  /// [reps] and [repsMax] are the item's own, as its rows show them ("8–12"
+  /// under REPS, `RoutineExercise.targetRepsLabel`; F231): [repsMax] only
+  /// with a range.
+  const factory ProgressionReason.firstTime({required int reps, int? repsMax, required bool weighted}) =
       FirstTimeReason;
 
   /// Never done, calibrating (§4.8): "Finding your weight. Start with
-  /// [startKg]." [reps] is the top of the range (a machine's "a weight or
-  /// pin you can do 12 times").
-  const factory ProgressionReason.calibrating({required double startKg, required int reps}) =
+  /// [startKg]." On a machine, a weight or pin "for 8–12 reps": [reps] and
+  /// [repsMax] as for [ProgressionReason.firstTime].
+  const factory ProgressionReason.calibrating({required double startKg, required int reps, int? repsMax}) =
       CalibratingReason;
 
-  /// The first workout after calibrating: its last set is the baseline.
-  const factory ProgressionReason.calibrated({required double weightKg}) = CalibratedReason;
+  /// The first workout after calibrating: its last set is the baseline,
+  /// [weightKg]. A step lighter when that set, [fromKg] × [reps], was rated
+  /// Hard and short of [targetReps] (F238); the three are null otherwise.
+  const factory ProgressionReason.calibrated({required double weightKg, double? fromKg, int? reps, int? targetReps}) =
+      CalibratedReason;
 
   /// [days] since the exercise was last done, so Beginners and
   /// Intermediates ease in at [factor] (0.9 or 0.8) of [fromKg]. Advanced
@@ -358,26 +364,34 @@ sealed class ProgressionReason {
 }
 
 final class FirstTimeReason extends ProgressionReason {
-  const FirstTimeReason({required this.reps, required this.weighted});
+  const FirstTimeReason({required this.reps, this.repsMax, required this.weighted});
   final int reps;
+  final int? repsMax;
   final bool weighted;
   @override
-  List<Object?> get _props => [reps, weighted];
+  List<Object?> get _props => [reps, repsMax, weighted];
 }
 
 final class CalibratingReason extends ProgressionReason {
-  const CalibratingReason({required this.startKg, required this.reps});
+  const CalibratingReason({required this.startKg, required this.reps, this.repsMax});
   final double startKg;
   final int reps;
+  final int? repsMax;
   @override
-  List<Object?> get _props => [startKg, reps];
+  List<Object?> get _props => [startKg, reps, repsMax];
 }
 
 final class CalibratedReason extends ProgressionReason {
-  const CalibratedReason({required this.weightKg});
+  const CalibratedReason({required this.weightKg, this.fromKg, this.reps, this.targetReps});
   final double weightKg;
+  final double? fromKg;
+  final int? reps;
+  final int? targetReps;
+
+  /// The last set was hard and short, so it starts a step lighter.
+  bool get eased => fromKg != null;
   @override
-  List<Object?> get _props => [weightKg];
+  List<Object?> get _props => [weightKg, fromKg, reps, targetReps];
 }
 
 final class LongBreakReason extends ProgressionReason {
@@ -801,6 +815,28 @@ abstract final class ProgressionService {
     return weights.easier(kg, floor: floorKg == null ? null : weights.show(floorKg));
   }
 
+  /// Calibration's step down (§4.8): [kg] of [exercise] a step easier, never
+  /// below the bar or one step ([lightestKg]), nor [kg] when it is lighter
+  /// still. In the workout after a set rated Hard and short of the reps
+  /// (`SessionPlanner.calibrate`), and so next time after such a last set
+  /// ([calibratedStart]): one rule, one floor.
+  static double calibrationEase(double kg, Exercise exercise, ProgressionSettings settings) =>
+      stepDown(kg, exercise, settings, floorKg: math.min(kg, lightestKg(exercise, settings)));
+
+  /// Where the workout after a first one that calibrated starts (§4.8): the
+  /// last set's weight, [kg], or [calibrationEase]'s when it was rated
+  /// [effort] Hard and its [reps] fell short of [item]'s (F238). The weight
+  /// it found is what the next set would have had, not one it just failed.
+  static double calibratedStart(
+    double kg, {
+    required Effort? effort,
+    required int reps,
+    required RoutineExercise item,
+    required Exercise exercise,
+    required ProgressionSettings settings,
+  }) =>
+      effort == Effort.hard && reps < item.targetReps ? calibrationEase(kg, exercise, settings) : kg;
+
   /// The lightest [exercise] can be loaded with weight on it, in kg: the
   /// bar for a barbell or EZ bar, otherwise one step.
   static double lightestKg(Exercise exercise, ProgressionSettings settings) {
@@ -1075,7 +1111,14 @@ class _Evaluation {
     final repsMode = !_movesByWeight || (_assisted ? w <= _eps : w <= _eps && item.targetWeight <= _eps);
     final calibrated =
         settings.calibrates && !repsMode && sessions.length == 1 && newest.weightsVary;
-    final from = calibrated ? newest.groups.last.weightKg : w;
+    // Calibrated: from its last set, a step lighter when that was hard and
+    // short ([ProgressionService.calibratedStart]).
+    final lastSet = newest.groups.last;
+    final from = calibrated
+        ? ProgressionService.calibratedStart(lastSet.weightKg,
+            effort: lastSet.effort, reps: lastSet.reps, item: item, exercise: exercise, settings: settings)
+        : w;
+    final eased = calibrated && _eased(from, lastSet.weightKg);
 
     final days = newest.date == null ? null : calendarDaysBetween(newest.date!, now);
     final onBreak = days != null && days >= ProgressionService.breakDays;
@@ -1083,7 +1126,14 @@ class _Evaluation {
       return _break(days, from, repsMode: repsMode);
     }
     final suggestion = calibrated
-        ? _make(ProgressionAction.hold, from, _atReps, CalibratedReason(weightKg: from), fromKg: from)
+        ? _make(
+            eased ? ProgressionAction.deload : ProgressionAction.hold,
+            from,
+            _atReps,
+            eased
+                ? CalibratedReason(weightKg: from, fromKg: lastSet.weightKg, reps: lastSet.reps, targetReps: reps)
+                : CalibratedReason(weightKg: from),
+            fromKg: lastSet.weightKg)
         : !newest.isComplete(sets)
             ? _incomplete(newest, w, repsMode: repsMode)
             : repsMode
@@ -1125,7 +1175,8 @@ class _Evaluation {
   /// or one added at Intermediate: "empty, hint 0") at the equipment's
   /// start weight, as a Beginner's new item would (§4.4).
   ProgressionSuggestion _start() {
-    final top = topReps(rule);
+    // The reps its rows show, not R: one number on the card (F231).
+    final repsMax = item.hasRange ? item.targetRepsMax : null;
     // Bodyweight work is weighted only with a weight planned on it: an own
     // step alone doesn't make a dip a weighted one.
     final weighted =
@@ -1137,8 +1188,8 @@ class _Evaluation {
       calibrates ? startKg : item.targetWeight,
       _atReps,
       calibrates
-          ? CalibratingReason(startKg: startKg, reps: top)
-          : FirstTimeReason(reps: top, weighted: weighted),
+          ? CalibratingReason(startKg: startKg, reps: reps, repsMax: repsMax)
+          : FirstTimeReason(reps: reps, repsMax: repsMax, weighted: weighted),
       weighted: weighted,
     );
   }

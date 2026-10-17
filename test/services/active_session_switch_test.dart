@@ -508,7 +508,7 @@ void main() {
       expect(iBack.suggestionOf(lpBack)!.plan.applied, isTrue, reason: 'the chip offers Undo, not Use');
     });
 
-    test('a plan row the lifter took out stays out; a calibration stopped by hand stays stopped', () async {
+    test('a plan row the lifter took out stays out; a calibration reopened goes on from its sets', () async {
       // Reps mode at its top on Pushups: "one more set", applied.
       await ExerciseRepository(helper.db).insert(const Exercise(
         id: 'my-push-up',
@@ -557,19 +557,25 @@ void main() {
       c
         ..focusRow(cp, row(2))
         ..updateDraft(cp, weight: 60);
-      expect(cp.progression!.calibrating, isFalse);
+      expect(cp.progression!.calibrating, isTrue, reason: 'a weight set by hand no longer stops it (F227)');
       final third = c.rowValues(cp, row(3));
+      await c.idle;
+      // As a build before F227 kept a stop: it calibrates again all the same.
+      final saved = layouts.load(c.session.id)!.toJson();
+      ((saved['exercises']! as List)[1] as Map<String, Object?>)['plan'] =
+          PlanChoice(calibrationStopped: true, calibrationKg: found).toJson();
+      await layouts.save(c.session.id, SessionPlan.fromJson(saved)!);
 
       final back = await reopen(c, level: beginner, routineItems: two, planned: true);
       final (puBack, cpBack) = (back.exercises[0], back.exercises[1]);
       expect(puBack.rowCount, 3, reason: 'not the 4th row again');
-      expect(cpBack.progression!.calibration, Calibration(weightKg: found, stopped: true));
-      expect(cpBack.progression!.calibrating, isFalse, reason: 'ratings no longer move it');
+      expect(cpBack.progression!.calibration, Calibration(weightKg: found));
+      expect(cpBack.progression!.calibrating, isTrue, reason: 'ratings move it again');
       expect((back.rowValues(cpBack, row(3)).reps, back.rowValues(cpBack, row(3)).weightKg),
           (third.reps, third.weightKg), reason: 'the typed 60 on set 2 is not kept; the rest is as it was');
-      // Rating set 1 again moves nothing now.
-      expect(await back.rateEntry(cpBack, cpBack.sets.single.id, effort: Effort.easy), isNull);
-      expect(back.rowValues(cpBack, row(3)).weightKg, third.weightKg);
+      // Set 1 rated Good now: the next sets hold at its 40.
+      expect(await back.rateEntry(cpBack, cpBack.sets.single.id, effort: Effort.good), isNull);
+      expect(back.rowValues(cpBack, row(3)).weightKg, 40);
     });
   });
 

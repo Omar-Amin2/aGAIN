@@ -110,7 +110,8 @@ class SetRowData {
 ///   current row or a logged row it opens the number entry ([onEdit]),
 ///   as it does on any row while the keypad is up ([SetKeypad.isOpen]).
 /// - The SET cell opens the set-type sheet for its set ([onSetType]), while
-///   [Feature.setTypePicker] is on.
+///   [Feature.setTypePicker] is on; a record set's medal opens what it
+///   broke ([onRecords]), at every level (F261).
 /// - PREVIOUS copies last time's set into the row ([onCopyPrevious]); a long
 ///   press shows the best ever for those reps ([bestFor]).
 /// - Swiping a set toward its start (left; right in Arabic) removes it
@@ -136,6 +137,7 @@ class SetTable extends StatelessWidget {
     this.showWeight = true,
     this.onUnitTap,
     this.liveTime,
+    this.onRecords,
   });
 
   final List<SetRowData> rows;
@@ -164,6 +166,9 @@ class SetTable extends StatelessWidget {
   final ValueChanged<SetRowKey> onLog;
   final void Function(SetRowData row, SetField field) onEdit;
   final ValueChanged<int> onSetType;
+
+  /// A record set's SET cell (its medal): the records it broke.
+  final ValueChanged<SetRowData>? onRecords;
   final ValueChanged<int> onRemove;
   final ValueChanged<SetRowData> onCopyPrevious;
   final String Function(SetRowData row) bestFor;
@@ -516,6 +521,18 @@ class _RowLine extends StatelessWidget {
         ),
       ),
     );
+    // The medal opens the set's records, the set type from there (F261).
+    final onRecords = table.onRecords;
+    if (row.isPr && onRecords != null) {
+      return Semantics(
+        container: true,
+        button: true,
+        label: tr('{0}. Show records', [kind]),
+        onTap: () => onRecords(row),
+        excludeSemantics: true,
+        child: InkWell(onTap: () => onRecords(row), child: content),
+      );
+    }
     // Without the set type picker (a Beginner's default, roadmap §4.3) the
     // cell only shows the set; warm-up rows a routine plans still show W.
     if (!context.feature(Feature.setTypePicker)) {

@@ -273,7 +273,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("First time? See how it's done"), findsOneWidget);
     // Calibration's whole instruction on a machine, on two lines.
-    expect(find.text('Pick a weight or pin\nyou can do 12 times.'), findsOneWidget);
+    expect(find.text('Pick a weight or pin\nfor 10–12 reps'), findsOneWidget);
     expect(rowsInView(tester), 3, reason: 'idle');
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
@@ -575,8 +575,8 @@ void main() {
       progression: ProgressionRule.doubleProgression,
     );
 
-    Future<void> benchHistory(AppHarness app) async {
-      final start = DateTime.now().subtract(const Duration(days: 3));
+    Future<void> benchHistory(AppHarness app, {int daysAgo = 3}) async {
+      final start = DateTime.now().subtract(Duration(days: daysAgo));
       await app.sessions.insertSession(WorkoutSession(id: 'past', date: start, durationSeconds: 0));
       for (var i = 0; i < 4; i++) {
         await app.sessions.insertSet(SetEntry(
@@ -645,6 +645,51 @@ void main() {
           // A RenderFlex overflow anywhere would have failed the test by now.
         });
       }
+    }
+
+    // A return from a break (F236): "Ease in 85 kg × 6", as one line as
+    // "Try …", its cause kept in every form.
+    for (final scale in const [1.0, 2.0]) {
+      testWidgets('a break, 360 dp at text scale $scale', (tester) async {
+        final app = await pumpApp(tester, size: const Size(360, 640), prefs: {'training.level': 'intermediate'});
+        final items = [bench, twoExercises.last.copyWith(orderInRoutine: 1)];
+        await app.routines.save(testRoutine, items);
+        await benchHistory(app, daysAgo: 28);
+        final settings = app.training.progressionSettings(app.settings.unit);
+        final c = await ActiveSessionController.start(
+          repo: app.sessions,
+          routine: testRoutine,
+          items: items,
+          library: app.library.byId,
+          plans: await SessionPlanner.load(app.sessions, items: items, library: app.library.byId, settings: settings),
+          progression: settings,
+        );
+        Navigator.of(tester.element(find.byType(MainShell)))
+            .push(MaterialPageRoute<void>(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+                child: ActiveSessionScreen(controller: c),
+              ),
+            ))
+            .ignore();
+        await tester.pumpAndSettle();
+
+        final chip = find.byWidgetPredicate((w) => w is Text && (w.data?.startsWith('Eas') ?? false));
+        expect(chip, findsOneWidget);
+        final text = tester.widget<Text>(chip);
+        expect(text.data, isNot(contains('\n')));
+        expect(tester.renderObject<RenderParagraph>(chip).didExceedMaxLines, isFalse,
+            reason: '"${text.data}" is whole');
+        expect(text.data, anyOf('Ease in 85 kg × 6 (4 weeks off)', 'Ease in 85 kg × 6', 'Easing in'));
+        final use = tester.getSize(find.ancestor(of: find.text('Use'), matching: find.byType(InkWell)).first);
+        expect(use.width >= 48 && use.height >= 48, isTrue, reason: 'Use is $use');
+        final rest = find
+            .descendant(
+                of: find.byType(SessionExerciseCard).first, matching: find.byIcon(Icons.hourglass_bottom_rounded))
+            .first;
+        final beside = (tester.getCenter(chip).dy - tester.getCenter(rest).dy).abs() < 4;
+        if (scale == 1.0) expect(beside, isTrue, reason: "on the rest row's line: no set row spent");
+      });
     }
   });
 }

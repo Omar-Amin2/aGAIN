@@ -90,6 +90,13 @@ String spokenPace(String pace) {
   final at = pace.indexOf(' /');
   return at < 0 ? tr(', pace {0}', [pace]) : tr(', pace {0} per {1}', [pace.substring(0, at), pace.substring(at + 2)]);
 }
+/// The weight unit a screen reader says after a number, "kilograms" or
+/// "pounds", in the app's language (F270): every spoken weight's.
+String spokenWeightUnit(WeightUnit unit) => unit == WeightUnit.kg ? tr('kilograms') : tr('pounds');
+
+/// The distance unit a screen reader says: "kilometers" with kg, "miles"
+/// with lb ([distanceUnitLabel]).
+String spokenDistanceUnit(WeightUnit unit) => unit == WeightUnit.lb ? tr('miles') : tr('kilometers');
 
 /// [setSummary] as a screen reader says it: "100 kilograms for 5 reps",
 /// "12 reps", "held 1 minute 30 seconds", "5.25 kilometers in 25 minutes".

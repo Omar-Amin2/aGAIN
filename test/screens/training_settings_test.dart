@@ -179,7 +179,7 @@ void main() {
       expect(find.text('Switch to Intermediate?'), findsOneWidget);
       // Set types are already on by hand, so they aren't news.
       expect(find.text("You'll see: rep ranges, RPE, rest per exercise, strength charts."), findsOneWidget);
-      expect(find.text('Hidden, not deleted: automatic weight increases.'), findsOneWidget,
+      expect(find.text('Hidden, not deleted: suggestions used automatically.'), findsOneWidget,
           reason: 'form tips are already off by hand');
       expect(find.text('Rate sets in RPE instead of Easy / Good / Hard.'), findsOneWidget);
       expect(
@@ -385,7 +385,7 @@ void main() {
   group('LevelChange', () {
     test('Advanced to Beginner lists the switches that go and the ones that come', () {
       final c = LevelChange.between(ExperienceLevel.advanced, ExperienceLevel.beginner);
-      expect(c.shownLine, "You'll see: form tips, automatic weight increases.");
+      expect(c.shownLine, "You'll see: form tips, suggestions used automatically.");
       expect(c.hiddenLine, 'Hidden, not deleted: rep ranges, RPE, rest per exercise, set types, '
           'strength charts.');
       expect(c.effortLine, 'Rate sets as Easy / Good / Hard instead of RPE.');
@@ -548,6 +548,19 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(marked(tester, Feature.autoApplyProgression), isFalse, reason: 'the mark fades');
+    });
+
+    testWidgets('using suggestions says it calibrates a first workout, with Easy / Good / Hard only (F234)',
+        (tester) async {
+      const note = 'With Easy / Good / Hard, a first workout finds your weight from your ratings.';
+      await pumpApp(tester, size: small, prefs: {'training.level': 'beginner'});
+      await openTraining(tester);
+      expect(find.textContaining(note), findsOneWidget);
+      expect(find.textContaining("finishing updates your routine's targets"), findsOneWidget);
+      await tapLevel(tester, 'Intermediate');
+      await tester.tap(find.text('Switch to Intermediate'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(note), findsNothing, reason: 'RPE: no calibration');
     });
 
     testWidgets('takes the Feature itself (openTrainingSettings)', (tester) async {

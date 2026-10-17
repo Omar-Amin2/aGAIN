@@ -56,7 +56,9 @@ enum Feature {
         setTypePicker => tr('Set types'),
         strengthCharts => tr('Strength charts'),
         formCues => tr('Form tips'),
-        autoApplyProgression => tr('Automatic weight increases'),
+        // One name for one action (UX round 2): the chip's own verb, Use
+        // (F234).
+        autoApplyProgression => tr('Use suggestions automatically'),
       };
 
   /// What it shows, under [title] in Training settings.
@@ -66,7 +68,7 @@ enum Feature {
         setTypePicker => tr('Tap a set\'s number to mark it warm-up, drop or failure'),
         strengthCharts => tr('Muscle-group and estimated 1RM charts in Trends'),
         formCues => tr('A one-line cue and "More tips" on each exercise in a workout'),
-        autoApplyProgression => tr('Your next workout starts at the new weight, with Undo'),
+        autoApplyProgression => tr('Workouts start at the suggested weight and reps, with Undo, and finishing updates your routine\'s targets, with Undo.'),
       };
 
   /// What a level change shows or hides, in the switch sheet's lists ("You'll
@@ -77,7 +79,7 @@ enum Feature {
         setTypePicker => tr('set types'),
         strengthCharts => tr('strength charts'),
         formCues => tr('form tips'),
-        autoApplyProgression => tr('automatic weight increases'),
+        autoApplyProgression => tr('suggestions used automatically'),
       };
 
   /// The feature stored as [value]; null for anything else, such as a flag

@@ -14,6 +14,7 @@ import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/rest_plan_strip.dart';
 import 'package:workout_tracker/widgets/session/set_labels.dart';
 import 'package:workout_tracker/widgets/session/set_table.dart';
+import 'package:workout_tracker/widgets/suggestion_chip.dart';
 
 import '../support/contrast.dart';
 
@@ -59,6 +60,15 @@ void main() {
             }
           }
         }
+      });
+
+      test("the suggestion chip's buttons on the card (F232): Use's label on its tint, Undo's and its outline", () {
+        final card = surfaces(p)['card']!;
+        final use = contrast(p.textPrimary, Color.alphaBlend(SuggestionChip.useFillOf(p), card));
+        expect(use, greaterThanOrEqualTo(4.5), reason: 'Use: ${use.toStringAsFixed(2)}:1');
+        expect(contrast(p.accentText, card), greaterThanOrEqualTo(4.5), reason: 'Undo');
+        final edge = contrast(p.selectionEdge, card);
+        expect(edge, greaterThanOrEqualTo(3), reason: "Undo's outline: ${edge.toStringAsFixed(2)}:1");
       });
 
       test('successText is at least 4.5:1 on its own tint, the met-target badge', () {

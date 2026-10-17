@@ -23,7 +23,9 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
+import '../models/feature.dart';
 import '../models/routine_exercise.dart';
+import '../screens/training_settings_screen.dart' show openTrainingSettings;
 import '../services/progression_service.dart';
 import '../state/active_session_controller.dart';
 import '../theme/app_palette.dart';
@@ -31,6 +33,7 @@ import '../theme/app_theme.dart';
 import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'feature_gate.dart';
 import '../l10n/l10n.dart';
 
 /// What the chip's button does.
@@ -123,14 +126,20 @@ class SuggestionCopy {
       if (calibration != null && reason is CalibratingReason) {
         return _calibration(state, reason, exercise: exercise, unit: unit);
       }
-      final top = reason is FirstTimeReason ? reason.reps : s.reps.first;
+      // The reps its rows show ("8–12" under REPS), in every form (F231).
+      final (reps, repsMax) = reason is FirstTimeReason ? (reason.reps, reason.repsMax) : (s.reps.first, null);
+      final aim = _repsAim(reps, repsMax);
       final weighted = reason is FirstTimeReason ? reason.weighted : true;
       final sentence = progressionReasonText(reason, unit);
       return SuggestionCopy(
         text: sentence,
-        short: weighted ? tr('Pick a weight') : tr('Aim for {0} reps', [top]),
-        stacked: weighted ? tr('Pick a weight for\n{0} reps, about 2 left.', [top]) : tr('Aim for {0} reps\nwith about 2 left.', [top]),
-        spoken: sentence,
+        short: weighted ? tr('Pick a weight') : tr('Aim for {0}', [aim]),
+        // A range alone ("10–12, about 2 left"), as REPS shows it under:
+        // "10–12 reps" would leave a 360 dp phone's line no room for it.
+        stacked: weighted
+            ? tr('Pick a weight for\n{0}, about 2 left.', [_repsAim(reps, repsMax, bare: true)])
+            : tr('Aim for {0}\nwith about 2 left.', [aim]),
+        spoken: progressionReasonText(reason, unit, spoken: true),
         icon: Icons.lightbulb_outline_rounded,
       );
     }
@@ -140,13 +149,49 @@ class SuggestionCopy {
     final same = !s.raisesWeight && s.deltaKg >= -_eps && !_addsWork(s);
     final icon = suggestionIcon(s);
     final why = progressionReasonText(s.reason, unit, assisted: s.assisted);
+    // A return from a break eases in on purpose, not for a miss (F236): its
+    // words say so where a deload's say only the drop. Each form is about
+    // as wide as "Try 80 kg × 8"; on a 360 dp phone beside "1:00" only the
+    // cause fits ("Ease in 85 kg" is a few dp too wide), so the short form
+    // keeps that, and Use or Why? the number. In reps mode, or floored, it
+    // is the same again, and says so too.
+    if (s.reason case final LongBreakReason r) {
+      if (!plan.applied) {
+        return SuggestionCopy(
+          text: tr('Ease in {0} ({1} off)', [tryText.plan, plural(r.weeks, 'week')]),
+          short: tr('Easing in'),
+          compact: tr('Ease in {0}', [tryText.plan]),
+          spoken: tr('Suggested: {0}, {1}. {2}', [tryText.plan, _spokenChange(s, unit), why]),
+          icon: icon,
+          action: state.canToggle ? SuggestionAction.use : null,
+          actionSpoken: tr('Use {0} for {1}', [tryText.plan, exercise.displayName]),
+        );
+      }
+      // The rows show the number, so the short form keeps the cause.
+      final eased = s.deltaKg.abs() > _eps;
+      return SuggestionCopy(
+        text: eased ? tr('Easing in {0} · Why?', [change]) : tr('Easing in · Why?'),
+        short: tr('Easing in'),
+        stacked: eased ? tr('Easing in {0}\nWhy?', [change]) : tr('Easing in\nWhy?'),
+        spoken: tr('Today {0}{1}. {2}', [tryText.plan, eased ? ', ${_spokenChange(s, unit)}' : '', why]),
+        icon: icon,
+        action: state.canToggle ? SuggestionAction.undo : null,
+        actionSpoken: tr('Undo: {0} back to last time', [exercise.displayName]),
+      );
+    }
+    // Advanced after a break: the rule as usual (§4.7), with the weeks off
+    // in the whole sentence (a tablet's line) and for a screen reader; a
+    // phone's shorter forms have no room for it, and Why? has the note.
+    final weeksOff = s.breakDays == null ? null : s.breakDays! ~/ 7;
+    final off = weeksOff == null ? '' : tr(' · {0} off', [plural(weeksOff, 'week')]);
+    final note = weeksOff == null ? '' : ' ${_breakNote(weeksOff)}';
     if (!plan.applied && !same) {
       // Not taken (I/A until Use, a Beginner after Undo): what it would be.
       return SuggestionCopy(
-        text: tryText.full,
+        text: '${tryText.full}$off',
         short: tryText.short,
         compact: tr('Try {0}', [tryText.plan]),
-        spoken: tr('Suggested: {0}, {1}. {2}', [tryText.plan, _spokenChange(s, unit), why]),
+        spoken: '${tr('Suggested: {0}, {1}. {2}', [tryText.plan, _spokenChange(s, unit), why])}$note',
         icon: icon,
         action: state.canToggle ? SuggestionAction.use : null,
         actionSpoken: tr('Use {0} for {1}', [tryText.plan, exercise.displayName]),
@@ -158,10 +203,10 @@ class SuggestionCopy {
     // would change; with no button, "Same weight" is all there is to say.
     final shown = same && toggles ? tryText.plan : change;
     return SuggestionCopy(
-      text: tr('{0} · Why?', [shown]),
+      text: tr('{0} · Why?', ['$shown$off']),
       short: same && toggles ? tryText.plan : _shortChange(s, unit),
       stacked: tr('{0}\nWhy?', [shown]),
-      spoken: tr('Today {0}{1}. {2}', [tryText.plan, same ? '' : ', ${_spokenChange(s, unit)}', why]),
+      spoken: '${tr('Today {0}{1}. {2}', [tryText.plan, same ? '' : ', ${_spokenChange(s, unit)}', why])}$note',
       icon: icon,
       action: toggles ? SuggestionAction.undo : null,
       actionSpoken: tr('Not today: {0} back to last time\'s numbers', [exercise.displayName]),
@@ -177,28 +222,25 @@ class SuggestionCopy {
     const icon = Icons.tune_rounded;
     final calibration = state.plan.calibration!;
     final last = state.lastWorkKg;
-    if (calibration.stopped) {
-      return SuggestionCopy(
-        text: tr('Your numbers from here'),
-        short: tr('Your numbers'),
-        stacked: tr('Your numbers\nfrom here'),
-        spoken: tr('Finding your weight: you set it yourself, so your numbers lead.'),
-        icon: icon,
-      );
-    }
     if (state.workDone && last != null) {
-      final w = unit.format(last);
+      // A step lighter when the last set was hard and short (F238): the
+      // words stay as long, the why is in the sheet's rule and spoken.
+      final found = state.nextTimeKg ?? last;
+      final w = unit.format(found);
       return SuggestionCopy(
         text: tr('Next time starts at {0}', [w]),
         short: tr('Next time: {0}', [w]),
         stacked: tr('Next time starts\nat {0}', [w]),
-        spoken: tr('Your weight is found: next time starts at {0}.', [w]),
+        spoken: (found - last).abs() > _eps
+            ? tr('Your last set was hard and short of the reps: next time starts a step easier, at {0}.', [w])
+            : tr('Your weight is found: next time starts at {0}.', [w]),
         icon: icon,
       );
     }
     final next = calibration.weightKg;
     if (next != null) {
-      final w = unit.format(next);
+      // A weight the lifter set on the row is the next set's (F227).
+      final w = unit.format(state.nextSetKg ?? next);
       return SuggestionCopy(
         text: tr('Finding your weight. Next set: {0}.', [w]),
         short: tr('Next set: {0}', [w]),
@@ -212,13 +254,12 @@ class SuggestionCopy {
     final machine = _onMachine(exercise);
     final text = progressionReasonText(reason, unit, machine: machine);
     final start = unit.format(reason.startKg);
+    final aim = _repsAim(reason.reps, reason.repsMax);
     return SuggestionCopy(
       text: text,
-      short: machine ? tr('Pick a pin for {0}', [reason.reps]) : tr('Start with {0}', [start]),
-      stacked: machine
-          ? tr('Pick a weight or pin\nyou can do {0} times.', [reason.reps])
-          : tr('Finding your weight\nStart with {0}', [start]),
-      spoken: text,
+      short: machine ? tr('Pin for {0}', [aim]) : tr('Start with {0}', [start]),
+      stacked: machine ? tr('Pick a weight or pin\nfor {0}', [aim]) : tr('Finding your weight\nStart with {0}', [start]),
+      spoken: progressionReasonText(reason, unit, machine: machine, spoken: true),
       icon: icon,
     );
   }
@@ -229,6 +270,17 @@ const _eps = 1e-6;
 
 /// "Pick a weight or pin": stacks and cables are set by a pin.
 bool _onMachine(Exercise e) => e.equipmentType == 'Machine' || e.equipmentType == 'Cable';
+
+/// The reps a first time aims for, as its rows show them (F231): "8–12
+/// reps" with a range ([RoutineExercise.targetRepsLabel]), else "8 reps";
+/// [spoken], "8 to 12 reps"; [bare], the range alone ("8–12").
+String _repsAim(int reps, int? max, {bool spoken = false, bool bare = false}) => max == null
+    ? plural(reps, 'rep')
+    : spoken
+        ? tr('{0} to {1} reps', [reps, max])
+        : bare
+            ? '$reps–$max'
+            : tr('{0}–{1} reps', [reps, max]);
 
 /// Whether [s] adds reps or a set rather than weight.
 bool _addsWork(ProgressionSuggestion s) =>
@@ -288,15 +340,23 @@ String _spokenChange(ProgressionSuggestion s, WeightUnit unit) {
   };
 }
 
+/// "It's been 6 weeks since you last did it. Ease in if you need to.": an
+/// Advanced lifter's note after a break (their rule moves as usual).
+String _breakNote(int weeks) =>
+    tr('It\'s been {0} since you last did it. Ease in if you need to.', [plural(weeks, 'week')]);
+
 /// The arrow for [s]: up for harder (more weight, or less help), down for
-/// easier, a plus for more reps or a set, flat for the same again.
-IconData suggestionIcon(ProgressionSuggestion s) => s.progresses
-    ? Icons.trending_up_rounded
-    : _eases(s)
-        ? Icons.trending_down_rounded
-        : _addsWork(s)
-            ? Icons.add_rounded
-            : Icons.trending_flat_rounded;
+/// easier, a plus for more reps or a set, flat for the same again; a
+/// return from a break its own, as it eases in on purpose (F236).
+IconData suggestionIcon(ProgressionSuggestion s) => s.reason is LongBreakReason
+    ? Icons.history_rounded
+    : s.progresses
+        ? Icons.trending_up_rounded
+        : _eases(s)
+            ? Icons.trending_down_rounded
+            : _addsWork(s)
+                ? Icons.add_rounded
+                : Icons.trending_flat_rounded;
 
 /// What [s] plans, "62.5 kg × 8" ("3 × 12" in reps mode): the summary's
 /// "Next time" line.
@@ -335,6 +395,7 @@ String suggestionSpokenChange(ProgressionSuggestion s, WeightUnit unit) => _spok
 /// [today] (the summary's "Next time", read right after the workout) the
 /// workout it read is "Today", not "Last time". [assisted] words the
 /// weights as help (`ProgressionSuggestion.assisted`): a deload adds it.
+/// [spoken] reads a first time's rep range for a screen reader.
 String progressionReasonText(
   ProgressionReason reason,
   WeightUnit unit, {
@@ -342,6 +403,7 @@ String progressionReasonText(
   bool machine = false,
   bool today = false,
   bool assisted = false,
+  bool spoken = false,
 }) {
   final last = today ? tr('Today') : tr('Last time');
   String kg(double v) => assisted ? tr('{0} of help', [unit.format(v)]) : unit.format(v);
@@ -349,15 +411,20 @@ String progressionReasonText(
   // "Same weight, 60 kg, to …", or "The same again, to …" in reps mode.
   String same(double w, String why) => w > _eps ? tr('Same weight, {0}, {1}', [kg(w), why]) : tr('The same again, {0}', [why]);
   return switch (reason) {
-    FirstTimeReason(:final reps, :final weighted) => weighted
-        ? tr('Pick a weight you could lift for {0} reps with about 2 left.', [reps])
-        : tr('Aim for {0} reps, stopping with about 2 left.', [reps]),
-    CalibratingReason(:final startKg, :final reps) => machine
-        ? tr('Pick a weight or pin you can do {0} times.', [reps])
+    FirstTimeReason(:final reps, :final repsMax, :final weighted) => weighted
+        ? tr('Pick a weight you could lift for {0} with about 2 left.', [_repsAim(reps, repsMax, spoken: spoken)])
+        : tr('Aim for {0}, stopping with about 2 left.', [_repsAim(reps, repsMax, spoken: spoken)]),
+    CalibratingReason(:final startKg, :final reps, :final repsMax) => machine
+        ? tr('Pick a weight or pin for {0}.', [_repsAim(reps, repsMax, spoken: spoken)])
         : tr('Finding your weight. Start with {0}.', [kg(startKg)]),
+    CalibratedReason(:final weightKg, :final fromKg?, :final reps?, :final targetReps?) => today
+        ? tr('Today {0} × {1} was hard and short of {2} reps, so next time starts a step easier: {3}.',
+            [kg(fromKg), reps, targetReps, kg(weightKg)])
+        : tr('Your first workout found {0}: its last set, {1} × {2}, was hard and short of {3} reps, so you start a step easier.',
+            [kg(weightKg), kg(fromKg), reps, targetReps]),
     CalibratedReason(:final weightKg) => tr('Your first workout found {0}: you start from there.', [kg(weightKg)]),
-    LongBreakReason(:final weeks, :final factor, :final toKg) =>
-      tr('It\'s been {0}. Easing in {1}: {2}.', [weeks == 1 ? 'a week' : '$weeks weeks', assisted ? 'with more help' : 'at ${(factor * 100).round()}%', kg(toKg)]),
+    LongBreakReason(:final weeks, :final factor, :final toKg) => tr('It\'s been {0}. Easing in {1}: {2}.',
+        [plural(weeks, 'week'), assisted ? tr('with more help') : tr('at {0}%', [(factor * 100).round()]), kg(toKg)]),
     IncompleteReason(:final done, :final target, :final weightKg) =>
       tr('{0} was {1} of {2} sets. {3}', [last, done, target, same(weightKg, 'to finish all $target.')]),
     HitTargetReason(:final reps, :final fromKg, :final toKg) =>
@@ -405,9 +472,9 @@ String progressionRuleText(
   if (calibrating) {
     final by = step ?? tr('a step');
     if (s.assisted) {
-      return tr('Rate each set as you go. Easy: the next set has {0} less help. Good: it stays. Hard: it stays, or gets {1} more help if you fell short of {2} reps. Your last set is where next time starts.', [by, by, item.targetReps]);
+      return tr('Rate each set as you go. Easy: the next set has {0} less help. Good: it stays. Hard: it stays, or gets {1} more help if you fell short of {2} reps. Your last set is where next time starts, with more help if it was hard and short.', [by, by, item.targetReps]);
     }
-    return tr('Rate each set as you go. Easy: the next set goes up {0}. Good: it stays. Hard: it stays, or comes down {1} if you fell short of {2} reps. Your last set is where next time starts.', [by, by, item.targetReps]);
+    return tr('Rate each set as you go. Easy: the next set goes up {0}. Good: it stays. Hard: it stays, or comes down {1} if you fell short of {2} reps. Your last set is where next time starts, a step lighter if it was hard and short.', [by, by, item.targetReps]);
   }
   if (s.stepKg == null) {
     final top = item.targetRepsMax ?? ProgressionService.repsModeCap;
@@ -446,7 +513,9 @@ String? progressionCapText(ProgressionSuggestion s, WeightUnit unit) {
 
 /// The chip in the card header's second line: the words (a tap opens
 /// "Why?") and, when it would change a row still to do, Use or Undo. Both
-/// are 48 dp targets, the line's height.
+/// are 48 dp targets, the line's height. The button is a pill inside its
+/// target, so it reads as one beside the words and the rest row's text
+/// (F232): Use filled with the accent's tint, Undo outlined.
 class SuggestionChip extends StatelessWidget {
   const SuggestionChip({
     super.key,
@@ -469,7 +538,7 @@ class SuggestionChip extends StatelessWidget {
   static const _iconSize = 15.0;
   static const _gap = 4.0;
   static const _padding = 6.0;
-  static const _buttonPadding = 10.0;
+  static const _buttonPadding = 12.0;
 
   /// The line's height, and so the most [ChipForm.stacked]'s two lines may
   /// take.
@@ -495,11 +564,17 @@ class SuggestionChip extends StatelessWidget {
         color: context.palette.accentText,
       );
 
-  static TextStyle _buttonStyle(BuildContext context) => TextStyle(
+  static TextStyle _buttonStyle(BuildContext context, {SuggestionAction? action}) => TextStyle(
         fontWeight: FontWeight.w800,
         fontSize: 13,
-        color: context.palette.accentText,
+        color: action == SuggestionAction.use ? context.palette.textPrimary : context.palette.accentText,
       );
+
+  /// Use's pill: the accent's 16% tint on the glass, as a rest box marks
+  /// the next set (`RestBox.fillOf`). Its label is the primary text, as
+  /// there: accent text on it falls under 4.5:1 in some palettes (Garage
+  /// dark: 4.2).
+  static Color useFillOf(AppPalette p) => Color.alphaBlend(p.accent.withValues(alpha: 0.16), p.glassFill);
 
   /// How wide it is in [form], at the screen's text scale: its words on
   /// one line (two for [ChipForm.stacked], each as wide as its longer
@@ -535,7 +610,14 @@ class SuggestionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final style = _wordsStyle(context, form);
+    // A suggestion to try ("Try 95 kg × 7") opens Why?, Use takes it: a
+    // dotted underline marks the words as an explanation, adding no width.
+    final style = copy.action == SuggestionAction.use
+        ? _wordsStyle(context, form).copyWith(
+            decoration: TextDecoration.underline,
+            decorationStyle: TextDecorationStyle.dotted,
+            decorationColor: p.accentText.withValues(alpha: 0.6))
+        : _wordsStyle(context, form);
     final label = copy.actionLabel;
     final text = wordsOf(copy, form) ?? copy.short;
     final stacked = form == ChipForm.stacked && copy.stacked != null;
@@ -586,14 +668,25 @@ class SuggestionChip extends StatelessWidget {
             excludeSemantics: true,
             child: InkWell(
               onTap: onAction,
-              borderRadius: BorderRadius.circular(AppRadii.sm),
+              customBorder: const StadiumBorder(),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Text(label, maxLines: 1, style: _buttonStyle(context)),
+                child: Center(
+                  widthFactor: 1,
+                  // Ink, so the ripple paints over the fill; at least 32 dp
+                  // tall, so large text and Arabic grow it, never clip it.
+                  child: Ink(
+                    padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
+                    decoration: copy.action == SuggestionAction.use
+                        ? ShapeDecoration(shape: const StadiumBorder(), color: useFillOf(p))
+                        : ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: p.selectionEdge))),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 32),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(label, maxLines: 1, style: _buttonStyle(context, action: copy.action)),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -622,26 +715,29 @@ Future<void> showSuggestionSheet(
   final plan = state.plan;
   final calibrating = plan.calibration != null;
   final start = s.action == ProgressionAction.start;
-  final weighted = _weighted(s);
+  final planText = _tryText(s, unit).plan;
   final String title;
   if (calibrating) {
     title = tr('Finding your weight');
   } else if (start) {
     title = tr('Your first time');
   } else {
-    title = tr('Why {0}?', [weighted ? unit.format(s.weightKg) : '${s.sets} × ${repsText(s.reps)}']);
+    // The plan, as the chip and Use name it: an add-reps week changes the
+    // reps, not the weight (F237).
+    title = tr('Why {0}?', [planText]);
   }
-  final reason = progressionReasonText(s.reason, unit,
-      nameOf: nameOf, machine: _onMachine(exercise), assisted: s.assisted);
-  final stoppedNote = plan.calibration?.stopped ?? false
-      ? tr('You set a weight yourself, so your numbers lead from here.')
-      : null;
-  final breakNote = s.breakDays != null && s.reason is! LongBreakReason
-      ? tr('It\'s been {0} weeks since you last did it. Ease in if you need to.', [s.breakDays! ~/ 7])
-      : null;
+  // Calibration's line as the card has it now ("Next set: 45 kg"), not
+  // the start weight it began with (F229).
+  final reason = calibrating
+      ? copy.text
+      : progressionReasonText(s.reason, unit, nameOf: nameOf, machine: _onMachine(exercise), assisted: s.assisted);
+  final breakNote = s.breakDays != null && s.reason is! LongBreakReason ? _breakNote(s.breakDays! ~/ 7) : null;
   final rule = progressionRuleText(s, plan.item, unit, level: level, calibrating: calibrating);
   final cap = calibrating ? null : progressionCapText(s, unit);
   final action = copy.action;
+  // Where Use by itself is (F234): only while it is off. A Beginner after
+  // Undo has it on already.
+  final automatic = action == SuggestionAction.use && !context.featureNow(Feature.autoApplyProgression);
 
   return showGlassSheet<void>(
     context,
@@ -667,7 +763,6 @@ Future<void> showSuggestionSheet(
             Text(exercise.displayName, style: TextStyle(color: p.textSecondary, fontSize: 13)),
             const SizedBox(height: AppSpacing.sm),
             Text(reason, style: body.copyWith(color: p.textPrimary)),
-            if (stoppedNote != null) ...[const SizedBox(height: AppSpacing.xs), Text(stoppedNote, style: body)],
             if (breakNote != null) ...[const SizedBox(height: AppSpacing.xs), Text(breakNote, style: body)],
             if (s.basis.isNotEmpty) ...[
               heading(s.basis.length == 1 ? tr('Last time') : tr('Last 2 workouts')),
@@ -678,9 +773,21 @@ Future<void> showSuggestionSheet(
             if (cap != null) ...[const SizedBox(height: AppSpacing.xs), Text(cap, style: body)],
             const SizedBox(height: AppSpacing.lg),
             if (action == SuggestionAction.use) ...[
-              PrimaryButton(label: tr('Use {0}', [_tryText(s, unit).plan]), onPressed: () => act(onUse)),
+              PrimaryButton(label: tr('Use {0}', [planText]), onPressed: () => act(onUse)),
               const SizedBox(height: AppSpacing.sm),
               GlassButton(label: tr('Not today'), expand: true, onPressed: () => Navigator.pop(ctx)),
+              if (automatic) ...[
+                const SizedBox(height: AppSpacing.xs),
+                // 48 dp tall on iOS too, which shrink-wraps a TextButton.
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    if (context.mounted) openTrainingSettings(context, focus: Feature.autoApplyProgression);
+                  },
+                  child: Text(tr('Use suggestions automatically')),
+                ),
+              ],
             ] else if (action == SuggestionAction.undo) ...[
               PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
               const SizedBox(height: AppSpacing.sm),

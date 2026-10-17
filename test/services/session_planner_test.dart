@@ -295,7 +295,7 @@ void main() {
     test('Easy adds a step, Good holds, Hard holds unless the set fell short of r', () {
       final item = _item(_legPress);
       var plan = _planFor(item, const []);
-      expect(plan.suggestion.reason, const ProgressionReason.calibrating(startKg: 40, reps: 12));
+      expect(plan.suggestion.reason, const ProgressionReason.calibrating(startKg: 40, reps: 8, repsMax: 12));
       expect(plan.calibrating, isTrue);
       expect(_drafts(plan, item, const []).first, (8, 40.0, PrefillSource.suggested),
           reason: 'the routine weight until a rating');
@@ -350,29 +350,27 @@ void main() {
           reason: '40 kg is 88.2 lb; +10 lb lands on the 90 lb pin');
     });
 
-    test('a manual edit stops it: ratings no longer move the drafts', () {
+    test('a weight set by hand leads it: the row keeps it, and the next sets go from it (F227)', () {
       final item = _item(_legPress);
       final plan = _planFor(item, const []);
       final set = _set(_legPress, 1, 40, 8, session: 'today', daysAgo: 0);
       final rated = plan.rated(set, Effort.easy, exercise: _legPress, settings: settings);
-      final edited = rated.edited();
-      expect(edited.calibrating, isFalse);
-      expect(edited.calibration, const Calibration(weightKg: 45, stopped: true),
-          reason: 'it keeps the weight it found');
-      expect(edited.rated(set, Effort.easy, exercise: _legPress, settings: settings), same(edited));
-      expect(edited.edited(), same(edited));
-      // From here prefill's rules move the found 45 by today's sets: set 1
-      // (40) was a step under it, so set 2 is too.
-      final d = SessionPlanner.seedFor(slot: _slot(2), today: [set], target: item, plan: edited);
-      expect(d.weightKg, 40);
-      // A set with nothing logged before it starts at the found 45, not
-      // the routine's 40.
-      final first = SessionPlanner.seedFor(slot: _slot(1), target: item, plan: edited);
-      expect(first.weightKg, 45);
-      // The lifter's own weight on set 1 carries to set 2.
-      final heavier = _set(_legPress, 1, 50, 8, session: 'today', daysAgo: 0);
-      final carried = SessionPlanner.seedFor(slot: _slot(2), today: [heavier], target: item, plan: edited);
-      expect((carried.reps, carried.weightKg), (8, 50.0));
+      // Set 2 set to 50 by hand: it stays, while calibrating.
+      final typed = SessionPlanner.seedFor(
+          slot: _slot(2),
+          today: [set],
+          target: item,
+          plan: rated,
+          edited: const DraftSeed(reps: 8, weightKg: 50, source: PrefillSource.userEdit));
+      expect((typed.weightKg, typed.source), (50.0, PrefillSource.userEdit));
+      // Logged unrated, it holds: set 3 starts at the lifter's 50.
+      final second = _set(_legPress, 2, 50, 8, session: 'today', daysAgo: 0);
+      final held = rated.held(second);
+      expect(held.calibrating, isTrue);
+      expect(held.calibration, const Calibration(weightKg: 50));
+      expect(SessionPlanner.seedFor(slot: _slot(3), today: [set, second], target: item, plan: held).weightKg, 50);
+      // Rated, the step is from the 50 it lifted.
+      expect(held.rated(second, Effort.easy, exercise: _legPress, settings: settings).calibration!.weightKg, 55);
     });
 
     test('only working sets of its own exercise move it', () {
@@ -381,8 +379,7 @@ void main() {
       expect(plan.rated(warmup, Effort.easy, exercise: _legPress, settings: settings), same(plan));
       final other = _set(_curl, 1, 5, 10, session: 'today');
       expect(plan.rated(other, Effort.easy, exercise: _curl, settings: settings), same(plan));
-      expect(plan.edited().rated(_set(_legPress, 1, 40, 8), Effort.easy, exercise: _legPress, settings: settings)
-          .calibration!.weightKg, isNull);
+      expect(plan.held(other), same(plan));
     });
 
     test('none with RPE ratings, for bodyweight work, once there is history, or without auto-apply', () {

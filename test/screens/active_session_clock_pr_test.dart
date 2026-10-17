@@ -74,13 +74,14 @@ void main() {
       await tester.pump();
 
       expect(find.byType(PrMedal), findsOneWidget);
-      expect(find.bySemanticsLabel('Set 1, personal record. Change set type'), findsOneWidget);
+      expect(find.bySemanticsLabel('Set 1, personal record. Show records'), findsOneWidget);
       expect(haptics, contains('HapticFeedbackType.heavyImpact'));
       expect(announced(tester), contains('Personal record, Back Squat: best estimated one-rep max, 122.5 kilograms'));
 
       expect(find.byType(PrToast), findsOneWidget);
-      expect(find.textContaining('New best e1RM · 122.5 kg'), findsOneWidget);
-      expect(find.textContaining('+2 more'), findsOneWidget, reason: 'heaviest weight and set volume too');
+      expect(find.text('New best e1RM'), findsOneWidget);
+      expect(find.text('122.5 kg'), findsOneWidget, reason: 'the number on its own line, never cut (F265)');
+      expect(find.text('+2 more'), findsOneWidget, reason: 'heaviest weight and set volume too');
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.getTopLeft(find.byType(LogSetButton)), log, reason: 'an overlay: nothing moves');
       final toast = tester.getRect(find.byType(PrToast));
@@ -97,6 +98,44 @@ void main() {
       await tester.pump();
       expect(find.byType(PrMedal), findsOneWidget);
       expect(find.byType(PrToast), findsNothing);
+
+      // The medal: every record it broke and what each beat, then its set
+      // type (F261).
+      await tester.tap(find.byType(PrMedal));
+      await tester.pumpAndSettle();
+      expect(find.text('3 personal records'), findsOneWidget);
+      expect(find.text('New best e1RM · 122.5 kg'), findsOneWidget);
+      expect(find.text('Heaviest weight · 105 kg'), findsOneWidget);
+      expect(find.text('was 100 kg'), findsOneWidget);
+      await tester.tap(find.text('Change set type'));
+      await tester.pumpAndSettle();
+      expect(find.text('Warm-up'), findsWidgets, reason: 'the set type sheet');
+    });
+
+    testWidgets("a Beginner's record leads with the weight lifted, the estimate last (F262)", (tester) async {
+      final s = await pumpSession(tester,
+          prefs: {'training.level': 'beginner'}, beforeStart: (app) => lastWeek(app, [(100, 5), (100, 5)]));
+      final squat = s.controller.exercises.single;
+      s.controller.updateDraft(squat, weight: 105);
+      await tester.pump();
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      final toast = find.byType(PrToast);
+      expect(find.descendant(of: toast, matching: find.text('Heaviest weight')), findsOneWidget);
+      expect(find.descendant(of: toast, matching: find.text('105 kg')), findsOneWidget);
+      expect(announced(tester), contains('Personal record, Back Squat: heaviest weight, 105 kilograms'));
+      await tester.pump(PrToast.hold + PrToast.slide * 2);
+      await tester.pump();
+
+      // Its records, the estimate last; no set types for a Beginner.
+      await tester.tap(find.byType(PrMedal));
+      await tester.pumpAndSettle();
+      final rows = [
+        for (final t in ['Heaviest weight · 105 kg', 'Best set volume · 525 kg', 'New best e1RM · 122.5 kg'])
+          tester.getTopLeft(find.text(t)).dy,
+      ];
+      expect(rows, orderedEquals([...rows]..sort()));
+      expect(find.text('Change set type'), findsNothing);
     });
 
     testWidgets('a rep max alone is recorded quietly: no toast, no medal', (tester) async {

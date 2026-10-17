@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../../config/rest_limits.dart';
 import '../../models/exercise.dart';
+import '../../models/feature.dart';
+import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
 import '../../services/rest_resolver.dart';
@@ -15,6 +17,7 @@ import '../../state/rest_timer_controller.dart';
 import '../../state/settings_controller.dart';
 import '../../utils/units.dart';
 import '../common.dart';
+import '../feature_gate.dart';
 import '../superset_tag.dart';
 import '../undo_snack.dart';
 import 'pr_toast.dart';
@@ -55,7 +58,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
     } else {
-      _celebrate(context, item, records, side: entry.side);
+      _celebrate(context, item, records, entry);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -66,17 +69,26 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 /// A personal record: the heavy haptic, the toast and the announcement
 /// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
 /// room from the set table.
-void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, {Side? side}) {
+void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, SetEntry entry) {
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
-  context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit, side: side);
+  // A Beginner's lead with what was on the bar, the estimate last (F262).
+  final named = PrService.toName(records, estimates: context.featureNow(Feature.strengthCharts));
+  context.read<PrToaster?>()?.show(context,
+      exercise: item.exercise,
+      records: named,
+      unit: unit,
+      side: entry.side,
+      stillRecords: () => item.prEntryIds.contains(entry.id));
   // A single-side set's record names its side, as the toast does.
+  final side = entry.side;
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);
-  _announce(context, tr('Personal record, {0}: {1}', [what, spokenRecord(records.first, unit)]));
+  _announce(context, tr('Personal record, {0}: {1}', [what, spokenRecord(named.first, unit)]));
 }
 
 void _announce(BuildContext context, String message) {
   final view = View.maybeOf(context);
+  // The app's direction: Arabic is read right to left (F270).
   if (view != null) SemanticsService.sendAnnouncement(view, message, Directionality.of(context));
 }
 

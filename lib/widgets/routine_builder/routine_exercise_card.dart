@@ -1203,7 +1203,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final name = capitalized(row.name);
-    final unitName = unit == WeightUnit.kg ? tr('kilograms') : tr('pounds');
+    final unitName = spokenWeightUnit(unit);
     final content = ColoredBox(
       color: SetTable.rowColor(p, logged: false, striped: striped),
       child: Row(
@@ -1396,9 +1396,9 @@ class _TimedRow extends StatelessWidget {
         ? (metres == null ? '–' : formatDistanceValue(metres, unit))
         : unit.format(warmupKg ?? draft.weightKg, withUnit: false);
     final firstSpoken = cardio
-        ? (metres == null ? 'none' : '$first ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}')
-        : '$first ${unit == WeightUnit.kg ? 'kilograms' : 'pounds'} added';
-    final timeSpoken = seconds == null ? 'none' : spokenTime(seconds);
+        ? (metres == null ? tr('none') : '$first ${spokenDistanceUnit(unit)}')
+        : tr('{0} added', ['$first ${spokenWeightUnit(unit)}']);
+    final timeSpoken = seconds == null ? tr('none') : spokenTime(seconds);
     final warm = row.warmup;
     // Reuses the reps table's cells, so both read alike.
     final cells = _Row(
