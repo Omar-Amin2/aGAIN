@@ -35,6 +35,7 @@ import '../widgets/sync_widgets.dart';
 import '../widgets/undo_snack.dart';
 import 'main_shell.dart';
 import 'routine_builder_screen.dart';
+import 'trends_screen.dart' show TrendsSection;
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
@@ -276,7 +277,18 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: AppSpacing.md),
                         _StarterPlanCard(prominent: false, onHide: _hidePlanCard),
                       ],
-                      SectionLabel(tr('This week')),
+                      SectionLabel(
+                        tr('This week'),
+                        // The tiles stay read-only, as Trends' own are; the
+                        // weekly chart is a link away, as Recent activity's
+                        // whole list is. A Beginner's bar opens the goal.
+                        trailing: beginner
+                            ? null
+                            : AdaptiveTextButton(
+                                label: tr('See trends'),
+                                onPressed: () => MainShell.openTrends(context, TrendsSection.overview),
+                              ),
+                      ),
                       if (beginner)
                         _WeeklyGoalBar(done: thisWeek.length)
                       else
@@ -445,7 +457,8 @@ class _UpNextCard extends StatelessWidget {
 /// A Beginner's this week: "1 of 3 workouts" and a bar. The goal is their
 /// weekly goal ([GoalStore.weekly], which Training settings' days slider
 /// moves while it equals the days), or the days a week they answered when
-/// they have none.
+/// they have none. A tap opens Trends › Goals, where the goal is changed
+/// (ux.md's This week).
 class _WeeklyGoalBar extends StatelessWidget {
   const _WeeklyGoalBar({required this.done});
 
@@ -462,9 +475,11 @@ class _WeeklyGoalBar extends StatelessWidget {
     final met = done >= target;
     return GlassPanel(
       padding: const EdgeInsets.all(AppSpacing.cardInset),
+      onTap: () => MainShell.openTrends(context, TrendsSection.goals),
       child: Semantics(
         // Whole sentences, so Arabic has no English fragment in it.
         label: met ? tr('This week: {0}, goal met', [label]) : tr('This week: {0}', [label]),
+        hint: tr('Opens your goals'),
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -478,6 +493,7 @@ class _WeeklyGoalBar extends StatelessWidget {
                   child: Text(label,
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 ),
+                ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
               ],
             ),
             const SizedBox(height: AppSpacing.md),

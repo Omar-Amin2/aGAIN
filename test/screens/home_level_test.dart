@@ -9,10 +9,13 @@ import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
+import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/plan_card.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/glass.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 
 import '../support/harness.dart';
@@ -304,4 +307,78 @@ void main() {
     expect(app.routines.activeProgram?.templateId, StarterPrograms.starterFullBody.id);
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+  group('This week leads to Trends', () {
+    /// A Beginner with a weekly goal of 3, one workout done.
+    Future<AppHarness> beginnerWeek(WidgetTester tester, {Size size = phoneSize}) async {
+      final app = await pumpApp(tester, size: size, librarySeed: bundledLibrary, prefs: {'training.level': 'beginner'});
+      final [push, _, _] = await savePushPullLegs(app);
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 3);
+      await logFinished(app, push, ago: const Duration(minutes: 90));
+      await tester.pumpAndSettle();
+      return app;
+    }
+
+    int trendsTab(WidgetTester tester) =>
+        DefaultTabController.of(
+                tester.element(find.descendant(of: find.byType(TrendsScreen), matching: find.byType(TabBarView))))
+            .index;
+
+    testWidgets("a Beginner's bar opens Trends › Goals, and reads as a button that says so", (tester) async {
+      final semantics = tester.ensureSemantics();
+      await beginnerWeek(tester);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('This week: 1 of 3 workouts')),
+        isSemantics(label: 'This week: 1 of 3 workouts', hint: 'Opens your goals', isButton: true, hasTapAction: true),
+      );
+      await reveal(tester, find.text('1 of 3 workouts'));
+      await tester.tap(find.text('1 of 3 workouts'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your goals'), findsOneWidget);
+      expect(find.text('Workouts this week'), findsOneWidget, reason: 'the goal, with its menu to change it');
+      expect(trendsTab(tester), TrendsSection.goals.index);
+      semantics.dispose();
+    });
+
+    testWidgets('at large text the bar keeps its label whole, the chevron after it', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await beginnerWeek(tester);
+      await reveal(tester, find.text('1 of 3 workouts'));
+      expect(tester.takeException(), isNull);
+      expect(tester.getTopLeft(find.byIcon(Icons.chevron_right_rounded)).dx,
+          greaterThan(tester.getTopRight(find.text('1 of 3 workouts')).dx - 1));
+    });
+
+    testWidgets("from 840 dp the bar brings the dashboard's goals into view", (tester) async {
+      await beginnerWeek(tester, size: const Size(900, 600));
+      await reveal(tester, find.text('1 of 3 workouts'));
+      await tester.tap(find.text('1 of 3 workouts'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TabBar), findsNothing, reason: 'the dashboard');
+      final goals = tester.getRect(find.text('Workouts this week'));
+      expect(goals.top, greaterThanOrEqualTo(0));
+      expect(goals.bottom, lessThanOrEqualTo(600));
+    });
+
+    testWidgets('Intermediate keeps the tiles, and "See trends" opens Overview whichever tab was left', (tester) async {
+      final app = await pumpAt(tester, 'intermediate');
+      final [push, _, _] = await savePushPullLegs(app);
+      await logFinished(app, push, ago: const Duration(minutes: 90));
+      await tester.pumpAndSettle();
+      MainShell.goTo(tester.element(find.byType(HomeScreen)), AppTab.trends);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(Tab, 'Goals'));
+      await tester.pumpAndSettle();
+      MainShell.goTo(tester.element(find.byType(TrendsScreen)), AppTab.home);
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(GlassPanel, 'Workouts'), findsOneWidget, reason: "read-only, as Trends' own");
+      await reveal(tester, find.widgetWithText(TextButton, 'See trends'));
+      await tester.tap(find.widgetWithText(TextButton, 'See trends'));
+      await tester.pumpAndSettle();
+      expect(trendsTab(tester), TrendsSection.overview.index);
+      expect(find.text('Weight lifted per week'), findsOneWidget);
+    });
+  });
 }

@@ -10,7 +10,10 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
+import 'package:workout_tracker/screens/history_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/state/lift_chart_store.dart';
 import 'package:workout_tracker/state/up_next_pick.dart';
@@ -515,6 +518,45 @@ void main() {
     expect(find.text('est. 1RM'), findsNWidgets(8));
     expect(find.widgetWithText(TextButton, 'See all 10 records'), findsOneWidget);
     expect(tester.getSize(_records).height, tester.getSize(_chart).height);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a window crossing 600 dp (the rail) or 840 (the dashboard) keeps every tab as it was',
+      (tester) async {
+    await _openTrends(tester, size: const Size(500, 900));
+    State<StatefulWidget> stateOf(Type t) => tester.state(find.byType(t, skipOffstage: false));
+    final home = stateOf(HomeScreen);
+    final history = stateOf(HistoryScreen);
+    final trends = stateOf(TrendsScreen);
+    int tab() => DefaultTabController.of(tester.element(find.byType(TabBarView))).index;
+    Future<void> resize(Size size) async {
+      tester.view.physicalSize = size * tester.view.devicePixelRatio;
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Sets'));
+    await tester.pumpAndSettle();
+    // Swiped, not tapped: the tab bar's taps alone would miss it.
+    await tester.fling(find.byType(TabBarView), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(tab(), TrendsSection.lifts.index);
+
+    // A foldable unfolding: the bottom bar gives way to the rail.
+    await resize(const Size(700, 900));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect((stateOf(HomeScreen), stateOf(HistoryScreen), stateOf(TrendsScreen)), (home, history, trends));
+    expect(tab(), TrendsSection.lifts.index);
+
+    // Wider still: the dashboard, then back to the tab it left.
+    await resize(const Size(900, 900));
+    expect(find.byType(TabBar), findsNothing);
+    await resize(const Size(500, 900));
+    expect(find.byType(NavigationRail), findsNothing);
+    expect((stateOf(HomeScreen), stateOf(HistoryScreen), stateOf(TrendsScreen)), (home, history, trends));
+    expect(tab(), TrendsSection.lifts.index);
+    await tester.tap(find.widgetWithText(Tab, 'Overview'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sets per week'), findsOneWidget, reason: 'the metric picked is kept too');
     expect(tester.takeException(), isNull);
   });
 }

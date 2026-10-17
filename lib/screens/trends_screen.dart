@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -45,6 +46,7 @@ import '../widgets/measurement_sheet.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/muscle_pictogram.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/tab_section_sync.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import 'body_screen.dart';
@@ -63,6 +65,37 @@ enum TrendsSection {
   const TrendsSection(this._label);
   final String _label;
   String get label => tr(_label);
+}
+
+/// Which Trends section shows, held by the shell as Routines' is
+/// ([RoutinesTabController]), so another tab can open Trends on one
+/// (`MainShell.openTrends`: Home's This week), and a window crossing 840 dp,
+/// which swaps the tabs for the dashboard and back, comes back to the tab
+/// it left.
+class TrendsTabController {
+  final section = ValueNotifier(TrendsSection.overview);
+
+  /// From 840 dp, where there are no tabs: each section's place on the
+  /// dashboard, brought into view instead ([show]).
+  final _cards = {for (final s in TrendsSection.values) s: GlobalKey(debugLabel: 'Trends ${s.name}')};
+
+  GlobalKey cardOf(TrendsSection s) => _cards[s]!;
+
+  /// [s]'s tab, or on the dashboard its card scrolled into view, once the
+  /// frame that shows Trends is laid out.
+  void show(TrendsSection s) {
+    section.value = s;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        final card = _cards[s]!.currentContext;
+        if (card != null && card.mounted) {
+          Scrollable.ensureVisible(card, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+        }
+      })
+      ..ensureVisualUpdate();
+  }
+
+  void dispose() => section.dispose();
 }
 
 /// What Overview's weekly chart counts (Hevy's Duration / Volume / Sets).
@@ -129,7 +162,10 @@ enum HardSetPeriod {
 /// Trends is wider than it is tall, where height is short, and stacked
 /// otherwise.
 class TrendsScreen extends StatefulWidget {
-  const TrendsScreen({super.key});
+  const TrendsScreen({super.key, this.controller});
+
+  /// The section shown; the shell's, or one of its own.
+  final TrendsTabController? controller;
 
   @override
   State<TrendsScreen> createState() => _TrendsScreenState();
@@ -142,6 +178,9 @@ class _TrendsScreenState extends State<TrendsScreen> {
   /// more, charts the default ([defaultLift]); the saved one stays, for
   /// when its sets come back.
   late final LiftChartStore _charts = context.read<SettingsController>().liftCharts;
+
+  TrendsTabController? _own;
+  TrendsTabController get _sections => widget.controller ?? (_own ??= TrendsTabController());
 
   @override
   void initState() {
@@ -156,6 +195,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
   @override
   void dispose() {
     _charts.removeListener(_liftChanged);
+    _own?.dispose();
     super.dispose();
   }
 
@@ -210,8 +250,8 @@ class _TrendsScreenState extends State<TrendsScreen> {
     return OrientationBuilder(builder: (context, orientation) {
       final landscape = orientation == Orientation.landscape;
       return size == WindowSize.expanded
-          ? _Dashboard(parts: parts, landscape: landscape)
-          : _Tabs(parts: parts, liftsSideBySide: landscape && size != WindowSize.compact);
+          ? _Dashboard(parts: parts, landscape: landscape, sections: _sections)
+          : _Tabs(parts: parts, liftsSideBySide: landscape && size != WindowSize.compact, sections: _sections);
     });
   }
 }
@@ -1061,9 +1101,12 @@ Widget _pair(_Card start, _Card end) {
 
 /// Phones and small tablets: Overview | Lifts | Goals.
 class _Tabs extends StatelessWidget {
-  const _Tabs({required this.parts, required this.liftsSideBySide});
+  const _Tabs({required this.parts, required this.liftsSideBySide, required this.sections});
 
   final _Parts parts;
+
+  /// The tab shown, kept outside the tabs ([TrendsTabController]).
+  final TrendsTabController sections;
 
   /// Chart and records side by side (a tablet held sideways).
   final bool liftsSideBySide;
@@ -1080,51 +1123,56 @@ class _Tabs extends StatelessWidget {
         );
     return DefaultTabController(
       length: TrendsSection.values.length,
-      child: Column(
-        children: [
-          const _Header(),
-          // Only in the last two days of a Pro preview the lifter started.
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: TabBar(
-              // Large text would clip three fixed tabs on a phone ("Overv…").
-              isScrollable: isLargeText(context),
-              tabAlignment: isLargeText(context) ? TabAlignment.start : null,
-              tabs: [for (final s in TrendsSection.values) Tab(text: s.label, height: 48)],
+      initialIndex: sections.section.value.index,
+      child: TabSectionSync(
+        section: sections.section,
+        values: TrendsSection.values,
+        child: Column(
+          children: [
+            const _Header(),
+            // Only in the last two days of a Pro preview the lifter started.
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
             ),
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                page(empty
-                    ? [parts.emptyOverview(context), parts.body(context).stacked]
-                    : [
-                        parts.statTiles,
-                        parts.weekly(context).stacked,
-                        // The short body card (and its way to Measures and
-                        // the photos) before the long muscle card.
-                        parts.body(context).stacked,
-                        // In the muscle card's place, the same line as
-                        // under Best sets (the dashboard has only that one).
-                        if (parts.strengthCharts)
-                          parts.muscles(context).stacked
-                        else
-                          const _ChartsHint(
-                            padding: EdgeInsets.fromLTRB(
-                                AppSpacing.cardInset, AppSpacing.lg, AppSpacing.cardInset, AppSpacing.md),
-                          ),
-                        _insightsPlus,
-                      ]),
-                page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
-                page([_goals(compactTitle: true).stacked]),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: TabBar(
+                // Large text would clip three fixed tabs on a phone ("Overv…").
+                isScrollable: isLargeText(context),
+                tabAlignment: isLargeText(context) ? TabAlignment.start : null,
+                tabs: [for (final s in TrendsSection.values) Tab(text: s.label, height: 48)],
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: TabBarView(
+                children: [
+                  page(empty
+                      ? [parts.emptyOverview(context), parts.body(context).stacked]
+                      : [
+                          parts.statTiles,
+                          parts.weekly(context).stacked,
+                          // The short body card (and its way to Measures and
+                          // the photos) before the long muscle card.
+                          parts.body(context).stacked,
+                          // In the muscle card's place, the same line as
+                          // under Best sets (the dashboard has only that one).
+                          if (parts.strengthCharts)
+                            parts.muscles(context).stacked
+                          else
+                            const _ChartsHint(
+                              padding: EdgeInsets.fromLTRB(
+                                  AppSpacing.cardInset, AppSpacing.lg, AppSpacing.cardInset, AppSpacing.md),
+                            ),
+                          _insightsPlus,
+                        ]),
+                  page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
+                  page([_goals(compactTitle: true).stacked]),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1135,18 +1183,24 @@ const _insightsPlus = InsightsPlusRow(margin: EdgeInsets.only(bottom: AppSpacing
 
 /// From 840 dp: everything on one page, the cards paired in rows.
 class _Dashboard extends StatelessWidget {
-  const _Dashboard({required this.parts, required this.landscape});
+  const _Dashboard({required this.parts, required this.landscape, required this.sections});
 
   final _Parts parts;
   final bool landscape;
 
+  /// Asked for a section (Home's This week), it scrolls to its card.
+  final TrendsTabController sections;
+
   @override
   Widget build(BuildContext context) {
     final goals = _goals();
+    // Where each section is: [child] holds the cards of [of].
+    Widget at(List<TrendsSection> of, Widget child) =>
+        of.fold(child, (inner, s) => KeyedSubtree(key: sections.cardOf(s), child: inner));
     return ListView(
       padding: EdgeInsets.only(bottom: navClearance(context)),
       children: [
-        const _Header(),
+        at(const [TrendsSection.overview], const _Header()),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Column(
@@ -1155,12 +1209,15 @@ class _Dashboard extends StatelessWidget {
               // Only in the last two days of a Pro preview the lifter started.
               const ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               ...parts.data.isEmpty
-                ? [parts.emptyOverview(context), _pair(goals, parts.body(context))]
+                ? [
+                    at(const [TrendsSection.lifts], parts.emptyOverview(context)),
+                    at(const [TrendsSection.goals], _pair(goals, parts.body(context))),
+                  ]
                 : !parts.strengthCharts
                 ? [
                     parts.statTiles,
                     parts.weekly(context).stacked,
-                    _pair(parts.bestSets(context), goals),
+                    at(const [TrendsSection.lifts, TrendsSection.goals], _pair(parts.bestSets(context), goals)),
                     parts.body(context).stacked,
                     _insightsPlus,
                   ]
@@ -1171,10 +1228,10 @@ class _Dashboard extends StatelessWidget {
                     // upright, the chart pairs with the goals and the
                     // records take the full width.
                     if (landscape) ...[
-                      _pair(parts.liftChart(context), parts.records(context)),
-                      _pair(goals, parts.body(context)),
+                      at(const [TrendsSection.lifts], _pair(parts.liftChart(context), parts.records(context))),
+                      at(const [TrendsSection.goals], _pair(goals, parts.body(context))),
                     ] else ...[
-                      _pair(parts.liftChart(context), goals),
+                      at(const [TrendsSection.lifts, TrendsSection.goals], _pair(parts.liftChart(context), goals)),
                       parts.records(context).stacked,
                       parts.body(context).stacked,
                     ],
