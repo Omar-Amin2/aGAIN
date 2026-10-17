@@ -465,6 +465,70 @@ void main() {
     return c;
   }
 
+  group("at 130% and 200% a card's name has two lines on a 360 dp phone (F223)", () {
+    const lifts = ['fedb-Romanian_Deadlift', 'fedb-Incline_Dumbbell_Press', 'fedb-Incline_Dumbbell_Flyes'];
+    const names = ['Romanian Deadlift', 'Incline Dumbbell Press', 'Incline Dumbbell Flyes'];
+    final items = [
+      for (final (i, id) in lifts.indexed)
+        RoutineExercise(
+          id: 'item-$i',
+          routineId: testRoutine.id,
+          exerciseId: id,
+          targetSets: 3,
+          targetReps: 10,
+          targetWeight: 20,
+          orderInRoutine: i,
+          restSeconds: 90,
+        ),
+    ];
+    final platforms = TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS});
+
+    for (final scale in [1.3, 2.0]) {
+      testWidgets('at $scale', (tester) async {
+        final app = await pumpApp(tester, size: small, librarySeed: bundledLibrary);
+        await app.routines.save(testRoutine, items);
+        final c = await ActiveSessionController.start(
+          repo: app.sessions,
+          routine: testRoutine,
+          items: items,
+          library: app.library.byId,
+        );
+        Navigator.of(tester.element(find.byType(MainShell)))
+            .push(MaterialPageRoute<void>(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+                child: ActiveSessionScreen(controller: c),
+              ),
+            ))
+            .ignore();
+        await tester.pumpAndSettle();
+        final list = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+        for (final name in names) {
+          // Scoped to the card: the dock names the focused exercise too.
+          final text = find.descendant(of: find.byType(SessionExerciseCard), matching: find.text(name));
+          await tester.scrollUntilVisible(text, 200, scrollable: list);
+          if (scale < 2 || name == 'Romanian Deadlift') {
+            expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: name);
+          } else {
+            // "Incline / Dumbbell Pr…": cut on its second line, where the
+            // two lifts no longer read the same.
+            expect(tester.getSize(text).height, greaterThan(2 * 32), reason: '$name on two lines');
+          }
+        }
+        if (scale < 2) return;
+        // The n/N pill sits under ⋮ at large text, not beside the name.
+        final menu = tester.getRect(find.byTooltip('Options for Incline Dumbbell Flyes'));
+        final pill = tester.getRect(find
+            .descendant(
+                of: find.ancestor(of: find.text('Incline Dumbbell Flyes'), matching: find.byType(SessionExerciseCard)),
+                matching: find.text('0/3'))
+            .first);
+        expect(pill.top, greaterThanOrEqualTo(menu.bottom - 1));
+        expect(tester.takeException(), isNull);
+      }, variant: platforms);
+    }
+  });
+
   testWidgets('nothing overflows at TextScaler 2.0 on a 360×640 phone', (tester) async {
     final app = await pumpApp(tester, size: small);
     await app.routines.save(testRoutine, twoExercises);

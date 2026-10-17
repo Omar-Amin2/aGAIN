@@ -507,6 +507,39 @@ class _CardHeader extends StatelessWidget {
   Widget _row(BuildContext context, Key entry) {
     final p = context.palette;
     final t = item.target;
+    // Above 100% text the name gets two lines: at 115% "Incline Dumbbell
+    // Press" and "Incline Dumbbell Flyes" both cut to "Incline Dumbbe…"
+    // (F223). 100% keeps one, for the §7.6 rows. At large text the n/N
+    // pill goes under ⋮ (Hevy's "Bench Press 2/4 ⋮", hevy-reference.md
+    // §2.3), not on the rest line, which fits its own width; the header is
+    // taller than the two anyway, and the pill fits ⋮'s width.
+    final nameLines = MediaQuery.textScalerOf(context).scale(1) > 1.0 ? 2 : 1;
+    final pillUnderMenu = isLargeText(context);
+    final pill = t == null
+        ? null
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              color: item.targetMet ? p.success.withValues(alpha: 0.2) : p.glassFill,
+              border: Border.all(color: item.targetMet ? p.success : p.glassBorder),
+            ),
+            child: Text('${item.completedSets}/${item.plannedSets ?? t.targetSets}',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 13, color: item.targetMet ? p.successText : p.textPrimary)),
+          );
+    // One node: the options button, with the card's Move actions.
+    final menu = MergeSemantics(
+      child: Semantics(
+        customSemanticsActions: ReorderActions.of(context, entry),
+        child: IconButton(
+          tooltip: tr('Options for {0}', [item.exercise.displayName]),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: Icon(AppIcons.more, color: p.textSecondary),
+          onPressed: onMenu,
+        ),
+      ),
+    );
     return Row(
       children: [
         Semantics(
@@ -529,25 +562,13 @@ class _CardHeader extends StatelessWidget {
                 children: [
                   Expanded(
                     child: ExerciseNameLink(item.exercise,
-                        maxLines: 1,
+                        maxLines: nameLines,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                   ),
-                  if (t != null) ...[
+                  if (pill != null && !pillUnderMenu) ...[
                     const SizedBox(width: AppSpacing.xs),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                        color: item.targetMet ? p.success.withValues(alpha: 0.2) : p.glassFill,
-                        border: Border.all(color: item.targetMet ? p.success : p.glassBorder),
-                      ),
-                      child: Text('${item.completedSets}/${item.plannedSets ?? t.targetSets}',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                              color: item.targetMet ? p.successText : p.textPrimary)),
-                    ),
+                    pill,
                   ],
                 ],
               ),
@@ -555,18 +576,14 @@ class _CardHeader extends StatelessWidget {
             ],
           ),
         ),
-        // One node: the options button, with the card's Move actions.
-        MergeSemantics(
-          child: Semantics(
-            customSemanticsActions: ReorderActions.of(context, entry),
-            child: IconButton(
-              tooltip: tr('Options for {0}', [item.exercise.displayName]),
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: Icon(AppIcons.more, color: p.textSecondary),
-              onPressed: onMenu,
-            ),
-          ),
-        ),
+        if (pill != null && pillUnderMenu)
+          // ⋮'s 48 dp, so the rest line and its chip keep their width.
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            menu,
+            SizedBox(width: 48, child: FittedBox(fit: BoxFit.scaleDown, child: pill)),
+          ])
+        else
+          menu,
       ],
     );
   }

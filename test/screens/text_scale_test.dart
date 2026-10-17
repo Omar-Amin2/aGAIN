@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/data_settings.dart';
@@ -26,6 +28,7 @@ import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
+import 'package:workout_tracker/widgets/routine_builder/routine_exercise_card.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
@@ -143,6 +146,27 @@ void main() {
     expect(find.byType(ExerciseLibraryScreen), findsOneWidget);
     await toEnd();
     // A RenderFlex overflow anywhere would have failed the test by now.
+  }, variant: platforms);
+
+  testWidgets("the builder card's name gets two lines above 100% text, so two incline lifts differ (F223)",
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = await pumpApp(tester, size: small, librarySeed: bundledLibrary);
+    const lifts = {'fedb-Incline_Dumbbell_Press': 'Incline Dumbbell Press', 'fedb-Incline_Dumbbell_Flyes': 'Incline Dumbbell Flyes'};
+    await app.routines.save(testRoutine, [
+      for (final (i, id) in lifts.keys.indexed)
+        RoutineExercise(
+            id: 'item-$i', routineId: testRoutine.id, exerciseId: id, targetSets: 3, targetReps: 10, targetWeight: 20, orderInRoutine: i),
+    ]);
+    unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: testRoutine));
+    await tester.pumpAndSettle();
+    for (final name in lifts.values) {
+      final text = find.descendant(of: find.byType(RoutineExerciseCard), matching: find.text(name));
+      await tester.ensureVisible(text);
+      await tester.pumpAndSettle();
+      expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: name);
+    }
   }, variant: platforms);
 
   testWidgets("main's screens behind Settings and the drawer lay out at 200% too", (tester) async {

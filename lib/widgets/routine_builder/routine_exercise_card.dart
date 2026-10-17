@@ -548,8 +548,9 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Two lines once text is scaled at all, as the workout card's (F223).
               Text(exercise.displayName,
-                  maxLines: 1,
+                  maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.0 ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               const SizedBox(height: 3),
