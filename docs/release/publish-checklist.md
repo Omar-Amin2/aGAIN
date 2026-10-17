@@ -91,8 +91,20 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       assets", at Omar's word (no generative AI in the icon, feature graphic or screenshots).
       Saved; the dashboard's setup list is gone. The change sits in Publishing overview, where
       "Send app for review" stays locked until the closed-testing release below exists.
-- [ ] *Omar*: **closed test**: a closed-testing release with build 6, **12 testers opted in
-      for 14 days** (a personal developer account's rule), then apply for production and
+- [x] *Omar*: build 6 (1.0.0) uploaded to **Closed testing - Alpha** (18 Oct), 178
+      countries, release notes in English and Arabic.
+- [x] *Claude* (18 Oct): testers on the closed track: email lists **R6 Group** (16) and
+      **aGAIN internal** (1); feedback to againapp.support@gmail.com. Join link:
+      https://play.google.com/apps/testing/com.againgym.app
+- [x] *Claude*, at Omar's word (18 Oct): Play's quick checks said the privacy, account-deletion
+      and data-deletion pages (againgym.web.app) returned "page not found". They don't: the live
+      Hosting release has all three and they load from outside. All three marked fixed. (They
+      don't load from Omar's network in Egypt, a connection reset on `*.web.app`; if Egyptian
+      users can't open them either, move the pages to a custom domain.)
+- [ ] *Omar*: **Submit 15 changes for review** in Publishing overview (the closed release and
+      the 17 Oct listing changes), once the quick checks finish.
+- [ ] *Omar*: **closed test**: once Play approves it, get **12 testers opted in for 14 days**
+      (a personal developer account's rule) through the join link, then apply for production and
       answer Play's questions about the test.
 - [ ] *Omar*: content rating questionnaire, if Play still lists it (accepts IARC's terms).
 
