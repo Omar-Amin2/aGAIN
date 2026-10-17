@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../db/repositories/session_repository.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
+import '../services/health_exporter.dart';
+import '../l10n/l10n.dart';
 
 /// Completed sessions and their sets, used by Home, History and Trends.
 ///
@@ -22,6 +26,27 @@ class HistoryStore extends ChangeNotifier {
         _withExercises = withExercises;
 
   final SessionRepository _repo;
+
+  /// The health app's copy of the finished workouts (P8, opt-in), told when
+  /// one is deleted or brought back (F272): the app's `appProviders` sets
+  /// it. Null without one.
+  HealthExport? health;
+
+  /// Takes finished workout [id]'s copy out of the health app, and puts it
+  /// back when it is restored ([HealthExport.remove], [HealthExport.restore]):
+  /// in the background, as Health is a copy.
+  void _withdraw(String id) {
+    final h = health;
+    if (h != null) unawaited(h.remove(id));
+  }
+
+  void _putBack(String id) {
+    final h = health;
+    final s = sessionById(id);
+    if (h == null || s == null || !s.isFinished) return;
+    // Health shows neither the title nor the totals: the time is what counts.
+    unawaited(h.restore(HealthWorkout.of(s, title: s.name ?? tr('Workout'))));
+  }
 
   /// Open workouts that count with no set stored yet: one whose set the
   /// lock screen took while the app was closed, kept at launch
@@ -227,13 +252,16 @@ class HistoryStore extends ChangeNotifier {
     } else {
       await _repo.softDeleteSession(id);
       await applyFinished(id);
+      _withdraw(id);
     }
   }
 
-  /// Puts a workout from Recently deleted back in History.
+  /// Puts a workout from Recently deleted back in History, and in the
+  /// health app if it was taken out of it.
   Future<void> restoreSession(String id) async {
     await _repo.restoreSession(id);
     await applyFinished(id);
+    _putBack(id);
   }
 
   /// Removes a workout from Recently deleted for good, with its sets.
@@ -286,6 +314,7 @@ class HistoryStore extends ChangeNotifier {
     if (setsFor(e.sessionId).length == removed.length) {
       await _repo.softDeleteSession(e.sessionId);
       await applyFinished(e.sessionId);
+      _withdraw(e.sessionId);
       return RemovedHistorySet._(sessionId: e.sessionId, entries: removed, later: const [], workout: true);
     }
     final later = [for (final s in all) if (s.setNumber > e.setNumber) s];

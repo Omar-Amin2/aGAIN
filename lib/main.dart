@@ -402,7 +402,8 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: training),
       ChangeNotifierProvider.value(value: library),
       ChangeNotifierProvider.value(value: routines),
-      ChangeNotifierProvider.value(value: history),
+      // A workout deleted or brought back is told to the health app (F272).
+      ChangeNotifierProvider.value(value: history..health = health),
       // The workout minimised to the tabs (H11), kept while it goes on,
       // and where the lock screen's rest buttons land: made at launch, so a
       // tap that arrives before any screen asks for it isn't missed.
