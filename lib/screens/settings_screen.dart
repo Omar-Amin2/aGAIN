@@ -13,6 +13,7 @@ import '../db/repositories/profile_repository.dart';
 import '../models/body_measurement.dart';
 import '../models/experience_level.dart';
 import '../models/user_profile.dart';
+import '../services/health_exporter.dart';
 import '../services/prefill_policy.dart';
 import '../state/body_store.dart';
 import '../state/pro_controller.dart';
@@ -69,17 +70,29 @@ class SettingsScreen extends StatelessWidget {
     // (decisions.md: "Settings shows where the account stands"). A select,
     // so sync's progress doesn't rebuild the hub.
     final attention = context.select<SyncController?, String?>((s) => s == null ? null : syncAttentionLine(s));
+    final health = context.read<HealthExport?>();
     return SettingsPageScaffold(
       title: tr('Settings'),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
         children: [
           for (final group in SettingsGroup.values) ...[
-            _GroupRow(
-              group: group,
-              detail: group != SettingsGroup.account ? null : attention ?? (name.isNotEmpty ? name : null),
-              warning: group == SettingsGroup.account && attention != null,
-            ),
+            // Body & health names the health app only where its page has
+            // the row: not on Android, nor an iPad without Health (F275).
+            if (group == SettingsGroup.body && health != null)
+              ValueListenableBuilder<bool>(
+                valueListenable: health.available,
+                builder: (_, available, _) => _GroupRow(
+                  group: group,
+                  detail: available ? tr('Height, body weight, nutrition, {0}', [health.exporter.name]) : null,
+                ),
+              )
+            else
+              _GroupRow(
+                group: group,
+                detail: group != SettingsGroup.account ? null : attention ?? (name.isNotEmpty ? name : null),
+                warning: group == SettingsGroup.account && attention != null,
+              ),
             const SizedBox(height: AppSpacing.sm),
           ],
         ],
@@ -95,7 +108,7 @@ enum SettingsGroup {
   account('Account & backup', 'Your name, cloud backup and Pro', Icons.person_outline_rounded),
   workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest timer', Icons.fitness_center_rounded),
   appearance('Appearance', 'Mode, theme, background, language', Icons.palette_outlined),
-  body('Body & health', 'Height, body weight, Apple Health', Icons.monitor_weight_outlined),
+  body('Body & health', 'Height, body weight, nutrition', Icons.monitor_weight_outlined),
   data('Your data', 'Backup files, export, import, Recently deleted', Icons.folder_outlined),
   help('Help & about', 'Tips, the effort guide, feedback', Icons.help_outline_rounded);
 

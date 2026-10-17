@@ -304,7 +304,7 @@ void main() {
   });
 
   testWidgets('Skip on any page keeps the answers: no program, goal or prompt, on Home', (tester) async {
-    const said = "You're on Intermediate. Change it any time in Settings › Training.";
+    const said = "You're on Intermediate. Change it any time in Settings › Workout › Training.";
     for (final depth in [0, 1, 2, 3]) {
       final app = await fresh(tester);
       final tap = _Taps(tester);

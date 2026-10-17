@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -27,6 +29,10 @@ import '../l10n/l10n.dart';
 /// tabs after it, and so does signing in to an account whose workouts come
 /// down. An empty account leaves Welcome as it was. Back from an import, a
 /// line above "Start training" says what came in and what is next.
+///
+/// The other language is a link at the top (F225): the questions, and the
+/// names the plan's routines are saved under, come in the language of that
+/// moment, and Settings › Appearance is past them.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -89,6 +95,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Top end, over the space above the hero, so it never
+                  // sits between the features and Start training.
+                  const Align(alignment: AlignmentDirectional.centerEnd, child: _LanguageLink()),
                   const Spacer(),
                   const BarbellHero(height: 96),
                   const SizedBox(height: AppSpacing.xl),
@@ -161,6 +170,34 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "العربية" in English, "English" in Arabic: the other language, in its
+/// own words so it can be found from either. Settings › Appearance has
+/// the same switch.
+class _LanguageLink extends StatelessWidget {
+  const _LanguageLink();
+
+  @override
+  Widget build(BuildContext context) {
+    final toArabic = !L10n.isArabic;
+    return TextButton.icon(
+      icon: const Icon(Icons.language_rounded),
+      // Read out in Arabic on an English phone too (the span's locale).
+      label: Text.rich(TextSpan(
+          text: toArabic ? 'العربية' : 'English', locale: toArabic ? const Locale('ar') : const Locale('en'))),
+      onPressed: () {
+        // Back to the phone's own language is "System", so a lifter who
+        // tries the other one and comes back still follows the phone.
+        final phoneArabic = PlatformDispatcher.instance.locale.languageCode == 'ar';
+        context.read<SettingsController>().setLanguage(toArabic == phoneArabic
+            ? AppLanguage.system
+            : toArabic
+                ? AppLanguage.arabic
+                : AppLanguage.english);
+      },
     );
   }
 }

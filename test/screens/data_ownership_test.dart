@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
@@ -18,6 +19,7 @@ import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/cloud/cloud_consent.dart';
 import 'package:workout_tracker/services/export/workout_csv.dart';
 import 'package:workout_tracker/services/file_sharer.dart';
+import 'package:workout_tracker/services/health_exporter.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -457,6 +459,21 @@ void main() {
       await _openSettings(tester);
       await _tapRow(tester, 'Erase all data on this phone');
       expect(find.textContaining('Your account'), findsNothing);
+      expect(find.textContaining('stay there'), findsNothing, reason: 'no Health on this phone');
+    });
+
+    // The app only writes to Health, so its copies outlive the erase (F277).
+    testWidgets('workouts saved to Apple Health: the erase says they stay, and how to remove them', (tester) async {
+      await pumpApp(tester, seed: _seedWorkout, health: FakeHealthExporter(), prefs: {
+        HealthExport.sentKey: ['w1'],
+      });
+      await _openSettings(tester);
+      await _tapRow(tester, 'Erase all data on this phone');
+      expect(
+          find.text('Workouts saved to Apple Health stay there. To remove them too, in the Health app: '
+              'Sharing › Apps › ${AppInfo.name} › Delete All Data.'),
+          findsOneWidget,
+          reason: 'switched off since, but some went');
     });
 
     testWidgets('Back up first opens the backup screen, says whether there is one, and erases nothing',

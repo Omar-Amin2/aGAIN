@@ -36,6 +36,7 @@ import '../utils/units.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/health_settings.dart';
 import '../widgets/level_up_card.dart';
 import '../widgets/next_time_list.dart';
 import '../widgets/rest_alert_cards.dart';
@@ -428,6 +429,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                   _Stats(summary: summary),
                   const SizedBox(height: AppSpacing.md),
                   _SummaryNotes(sessionId: summary.session.id),
+                  HealthMissLine(sessionId: summary.session.id),
                   if (summary.records.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.xl),
                     _Records(records: summary.records),

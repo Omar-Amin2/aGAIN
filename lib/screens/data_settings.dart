@@ -12,6 +12,7 @@ import '../services/data_eraser.dart';
 import '../services/export/csv_export_service.dart';
 import '../services/export/workout_csv.dart';
 import '../services/file_sharer.dart';
+import '../services/health_exporter.dart';
 import '../state/account_controller.dart';
 import '../state/body_store.dart';
 import '../state/goal_store.dart';
@@ -348,6 +349,10 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
     // phone that backs up downloads the account again afterwards.
     final hasAccount = context.select<AccountController, bool>((a) => a.accountUid != null);
     final backsUp = context.select<AccountController, bool>((a) => a.backupEnabled);
+    // Nor Health's copies: the app only writes there (p8d), so the lifter is
+    // told how to remove them too (F277).
+    final health = context.read<HealthExport?>();
+    final inHealth = health != null && health.available.value && (health.enabled || health.hasSent);
     return AlertDialog(
       title: Text(tr('Erase all data?')),
       content: SizedBox(
@@ -367,6 +372,11 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
                   const SizedBox(height: AppSpacing.sm),
                   Text(tr('While you\'re signed in, this phone downloads your backup again afterwards. To keep it empty, sign out first.')),
                 ],
+              ],
+              if (inHealth) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(tr('Workouts saved to {0} stay there. To remove them too, in the Health app: Sharing › Apps › {1} › Delete All Data.',
+                    [health.exporter.name, AppInfo.name])),
               ],
               // The one moment the app urges a backup: a button for it, and
               // whether one is needed.

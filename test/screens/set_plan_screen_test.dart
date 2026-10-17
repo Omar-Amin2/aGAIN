@@ -10,6 +10,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
+import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/health_exporter.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
@@ -165,7 +166,10 @@ void main() {
     testWidgets('Settings shows the switch only where Health is; on asks the system', (tester) async {
       final health = FakeHealthExporter();
       final app = await pumpApp(tester, health: health);
-      await openSettingsGroup(tester, SettingsGroup.body);
+      await openSettings(tester);
+      expect(find.text('Height, body weight, nutrition, Apple Health'), findsOneWidget, reason: 'the hub names it');
+      await tester.tap(find.text(SettingsGroup.body.title));
+      await tester.pumpAndSettle();
       final row = find.text('Save workouts to Apple Health');
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
@@ -190,9 +194,13 @@ void main() {
       expect(app.prefs.getBool(HealthExport.enabledKey), isFalse);
     });
 
-    testWidgets('no Health on this phone, or none in this build: no row', (tester) async {
+    testWidgets('no Health on this phone, or none in this build: no row, and the hub promises none', (tester) async {
       await pumpApp(tester, health: FakeHealthExporter(available: false));
-      await openSettingsGroup(tester, SettingsGroup.body);
+      await openSettings(tester);
+      expect(find.text('Height, body weight, nutrition'), findsOneWidget);
+      expect(find.textContaining('Apple Health'), findsNothing);
+      await tester.tap(find.text(SettingsGroup.body.title));
+      await tester.pumpAndSettle();
       expect(find.text('Save workouts to Apple Health'), findsNothing);
       expect(find.text('Apple Health'), findsNothing);
     });
@@ -211,6 +219,73 @@ void main() {
       final session = s.app.history.sessions.single;
       expect((saved.id, saved.title, saved.sets, saved.volumeKg), (session.id, 'Legs', 1, 500.0));
       expect(saved.start, session.date);
+    });
+
+    testWidgets('access turned off in the Health app: the switch stays on and says so, until it is back (F274)',
+        (tester) async {
+      final health = FakeHealthExporter(grants: false);
+      await pumpApp(tester, health: health, prefs: {HealthExport.enabledKey: true});
+      await openSettingsGroup(tester, SettingsGroup.body);
+      final warning = find.textContaining('Access is off in the Health app');
+      await tester.ensureVisible(warning);
+      await tester.pumpAndSettle();
+      final row = find.ancestor(of: find.text('Save workouts to Apple Health'), matching: find.byType(SwitchListTile));
+      expect(tester.widget<SwitchListTile>(row).value, isTrue, reason: 'on, so saving picks up again');
+      health.grants = true;
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(warning, findsNothing);
+      expect(find.textContaining('Each workout you finish'), findsOneWidget);
+    });
+
+    testWidgets("a workout that didn't reach Health says so, quietly, on its summary (F274)", (tester) async {
+      final health = FakeHealthExporter(grants: false);
+      final s = await pumpSession(tester, health: health, prefs: {HealthExport.enabledKey: true});
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      s.rest.skip();
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+      expect(find.textContaining('Not saved to Apple Health yet: access is off'), findsOneWidget);
+      expect(s.app.prefs.getStringList(HealthExport.pendingKey), hasLength(1), reason: 'it waits to go');
+    });
+
+    testWidgets('on means from now on; earlier workouts go when asked, imported ones left out (F276)', (tester) async {
+      final health = FakeHealthExporter();
+      final app = await pumpApp(tester, health: health, prefs: {HealthExport.enabledKey: true});
+      for (final (id, days, imported) in [('old', 30, false), ('older', 60, false), ('hevy', 90, true)]) {
+        final date = DateTime(2026, 9, 1).subtract(Duration(days: days));
+        await app.sessions.insertSession(WorkoutSession(
+          id: id,
+          date: date,
+          durationSeconds: 3600,
+          name: 'Legs',
+          finishedAt: date.add(const Duration(hours: 1)),
+          importSource: imported ? 'hevy' : null,
+        ));
+        await app.sessions.insertSet(SetEntry(
+            id: '$id-1', sessionId: id, exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1, loggedAt: date));
+      }
+      await app.history.load();
+      await openSettingsGroup(tester, SettingsGroup.body);
+      expect(find.textContaining('Each workout you finish from now on'), findsOneWidget);
+      final offer = find.text('Add your earlier workouts (2)');
+      await tester.ensureVisible(offer);
+      await tester.pumpAndSettle();
+      await tester.tap(offer);
+      await tester.pumpAndSettle();
+      expect(health.saved.map((w) => (w.id, w.title)), [('older', 'Legs'), ('old', 'Legs')], reason: 'oldest first');
+      expect(find.text('Added 2 workouts to Apple Health.'), findsOneWidget);
+      expect(find.textContaining('Add your earlier workouts'), findsNothing, reason: 'offered once');
+      expect(app.prefs.getBool(HealthExport.backfilledKey), isTrue);
     });
 
     testWidgets('with the switch off, Finish sends nothing', (tester) async {

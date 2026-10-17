@@ -224,6 +224,9 @@ Future<void> main() async {
     goals.load(),
     body.load(),
   ]);
+  // Workouts that didn't reach Health yet go now, and on each return to the
+  // app (access allowed again in the Health app): F274.
+  health.retryOnResume(() => history.sessions);
   // A rest left by an earlier run: its alert stays only while its workout
   // is still open (reopening it restores the rest).
   await restColdStart(
