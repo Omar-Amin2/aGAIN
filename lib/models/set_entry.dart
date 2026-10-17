@@ -90,6 +90,7 @@ class SetEntry {
   /// A copy with the given fields replaced. Nullable fields take a function,
   /// so they can be set to null: `copyWith(rpe: () => null)`.
   SetEntry copyWith({
+    String? id,
     int? setNumber,
     int? actualReps,
     double? actualWeight,
@@ -104,7 +105,7 @@ class SetEntry {
     double? Function()? distanceM,
   }) =>
       SetEntry(
-        id: id,
+        id: id ?? this.id,
         sessionId: sessionId,
         exerciseId: exerciseId,
         actualReps: actualReps ?? this.actualReps,

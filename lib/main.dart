@@ -218,6 +218,7 @@ Future<void> main() async {
     routines: routines,
     history: history,
     goals: goals,
+    body: body,
     installId: installId,
     network: ConnectivityNetworkWatch(),
     prefs: prefs,

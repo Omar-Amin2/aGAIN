@@ -447,7 +447,7 @@ class FlakySessionRepository extends SessionRepository {
   }
 
   @override
-  Future<void> restoreSets(List<SetEntry> entries, List<SetEntry> renumbered) async {
+  Future<List<SetEntry>> restoreSets(List<SetEntry> entries, List<SetEntry> renumbered) async {
     if (failRestore) throw StateError('restore failed (test)');
     return super.restoreSets(entries, renumbered);
   }
@@ -920,6 +920,7 @@ Future<AppHarness> pumpApp(
     routines: routines,
     history: history,
     goals: goals,
+    body: body,
     installId: installId,
     network: network,
     prefs: sharedPrefs,

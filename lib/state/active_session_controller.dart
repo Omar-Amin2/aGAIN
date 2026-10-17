@@ -4066,10 +4066,17 @@ class ActiveSessionController extends ChangeNotifier {
     final restored = [for (final s in e.sets) if (s.setNumber >= n) s];
     final back = {for (final s in removed.entries) s.id};
     try {
-      await _track(() => _repo.restoreSets(
-            [for (final s in _current(e, restored)) if (back.contains(s.id)) s],
+      final entries = [for (final s in _current(e, restored)) if (back.contains(s.id)) s];
+      final written = await _track(() => _repo.restoreSets(
+            entries,
             [for (final s in _current(e, restored)) if (!back.contains(s.id)) s],
           ));
+      // Its delete reached the account before the Undo (a sync ran
+      // between): final there, so the sets came back under new ids.
+      _renamed(e, {
+        for (final (i, s) in entries.indexed)
+          if (i < written.length && written[i].id != s.id) s.id: written[i].id,
+      });
       return null;
     } catch (_) {
       // Take it back out, as the database has it.
@@ -4084,6 +4091,25 @@ class ActiveSessionController extends ChangeNotifier {
       _saveLayout();
       return tr('Couldn\'t put that set back. Please try again.');
     }
+  }
+
+  /// [e]'s entries [restoreSet] wrote back under new ids, as [ids] maps
+  /// them (old to new), take those ids here too, keeping their place in the
+  /// order logged and their stored rating.
+  void _renamed(SessionExercise e, Map<String, String> ids) {
+    if (ids.isEmpty) return;
+    for (var i = 0; i < e.sets.length; i++) {
+      final id = ids[e.sets[i].id];
+      if (id != null) e.sets[i] = e.sets[i].copyWith(id: id);
+    }
+    for (final MapEntry(key: from, value: to) in ids.entries) {
+      if (_logOrder.remove(from) case final order?) _logOrder[to] = order;
+      if (_storedRating.remove(from) case final rating?) _storedRating[to] = rating;
+      if (_undoableId == from) _undoableId = to;
+      if (_rateTargetId == from) _rateTargetId = to;
+    }
+    _recomputePrs(e);
+    _changed([e]);
   }
 
   /// The in-memory part of [restoreSet], also used when a delete fails.

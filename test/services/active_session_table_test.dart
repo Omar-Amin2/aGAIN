@@ -308,6 +308,28 @@ void main() {
       expect(c.lastLogged!.entry.id, squat.entryFor(row(2))!.id);
     });
 
+    test('a set whose delete reached the account comes back under a new id, here as in the database', () async {
+      final c = await start();
+      final squat = c.exercises.single;
+      await logRow(c, squat, 1);
+      await logRow(c, squat, 2);
+      final second = squat.entryFor(row(2))!;
+      final removed = c.removeSet(squat, 1)!;
+      expect(await removed.saved, isNull);
+      // Sync: the delete went up before the Undo, so it can't be forgotten.
+      repo.forgetDeletes = (ids) async => false;
+
+      expect(await c.restoreSet(removed), isNull);
+      final back = squat.entryFor(row(1))!;
+      expect(back.id, isNot(removed.entries.single.id));
+      expect([for (final s in await repo.getAllSets()) (s.id, s.setNumber)], [(back.id, 1), (second.id, 2)]);
+      expect(c.lastLogged!.entry.id, second.id, reason: 'the set put back is still not the one logged last');
+
+      // The table and the database name it alike: deleting it again deletes it.
+      expect(await c.removeSet(squat, 1)!.saved, isNull);
+      expect([for (final s in await repo.getAllSets()) s.id], [second.id]);
+    });
+
     test('a failed delete puts the set back and says so', () async {
       final c = await start();
       final squat = c.exercises.single;

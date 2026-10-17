@@ -21,6 +21,7 @@ import '../services/cloud/sync_models.dart';
 import '../services/cloud/sync_remote.dart';
 import '../services/cloud/sync_schema.dart';
 import 'account_controller.dart';
+import 'body_store.dart';
 import 'goal_store.dart';
 import 'history_store.dart';
 import 'library_store.dart';
@@ -199,6 +200,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     required RoutineStore routines,
     required HistoryStore history,
     required GoalStore goals,
+    BodyStore? body,
     this.installId,
     NetworkWatch? network,
     SharedPreferences? prefs,
@@ -212,6 +214,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
        _routines = routines,
        _history = history,
        _goals = goals,
+       _body = body,
        _network = network,
        _prefs = prefs,
        _now = now ?? clock.now,
@@ -236,6 +239,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   final RoutineStore _routines;
   final HistoryStore _history;
   final GoalStore _goals;
+  final BodyStore? _body;
   final NetworkWatch? _network;
   final SharedPreferences? _prefs;
   final DateTime Function() _now;
@@ -501,6 +505,10 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
           if (removed.program?['id'] case final String id) SyncKey(SyncEntity.program, id),
         ]);
     _goals.forgetDelete = (goal) => engine.forgetUnsentDeletes([SyncKey(SyncEntity.goal, goal.id)]);
+    // A set's and a measurement's too: their Undo writes them back as they
+    // were, and the push would otherwise send their delete after all.
+    _sessions.forgetDeletes = (ids) => engine.forgetUnsentDeletes([for (final id in ids) SyncKey(SyncEntity.set, id)]);
+    _body?.forgetDelete = (m) => engine.forgetUnsentDeletes([SyncKey(SyncEntity.measurement, m.id)]);
     // Goals there twice are in the duplicates offer too.
     _goals.addListener(_onRoutines);
     final network = _network;
@@ -1420,6 +1428,8 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       _routines.removeListener(_onRoutines);
       _routines.forgetDeletes = null;
       _goals.forgetDelete = null;
+      _sessions.forgetDeletes = null;
+      _body?.forgetDelete = null;
       _goals.removeListener(_onRoutines);
     }
     _stopTimers();

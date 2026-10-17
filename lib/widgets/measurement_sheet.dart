@@ -125,9 +125,11 @@ void announceMeasurementSaved(BuildContext context, MeasurementSheetResult resul
 /// Deletes [m] with the app's Undo snackbar ([showUndoSnack]: one look,
 /// 5 s or until dismissed with a screen reader on), whose Undo puts it back
 /// with its id, so a photo linked to it is linked again ("put it back
-/// exactly").
+/// exactly"). When its delete reached the account first, it comes back
+/// under a new id ([BodyStore.restore]), and the photo follows it.
 Future<void> deleteMeasurementWithUndo(BuildContext context, BodyMeasurement m) async {
   final body = context.read<BodyStore>();
+  final photos = context.read<ProgressPhotoStore>();
   final messenger = ScaffoldMessenger.of(context);
   try {
     await body.delete(m.id);
@@ -142,7 +144,18 @@ Future<void> deleteMeasurementWithUndo(BuildContext context, BodyMeasurement m) 
   showUndoSnack(
     messenger,
     tr('{0} entry deleted', [m.kind.label]),
-    undo: () => body.restore(m),
+    undo: () async {
+      final back = await body.restore(m);
+      final photo = back.id == m.id ? null : photos.photoForMeasurement(m.id);
+      if (photo == null || !photos.canSave) return;
+      try {
+        await photos.linkMeasurement(m.id, null);
+        await photos.linkMeasurement(back.id, photo.id);
+      } catch (e) {
+        // The measurement is back; only its photo link is lost.
+        debugPrint('Measures: photo not linked to the restored entry: $e');
+      }
+    },
     failed: tr('Couldn\'t put the measurement back. Try again.'),
   );
 }
