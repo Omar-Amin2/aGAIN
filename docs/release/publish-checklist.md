@@ -1,4 +1,4 @@
-# Publishing aGAIN 1.0.0: what's left (updated 15 Oct, morning)
+# Publishing aGAIN 1.0.0: what's left (updated 17 Oct)
 
 **Status:** 1.0.0 (build 6) **submitted to App Review on 15 Oct**, waiting for review.
 It releases automatically once approved. Google Play still needs its closed test.
@@ -84,7 +84,13 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       `docs/release/feature_graphic_draft.png`).
 - [x] *Claude*: **phone screenshots**: the same 8 at 9:16 (1080 × 1920), saved as a draft (15 Oct).
 - [x] *Claude*: **short description** reworded without "No ads" (15 Oct), saved as a draft.
-- [ ] *Claude*: finish Play's last setup task ("Set up your store listing") once the above are in.
+- [x] *Claude*: Play's last setup task ("Set up your store listing") done 17 Oct. The 15 Oct
+      drafts had dropped off (no feature graphic, no screenshots, short description still
+      ending "No ads."), so they were re-attached from Play's asset library (screenshots in
+      order 1–8) and the short description reworded again. AI asset declaration: "Don't label
+      assets", at Omar's word (no generative AI in the icon, feature graphic or screenshots).
+      Saved; the dashboard's setup list is gone. The change sits in Publishing overview, where
+      "Send app for review" stays locked until the closed-testing release below exists.
 - [ ] *Omar*: **closed test**: a closed-testing release with build 6, **12 testers opted in
       for 14 days** (a personal developer account's rule), then apply for production and
       answer Play's questions about the test.
