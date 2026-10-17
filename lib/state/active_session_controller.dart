@@ -4060,7 +4060,7 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   /// Puts back a set [removeSet] took out (Undo), at its old place. Returns
-  /// an error message, or null.
+  /// an error message, or null (also when its exercise went for good first).
   Future<String?> restoreSet(RemovedSet removed) async {
     final e = removed.exercise;
     if (_closed || _disposed || !exercises.contains(e)) return tr('The workout has closed.');
@@ -4070,6 +4070,10 @@ class ActiveSessionController extends ChangeNotifier {
     var back = const <String>{};
     try {
       await _track(() async {
+        // Its exercise taken out since, for good (its removal made real
+        // while this waited for its delete, [commitRemoval]): nothing to put
+        // it back in, so nothing is written, and nothing to say.
+        if (!exercises.contains(e) && !_removals.any((r) => identical(r.exercise, e))) return;
         // Its ids before it shows again: when its delete reached the
         // account before the Undo (a sync ran between, or is running: this
         // waits for it), final there, it comes back under new ids, and

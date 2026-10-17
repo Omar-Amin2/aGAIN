@@ -440,6 +440,43 @@ void main() {
           });
         }
       }
+
+      // A second set deleted and undone meanwhile, its Undo still waiting for
+      // its delete (queued behind the first Undo) when the exercise goes for
+      // good: there is nothing to put it back in, so it writes nothing, quietly.
+      for (final reached in [false, true]) {
+        final how = reached ? 'its delete in the account' : 'its delete unsent';
+        test('$how: a second Undo still waiting when the exercise goes for good writes nothing', () async {
+          c = await start(items: const [squatItem, curlItem]);
+          squat = c.exercises.first;
+          for (var n = 1; n <= 3; n++) {
+            await logRow(c, squat, n);
+          }
+          await logRow(c, c.exercises.last, 1);
+          removed = c.removeSet(squat, 1)!;
+          expect(await removed.saved, isNull);
+          sync = Completer<bool>();
+          repo.forgetDeletes = (ids) => sync.future;
+          final undo = c.restoreSet(removed);
+          await pumpEventQueue();
+          final second = c.removeSet(squat, 1)!;
+          final undoSecond = c.restoreSet(second);
+          await pumpEventQueue();
+          final commit = c.commitRemoval(c.takeOutExercise(squat)!);
+          await pumpEventQueue();
+          sync.complete(!reached);
+          expect(await undo, isNull);
+          expect(await undoSecond, isNull, reason: 'no message: the lifter took the exercise out after it');
+          expect(await commit, isNull);
+          expect(c.exercises.contains(squat), isFalse);
+          Future<List<String>> squatRows() async =>
+              [for (final s in await repo.getAllSets()) if (s.exerciseId == squatItem.exerciseId) s.id];
+          expect(await squatRows(), isEmpty, reason: 'taken out: none of its sets stays');
+          expect(await c.finish(), isTrue);
+          expect(await squatRows(), isEmpty, reason: 'the workout saved without them');
+          expect(squat.sets, hasLength(2), reason: 'the second set not put back in it');
+        });
+      }
     });
 
     test('a failed delete puts the set back and says so', () async {
