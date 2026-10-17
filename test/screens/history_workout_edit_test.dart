@@ -128,4 +128,75 @@ void main() {
       expect(app.history.sessions, hasLength(2));
     });
   });
+
+  group("History's workout takes a forgotten set or exercise (F51)", () {
+    testWidgets("Add set: the card's next set, filled in from its last, with Undo", (tester) async {
+      final app = await pumpApp(tester);
+      await _log(app, ['seed-back-squat', 'seed-back-squat'], kg: [100, 100]);
+      await _openHistory(tester);
+      await tester.tap(find.byType(SessionTile));
+      await tester.pumpAndSettle();
+      expect(find.text('Tap a set to correct it, or add one.'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Add set to Back Squat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 3'), findsOneWidget, reason: "the form's title");
+      expect(find.widgetWithText(TextFormField, '100'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextFormField, '5'), '3');
+      await tester.tap(find.text('Add set').last);
+      await tester.pumpAndSettle();
+
+      final sets = app.history.setsFor('w');
+      expect([for (final s in sets) (s.setNumber, s.actualReps, s.actualWeight)],
+          [(1, 5, 100), (2, 5, 100), (3, 3, 100)]);
+      expect(sets.last.loggedAt, sets[1].loggedAt!.add(const Duration(seconds: 1)), reason: 'last in its card');
+      expect((await app.sessions.getSetsForSession('w')), hasLength(3));
+      expect(find.text('Set 3 of Back Squat added'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(app.history.setsFor('w'), hasLength(2));
+    });
+
+    testWidgets('closing the form adds nothing', (tester) async {
+      final app = await pumpApp(tester);
+      await _log(app, ['seed-back-squat'], kg: [100]);
+      await _openHistory(tester);
+      await tester.tap(find.byType(SessionTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Add set to Back Squat'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, '5'), '8');
+      await tester.tap(find.byTooltip('Close').last);
+      await tester.pumpAndSettle();
+      expect(app.history.setsFor('w'), hasLength(1));
+    });
+
+    testWidgets('Add exercise: one forgotten altogether, its first set after the last', (tester) async {
+      final app = await pumpApp(tester);
+      await _log(app, ['seed-back-squat'], kg: [100]);
+      await _openHistory(tester);
+      await tester.tap(find.byType(SessionTile));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Add exercise'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('Add exercise'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Bench');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Barbell Bench Press').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Barbell Bench Press'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Set 1'), findsWidgets);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Weight (kg)'), '60');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Reps'), '8');
+      await tester.tap(find.text('Add set').last);
+      await tester.pumpAndSettle();
+      final sets = app.history.setsFor('w');
+      expect([for (final s in sets) (s.exerciseId, s.setNumber, s.actualReps, s.actualWeight)],
+          [('seed-back-squat', 1, 5, 100.0), ('seed-bench-press', 1, 8, 60.0)]);
+      expect(sets.last.loggedAt!.isAfter(sets.first.loggedAt!), isTrue);
+      expect(find.text('Barbell Bench Press'), findsWidgets, reason: 'its card in the sheet');
+    });
+  });
 }

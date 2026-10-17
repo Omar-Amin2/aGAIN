@@ -179,7 +179,7 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.text('Save set'), findsNothing, reason: 'the set sheet closed');
-    expect(find.text('Tap a set to correct it.'), findsOneWidget, reason: "the workout's sheet stays");
+    expect(find.text('Tap a set to correct it, or add one.'), findsOneWidget, reason: "the workout's sheet stays");
     expect(app.history.setsFor('w').first.actualWeight, 102.5);
     expect(find.text('102.5 kg × 5'), findsOneWidget);
     final banner = find.byType(UndoBanner);

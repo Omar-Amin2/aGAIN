@@ -849,5 +849,10 @@
   "{0} back as it was": "عاد {0} كما كان",
   "Couldn't undo the changes to {0}. Please try again.": "تعذّر التراجع عن التغييرات على {0}. حاول مجددًا.",
   "+{0} more": "+{0} أخرى",
-  "See all sets": "عرض كل المجموعات"
+  "See all sets": "عرض كل المجموعات",
+  "Tap a set to correct it, or add one.": "اضغط على مجموعة لتصحيحها، أو أضف واحدة.",
+  "Set {0} of {1} added": "أُضيفت المجموعة {0} إلى {1}",
+  "Couldn't add the set. Try again.": "تعذّرت إضافة المجموعة. حاول مجددًا.",
+  "Set {0} (both sides)": "المجموعة {0} (الجانبان)",
+  "from the exercise library": "من مكتبة التمارين"
 }

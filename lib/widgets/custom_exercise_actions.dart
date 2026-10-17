@@ -25,7 +25,10 @@ import '../l10n/l10n.dart';
 /// pointing at nothing (logging.md §13.2).
 enum ExerciseHolder {
   workout('after your workout'),
-  routineBuilder('from the exercise library, outside the routine editor');
+  routineBuilder('from the exercise library, outside the routine editor'),
+
+  /// History's workout, adding an exercise forgotten (F51).
+  history('from the exercise library');
 
   const ExerciseHolder(this._whenFree);
 

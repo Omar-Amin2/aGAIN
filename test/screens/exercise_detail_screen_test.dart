@@ -249,8 +249,8 @@ void main() {
       expect(_tabShown(tester), ExerciseDetailTab.summary);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('Tap a set to correct it.'), findsOneWidget, reason: 'back on the workout\'s sheet');
-      Navigator.of(tester.element(find.text('Tap a set to correct it.'))).pop();
+      expect(find.text('Tap a set to correct it, or add one.'), findsOneWidget, reason: 'back on the workout\'s sheet');
+      Navigator.of(tester.element(find.text('Tap a set to correct it, or add one.'))).pop();
       await tester.pumpAndSettle();
 
       // The squat's page, its History, the workout: the squat's heading goes
@@ -260,7 +260,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Details for Back Squat'));
       await tester.pumpAndSettle();
-      expect(find.text('Tap a set to correct it.'), findsNothing, reason: 'the sheet closed');
+      expect(find.text('Tap a set to correct it, or add one.'), findsNothing, reason: 'the sheet closed');
       expect(find.byType(ExerciseDetailScreen, skipOffstage: false), findsOneWidget);
       await tester.tap(find.text('100 kg × 5'));
       await tester.pumpAndSettle();
@@ -693,7 +693,7 @@ void main() {
 
       await tester.tap(find.text('100 kg × 5'));
       await tester.pumpAndSettle();
-      expect(find.text('Tap a set to correct it.'), findsOneWidget, reason: 'the workout\'s own sheet');
+      expect(find.text('Tap a set to correct it, or add one.'), findsOneWidget, reason: 'the workout\'s own sheet');
       expect(find.text('Repeat workout'), findsOneWidget, reason: 'no workout running');
     });
 
@@ -705,7 +705,7 @@ void main() {
       await _tab(tester, 'History');
       await tester.tap(find.text('100 kg × 5'));
       await tester.pumpAndSettle();
-      expect(find.text('Tap a set to correct it.'), findsOneWidget);
+      expect(find.text('Tap a set to correct it, or add one.'), findsOneWidget);
       expect(find.text('Repeat workout'), findsNothing);
       expect(find.text('Save as routine'), findsOneWidget, reason: 'keeping it as a plan starts nothing');
       expect(find.byType(ActiveSessionScreen, skipOffstage: false), findsOneWidget);

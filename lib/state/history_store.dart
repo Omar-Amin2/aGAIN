@@ -284,6 +284,18 @@ class HistoryStore extends ChangeNotifier {
     applyEdit(e.sessionId, changed: [e]);
   }
 
+  /// Adds a set forgotten in a finished workout ([entries]: both sides of a
+  /// single-side one together), or an exercise's first. Reads back only
+  /// that workout ([applyFinished]): [applyEdit] puts in place sets it
+  /// already has.
+  Future<void> addSets(List<SetEntry> entries) async {
+    if (entries.isEmpty) return;
+    for (final e in entries) {
+      await _repo.insertSet(e);
+    }
+    await applyFinished(entries.first.sessionId);
+  }
+
   /// Removes a whole set (both sides for single-side sets) from a finished
   /// workout. Deleting its last set moves the whole workout, that set
   /// included, to Recently deleted instead, so a restore brings it back as
