@@ -815,5 +815,15 @@
   "Deleted workouts and routines stay here for {0} days, then they are removed for good. Restore one to put it back.": "تبقى التمارين والروتينات المحذوفة هنا لمدة {0} يومًا، ثم تُزال نهائيًا. استعد أحدها لإعادته.",
   "{0} is back in {1}.": "عاد {0} إلى {1}.",
   "This routine is removed now. Your workouts stay. This can't be undone.": "يُزال هذا الروتين الآن. تبقى تمارينك. لا يمكن التراجع عن ذلك.",
-  "Deleted workouts and routines stay here for {0} days": "تبقى التمارين والروتينات المحذوفة هنا لمدة {0} يومًا"
+  "Deleted workouts and routines stay here for {0} days": "تبقى التمارين والروتينات المحذوفة هنا لمدة {0} يومًا",
+  "New exercises": "تمارين جديدة",
+  "Each is added as your own; tap one to use an exercise you have instead.": "يُضاف كلٌّ منها كتمرين خاص بك؛ اضغط أحدها لتستخدم بدلًا منه تمرينًا لديك.",
+  "Instead of {0}": "بدلًا من {0}",
+  "Closest: {0}": "الأقرب: {0}",
+  "Tap to use one you have": "اضغط لتستخدم تمرينًا لديك",
+  "Logged another way; the shared targets stay.": "يُسجَّل بطريقة أخرى؛ تبقى الأهداف المُشاركة كما هي.",
+  "Use instead of {0}": "استخدام بدلًا من {0}",
+  "Pick an exercise you have, so its history, records and demo carry on. Or keep it as a new one.": "اختر تمرينًا لديك ليستمر سجله وأرقامه القياسية وعرضه. أو أبقه تمرينًا جديدًا.",
+  "Keep as a new exercise": "إبقاؤه تمرينًا جديدًا",
+  "Added as your own, named {0}": "يُضاف كتمرين خاص بك باسم {0}"
 }

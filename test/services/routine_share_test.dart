@@ -291,6 +291,39 @@ void main() {
       expect(made, 1);
       expect(items.map((i) => i.exerciseId).toSet(), hasLength(1));
     });
+
+    test('a close name is offered, never used for the lifter; their pick goes for every item of that name '
+        '(F70)', () async {
+      final shared = SharedRoutine.fromJson({
+        'format': SharedRoutine.format,
+        'version': 1,
+        'name': 'Arms',
+        'exercises': [
+          {'name': 'Curl', 'muscle_group': 'Biceps', 'equipment': 'Dumbbell', 'sets': 3, 'reps': 10},
+          {'name': 'Zercher Carry', 'muscle_group': 'Core', 'equipment': 'Barbell', 'sets': 2, 'reps': 1},
+          {'name': 'curl', 'muscle_group': 'Biceps', 'equipment': 'Dumbbell', 'sets': 2, 'reps': 15},
+        ],
+      });
+      final plan = RoutineShareImport.plan(shared, library.all);
+      final curl = plan.exercises.first;
+      expect(curl.isNew, isTrue, reason: 'never a guess');
+      expect(curl.closest?.id, 'seed-bicep-curl');
+      expect(curl.suggestions.first.id, 'seed-bicep-curl');
+      expect(plan.newExercises, 2);
+
+      plan.use('CURL', library.find('seed-bicep-curl'));
+      expect(plan.newExercises, 1, reason: 'Zercher Carry is still new');
+      expect(plan.exercises.map((e) => (e.exercise?.id, e.picked)),
+          [('seed-bicep-curl', true), (null, false), ('seed-bicep-curl', true)]);
+      final (_, items) = await plan.build((spec) async {
+        expect(spec.name, 'Zercher Carry');
+        return library.addCustom(name: spec.name, muscleGroup: spec.muscleGroup, equipmentType: spec.equipment);
+      });
+      expect([items.first.exerciseId, items.last.exerciseId], ['seed-bicep-curl', 'seed-bicep-curl']);
+
+      plan.use('curl', null);
+      expect(plan.newExercises, 2, reason: 'back to new');
+    });
   });
 
   group('schema v6 items (version 2)', () {

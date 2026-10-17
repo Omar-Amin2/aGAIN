@@ -504,6 +504,14 @@ class _ShareProProgramSheetState extends State<_ShareProProgramSheet> {
       );
 }
 
+/// What a new exercise, or one the lifter picked, will be: "Closest: Hip
+/// Thrust (Machine)", "Instead of Hip Thrust", "Tap to use one you have".
+String _choice(PlannedExercise e) => e.picked
+    ? tr('Instead of {0}', [e.create.name])
+    : e.closest != null
+        ? tr('Closest: {0}', [e.closest!.displayName])
+        : tr('Tap to use one you have');
+
 /// "3 exercises · 1 new exercise to add · with weights".
 String _summary(RoutineShareImport plan) => [
       plural(plan.exercises.length, 'exercise'),
@@ -644,6 +652,21 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
       debugPrint('Routine file: $e');
       if (mounted) setState(() => _error = tr('Couldn\'t open that file. Try again.'));
     }
+  }
+
+  /// [e]'s picker: an exercise on this phone for every exercise shared under
+  /// its name, in every routine read, or back to a new one (F70).
+  Future<void> _pick(PlannedExercise e) async {
+    final picked = await showGlassSheet<({Exercise? exercise})>(
+      context,
+      builder: (_) => _PickExerciseSheet(planned: e),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      for (final plan in _plans) {
+        plan.use(e.create.name, picked.exercise);
+      }
+    });
   }
 
   /// Adds every routine read, in order, then files them in the folder they
@@ -817,6 +840,32 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
                   title: Text(each.routine.name, maxLines: 2, overflow: TextOverflow.ellipsis),
                   subtitle: Text(_summary(each), style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 ),
+              // Each name once, across every routine: a few days of an AI's
+              // plan share their new exercises (F70).
+              if ({
+                for (final each in plans)
+                  for (final e in each.exercises)
+                    if (e.choosable) e.create.name.toLowerCase(): e,
+              }.values.toList()
+                  case final choosable when choosable.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(tr('New exercises'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                Text(tr('Each is added as your own; tap one to use an exercise you have instead.'),
+                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                for (final e in choosable)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    minTileHeight: 48,
+                    leading: Icon(
+                      e.isNew ? Icons.add_circle_outline_rounded : Icons.check_circle_rounded,
+                      color: e.isNew ? p.textSecondary : p.accentText,
+                    ),
+                    title: Text(e.exercise?.displayName ?? e.create.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(_choice(e), style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: _busy ? null : () => _pick(e),
+                  ),
+              ],
             ],
             if (plan != null) ...[
               const SizedBox(height: AppSpacing.lg),
@@ -834,8 +883,13 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
                   title: Text(e.exercise?.displayName ?? e.create.name,
                       maxLines: 2, overflow: TextOverflow.ellipsis),
                   subtitle: Text(
-                      '${e.isNew ? tr('New exercise') : tr('On this phone')} · ${e.shared.describe(unit)}',
+                      '${e.isNew ? tr('New exercise') : tr('On this phone')} · ${e.shared.describe(unit)}'
+                      '${e.choosable ? '\n${_choice(e)}' : ''}',
                       style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                  // A new one, or the lifter's pick, can be another
+                  // exercise on this phone (F70); a sure match can't.
+                  trailing: e.choosable ? const Icon(Icons.chevron_right_rounded) : null,
+                  onTap: e.choosable && !_busy ? () => _pick(e) : null,
                 ),
             ],
             if (program != null) ...[
@@ -872,6 +926,117 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
               icon: Icons.playlist_add_rounded,
               loading: _busy,
               onPressed: plans.isEmpty || _busy ? null : _add,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A shared exercise's picker (F70): the exercises on this phone closest to
+/// [planned] (those logged the same way first), the library's search, and
+/// "Keep as a new exercise". Pops `(exercise: …)`, null to keep it new.
+class _PickExerciseSheet extends StatefulWidget {
+  const _PickExerciseSheet({required this.planned});
+  final PlannedExercise planned;
+
+  @override
+  State<_PickExerciseSheet> createState() => _PickExerciseSheetState();
+}
+
+class _PickExerciseSheetState extends State<_PickExerciseSheet> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// [list] with the exercises logged as the shared one is first.
+  List<Exercise> _sameTrackingFirst(Iterable<Exercise> list) {
+    final tracking = widget.planned.shared.tracking;
+    return [
+      for (final e in list) if (e.tracking == tracking) e,
+      for (final e in list) if (e.tracking != tracking) e,
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final library = context.watch<LibraryStore>();
+    final planned = widget.planned;
+    final query = _search.text.trim();
+    final results = query.isEmpty ? const <Exercise>[] : _sameTrackingFirst(library.search(query: query).take(30));
+    final suggestions = _sameTrackingFirst(planned.suggestions.take(5));
+
+    Widget tile(Exercise e) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          minTileHeight: 48,
+          title: Text(e.displayName, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+              [
+                '${e.displayMuscle} · ${e.displayEquipment}${e.isCustom ? ' · ${tr('Custom')}' : ''}',
+                // A hold picked for a weight × reps exercise keeps its time.
+                if (e.tracking != planned.shared.tracking) tr('Logged another way; the shared targets stay.'),
+              ].join('\n'),
+              style: TextStyle(color: p.textSecondary, fontSize: 13)),
+          trailing: planned.exercise?.id == e.id
+              ? Icon(Icons.check_rounded, color: p.accentText)
+              : const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.pop(context, (exercise: e)),
+        );
+
+    return SingleChildScrollView(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Use instead of {0}', [planned.create.name]), style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(tr('Pick an exercise you have, so its history, records and demo carry on. Or keep it as a new one.'),
+                style: context.secondaryText),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: tr('Search the library'),
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: tr('Clear'),
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => setState(_search.clear),
+                      ),
+              ),
+            ),
+            if (query.isEmpty && suggestions.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(tr('Closest names'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              for (final e in suggestions) tile(e),
+            ],
+            if (query.isNotEmpty && results.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: Text(tr('No exercises match.'), style: TextStyle(color: p.textSecondary)),
+              ),
+            for (final e in results) tile(e),
+            const Divider(height: AppSpacing.lg),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 48,
+              leading: Icon(Icons.add_circle_outline_rounded, color: p.textSecondary),
+              title: Text(tr('Keep as a new exercise')),
+              subtitle: Text(tr('Added as your own, named {0}', [planned.create.name]),
+                  style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              trailing: planned.isNew ? Icon(Icons.check_rounded, color: p.accentText) : null,
+              onTap: () => Navigator.pop(context, (exercise: null)),
             ),
           ],
         ),

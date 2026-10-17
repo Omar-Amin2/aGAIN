@@ -662,7 +662,14 @@ class SharedRoutine {
 
 /// How one shared exercise lands on this phone.
 class PlannedExercise {
-  const PlannedExercise({required this.shared, this.exercise, required this.create});
+  const PlannedExercise({
+    required this.shared,
+    this.exercise,
+    required this.create,
+    this.closest,
+    this.suggestions = const [],
+    this.picked = false,
+  });
 
   final SharedExercise shared;
 
@@ -672,7 +679,22 @@ class PlannedExercise {
   /// Otherwise the custom exercise to create.
   final NewExerciseSpec create;
 
+  /// The matcher's guess when it wasn't sure ([MatchStatus.check]): never
+  /// used on its own, only named ("Closest: …") for the lifter to pick.
+  final Exercise? closest;
+
+  /// The exercises on this phone closest to it, best first (shown ones
+  /// only): what the lifter can pick instead of a new one (F70).
+  final List<Exercise> suggestions;
+
+  /// Whether [exercise] is the lifter's pick ([RoutineShareImport.use]),
+  /// not a sure match.
+  final bool picked;
+
   bool get isNew => exercise == null;
+
+  /// New, or picked by the lifter: an exercise they can choose for.
+  bool get choosable => isNew || picked;
 }
 
 /// Adding a shared routine: each exercise is found on this phone or
@@ -708,11 +730,39 @@ class RoutineShareImport {
     final known = s.exerciseId == null ? null : byId[s.exerciseId];
     if (known != null) return PlannedExercise(shared: s, exercise: known, create: spec);
     final found = match.status == MatchStatus.matched ? match.exercise : null;
-    return PlannedExercise(shared: s, exercise: found, create: spec);
+    return PlannedExercise(
+      shared: s,
+      exercise: found,
+      create: spec,
+      closest: match.status == MatchStatus.check ? match.exercise : null,
+      suggestions: [
+        for (final e in {?match.exercise, ...match.candidates})
+          if (!e.isArchived) e,
+      ],
+    );
   }
 
   final SharedRoutine routine;
   final List<PlannedExercise> exercises;
+
+  /// Uses [picked], an exercise on this phone, for every exercise of this
+  /// routine shared as [name] that would be new (F70): the lifter's choice,
+  /// never a guess applied for them (decisions.md, "never a guess"). Null
+  /// makes them new again.
+  void use(String name, Exercise? picked) {
+    final key = name.toLowerCase();
+    for (final (i, e) in exercises.indexed) {
+      if (!e.choosable || e.create.name.toLowerCase() != key) continue;
+      exercises[i] = PlannedExercise(
+        shared: e.shared,
+        exercise: picked,
+        create: e.create,
+        closest: e.closest,
+        suggestions: e.suggestions,
+        picked: picked != null,
+      );
+    }
+  }
 
   /// New exercises to create: one per name, however often it is used.
   int get newExercises =>
