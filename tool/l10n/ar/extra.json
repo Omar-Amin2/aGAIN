@@ -962,5 +962,6 @@
   "Each workout you finish from now on, with its time, as strength training. Your sets stay in the app.": "كل تمرين تُنهيه من الآن فصاعدًا، بوقته، كتمرين قوة. مجموعاتك تبقى في التطبيق.",
   "Add your earlier workouts ({0})": "أضف تمارينك السابقة ({0})",
   "Workouts saved to {0} stay there. To remove them too, in the Health app: Sharing › Apps › {1} › Delete All Data.": "التمارين المحفوظة في {0} تبقى هناك. لحذفها أيضًا، من تطبيق الصحة: المشاركة › التطبيقات › {1} › حذف جميع البيانات.",
-  "You're on {0}. Change it any time in Settings › Workout › Training.": "أنت على مستوى {0}. غيّره متى شئت من الإعدادات › تمرين › التدريب."
+  "You're on {0}. Change it any time in Settings › Workout › Training.": "أنت على مستوى {0}. غيّره متى شئت من الإعدادات › تمرين › التدريب.",
+  "Notifications are off, so rest alerts won't sound, in the app or with the phone locked. Settings › Workout › Rest timer can turn them on.": "الإشعارات متوقفة، فلن تُسمع تنبيهات الراحة، لا في التطبيق ولا والهاتف مقفل. يمكنك تشغيلها من الإعدادات › تمرين › مؤقت الراحة."
 }

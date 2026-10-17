@@ -105,7 +105,7 @@ class _RestPermissionCardState extends State<RestPermissionCard> {
         if (outcome == RestPermissionOutcome.denied) {
           setState(() => _step = _Step.none);
           // Both platforms' in-app sound is a notification too (H22).
-          showSnack(context, tr('Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Rest timer can turn them on.'));
+          showSnack(context, tr('Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Workout › Rest timer can turn them on.'));
           return;
         }
         if (outcome == RestPermissionOutcome.granted) {

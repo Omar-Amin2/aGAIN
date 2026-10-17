@@ -1382,6 +1382,7 @@ const arCatalog = <String, String>{
   'Nothing waiting': 'لا شيء بانتظار الرفع',
   'Notifications are off, so rest alerts won\'t show with the phone locked.': 'الإشعارات متوقفة، فلن تظهر تنبيهات الراحة والهاتف مقفل.',
   'Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Rest timer can turn them on.': 'الإشعارات متوقفة، فلن تُسمع تنبيهات الراحة، لا في التطبيق ولا والهاتف مقفل. يمكنك تشغيلها من الإعدادات › مؤقت الراحة.',
+  'Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Workout › Rest timer can turn them on.': 'الإشعارات متوقفة، فلن تُسمع تنبيهات الراحة، لا في التطبيق ولا والهاتف مقفل. يمكنك تشغيلها من الإعدادات › تمرين › مؤقت الراحة.',
   'Notifications are on for this app.': 'الإشعارات مفعّلة لهذا التطبيق.',
   'Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. After this workout, allow them in Settings › Workout › Rest timer.': 'الإشعارات غير مسموح بها بعد، لذا لن تظهر تنبيهات الراحة والهاتف مقفل. بعد هذا التمرين، اسمح بها من الإعدادات › تمرين › مؤقت الراحة.',
   'Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. You\'ll be asked at the start of your next workout.': 'الإشعارات غير مسموح بها بعد، لذا لن تظهر تنبيهات الراحة والهاتف مقفل. سنسألك في بداية تمرينك القادم.',
