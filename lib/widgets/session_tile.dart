@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
@@ -42,6 +41,7 @@ import 'superset_tag.dart';
 import 'undo_snack.dart';
 import 'volume_context.dart';
 import 'workout_notes.dart';
+import 'workout_timing.dart';
 import '../l10n/l10n.dart';
 
 /// An imported workout's own title (the other app's); else the routine's
@@ -269,33 +269,12 @@ class _SessionDetailState extends State<_SessionDetail> {
     }
   }
 
-  /// "Change date": the slide's `showDatePicker(...).then(...)`, with
-  /// null for a cancelled picker. The workout keeps its time of day and
-  /// its length; its sets move with it.
+  /// "Date and time" (F59, it was "Change date" only): the workout's date,
+  /// the time it started and its length, in a sheet of their own
+  /// ([showWorkoutTimingSheet]); its sets move with it.
   void _changeDate(WorkoutSession session) {
-    final history = context.read<HistoryStore>();
-    final now = clock.now();
-    final today = DateUtils.dateOnly(now);
-    // From 2000, so old logs brought in from elsewhere stay valid.
-    final first = DateTime(2000);
-    final day = DateUtils.dateOnly(session.date);
     setState(() => _dateError = null);
-    showDatePicker(
-      context: context,
-      initialDate: day.isAfter(today) ? today : (day.isBefore(first) ? first : day),
-      firstDate: first,
-      lastDate: today,
-      currentDate: now,
-      helpText: tr('Workout date'),
-    ).then((picked) async {
-      if (picked == null || DateUtils.isSameDay(picked, session.date)) return;
-      try {
-        await history.updateTiming(session.id,
-            start: movedSessionStart(session, picked, now: clock.now()));
-      } catch (_) {
-        if (mounted) setState(() => _dateError = tr('Couldn\'t change the date. Try again.'));
-      }
-    });
+    showWorkoutTimingSheet(context, session);
   }
 
   /// [entries] (a card's, in set-number order) a set at a time.
@@ -436,7 +415,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                 '${formatWorkoutLength(session.durationSeconds)}',
             // Logged on the wrong day (a late finish, a backfill).
             action: session.isFinished
-                ? AdaptiveTextButton(label: tr('Change date'), onPressed: () => _changeDate(session))
+                ? AdaptiveTextButton(label: tr('Date and time'), onPressed: () => _changeDate(session))
                 : null,
           ),
           if (_dateError != null) InlineError(_dateError!),
@@ -751,7 +730,7 @@ class _ExerciseHeading extends StatelessWidget {
   }
 }
 
-/// The detail's date and length, with Change date beside it, or under it
+/// The detail's date and length, with Date and time beside it, or under it
 /// at large text ([isLargeText]).
 class _DateLine extends StatelessWidget {
   const _DateLine({required this.text, this.action});

@@ -652,16 +652,19 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         tr('{0}, {1} {2} lifted in total.', [plural(_c.totalSets, 'set'), formatCompact(unit.fromKg(_c.totalVolume)), unit.label]);
     final message = missed == 0 ? totals : tr('{0} not logged.\n{1}', [plural(missed, 'planned set'), totals]);
     // A past workout (H19) was typed in after the fact: it asks how long
-    // it took, offering what its sets and rests suggest.
+    // it took, offering what its sets and rests suggest, and when it
+    // started, offering when logging began (F59).
     if (_c.loggedFor != null) {
-      final length = await showPastWorkoutFinishSheet(
+      final picked = await showPastWorkoutFinishSheet(
         context,
         message: message,
         estimate: _c.estimatedLength,
+        start: TimeOfDay.fromDateTime(_c.startedAt),
         max: ActiveSessionController.maxLength,
       );
-      if (length == null || !mounted) return;
-      await _close(save: true, length: length);
+      if (picked == null || !mounted) return;
+      final (:start, :length) = picked;
+      await _close(save: true, length: length, startTime: (hour: start.hour, minute: start.minute));
       return;
     }
     // Read at the tap: a last set whose write failed takes it back.
@@ -777,7 +780,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// Saves (or discards) the workout and leaves: to the summary when it was
   /// saved, back where it was started from otherwise. If the write fails
   /// the screen stays, with Finish working again, so nothing is stuck.
-  Future<void> _close({required bool save, Duration? length}) async {
+  Future<void> _close({required bool save, Duration? length, ({int hour, int minute})? startTime}) async {
     if (_closing || !mounted) return;
     setState(() => _closing = true);
     final history = context.read<HistoryStore>();
@@ -793,7 +796,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final bool saved;
     try {
       if (save) {
-        saved = await _c.finish(lengthSeconds: length?.inSeconds);
+        saved = await _c.finish(lengthSeconds: length?.inSeconds, startTime: startTime);
       } else {
         await _c.discard();
         saved = false;

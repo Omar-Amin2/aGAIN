@@ -836,5 +836,9 @@
   "Tap the set to fix it.": "اضغط على المجموعة لتصحيحها.",
   "No sets marked done": "لا مجموعات محددة كمنجزة",
   "A set is saved once you tap its ✓. Mark the {0} you filled in as done?": "تُحفظ المجموعة عند الضغط على ✓ الخاصة بها. هل تحدد {0} التي ملأتها كمنجزة؟",
-  "Mark done": "تحديد كمنجزة"
+  "Mark done": "تحديد كمنجزة",
+  "Date and time": "التاريخ والوقت",
+  "Date {0}. Change": "التاريخ {0}. تغيير",
+  "It would end after now. Pick an earlier time or a shorter length.": "سينتهي بعد الآن. اختر وقتًا أبكر أو مدة أقصر.",
+  "{0} keeps the time the workout was saved with.": "يحتفظ {0} بالوقت الذي حُفظ به التمرين."
 }

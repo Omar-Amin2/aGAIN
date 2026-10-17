@@ -114,6 +114,49 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("its finish asks when it started too: yesterday's 6 pm workout logged this morning (F59)",
+      (tester) async {
+    final app = await pumpApp(tester);
+    final day = today().subtract(const Duration(days: 1));
+    unawaited(startWorkout(tester.element(find.byType(MainShell)), loggedFor: day));
+    await tester.pumpAndSettle();
+    final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+    final squat = c.addExercise(app.library.find('seed-back-squat')!);
+    expect(await c.logNext(squat)!.saved, isNull);
+    await tester.pumpAndSettle();
+    // The Duration sheet leaves it to the finish: its rules are today's.
+    await tester.tap(find.bySemanticsLabel(RegExp(r'\. Duration')));
+    await tester.pumpAndSettle();
+    expect(find.text('Duration'), findsOneWidget);
+    expect(find.text('Started at'), findsNothing);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finish').first);
+    await tester.pumpAndSettle();
+
+    // Offered at the time logging began, to change.
+    final began = MaterialLocalizations.of(tester.element(find.text('Started at')))
+        .formatTimeOfDay(TimeOfDay.fromDateTime(c.startedAt));
+    expect(find.bySemanticsLabel('Started at $began. Change'), findsOneWidget);
+    await tester.tap(find.text('Started at'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(of: find.byType(TimePickerDialog), matching: find.byType(TextField));
+    await tester.enterText(fields.at(0), '6');
+    await tester.enterText(fields.at(1), '00');
+    await tester.tap(find.text('PM'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Length'), '60');
+    await tester.tap(find.text('Finish').last);
+    await tester.pumpAndSettle();
+
+    final saved = app.history.sessions.firstWhere((s) => s.id == c.session.id);
+    expect(saved.date, DateTime(day.year, day.month, day.day, 18));
+    expect(saved.durationSeconds, 3600);
+  });
+
   testWidgets('a paper log typed in without a ✓: Mark done saves the sets, then it asks how long it took (F196)',
       (tester) async {
     final app = await pumpApp(tester);

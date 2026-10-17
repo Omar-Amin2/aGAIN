@@ -4244,7 +4244,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// date" does), in the same write: if it fails, nothing is saved, this
   /// throws and the workout stays open, so Finish can be tried again. Its
   /// length is [lengthSeconds] when given (how long the lifter says it
-  /// took, [estimatedLength] offered), else the time spent logging it.
+  /// took, [estimatedLength] offered), else the time spent logging it; its
+  /// time of day [startTime] when given (when the lifter says it started,
+  /// F59), still never ending after now.
   ///
   /// Cards that aren't a routine item's (added, freeform) are put on the
   /// first cards their exercise has free, in workout order, in that write
@@ -4252,7 +4254,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// still had its Undo, or the second of two once the first was removed,
   /// is saved as the card it now is, so PREVIOUS, Repeat and the change set
   /// read it as that. A routine item's card keeps the item's.
-  Future<bool> finish({int? lengthSeconds}) async {
+  Future<bool> finish({int? lengthSeconds, ({int hour, int minute})? startTime}) async {
     if (_closed) return false;
     holds.cancelAll();
     // A set still being written decides whether there is anything to save.
@@ -4273,12 +4275,20 @@ class ActiveSessionController extends ChangeNotifier {
         ? lengthSeconds.clamp(0, maxLength.inSeconds)
         : _timing.activeSeconds(now);
     final cards = _closedGaps();
+    final at = startTime;
     await _repo.finishSession(
       _session.id,
       active,
       now,
       pausedSeconds: paused,
-      start: day == null ? null : movedSessionStart(session.copyWith(durationSeconds: active), day, now: now),
+      start: day == null
+          ? null
+          : movedSessionStart(
+              session.copyWith(
+                  durationSeconds: active,
+                  date: at == null ? null : DateTime(day.year, day.month, day.day, at.hour, at.minute)),
+              day,
+              now: now),
       occurrences: {
         for (final MapEntry(key: e, value: occurrence) in cards.entries)
           for (final s in e.sets) s.id: occurrence,

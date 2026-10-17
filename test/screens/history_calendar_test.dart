@@ -86,7 +86,7 @@ void main() {
 
     await tester.tap(_day(_today.subtract(const Duration(days: 1))));
     await tester.pumpAndSettle();
-    expect(find.text('Change date'), findsOneWidget, reason: 'the workout\'s own sheet');
+    expect(find.text('Date and time'), findsOneWidget, reason: 'the workout\'s own sheet');
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
@@ -97,7 +97,7 @@ void main() {
     expect(find.byType(SessionTile), findsNWidgets(2));
     await tester.tap(find.byType(SessionTile).first);
     await tester.pumpAndSettle();
-    expect(find.text('Change date'), findsOneWidget);
+    expect(find.text('Date and time'), findsOneWidget);
     semantics.dispose();
   });
 
