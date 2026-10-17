@@ -20,7 +20,7 @@ import '../l10n/l10n.dart';
 /// A workout in memory and its rest: the one on screen, or the one kept
 /// minimised.
 class _Held {
-  _Held(this.controller, this.rest, {this.notify, this.screen});
+  _Held(this.controller, this.rest, {this.notify, this.onLogged, this.screen});
 
   final ActiveSessionController controller;
   final RestTimerController rest;
@@ -32,6 +32,11 @@ class _Held {
   /// Tells the lifter something on the workout screen (a snackbar); null
   /// for a minimised workout.
   final void Function(String message)? notify;
+
+  /// The lock screen logged sets on the workout screen's workout: it
+  /// celebrates their records once the lifter is back (F264). Null for a
+  /// minimised workout, whose screen does so as it opens.
+  final VoidCallback? onLogged;
 }
 
 /// The workout minimised in this run of the app (H11's chevron-down): its
@@ -187,7 +192,8 @@ class LiveWorkout {
   /// The workout screen is up on [c], with [rest]: the lock screen's taps
   /// act on them, and the taps kept for this workout while the app was
   /// closed are replayed once the first frame is up. [notify] tells the
-  /// lifter what was replayed. Completes when the replay is over: the
+  /// lifter what was replayed, and [onLogged] that the lock screen logged
+  /// sets (live, or a replay's). Completes when the replay is over: the
   /// screen leaves out the time away only then, so a set completed on the
   /// lock screen meanwhile counts as activity. [screen] is the screen
   /// attaching, so only it detaches ([detach]).
@@ -195,9 +201,10 @@ class LiveWorkout {
     ActiveSessionController c,
     RestTimerController rest, {
     void Function(String message)? notify,
+    VoidCallback? onLogged,
     Object? screen,
   }) {
-    _screen = _Held(c, rest, notify: notify, screen: screen);
+    _screen = _Held(c, rest, notify: notify, onLogged: onLogged, screen: screen);
     _refollow();
     _changed();
     final replayed = Completer<void>();
@@ -428,6 +435,7 @@ class LiveWorkout {
       } while (_replayAgain && identical(_held?.controller, held.controller));
       if (logged > 0) {
         held.notify?.call(tr('Logged {0} from the lock screen.', [plural(logged, 'set')]));
+        held.onLogged?.call();
       }
     } catch (e) {
       debugPrint('Couldn\'t replay the lock-screen taps: $e');
@@ -558,6 +566,8 @@ class LiveWorkout {
       await _logOne(c, held.rest, focus, row: other, unit: unit, at: at);
     }
     if (c.workoutComplete) held.rest.showWorkoutDone();
+    // A replay's are told once, when it is over.
+    if (!replayed) held.onLogged?.call();
     // Minimised: History has the sets logged so far.
     if (!identical(_screen?.controller, c) && identical(_kept, c)) {
       try {
@@ -571,7 +581,9 @@ class LiveWorkout {
   }
 
   /// One row through [logWithRest], once it is written; null when nothing
-  /// was logged or the write failed.
+  /// was logged or the write failed. A record it broke is kept on [c] for
+  /// the workout screen to celebrate when the lifter is back (F264), not
+  /// now: with the phone locked the haptic and the announcement go nowhere.
   Future<SetEntry?> _logOne(
     ActiveSessionController c,
     RestTimerController rest,
@@ -588,6 +600,7 @@ class LiveWorkout {
       debugPrint('Couldn\'t log the set from the lock screen: $error');
       return null;
     }
+    if (outcome.records.isNotEmpty) c.noteLockScreenRecord(entry.id);
     return entry;
   }
 

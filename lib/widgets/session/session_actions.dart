@@ -73,16 +73,18 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 /// light haptic, and the toast and the announcement say how to fix it: the
 /// dock's Undo while it can still take the set back, else the set itself
 /// (always for a [corrected] set, which Undo would take back whole).
+///
+/// [controller] and [toaster] are for a caller above the workout screen's
+/// providers: the screen itself.
 void celebrateRecords(BuildContext context, SessionExercise item, SetEntry entry, List<PrHit> records,
-    {String? check, bool corrected = false}) {
-  final c = context.read<ActiveSessionController>();
+    {String? check, bool corrected = false, ActiveSessionController? controller, PrToaster? toaster}) {
+  final c = controller ?? context.read<ActiveSessionController>();
   final undo = !corrected && c.undoable?.entry.id == entry.id;
   final fix = check == null ? null : '$check ${undo ? tr('Undo it if so.') : tr('Tap the set to fix it.')}';
   fix == null ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
   final unit = context.read<SettingsController>().unit;
   final side = entry.side;
-  context
-      .read<PrToaster?>()
+  (toaster ?? context.read<PrToaster?>())
       ?.show(context, exercise: item.exercise, records: records, unit: unit, side: side, check: fix);
   // A single-side set's record names its side, as the toast does.
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);

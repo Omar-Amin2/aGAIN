@@ -1870,6 +1870,30 @@ class ActiveSessionController extends ChangeNotifier {
     return null;
   }
 
+  /// Sets the lock screen's Complete set logged that broke a record (F264),
+  /// oldest first, for the workout screen to celebrate when the lifter is
+  /// back ([takeLockScreenRecord]). Kept here, not with the lock screen's
+  /// handler, so a minimised workout's are there when its screen opens.
+  final List<String> _lockScreenRecords = [];
+
+  void noteLockScreenRecord(String entryId) => _lockScreenRecords.add(entryId);
+
+  /// The newest of [noteLockScreenRecord]'s sets that is still a record,
+  /// and forgets them all: one undone, corrected or deleted since is
+  /// dropped. Null for none.
+  ({SessionExercise exercise, SetEntry entry})? takeLockScreenRecord() {
+    final ids = [..._lockScreenRecords];
+    _lockScreenRecords.clear();
+    for (final id in ids.reversed) {
+      for (final e in exercises) {
+        if (!e.prEntryIds.contains(id)) continue;
+        final entry = e.sets.where((s) => s.id == id).firstOrNull;
+        if (entry != null) return (exercise: e, entry: entry);
+      }
+    }
+    return null;
+  }
+
   /// The heaviest [e] has done for at least [minReps] reps in finished
   /// workouts (on [side], as records count sides): the PREVIOUS cell's
   /// "Best: 65 × 8". Null when there is none.

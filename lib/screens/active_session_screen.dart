@@ -215,7 +215,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     WidgetsBinding.instance.addObserver(this);
     // The lock screen's rest buttons act on this workout now, and the taps
     // kept while the app was closed are replayed after the first frame.
-    final replayed = _live?.attach(_c, _rest, screen: this, notify: (message) {
+    final replayed = _live?.attach(_c, _rest, screen: this, onLogged: _celebrateLockScreen, notify: (message) {
       if (mounted) showSnack(context, message);
     });
     // A workout reopened from the bar: the time since it was left isn't
@@ -223,7 +223,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     // screen meanwhile counts as activity.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited((replayed ?? Future<void>.value()).whenComplete(() {
-        if (mounted) _excludeTimeAway();
+        if (!mounted) return;
+        _excludeTimeAway();
+        // Records the lock screen logged while it was minimised (F264).
+        _celebrateLockScreen();
       }));
     });
     // A workout opened again, from the bar or rebuilt after the app was
@@ -237,6 +240,19 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         _revealMember(f, animate: false);
       });
     }
+  }
+
+  /// A record logged with the lock screen's Complete set (F264), celebrated
+  /// once the lifter is back on the workout, not while away, when the
+  /// haptic and the announcement go nowhere: the newest still standing,
+  /// once, as a ✓ is. The snackbar of a replay stays as it is.
+  void _celebrateLockScreen() {
+    if (!mounted || _away) return;
+    final best = _c.takeLockScreenRecord();
+    if (best == null) return;
+    final (:exercise, :entry) = best;
+    celebrateRecords(context, exercise, entry, _c.recordsOf(exercise, entry.id),
+        check: _c.recordCheck(exercise, entry.id), controller: _c, toaster: _toaster);
   }
 
   void _onHoldTarget(HoldRun<SessionExercise, SetRowKey> run) {
@@ -285,6 +301,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         if (!_away) return;
         _away = false;
         _excludeTimeAway();
+        _celebrateLockScreen();
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
     }
