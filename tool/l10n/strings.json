@@ -437,9 +437,6 @@
     "Also erase workouts from this phone": [
       "lib/screens/account_screen.dart:1527"
     ],
-    "Also in Pro: live sync between several phones and progress-photo backup, and later an AI coach with a monthly allowance (lifetime included).": [
-      "lib/screens/pro_screen.dart:211"
-    ],
     "Also reads this app's own full CSV export. Importing a file again only adds what's new.": [
       "lib/screens/import/workout_import_screen.dart:221"
     ],
@@ -1869,9 +1866,6 @@
     ],
     "Everything in one file, for safekeeping or a new phone": [
       "lib/screens/data_settings.dart:71"
-    ],
-    "Everything in the free promise stays free. Pro adds depth for lifters who want it, and pays for the app. No ads, ever.": [
-      "lib/screens/pro_screen.dart:432"
     ],
     "Everything in this file is already on this phone.": [
       "lib/screens/import/workout_import_screen.dart:357"
@@ -3519,9 +3513,6 @@
     ],
     "Pro for life": [
       "lib/screens/pro_screen.dart:489"
-    ],
-    "Pro isn't on sale yet: its features are still being built. Until then, the Pro features below marked free for now are yours to use.": [
-      "lib/screens/pro_screen.dart:195"
     ],
     "Pro, 12 months prepaid": [
       "lib/screens/pro_screen.dart:495"
