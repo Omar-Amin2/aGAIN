@@ -312,7 +312,11 @@ extension WorkoutActivityAttributes.ContentState {
       accentDark: (map["accentDark"] as? NSNumber)?.intValue,
       onAccentDark: (map["onAccentDark"] as? NSNumber)?.intValue,
       accentLight: (map["accentLight"] as? NSNumber)?.intValue,
-      onAccentLight: (map["onAccentLight"] as? NSNumber)?.intValue)
+      onAccentLight: (map["onAccentLight"] as? NSNumber)?.intValue,
+      words: map["words"] as? [String: String],
+      rtl: map["rtl"] as? Bool,
+      afterSeconds: (map["afterSeconds"] as? NSNumber)?.doubleValue,
+      afterAlert: map["afterAlert"] as? [String: String])
   }
 
   private static func date(_ value: Any?) -> Date? {

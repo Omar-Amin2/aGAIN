@@ -15,7 +15,7 @@ import Foundation
 struct WorkoutActivityAttributes: ActivityAttributes {
   /// What changes as the workout goes on, sent whole on every update. The
   /// words come from Dart (`WorkoutCard`), so the card says what the app
-  /// and Android's notification say.
+  /// and Android's notification say, in the app's language (`words`).
   struct ContentState: Codable, Hashable {
     /// The set that is next: its exercise ("Bench Press"), or "All sets
     /// done", or the workout's name with no exercise in it yet.
@@ -61,6 +61,26 @@ struct WorkoutActivityAttributes: ActivityAttributes {
     var onAccentDark: Int?
     var accentLight: Int?
     var onAccentLight: Int?
+    /// The card's own words in the app's language (Dart's
+    /// `WorkoutCardWords`): the status line, the clock's caption and the
+    /// buttons with what VoiceOver says for them, by key. Nil (a card from an
+    /// older build), or a key missing, reads the English (`word(_:_:)`).
+    var words: [String: String]?
+    /// The app is in Arabic: the card is laid out right to left. Only the
+    /// direction, never the locale: an Arabic locale would draw the system's
+    /// timers in Arabic-Indic digits, and numbers stay Western (P8).
+    var rtl: Bool?
+    /// What a Complete set the card follows by itself starts (Dart's
+    /// `RestAfter`, worked out by the app): the next rest's seconds, timed
+    /// from the tap. Nil for none: the card only says the set is kept.
+    var afterSeconds: Double?
+    /// That rest's rest-over alert, posted here since the app isn't there
+    /// to: `title`, `body` and `sound` (a bundled file, `default` for the
+    /// phone's, empty for none). Nil with Settings' alert switch off.
+    var afterAlert: [String: String]?
+
+    /// The word Dart sent under `key`, or `english` without it.
+    func word(_ key: String, _ english: String) -> String { words?[key] ?? english }
 
     /// Counting down: a rest under way that isn't paused.
     var isResting: Bool { restEnd != nil && restPausedLeft == nil }

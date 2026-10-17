@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:workout_tracker/config/rest_limits.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/services/rest_action_bridge.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
 import 'package:workout_tracker/state/rest_store.dart';
@@ -143,7 +144,9 @@ void main() {
           endsAt: end,
         ).toJson()),
         RestStore.generationKey: target.generation,
+        RestStore.languageKey: 'arabic',
       });
+      addTearDown(L10n.reset);
       final heard = <RestAction>[];
       final port = RestActionPort(onAction: heard.add)..open();
       await restNotificationBackgroundHandler(response('skip', target.encode()));
@@ -159,6 +162,7 @@ void main() {
       addTearDown(() => debugPrint = savedPrint);
       await restNotificationBackgroundHandler(response('complete', target.encode()));
       expect(printed, [startsWith('Rest alerts unavailable')]);
+      expect(L10n.isArabic, isTrue, reason: "a new isolate starts in English: Settings' language, read from the prefs");
       final store = RestStore(await SharedPreferences.getInstance());
       expect((await store.loadQueuedActions()).map((a) => (a.kind, a.target)), [(RestActionKind.complete, target)]);
       // A tap that isn't a rest button is ignored.
@@ -246,7 +250,10 @@ void main() {
     /// Back Squat's rest under way (generation 4, as the tap's), ending at
     /// [end]: what the app left in the preferences before it went.
     Future<void> withRest(
-        {int generation = 4, String next = 'Back Squat · Set 2 · 5 × 100 kg', bool completable = true}) async {
+        {int generation = 4,
+        String next = 'Back Squat · Set 2 · 5 × 100 kg',
+        bool completable = true,
+        RestAfter? after}) async {
       SharedPreferences.setMockInitialValues({
         RestStore.activeKey: jsonEncode(RestSnapshot(
           sessionId: 's1',
@@ -256,6 +263,7 @@ void main() {
           title: 'Back Squat',
           next: next,
           completable: completable,
+          after: after,
         ).toJson()),
         RestStore.generationKey: generation,
       });
@@ -444,7 +452,104 @@ void main() {
       });
     });
 
-    test('Complete set takes the alarm down and swaps the countdown for a note that the set is kept', () async {
+    test("in Arabic (Settings' language, as the background isolate applies it), +15's countdown is Arabic", () async {
+      await FakeClock(at).run(() async {
+        await withRest();
+        await (await SharedPreferences.getInstance()).setString(RestStore.languageKey, AppLanguage.arabic.name);
+        addTearDown(L10n.reset);
+        L10n.apply(store.language);
+        await fallback(tap(RestActionKind.plus15));
+        final countdown = os.ongoing[RestAlertService.ongoingId]!;
+        expect((countdown.title, countdown.body), ('راحة · Back Squat', 'التالي: Back Squat · Set 2 · 5 × 100 kg'));
+        expect([for (final (_, label) in os.ongoingActions[RestAlertService.ongoingId]!) label],
+            ['إكمال المجموعة', '+15', 'تخطَّ']);
+      });
+    });
+
+    test('Complete set starts the next rest the app worked out: its countdown from the tap, no buttons, its alarm',
+        () async {
+      await FakeClock(at).run(() async {
+        await withRest(after: (seconds: 120, workoutDone: false));
+        os.pending[RestAlertService.endId] = end;
+        await fallback(tap(RestActionKind.complete));
+        final next = at.add(const Duration(seconds: 120));
+        expect(os.pending[RestAlertService.endId], next, reason: "the ended rest's alarm replaced by the new one's");
+        expect(os.channels[RestAlertService.endId], 'heads-up');
+        expect(os.completeActions[RestAlertService.endId], isFalse, reason: 'no set to name, nothing to complete');
+        final countdown = os.ongoing[RestAlertService.ongoingId]!;
+        expect((countdown.endsAt, countdown.title), (next, 'Set saved · Resting'));
+        expect(os.ongoingActions[RestAlertService.ongoingId], isEmpty, reason: 'no rest of the app\'s to act on');
+        expect(store.loadSnapshot()!.endsAt, end, reason: 'the stored rest is left for the replay');
+        expect(store.restGeneration, 4);
+      });
+    });
+
+    test("Complete set's next rest follows Settings' switches; a rest already over by then is only the note",
+        () async {
+      await FakeClock(at).run(() async {
+        await withRest(after: (seconds: 120, workoutDone: false));
+        await (await SharedPreferences.getInstance()).setBool(RestStore.alertsKey, false);
+        await fallback(tap(RestActionKind.complete));
+        expect(os.pending, isEmpty, reason: 'alerts off');
+        expect(os.ongoing[RestAlertService.ongoingId]!.endsAt, at.add(const Duration(seconds: 120)));
+
+        await withRest(after: (seconds: 120, workoutDone: false));
+        await (await SharedPreferences.getInstance()).setBool(RestStore.lockScreenKey, false);
+        await fallback(tap(RestActionKind.complete));
+        expect(os.pending[RestAlertService.endId], at.add(const Duration(seconds: 120)));
+        expect(os.ongoing, isEmpty, reason: 'the lock-screen countdown off');
+      });
+      // Handled long after the tap: the next rest is over too.
+      await FakeClock(at.add(const Duration(minutes: 10))).run(() async {
+        await withRest(after: (seconds: 120, workoutDone: false));
+        await fallback(tap(RestActionKind.complete));
+        expect(os.pending, isEmpty);
+        expect(os.notes[RestAlertService.ongoingId]!.title, 'Set saved');
+      });
+    });
+
+    test("Complete set with no rest after it (a superset's next member) says the set is kept; the last one, "
+        'All sets done', () async {
+      await FakeClock(at).run(() async {
+        await withRest(after: (seconds: null, workoutDone: false));
+        await fallback(tap(RestActionKind.complete));
+        expect(os.pending, isEmpty);
+        expect(os.notes[RestAlertService.ongoingId]!.title, 'Set saved');
+
+        await withRest(after: (seconds: null, workoutDone: true));
+        await fallback(tap(RestActionKind.complete));
+        expect(os.pending, isEmpty);
+        expect(os.notes[RestAlertService.ongoingId]!.title, 'All sets done');
+      });
+    });
+
+    test("in Arabic, Complete set's countdown says so in Arabic", () async {
+      await FakeClock(at).run(() async {
+        await withRest(after: (seconds: 120, workoutDone: false));
+        addTearDown(L10n.reset);
+        L10n.apply(AppLanguage.arabic);
+        await fallback(tap(RestActionKind.complete));
+        expect(os.ongoing[RestAlertService.ongoingId]!.title, 'حُفظت المجموعة · راحة');
+      });
+    });
+
+    test('a snapshot keeps what Complete set starts, and an older one reads as not known', () {
+      const after = (seconds: 120, workoutDone: false);
+      final snapshot = RestSnapshot(sessionId: 's1', phase: RestPhase.running, totalSeconds: 90, endsAt: end, after: after);
+      expect(RestSnapshot.fromJson(jsonDecode(jsonEncode(snapshot.toJson())))!.after, after);
+      expect(snapshot.plus15(at, now: at)!.after, after, reason: "the lock screen's +15 keeps it");
+      final older = RestSnapshot(sessionId: 's1', phase: RestPhase.running, totalSeconds: 90, endsAt: end).toJson();
+      expect(older.containsKey('after'), isFalse);
+      expect(RestSnapshot.fromJson(older)!.after, isNull);
+      const done = (seconds: null, workoutDone: true);
+      expect(RestSnapshot.fromJson(RestSnapshot(
+                  sessionId: 's1', phase: RestPhase.running, totalSeconds: 90, endsAt: end, after: done)
+              .toJson())!
+          .after, done);
+    });
+
+    test("Complete set on an older build's rest (nothing kept of the next): the alarm down, a note that the set "
+        'is kept', () async {
       await FakeClock(at).run(() async {
         await withRest();
         os.pending[RestAlertService.endId] = end;

@@ -109,6 +109,144 @@ void main() {
     });
   });
 
+  test('retime: the same rest, as long as asked from when it started; Keep only when not kept', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(120, title: 'Squat', decision: const RestDecision(120, RestSource.exerciseDefault, setIndex: 1));
+      final generation = t.rest.generation;
+      async.elapse(const Duration(seconds: 30));
+      t.rest.retime(180, kept: true);
+      expect(t.rest.endsAt, start.add(const Duration(seconds: 180)), reason: 'from the start, not from now');
+      expect((t.rest.totalSeconds, t.rest.remainingSeconds), (180, 150));
+      expect(t.rest.adjusted, isFalse, reason: 'the plan holds it already: no Keep');
+      expect(t.rest.generation, generation, reason: "the same rest: the lock screen's buttons still act on it");
+      expect(t.rest.decision, isNotNull);
+      expect(t.alerts.endsAt, start.add(const Duration(seconds: 180)), reason: 'the alert moves with it');
+      expect(store.loadSnapshot()!.endsAt, start.add(const Duration(seconds: 180)));
+
+      // The header's picker: this rest only, so Keep is offered.
+      t.rest.retime(90);
+      expect(t.rest.adjusted, isTrue);
+      expect(t.rest.remainingSeconds, 60);
+
+      // Past its new end already: over from it, with no buzz.
+      t.rest.retime(20);
+      expect(t.rest.phase, RestPhase.overtime);
+      expect(t.rest.overtimeSeconds, 10);
+      expect(t.haptics.pulses, isEmpty);
+      expect(t.alerts.end, isNull);
+
+      // From overtime, longer again: it counts down once more.
+      t.rest.retime(RestLimits.max + 60);
+      expect(t.rest.phase, RestPhase.running);
+      expect(t.rest.totalSeconds, RestLimits.max, reason: 'never past the longest rest');
+      expect(t.alerts.end, isNotNull);
+      async.elapse(const Duration(seconds: 1));
+      expect(t.rest.remainingSeconds, RestLimits.max - 31, reason: 'the ticker runs');
+
+      // Off ends it, as Off does when a set is logged.
+      t.rest.retime(0);
+      expect(t.rest.phase, RestPhase.idle);
+      expect(t.alerts.end, isNull);
+      t.rest.retime(60);
+      expect(t.rest.phase, RestPhase.idle, reason: 'nothing to retime while idle');
+      t.rest.dispose();
+    });
+  });
+
+  test('retime while the workout is paused: the time left moves by as much', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(120);
+      async.elapse(const Duration(seconds: 30));
+      t.rest.pause();
+      t.rest.retime(180);
+      expect((t.rest.isPaused, t.rest.remainingSeconds, t.rest.totalSeconds), (true, 150, 180));
+      expect(t.alerts.end, isNull, reason: 'still paused');
+      t.rest.retime(20);
+      expect(t.rest.phase, RestPhase.idle, reason: 'over already: a paused rest that is over ends');
+      t.rest.dispose();
+    });
+  });
+
+  test('a Skip by hand can come back to its own end; a skip by the workout, or a new rest, offers nothing', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(90, title: 'Squat', decision: const RestDecision(90, RestSource.exerciseDefault, setIndex: 1));
+      t.rest.adjust(15);
+      final end = t.rest.endsAt;
+      async.elapse(const Duration(seconds: 10));
+      t.rest.skipByHand();
+      expect((t.rest.phase, t.rest.canResumeSkipped, t.rest.skippedLeft), (RestPhase.idle, true, const Duration(seconds: 95)));
+      expect(t.alerts.end, isNull, reason: 'skipped: its alert goes');
+      final skippedGeneration = t.rest.generation;
+      async.elapse(const Duration(seconds: 3));
+      t.rest.resumeSkipped();
+      expect((t.rest.phase, t.rest.endsAt, t.rest.adjusted), (RestPhase.running, end, true));
+      expect(t.rest.decision, isNotNull, reason: 'Keep writes where it would have');
+      expect(t.rest.generation, greaterThan(skippedGeneration));
+      expect(t.alerts.endsAt, end);
+      expect(t.rest.canResumeSkipped, isFalse, reason: 'once');
+
+      // −15 by hand down to zero is a Skip by hand too.
+      t.rest.start(20);
+      t.rest.adjust(-15, byHand: true);
+      t.rest.adjust(-15, byHand: true);
+      expect(t.rest.canResumeSkipped, isTrue);
+      t.rest.dismissSkipped();
+      expect(t.rest.canResumeSkipped, isFalse, reason: "its Undo's time is up");
+
+      // Ended by the workout (a set logged, timers off, the lock screen): no Undo.
+      t.rest.start(60);
+      t.rest.skip();
+      expect(t.rest.canResumeSkipped, isFalse);
+      t.rest.start(60);
+      t.rest.adjust(-15);
+      t.rest.adjust(-60);
+      expect(t.rest.canResumeSkipped, isFalse);
+
+      // A new rest, or a set that starts none, clears it.
+      t.rest.start(60);
+      t.rest.skipByHand();
+      t.rest.start(30);
+      expect(t.rest.canResumeSkipped, isFalse);
+      t.rest.skipByHand();
+      t.rest.skip();
+      expect(t.rest.canResumeSkipped, isFalse);
+
+      // Its end come and gone, and its overtime too: nothing to bring back.
+      t.rest.start(30);
+      t.rest.skipByHand();
+      async.elapse(const Duration(seconds: 40));
+      t.rest.resumeSkipped();
+      expect(t.rest.phase, RestPhase.overtime, reason: 'over from its end, without the buzz');
+      expect(t.haptics.pulses, isEmpty);
+      t.rest.start(30);
+      t.rest.skipByHand();
+      async.elapse(const Duration(seconds: 30) + RestLimits.overtimeCap);
+      expect(t.rest.canResumeSkipped, isFalse);
+      t.rest.dispose();
+    });
+  });
+
+  test('what Complete set starts with the app away is kept with the rest, and again when only it changes', () {
+    inFakeTime((async) {
+      RestAfter? after = (seconds: 120, workoutDone: false);
+      final alerts = FakeRestAlerts();
+      final rest = RestTimerController(sessionId: 's1', alerts: alerts, store: store, afterComplete: () => after);
+      rest.start(90, next: 'Squat · Set 2 · 5 × 100 kg');
+      expect(store.loadSnapshot()!.after, (seconds: 120, workoutDone: false));
+      // The rest sheet set the next rest to 3:00: the label is the same.
+      after = (seconds: 180, workoutDone: false);
+      rest.updateNext('Squat · Set 2 · 5 × 100 kg');
+      expect(store.loadSnapshot()!.after, (seconds: 180, workoutDone: false));
+      after = (seconds: null, workoutDone: true);
+      rest.updateNext('Squat · Set 2 · 5 × 100 kg');
+      expect(store.loadSnapshot()!.after!.workoutDone, isTrue);
+      rest.dispose();
+    });
+  });
+
   test('the rest is timed from the tap, not from when it got started', () {
     inFakeTime((async) {
       final t = make();
@@ -262,6 +400,36 @@ void main() {
       lockScreen = true;
       t.rest.resync();
       expect(t.alerts.ongoing, isNotNull);
+      t.rest.dispose();
+    });
+  });
+
+  test('back after a rest ran out with notifications blocked: its alert never came, and that is said once', () {
+    inFakeTime((async) {
+      var alertsOn = true;
+      final t = make(alertsEnabled: () => alertsOn);
+      var blocked = 0;
+      t.rest.onBlockedAlert = () => blocked++;
+      t.alerts.notificationsShown = false;
+      void awayFor(int rest, int seconds) {
+        t.rest.start(rest, title: 'Bench Press');
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        async.elapse(Duration(seconds: seconds));
+        t.rest.onLifecycle(AppLifecycleState.resumed);
+        async.flushMicrotasks();
+      }
+
+      awayFor(60, 90);
+      expect(blocked, 1);
+      awayFor(60, 30);
+      expect(blocked, 1, reason: 'still counting down: nothing missed yet');
+      alertsOn = false;
+      awayFor(60, 90);
+      expect(blocked, 1, reason: 'Settings wants no alert: nothing missed');
+      alertsOn = true;
+      t.alerts.notificationsShown = true;
+      awayFor(60, 90);
+      expect(blocked, 1, reason: 'allowed: the alert came');
       t.rest.dispose();
     });
   });
@@ -630,6 +798,8 @@ void main() {
         expect(shown.overtime, isTrue);
         expect(shown.target!.endsAt, isNull);
         expect([for (final (k, label) in shown.actions) '${k.id}:$label'], ['complete:Complete set', 'skip:Done']);
+        // It says what the rest-over alert beside it says, not "Resting".
+        expect((shown.title, shown.body), ('Rest over · Bench Press', t.alerts.end!.body));
         t.rest.onLifecycle(AppLifecycleState.resumed);
 
         // Nothing next (a rest by hand after the last set): no Complete set.

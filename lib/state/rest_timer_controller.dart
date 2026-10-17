@@ -18,6 +18,14 @@ export '../services/rest_alert_service.dart'
 /// or not resting.
 enum RestPhase { idle, running, overtime }
 
+/// What the lock screen's Complete set starts when the app isn't there to
+/// log it (`restActionFallback`, the iOS card's fallback): the rest that
+/// logging the set it names would start ([seconds] above 0), the workout
+/// done ([workoutDone]), or neither (a superset's next member, a drop set
+/// next, a first side, timers off: no rest). Worked out ahead by the app,
+/// which has the workout, and kept with the rest.
+typedef RestAfter = ({int? seconds, bool workoutDone});
+
 /// A rest as it stands, kept in prefs (`rest.active`) so a workout reopened
 /// after the app was killed finds its rest (roadmap §3.4, §3.10).
 @immutable
@@ -32,6 +40,7 @@ class RestSnapshot {
     this.next,
     this.completable = true,
     this.taps = const [],
+    this.after,
   });
 
   static const version = 1;
@@ -72,6 +81,11 @@ class RestSnapshot {
   /// taken once; two taps are two, whatever the countdown showed.
   final List<int> taps;
 
+  /// What its Complete set starts with the app away ([RestAfter]); null
+  /// when the app didn't say (a snapshot from before it): the "Set saved"
+  /// note, as then.
+  final RestAfter? after;
+
   /// This rest with the lock screen's +15 tapped at [tappedAt] taken at
   /// [now], while no timer holds it (the app wasn't there): 15 s more, up to
   /// [RestLimits.max] left, as [RestTimerController.plus15FromLockScreen]
@@ -107,6 +121,7 @@ class RestSnapshot {
       next: next,
       completable: completable,
       taps: noted.length > maxTaps ? noted.sublist(noted.length - maxTaps) : noted,
+      after: after,
     );
   }
 
@@ -121,6 +136,8 @@ class RestSnapshot {
         'next': next,
         if (!completable) 'complete': false,
         if (taps.isNotEmpty) 'taps': taps,
+        // Only when known, so an older build's snapshot reads as before.
+        if (after case final a?) 'after': {if (a.seconds != null) 's': a.seconds, if (a.workoutDone) 'done': true},
       };
 
   /// Null when [json] isn't a snapshot this build can read.
@@ -134,6 +151,7 @@ class RestSnapshot {
     final title = json['title'];
     final next = json['next'];
     final taps = json['taps'];
+    final after = json['after'];
     if (session is! String || phase == null || phase == RestPhase.idle || total is! int) return null;
     if (endsAt is! int && paused is! int) return null;
     return RestSnapshot(
@@ -147,6 +165,9 @@ class RestSnapshot {
       completable: json['complete'] != false,
       // Left out when none was taken.
       taps: taps is List ? [for (final t in taps) if (t is int) t] : const [],
+      after: after is Map
+          ? (seconds: after['s'] is int ? after['s'] as int : null, workoutDone: after['done'] == true)
+          : null,
     );
   }
 }
@@ -182,6 +203,21 @@ class SystemRestHaptics implements RestHaptics {
 
 /// Says [message] to a screen reader.
 typedef RestAnnouncer = void Function(String message);
+
+/// A rest as it stood when skipped by hand ([RestTimerController.skipByHand]).
+typedef _SkippedRest = ({
+  DateTime? endsAt,
+  DateTime? startedAt,
+  Duration? pausedLeft,
+  int initial,
+  int length,
+  String? title,
+  String? next,
+  bool completable,
+  RestDecision? decision,
+  Object? subject,
+  List<int> taps,
+});
 
 void _announce(String message) {
   try {
@@ -219,7 +255,10 @@ class RestTimerController extends ChangeNotifier {
     RestAnnouncer? announce,
     bool Function()? vibrateEnabled,
     this.onLateAlert,
-  })  : _alertsEnabled = alertsEnabled ?? _always,
+    this.onBlockedAlert,
+    RestAfter? Function()? afterComplete,
+  })  : _afterComplete = afterComplete,
+        _alertsEnabled = alertsEnabled ?? _always,
         _lockScreenEnabled = lockScreenEnabled ?? _always,
         _vibrateEnabled = vibrateEnabled ?? _always,
         _haptics = haptics,
@@ -253,6 +292,15 @@ class RestTimerController extends ChangeNotifier {
 
   /// `settings.restVibrate`: the buzz at zero in front.
   final bool Function() _vibrateEnabled;
+
+  /// What the lock screen's Complete set would start now ([RestAfter]),
+  /// from the workout: kept with the rest at each sync, for the lock screen
+  /// to follow by itself with the app away ([RestSnapshot.after]).
+  final RestAfter? Function()? _afterComplete;
+
+  /// [_afterComplete]'s answer when the rest was last kept: [updateNext]
+  /// keeps it again when it changed.
+  RestAfter? _afterKept;
   final RestHaptics _haptics;
   final RestSnapshotStore? _store;
   final RestAnnouncer _announcer;
@@ -260,6 +308,11 @@ class RestTimerController extends ChangeNotifier {
   /// The rest's end alert was still waiting well after it was due
   /// (found on resume): the phone holds alerts back.
   VoidCallback? onLateAlert;
+
+  /// A rest ran out while the app was away, its end alert wanted, and the
+  /// phone has notifications blocked (found on resume): the alert never
+  /// came.
+  VoidCallback? onBlockedAlert;
 
   RestPhase _phase = RestPhase.idle;
   DateTime? _startedAt;
@@ -289,6 +342,9 @@ class RestTimerController extends ChangeNotifier {
   /// overtime, so an alert running late still arrives while the app is
   /// away; coming back to the app drops it.
   RestEndAlert? _endAlert;
+
+  /// The rest the lifter skipped by hand, for its Undo ([resumeSkipped]).
+  _SkippedRest? _skipped;
 
   Timer? _ticker;
   final List<Timer> _pulseTimers = [];
@@ -407,6 +463,7 @@ class RestTimerController extends ChangeNotifier {
     Object? subject,
   }) {
     if (_disposed || seconds <= 0) return;
+    _skipped = null;
     final now = clock.now();
     final from = startedAt == null || startedAt.isAfter(now) ? now : startedAt;
     final length = math.min(seconds, RestLimits.max);
@@ -436,6 +493,9 @@ class RestTimerController extends ChangeNotifier {
   /// buttons stale (iOS keeps a delivered alert, Complete set and all).
   void skip() {
     if (_disposed) return;
+    // Ended by the workout (a set logged, the dock's Undo, timers off, the
+    // lock screen): nothing to undo.
+    _skipped = null;
     _nextGeneration();
     if (_phase == RestPhase.idle) {
       // Nothing on screen changes, but the iOS card's buttons act on the
@@ -446,12 +506,104 @@ class RestTimerController extends ChangeNotifier {
     _toIdle();
   }
 
+  /// The bar's Skip while counting down: [skip], with the rest kept a
+  /// while for the bar's Undo ([canResumeSkipped], [resumeSkipped]), since
+  /// a thumb reaching for +15 catches the Skip beside it. Past zero (Done)
+  /// it is a plain [skip]: the rest is over anyway.
+  void skipByHand() {
+    if (_disposed) return;
+    if (_phase != RestPhase.running) return skip();
+    final kept = (
+      endsAt: _endsAt,
+      startedAt: _startedAt,
+      pausedLeft: _pausedLeft,
+      initial: _initial,
+      length: _length,
+      title: _title,
+      next: _next,
+      completable: _completable,
+      decision: _decision,
+      subject: _subject,
+      taps: [..._taps],
+    );
+    skip();
+    // Before anyone hears of it: the bar shows the Undo straight away.
+    _skipped = kept;
+    _notify();
+  }
+
+  /// A rest skipped by hand ([skipByHand]) can come back: until a rest is
+  /// started or ended otherwise, the Undo's time is up ([dismissSkipped]),
+  /// or its overtime would be over.
+  bool get canResumeSkipped {
+    final s = _skipped;
+    if (s == null || _phase != RestPhase.idle) return false;
+    final end = s.endsAt;
+    return s.pausedLeft != null || (end != null && clock.now().isBefore(end.add(RestLimits.overtimeCap)));
+  }
+
+  /// What the skipped rest had left when it was skipped, for the Undo's
+  /// line; null with none to bring back.
+  Duration? get skippedLeft {
+    final s = _skipped;
+    if (s == null || !canResumeSkipped) return null;
+    final paused = s.pausedLeft;
+    if (paused != null) return paused;
+    final left = s.endsAt!.difference(clock.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// The bar's Undo after a Skip: the rest comes back as it ran on, to its
+  /// own end (not the time left at the Skip), its "Keep", decision and
+  /// lock-screen taps with it; in overtime, without the buzz, if its end
+  /// has passed meanwhile; paused, if it was. A new [generation], so the
+  /// lock screen's buttons act on it again.
+  void resumeSkipped() {
+    final s = _skipped;
+    if (_disposed || s == null || !canResumeSkipped) return;
+    _skipped = null;
+    final now = clock.now();
+    final end = s.endsAt;
+    _nextGeneration();
+    _startedAt = s.startedAt;
+    _endsAt = end;
+    _pausedLeft = s.pausedLeft;
+    _initial = s.initial;
+    _length = s.length;
+    _title = s.title;
+    _next = s.next;
+    _completable = s.completable;
+    _decision = s.decision;
+    _subject = s.subject;
+    _taps
+      ..clear()
+      ..addAll(s.taps);
+    _phase = RestPhase.running;
+    if (_pausedLeft != null) {
+      _endAlert = null;
+    } else {
+      if (!now.isBefore(end!)) _phase = RestPhase.overtime;
+      _endAlert = _countdownAlert();
+      _startTicker();
+    }
+    _sync();
+    _notify();
+  }
+
+  /// The Undo's time is up: the skipped rest stays skipped.
+  void dismissSkipped() {
+    if (_skipped == null) return;
+    _skipped = null;
+    _notify();
+  }
+
   /// −15 / +15 while counting down. Down to zero (or past it) is a skip, so
-  /// the alert goes too. Never longer than [RestLimits.max].
-  void adjust(int deltaSeconds) {
+  /// the alert goes too; [byHand] (the bar's −15) keeps it for the Undo as
+  /// the bar's Skip does. Never longer than [RestLimits.max].
+  void adjust(int deltaSeconds, {bool byHand = false}) {
     if (_phase != RestPhase.running) return;
     final left = _left + Duration(seconds: deltaSeconds);
-    if (left <= Duration.zero) return skip();
+    if (left <= Duration.zero) return byHand ? skipByHand() : skip();
     final capped = left > const Duration(seconds: RestLimits.max) ? const Duration(seconds: RestLimits.max) : left;
     final added = capped - _left;
     _length = math.max(0, _length + (added.inMilliseconds / 1000).round());
@@ -461,6 +613,48 @@ class RestTimerController extends ChangeNotifier {
       _endsAt = clock.now().add(capped);
       _endAlert = _countdownAlert();
     }
+    _sync();
+    _notify();
+  }
+
+  /// The rest under way is [seconds] long from when it started: the plan
+  /// it came from changed (the card's rest sheet), or the header's picker
+  /// set it. The same rest ([generation], [decision], the lock screen's
+  /// taps stay), clamped to [RestLimits.max]; 0 (Off) skips it, as Off does
+  /// when a set is logged. Paused with the workout, the time left moves by
+  /// as much. A new end still ahead counts down, again for a rest that ran
+  /// out meanwhile; one already passed is over from it, without the buzz,
+  /// never left on the old end. With [kept] the plan holds the new length
+  /// already, so no "Keep" is offered for it.
+  void retime(int seconds, {bool kept = false}) {
+    if (_disposed || _phase == RestPhase.idle) return;
+    final length = math.min(seconds, RestLimits.max);
+    if (length <= 0) return skip();
+    final paused = _pausedLeft;
+    if (paused != null) {
+      final left = paused + Duration(seconds: length - _length);
+      // Over already: a paused rest that is over just ends, as [pause] ends one.
+      if (left <= Duration.zero) return skip();
+      _pausedLeft = left;
+    } else {
+      final start = _startedAt;
+      if (start == null) return;
+      final end = start.add(Duration(seconds: length));
+      final now = clock.now();
+      _endsAt = end;
+      if (end.isAfter(now)) {
+        _phase = RestPhase.running;
+        _endAlert = _countdownAlert();
+        // An overtime that ran past its cap while away stopped the ticker.
+        if (_ticker == null) _startTicker();
+      } else {
+        _phase = RestPhase.overtime;
+        _endAlert = null;
+        if (!now.isBefore(end.add(RestLimits.overtimeCap))) return _toIdle();
+      }
+    }
+    _length = length;
+    if (kept) _initial = length;
     _sync();
     _notify();
   }
@@ -537,7 +731,10 @@ class RestTimerController extends ChangeNotifier {
   /// it is: posting it again would cancel one that is running late. Nothing
   /// while idle: the next rest says it.
   void updateNext(String? next, {bool completable = true}) {
-    if (_disposed || _phase == RestPhase.idle || (next == _next && completable == _completable)) return;
+    if (_disposed || _phase == RestPhase.idle) return;
+    // What its Complete set starts can change with no new label (the rest
+    // sheet, Settings' rests): kept again then too.
+    if (next == _next && completable == _completable && _afterComplete?.call() == _afterKept) return;
     _next = next;
     _completable = completable;
     if (_phase == RestPhase.running && _pausedLeft == null) _endAlert = _countdownAlert();
@@ -598,8 +795,14 @@ class RestTimerController extends ChangeNotifier {
       case AppLifecycleState.resumed:
         if (_visible) return;
         _visible = true;
+        final end = _endsAt;
+        final missed = _endAlert != null &&
+            _pausedLeft == null &&
+            end != null &&
+            !clock.now().isBefore(end) &&
+            _alertsEnabled();
         _catchUp();
-        unawaited(alerts?.refreshPermissions());
+        _checkBlocked(missed);
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
     }
@@ -627,6 +830,18 @@ class RestTimerController extends ChangeNotifier {
     _notifyIfShownChanged();
   }
 
+  /// Reads the permissions again (they may have changed while away); when
+  /// a rest ran out meanwhile with its alert wanted ([missed]) and
+  /// notifications are blocked, says so ([onBlockedAlert]). Not on a null
+  /// answer: the service couldn't say.
+  void _checkBlocked(bool missed) {
+    final a = alerts;
+    if (a == null) return;
+    unawaited(a.refreshPermissions().then((status) {
+      if (missed && status.notifications == false && !_disposed) onBlockedAlert?.call();
+    }, onError: (Object e) => debugPrint('Couldn\'t read the rest alert permissions: $e')));
+  }
+
   void _checkLate(DateTime end) {
     final a = alerts;
     if (a == null) return;
@@ -649,6 +864,7 @@ class RestTimerController extends ChangeNotifier {
   /// meanwhile comes back in overtime, without haptics.
   void restore(RestSnapshot? snapshot) {
     if (_disposed || snapshot == null || _phase != RestPhase.idle) return;
+    _skipped = null;
     final id = sessionId;
     if (id == null || snapshot.sessionId != id) return;
     final now = clock.now();
@@ -722,6 +938,7 @@ class RestTimerController extends ChangeNotifier {
   RestSnapshot? _snapshot() {
     final id = sessionId;
     if (id == null || _phase == RestPhase.idle) return null;
+    _afterKept = _afterComplete?.call();
     return RestSnapshot(
       sessionId: id,
       phase: _phase,
@@ -732,6 +949,7 @@ class RestTimerController extends ChangeNotifier {
       next: _next,
       completable: _completable,
       taps: [..._taps],
+      after: _afterKept,
     );
   }
 

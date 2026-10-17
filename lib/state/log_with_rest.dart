@@ -1,8 +1,24 @@
 import 'package:clock/clock.dart';
 
+import '../services/rest_resolver.dart';
 import '../utils/units.dart';
 import 'active_session_controller.dart';
 import 'rest_timer_controller.dart';
+
+/// What the lock screen's Complete set would start, logged now: the rest
+/// logging [c]'s current row calls for (the first side of a single-side
+/// set none, as [logWithRest] goes straight to the other side), the
+/// workout done, or neither; null with nothing left to log. The timer keeps
+/// it with its rest (its `afterComplete`), so a Complete
+/// set the app wasn't there for still starts the next rest's countdown and
+/// alert (`restActionFallback`).
+RestAfter? restAfterComplete(ActiveSessionController c) {
+  final f = c.focusedExercise;
+  if (f == null || c.workoutComplete) return null;
+  final d = c.restAfter(f, c.currentRowOf(f));
+  if (d.startsTimer) return (seconds: d.seconds, workoutDone: false);
+  return (seconds: null, workoutDone: d.source == RestSource.workoutComplete);
+}
 
 /// The entry whose log started the rest now running, per rest timer, so
 /// undoing that log (the set dock's Undo) stops its rest and never one
@@ -52,6 +68,7 @@ LogOutcome? logWithRest(
       decision.seconds,
       // From the tap, not from when the write or this frame got here.
       startedAt: loggedAt,
+      // In the app's language, as the hourglass's rest names it.
       title: item.exercise.displayName,
       next: c.nextUpLabel(unit),
       completable: c.nextUpLoggable,

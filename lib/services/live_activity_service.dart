@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/app_palette.dart';
 import 'rest_action_bridge.dart';
 
@@ -49,10 +51,33 @@ class WorkoutCard {
     this.savedHeadline,
     this.savedDetail,
     this.colors,
+    this.words,
+    this.rtl = false,
+    this.afterSeconds,
+    this.afterAlert,
   });
 
   /// The theme's colours for the card; null draws the plate yellow.
   final WorkoutCardColors? colors;
+
+  /// The card's own words (its status line, the clock's caption, the
+  /// buttons), in the app's language; null leaves the extension's English.
+  final WorkoutCardWords? words;
+
+  /// The app is in Arabic: the card is laid out right to left (only the
+  /// direction: the system's timers keep Western digits).
+  final bool rtl;
+
+  /// The rest a Complete set the card follows by itself starts, from the
+  /// tap (`RestAfter`, worked out by the app); null for none: the card then
+  /// only says the set is kept.
+  final int? afterSeconds;
+
+  /// That rest's rest-over alert, which the card's fallback posts since the
+  /// app isn't there to: its `title`, `body` and `sound` (a bundled file,
+  /// `default` for the phone's, empty for none). Null with Settings' alert
+  /// switch off.
+  final Map<String, String>? afterAlert;
 
   /// The workout this card is for: one card per workout.
   final String sessionId;
@@ -156,6 +181,10 @@ class WorkoutCard {
         'savedHeadline': savedHeadline,
         'savedDetail': savedDetail,
         ...?colors?.toMap(),
+        'words': words?.byKey,
+        'rtl': rtl,
+        'afterSeconds': afterSeconds,
+        'afterAlert': afterAlert,
       };
 
   @override
@@ -178,11 +207,16 @@ class WorkoutCard {
       other.canComplete == canComplete &&
       other.savedHeadline == savedHeadline &&
       other.savedDetail == savedDetail &&
-      other.colors == colors;
+      other.colors == colors &&
+      other.words == words &&
+      other.rtl == rtl &&
+      other.afterSeconds == afterSeconds &&
+      mapEquals(other.afterAlert, afterAlert);
 
   @override
-  int get hashCode => Object.hash(sessionId, workout, headline, detail, group, restOver, restStart, restEnd,
-      restPausedLeft, clockStart, clockPausedAt, done, target, skipTarget, canComplete, savedHeadline, savedDetail, colors);
+  int get hashCode => Object.hashAll([sessionId, workout, headline, detail, group, restOver, restStart, restEnd,
+      restPausedLeft, clockStart, clockPausedAt, done, target, skipTarget, canComplete, savedHeadline, savedDetail, colors,
+      words, rtl, afterSeconds, afterAlert?.length]);
 
   @override
   String toString() => 'WorkoutCard($headline · ${detail ?? '-'}${resting ? ' · resting to $restEnd' : ''})';
@@ -834,4 +868,43 @@ class WorkoutCardColors {
 
   @override
   int get hashCode => Object.hash(dark, onDark, light, onLight);
+}
+
+/// The words the card's extension draws itself (the status line, the
+/// clock's caption, the buttons and what VoiceOver says for them), by the
+/// keys `ContentState.word` reads in `ios/RestTimerLive/`, so that every
+/// word on the card comes from Dart, in the app's language, as the Android
+/// notification's do. The extension keeps the English ([english]) for a
+/// card without them.
+@immutable
+class WorkoutCardWords {
+  const WorkoutCardWords(this.byKey);
+
+  /// In the app's language now ([tr]).
+  factory WorkoutCardWords.now() => WorkoutCardWords({for (final e in english.entries) e.key: tr(e.value)});
+
+  /// The English, by key: the extension's own fallbacks. The buttons' are
+  /// [RestActionKind]'s labels.
+  static const english = {
+    'resting': 'Resting',
+    'restOver': 'Rest over',
+    'restPaused': 'Rest paused',
+    'workoutPaused': 'Workout paused',
+    'workout': 'Workout',
+    'complete': 'Complete set',
+    'skip': 'Skip',
+    'done': 'Done',
+    'minus15Spoken': 'Take 15 seconds off the rest',
+    'plus15Spoken': 'Add 15 seconds to the rest',
+    'skipSpoken': 'Skip the rest',
+    'doneSpoken': 'End the rest',
+  };
+
+  final Map<String, String> byKey;
+
+  @override
+  bool operator ==(Object other) => other is WorkoutCardWords && mapEquals(other.byKey, byKey);
+
+  @override
+  int get hashCode => Object.hashAllUnordered([for (final e in byKey.entries) Object.hash(e.key, e.value)]);
 }

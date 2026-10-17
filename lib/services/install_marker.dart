@@ -18,7 +18,8 @@ import '../state/rest_store.dart';
 /// notification prompt and rest alerts could stay off; with
 /// `rest.exactAsked`, never offer "Exact timing"; with `rest.lateAlertSeen`,
 /// never explain a late alert of its own; with `rest.permissionDeclined`,
-/// never show the workout's permission card; with `rest.actionQueue`,
+/// never show the workout's permission card; with `rest.blockedAlertSeen`,
+/// never say its own alerts are blocked; with `rest.actionQueue`,
 /// replay taps made on the other phone's lock screen. The marker file lives where no
 /// backup reaches, so a restored install has none: it forgets those keys
 /// once and writes the marker. (The `.wtbackup` file leaves them out by
@@ -42,6 +43,7 @@ class InstallMarker {
     RestStore.exactAskedKey,
     RestStore.lateAlertSeenKey,
     RestStore.permissionDeclinedKey,
+    RestStore.blockedAlertSeenKey,
     RestStore.actionQueueKey,
   };
 

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
 
@@ -142,6 +143,28 @@ void main() {
         await service.settled;
         expect(os.log, isEmpty);
         expect(os.channelLog, hasLength(2));
+      });
+    });
+
+    test('a new language names the channels again (Android renames them in place); the alert stays', () async {
+      await FakeClock().run(() async {
+        final service = RestAlertService(os);
+        await service.init();
+        service.setEnd(RestEndAlert(endsAt: DateTime(2026, 1, 5, 18, 1, 30), exercise: 'Bench Press'));
+        await service.settled;
+        os.log.clear();
+        L10n.apply(AppLanguage.arabic);
+        addTearDown(L10n.reset);
+        expect(RestChannels.alarm(RestAlertSound.fallback).name, 'مؤقت الراحة');
+        expect(PluginNotificationsGateway.countdownChannel.name, 'العد التنازلي للراحة');
+        // Settings changed (the language): the sound is handed over again.
+        service.setSound(RestAlertSound.fallback);
+        await service.settled;
+        expect(os.channelLog, hasLength(2), reason: 'made again, under their new names');
+        expect(os.log, isEmpty, reason: 'the alert is on the same channel still');
+        service.setSound(RestAlertSound.fallback);
+        await service.settled;
+        expect(os.channelLog, hasLength(2), reason: 'nothing changed since');
       });
     });
 
@@ -315,6 +338,19 @@ void main() {
         ('skip', false, true),
       ]);
       expect(countdown['payload'], 'q');
+      expect((countdown['platformSpecifics'] as Map)['chronometerCountDown'], isTrue);
+
+      // Past zero: the time since the end, counting up.
+      await gateway.showOngoing(
+        id: 1115,
+        endsAt: DateTime.now().subtract(const Duration(seconds: 30)),
+        title: 'Rest over',
+        body: 'Next: Set 2',
+        timeout: const Duration(minutes: 4),
+        countsUp: true,
+      );
+      final over = last('show')['platformSpecifics'] as Map;
+      expect((over['usesChronometer'], over['chronometerCountDown']), (true, false));
     });
 
     test('iOS: the rest_end category with Complete set; the alert names the bundled file', () async {
@@ -322,11 +358,21 @@ void main() {
       FlutterLocalNotificationsPlatform.instance = IOSFlutterLocalNotificationsPlugin();
       final gateway = PluginNotificationsGateway();
       await gateway.initialize();
-      final categories = last('initialize')['notificationCategories'] as List;
-      expect(categories.single['identifier'], PluginNotificationsGateway.restEndCategory);
-      final actions = categories.single['actions'] as List;
-      expect(actions.single['identifier'], 'complete');
-      expect(actions.single['options'], isEmpty, reason: 'handled without opening the app');
+      final categories = {
+        for (final c in last('initialize')['notificationCategories'] as List) c['identifier']: c['actions'] as List,
+      };
+      // One per language, both made at start: iOS takes a category's words
+      // only then.
+      expect(categories.keys,
+          {PluginNotificationsGateway.restEndCategory, PluginNotificationsGateway.restEndCategoryArabic});
+      for (final (id, label) in [
+        (PluginNotificationsGateway.restEndCategory, 'Complete set'),
+        (PluginNotificationsGateway.restEndCategoryArabic, 'إكمال المجموعة'),
+      ]) {
+        final actions = categories[id]!;
+        expect((actions.single['identifier'], actions.single['title']), ('complete', label), reason: id);
+        expect(actions.single['options'], isEmpty, reason: 'handled without opening the app');
+      }
 
       await gateway.schedule(
         id: 1114,
@@ -340,6 +386,22 @@ void main() {
       );
       final ios = last('zonedSchedule')['platformSpecifics'] as Map;
       expect((ios['sound'], ios['categoryIdentifier'], ios['presentSound']), ('rest_chime.caf', 'rest_end', true));
+
+      // In Arabic, the Arabic one: at once, with no new start.
+      L10n.apply(AppLanguage.arabic);
+      addTearDown(L10n.reset);
+      await gateway.schedule(
+        id: 1114,
+        at: DateTime.now().add(const Duration(minutes: 1)),
+        title: 'Rest over',
+        body: 'Next: Set 2',
+        exact: true,
+        inApp: false,
+        sound: const RestAlertSound(RestSound.chime),
+        completeAction: true,
+      );
+      expect((last('zonedSchedule')['platformSpecifics'] as Map)['categoryIdentifier'], 'rest_end_ar');
+      L10n.reset();
 
       await gateway.schedule(
         id: 1114,

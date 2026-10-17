@@ -21,6 +21,7 @@ import '../state/hold_timer.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
+import '../state/log_with_rest.dart' show restAfterComplete;
 import '../state/rest_timer_controller.dart';
 import '../state/settings_controller.dart';
 import '../state/tips.dart';
@@ -193,6 +194,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           vibrateEnabled: () => _settings.restVibrate,
           store: rests,
           onLateAlert: context.read<RestPermissionFlow?>()?.noteLateAlert,
+          onBlockedAlert: context.read<RestPermissionFlow?>()?.noteBlockedAlert,
+          // The next rest, for a Complete set the app isn't there for.
+          afterComplete: () => restAfterComplete(_c),
         )
           // A rest the app was closed on, if it was this workout's.
           ..restore(rests.loadSnapshot()));
@@ -574,6 +578,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// always the fallback rest ([RestLimits.fallback]); with nothing in
   /// focus, the lifter's rest.
   void _startRest() {
+    if (_rest.isRunning) {
+      unawaited(changeThisRest(context, _rest));
+      return;
+    }
     final timersOn = _settings.restTimersEnabled;
     final focus = _c.focusedExercise;
     if (focus == null) {
@@ -967,11 +975,12 @@ class _Header extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.xs),
           ],
-          // Manual rest; while resting, the panel above the dock runs it.
+          // Manual rest; while resting, the picker for this rest only (the
+          // panel above the dock runs it).
           GlassIconButton(
             icon: Icons.hourglass_bottom_rounded,
-            tooltip: tr('Start rest'),
-            onPressed: resting ? null : onStartRest,
+            tooltip: resting ? tr('Change this rest') : tr('Start rest'),
+            onPressed: onStartRest,
           ),
           const SizedBox(width: AppSpacing.xs),
           _FinishButton(loading: finishing, onPressed: onFinish),
@@ -1140,9 +1149,12 @@ class _BottomBar extends StatelessWidget {
         context.select<ActiveSessionController, bool>((c) => c.focusedExercise != null);
     final complete = context.select<ActiveSessionController, bool>((c) => c.workoutComplete);
     final oneLine = context.select<SettingsController, bool>((s) => s.compactRestBar);
+    // A rest skipped by hand, for its Undo: in the panel's place, before
+    // "All sets done".
+    final skipped = context.select<RestTimerController, bool>((r) => r.canResumeSkipped);
     final state = restBarState(phase: phase, workoutComplete: complete);
     final panel = state != RestBarState.hidden;
-    if (!panel && !hasFocus && !paused) return const SizedBox.shrink();
+    if (!panel && !skipped && !hasFocus && !paused) return const SizedBox.shrink();
     // A text keyboard is up (a note, a typed value): only a rest under way
     // shows, as one line right above the keys (H7's compact form).
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -1156,7 +1168,7 @@ class _BottomBar extends StatelessWidget {
     // whatever it opened, a value's dialog, keeps its opener) while the
     // keyboard comes and goes; hidden parts are offstage, not gone.
     return Offstage(
-      offstage: typing && !resting,
+      offstage: typing && !resting && !skipped,
       child: Stack(
         children: [
           DockSurface(
@@ -1168,7 +1180,9 @@ class _BottomBar extends StatelessWidget {
                 children: [
                   if (paused && !typing && !keypad)
                     const Padding(padding: EdgeInsets.only(top: 6), child: PausedBanner()),
-                  if (compact && resting)
+                  if (skipped && !resting)
+                    RestSkippedLine(compact: typing || keypad)
+                  else if (compact && resting)
                     Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs), child: bar)
                   else if (!typing && !keypad && panel)
                     bar,
@@ -1176,7 +1190,7 @@ class _BottomBar extends StatelessWidget {
                     Offstage(
                       offstage: typing,
                       child: Padding(
-                        padding: EdgeInsets.only(top: panel && (resting || !keypad) ? 0 : 6),
+                        padding: EdgeInsets.only(top: panel && (resting || !keypad) || skipped ? 0 : 6),
                         child: SetDock(onFinish: onDockFinish, folded: keypad),
                       ),
                     ),

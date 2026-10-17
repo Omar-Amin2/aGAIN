@@ -59,6 +59,7 @@ void main() {
       RestStore.exactAskedKey: true,
       RestStore.lateAlertSeenKey: true,
       RestStore.permissionDeclinedKey: true,
+      RestStore.blockedAlertSeenKey: true,
       RestStore.activeKey: '{}',
       RestStore.sessionPlanKey('open'): '{}',
       // P7: taps the other phone's lock screen kept, and the generation.
@@ -86,6 +87,7 @@ void main() {
     final store = RestStore(restored);
     expect((store.permissionAsked, store.exactAsked, store.lateAlertSeen, store.permissionDeclined),
         (false, false, false, false));
+    expect(store.blockedAlertSeen, isFalse);
     expect(restored.containsKey(RestStore.activeKey), isTrue,
         reason: 'restColdStart and the timer read it as after any relaunch');
     expect(restored.containsKey(RestStore.sessionPlanKey('open')), isTrue);

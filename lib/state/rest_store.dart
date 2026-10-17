@@ -7,6 +7,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 import 'package:shared_preferences_platform_interface/types.dart';
 
 import '../config/rest_limits.dart';
+import '../l10n/l10n.dart';
 import '../models/rest_plan.dart';
 import '../services/rest_action_bridge.dart';
 import '../services/rest_sounds.dart';
@@ -84,6 +85,7 @@ class RestStore implements RestSnapshotStore {
   static const exactAskedKey = 'rest.exactAsked';
   static const lateAlertSeenKey = 'rest.lateAlertSeen';
   static const permissionDeclinedKey = 'rest.permissionDeclined';
+  static const blockedAlertSeenKey = 'rest.blockedAlertSeen';
   static const generationKey = 'rest.generation';
   static const actionQueueKey = 'rest.actionQueue';
 
@@ -96,6 +98,9 @@ class RestStore implements RestSnapshotStore {
   static const timersEnabledKey = 'settings.restTimersEnabled';
   static const alertsKey = 'settings.restAlerts';
   static const lockScreenKey = 'settings.restLockScreen';
+
+  /// Settings › Language, for the same isolate ([language]).
+  static const languageKey = 'settings.language';
 
   static String sessionPlanKey(String sessionId) => '$sessionPlanPrefix$sessionId';
 
@@ -203,6 +208,10 @@ class RestStore implements RestSnapshotStore {
   /// Whether Settings wants the lock-screen countdown (as [alertsOn], the
   /// timer switch aside).
   bool get lockScreenOn => _prefs.getBool(lockScreenKey) ?? true;
+
+  /// Settings › Language (`SettingsController.language`), for the
+  /// background isolate, which starts in English.
+  AppLanguage get language => AppLanguage.fromName(_prefs.getString(languageKey));
 
   /// The end alert's sound and vibration, as Settings has them
   /// ([RestAlertSound.read]): for the background isolate, which has only
@@ -382,6 +391,11 @@ class RestStore implements RestSnapshotStore {
   /// Whether a rest alert was found running late on this phone.
   bool get lateAlertSeen => _prefs.getBool(lateAlertSeenKey) ?? false;
   Future<void> markLateAlertSeen() => _prefs.setBool(lateAlertSeenKey, true);
+
+  /// Whether a rest has ended in silence on this phone, its alert blocked
+  /// in the phone's settings: the card that says so shows once.
+  bool get blockedAlertSeen => _prefs.getBool(blockedAlertSeenKey) ?? false;
+  Future<void> markBlockedAlertSeen() => _prefs.setBool(blockedAlertSeenKey, true);
 }
 
 /// Stops whatever rest is on this phone, for "Erase all data" and a

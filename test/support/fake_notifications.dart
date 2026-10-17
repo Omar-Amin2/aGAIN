@@ -33,6 +33,10 @@ class FakeNotificationsGateway implements NotificationsGateway {
   final ongoingPayloads = <int, String?>{};
   final ongoingActions = <int, List<(RestActionKind, String)>>{};
 
+  /// Whether the countdown's chronometer counts up from its end (past
+  /// zero), by id.
+  final ongoingCountsUp = <int, bool>{};
+
   /// Notes shown in the countdown's place, by id.
   final notes = <int, ({String title, String body, Duration timeout})>{};
 
@@ -170,11 +174,13 @@ class FakeNotificationsGateway implements NotificationsGateway {
     required Duration timeout,
     String? payload,
     List<(RestActionKind, String)> actions = const [],
+    bool countsUp = false,
   }) async {
     log.add('ongoing ${_time(endsAt)}');
     ongoing[id] = (endsAt: endsAt, title: title, body: body, timeout: timeout);
     ongoingPayloads[id] = payload;
     ongoingActions[id] = actions;
+    ongoingCountsUp[id] = countsUp;
     notes.remove(id);
   }
 
@@ -207,6 +213,7 @@ class FakeNotificationsGateway implements NotificationsGateway {
     completeActions.remove(id);
     ongoingPayloads.remove(id);
     ongoingActions.remove(id);
+    ongoingCountsUp.remove(id);
     notes.remove(id);
   }
 

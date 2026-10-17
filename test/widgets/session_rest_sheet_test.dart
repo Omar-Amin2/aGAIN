@@ -55,6 +55,43 @@ void main() {
     expect(find.text('Rest off · 1 custom'), findsOneWidget);
   });
 
+  testWidgets('an edit that changes the rest under way moves it, once, as the sheet closes', (tester) async {
+    final s = await pumpSession(tester, items: squat);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    expect(s.rest.totalSeconds, 90);
+    final generation = s.rest.generation;
+    await openSheet(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, '3:00').first);
+    await tester.pump();
+    expect(s.rest.totalSeconds, 90, reason: 'not while the sheet is open');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(s.rest.endsAt, s.rest.startedAt!.add(const Duration(seconds: 180)), reason: 'from when it started');
+    expect((s.rest.generation, s.rest.adjusted), (generation, false), reason: 'the same rest, the plan holds it');
+    expect(find.text('This rest is now 3:00 too.'), findsOneWidget);
+
+    // An edit that leaves this rest's value alone (set 3's own) moves nothing.
+    await openSheet(tester);
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Rest after set 3, ')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '5:00').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(s.rest.totalSeconds, 180);
+
+    // Skipped (the lock screen) while the sheet was open: nothing to move.
+    await openSheet(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, '2:00').first);
+    await tester.pump();
+    s.rest.skip();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(s.rest.isActive, isFalse);
+    expect(find.text('This rest is now 2:00 too.'), findsNothing);
+  });
+
   testWidgets('a plain exercise: "Rest 1:30", and "Rest off" once it is off', (tester) async {
     final s = await pumpSession(tester);
     expect(find.text('Rest 1:30'), findsOneWidget);

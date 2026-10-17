@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/services/live_activity_service.dart';
 import 'package:workout_tracker/services/rest_action_bridge.dart';
 
@@ -308,6 +309,10 @@ void main() {
       canComplete: true,
       savedHeadline: 'Set saved',
       savedDetail: "It's logged when you open aGAIN, with your next rest.",
+      words: const WorkoutCardWords({'resting': 'راحة', 'complete': 'إكمال المجموعة'}),
+      rtl: true,
+      afterSeconds: 120,
+      afterAlert: const {'title': 'Rest over', 'body': 'Time for your next set.', 'sound': 'default'},
     ).stateMap();
     expect(map, {
       'headline': 'Bench Press',
@@ -335,6 +340,12 @@ void main() {
       'canComplete': true,
       'savedHeadline': 'Set saved',
       'savedDetail': "It's logged when you open aGAIN, with your next rest.",
+      // The card's own words, and right to left for Arabic.
+      'words': {'resting': 'راحة', 'complete': 'إكمال المجموعة'},
+      'rtl': true,
+      // What its Complete set starts with the app away, and that rest's alert.
+      'afterSeconds': 120,
+      'afterAlert': {'title': 'Rest over', 'body': 'Time for your next set.', 'sound': 'default'},
     });
     expect(RestActionTarget.decode(map['target'] as String)!.endsAt, end);
     final paused = WorkoutCard(
@@ -346,6 +357,21 @@ void main() {
     );
     expect(paused.stateMap()['restPausedLeft'], 61.5);
     expect(paused.resting, isFalse);
+    expect((paused.stateMap()['words'], paused.stateMap()['rtl']), (null, false), reason: "the extension's English");
+  });
+
+  test("the card's own words: English as the extension has them, Arabic in Arabic, the buttons' as theirs", () {
+    expect(WorkoutCardWords.now().byKey, WorkoutCardWords.english);
+    expect(WorkoutCardWords.english['complete'], RestActionKind.complete.label);
+    expect(WorkoutCardWords.english['skip'], RestActionKind.skip.label);
+    L10n.apply(AppLanguage.arabic);
+    addTearDown(L10n.reset);
+    final arabic = WorkoutCardWords.now().byKey;
+    expect(arabic.keys, WorkoutCardWords.english.keys);
+    for (final MapEntry(:key, :value) in arabic.entries) {
+      expect(value, isNot(WorkoutCardWords.english[key]), reason: '$key has its Arabic');
+    }
+    expect(arabic['complete'], 'إكمال المجموعة', reason: "Settings' own words for it");
   });
 
   group("the card's buttons", () {

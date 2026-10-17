@@ -11,6 +11,7 @@ import '../config/app_info.dart';
 import '../config/rest_limits.dart';
 import 'rest_action_bridge.dart';
 import 'rest_sounds.dart';
+import '../l10n/ar_catalog.dart';
 import '../l10n/l10n.dart';
 
 export 'rest_action_bridge.dart' show RestAction, RestActionKind, RestActionTarget;
@@ -54,7 +55,12 @@ class RestEndAlert {
 
   String get title => tr('Rest over');
 
-  String get body => next != null
+  String get body => bodyAfter(exercise: exercise, next: next);
+
+  /// What comes next once a rest after [exercise] is over: this alert's
+  /// body, and the countdown's past zero ([RestOngoing.resting]), so the two
+  /// on the same lock screen say the same.
+  static String bodyAfter({String? exercise, String? next}) => next != null
       ? tr('Next: {0}', [next])
       : exercise != null
           ? tr('Next set of {0}.', [exercise])
@@ -78,10 +84,11 @@ class RestEndAlert {
 }
 
 /// The Android lock-screen countdown: a silent ongoing notification whose
-/// chronometer counts down to [endsAt], with the rest's buttons (roadmap
-/// P7): Complete set while there is a set to do, +15 while it counts down,
-/// and Skip (Done once it is over). Or, in its place, a silent note without
-/// a chronometer or buttons ([RestOngoing.note]).
+/// chronometer counts down to [endsAt] (and up from it once the rest is
+/// over, [overtime]), with the rest's buttons (roadmap P7): Complete set
+/// while there is a set to do, +15 while it counts down, and Skip (Done
+/// once it is over). Or, in its place, a silent note without a chronometer
+/// or buttons ([RestOngoing.note]).
 @immutable
 class RestOngoing {
   const RestOngoing({
@@ -113,12 +120,26 @@ class RestOngoing {
   factory RestOngoing.setSaved() =>
       RestOngoing.note(title: tr('Set saved'), body: tr('It\'s logged when you open {0}, with your next rest.', [AppInfo.name]));
 
+  /// [RestOngoing.setSaved], with the next rest the app worked out ahead
+  /// (`RestSnapshot.after`) counting down to [endsAt] from the tap: the set
+  /// is kept, and the rest timed and alerted, with the app away. No
+  /// buttons: there is no rest of the app's for them to act on yet.
+  factory RestOngoing.savedResting(DateTime endsAt) =>
+      RestOngoing(endsAt: endsAt, title: tr('Set saved · Resting'), body: savedRestingBody);
+
+  /// What [RestOngoing.savedResting] says under its title (the iOS card too).
+  static String get savedRestingBody =>
+      tr('It\'s logged when you open {0}. Your next set is up when this ends.', [AppInfo.name]);
+
   /// The countdown of a rest after [exercise] with [next] to come
   /// ("Resting · Bench Press", "Next: Bench Press · Set 3 · 8 × 60 kg"),
   /// worded in this one place for the timer and the background isolate.
-  /// Complete set is offered when there is a next set and it can be logged
-  /// as it shows ([completable]: not a hold planned by time with 0 reps,
-  /// which the workout can't log yet).
+  /// Past zero ([overtime]) it reads as the rest-over alert beside it does
+  /// ("Rest over · Bench Press", [RestEndAlert.bodyAfter]), counting up
+  /// rather than showing a negative time under "Resting" (design/rest.md
+  /// §11.1's not-resting title). Complete set is offered when there is a
+  /// next set and it can be logged as it shows ([completable]: not a hold
+  /// planned by time with 0 reps, which the workout can't log yet).
   factory RestOngoing.resting({
     required DateTime endsAt,
     String? exercise,
@@ -129,8 +150,14 @@ class RestOngoing {
   }) =>
       RestOngoing(
         endsAt: endsAt,
-        title: exercise == null ? tr('Resting') : tr('Resting · {0}', [exercise]),
-        body: next == null ? tr('Your next set is up when this ends.') : tr('Next: {0}', [next]),
+        title: overtime
+            ? (exercise == null ? tr('Rest over') : tr('Rest over · {0}', [exercise]))
+            : (exercise == null ? tr('Resting') : tr('Resting · {0}', [exercise])),
+        body: overtime
+            ? RestEndAlert.bodyAfter(exercise: exercise, next: next)
+            : next == null
+                ? tr('Your next set is up when this ends.')
+                : tr('Next: {0}', [next]),
         target: target,
         overtime: overtime,
         canComplete: next != null && completable,
@@ -150,7 +177,8 @@ class RestOngoing {
   /// The rest the buttons act on; null shows none.
   final RestActionTarget? target;
 
-  /// Past zero: no +15, and Skip reads Done.
+  /// Past zero: "Rest over", the chronometer counting up, no +15, and Skip
+  /// reads Done.
   final bool overtime;
 
   /// There is a set to complete ([body] names it).
@@ -160,9 +188,9 @@ class RestOngoing {
   List<(RestActionKind, String)> get actions => target == null
       ? const []
       : [
-          if (canComplete) (RestActionKind.complete, RestActionKind.complete.label),
-          if (!overtime) (RestActionKind.plus15, RestActionKind.plus15.label),
-          (RestActionKind.skip, overtime ? tr('Done') : RestActionKind.skip.label),
+          if (canComplete) (RestActionKind.complete, RestActionKind.complete.shown),
+          if (!overtime) (RestActionKind.plus15, RestActionKind.plus15.shown),
+          (RestActionKind.skip, overtime ? tr('Done') : RestActionKind.skip.shown),
         ];
 
   @override
@@ -243,7 +271,8 @@ abstract class RestAlerts {
 
   /// The sound and vibration the end alert uses from now on
   /// (`settings.restSound`, `settings.restVibrate`). An alert already
-  /// posted is posted again with it.
+  /// posted is posted again with it. Called on every Settings change, so
+  /// the channels are also named again once the app's language changed.
   void setSound(RestAlertSound sound);
 
   /// Plays [sound] once as the end alert would in the app, through the
@@ -262,15 +291,16 @@ abstract class RestAlerts {
 /// The few plugin calls the rest alerts make, behind an interface so tests
 /// can stand in for the platform.
 abstract class NotificationsGateway {
-  /// Starts the plugin and creates the countdown's channel. Never prompts.
+  /// Starts the plugin. Never prompts.
   /// [onResponse] hears taps that reach the main isolate (a tap on the
   /// notification itself); the rest buttons go to
   /// [restNotificationBackgroundHandler] in an isolate of their own.
   Future<void> initialize({void Function(NotificationResponse response)? onResponse});
 
-  /// Android: creates the end alert's two channels for [sound] and deletes
-  /// any other end-alert channel ([RestChannels]). Nothing on iOS, where
-  /// each notification names its sound.
+  /// Android: creates the countdown's channel and the end alert's two for
+  /// [sound], named in the app's language, and deletes any other end-alert
+  /// channel ([RestChannels]). Nothing on iOS, where each notification
+  /// names its sound.
   Future<void> useChannels(RestAlertSound sound);
 
   /// Whether this is Android, where exact alarms and the ongoing countdown
@@ -316,9 +346,10 @@ abstract class NotificationsGateway {
     bool completeAction = false,
   });
 
-  /// Shows (or updates) the ongoing countdown [id] to [endsAt], which the
-  /// OS removes after [timeout], with [actions] (an id and its label) that
-  /// answer with [payload]. Android only.
+  /// Shows (or updates) the ongoing countdown [id] to [endsAt] (with
+  /// [countsUp], the time since it), which the OS removes after [timeout],
+  /// with [actions] (an id and its label) that answer with [payload].
+  /// Android only.
   Future<void> showOngoing({
     required int id,
     required DateTime endsAt,
@@ -327,6 +358,7 @@ abstract class NotificationsGateway {
     required Duration timeout,
     String? payload,
     List<(RestActionKind, String)> actions = const [],
+    bool countsUp = false,
   });
 
   /// Shows a silent note [id] in place of the countdown, gone after
@@ -360,16 +392,17 @@ class PluginNotificationsGateway implements NotificationsGateway {
 
   final FlutterLocalNotificationsPlugin _plugin;
 
-  /// The countdown on the lock screen: silent.
-  static const countdownChannel = AndroidNotificationChannel(
-    'rest_countdown',
-    'Rest countdown',
-    description: 'The time left in your rest, on the lock screen.',
-    importance: Importance.low,
-    playSound: false,
-    enableVibration: false,
-    showBadge: false,
-  );
+  /// The countdown on the lock screen: silent. Named in the app's language
+  /// ([useChannels] names it again after a change).
+  static AndroidNotificationChannel get countdownChannel => AndroidNotificationChannel(
+        'rest_countdown',
+        tr('Rest countdown'),
+        description: tr('The time left in your rest, on the lock screen.'),
+        importance: Importance.low,
+        playSound: false,
+        enableVibration: false,
+        showBadge: false,
+      );
 
   IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
       .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
@@ -382,13 +415,20 @@ class PluginNotificationsGateway implements NotificationsGateway {
 
   /// iOS's rest-over alert with a next set: Complete set from the lock
   /// screen, without opening the app (no foreground option), handled like
-  /// Android's buttons.
+  /// Android's buttons. iOS takes a category's words only when the plugin
+  /// starts, so there is one per language, both made then, and each alert
+  /// names the one of the app's language now ([restEndCategoryNow]).
   static const restEndCategory = 'rest_end';
+  static const restEndCategoryArabic = 'rest_end_ar';
+
+  static String get restEndCategoryNow => L10n.isArabic ? restEndCategoryArabic : restEndCategory;
 
   static final _darwinCategories = [
-    DarwinNotificationCategory(restEndCategory, actions: [
-      DarwinNotificationAction.plain(RestActionKind.complete.id, RestActionKind.complete.label),
-    ]),
+    for (final (id, label) in [
+      (restEndCategory, RestActionKind.complete.label),
+      (restEndCategoryArabic, arCatalog[RestActionKind.complete.label] ?? RestActionKind.complete.label),
+    ])
+      DarwinNotificationCategory(id, actions: [DarwinNotificationAction.plain(RestActionKind.complete.id, label)]),
   ];
 
   @override
@@ -408,15 +448,17 @@ class PluginNotificationsGateway implements NotificationsGateway {
       onDidReceiveNotificationResponse: onResponse,
       onDidReceiveBackgroundNotificationResponse: restNotificationBackgroundHandler,
     );
-    // At init: a channel's importance can't change once it exists. The end
-    // alert's come with the sound (useChannels).
-    await _android?.createNotificationChannel(countdownChannel);
+    // The channels, the countdown's too, come with the sound (useChannels),
+    // which the service asks for straight after.
   }
 
   @override
   Future<void> useChannels(RestAlertSound sound) async {
     final android = _android;
     if (android == null) return;
+    // The countdown's, named again in the app's language: Android renames
+    // a channel in place, and its importance (set the first time) stays.
+    await android.createNotificationChannel(countdownChannel);
     final wanted = RestChannels.forSound(sound);
     for (final channel in wanted) {
       await android.createNotificationChannel(channel);
@@ -530,7 +572,7 @@ class PluginNotificationsGateway implements NotificationsGateway {
       payload: payload,
       notificationDetails: NotificationDetails(
         android: _androidDetails(channel, inApp: inApp),
-        iOS: _darwinDetails(sound, inApp: inApp, category: completeAction ? restEndCategory : null),
+        iOS: _darwinDetails(sound, inApp: inApp, category: completeAction ? restEndCategoryNow : null),
       ),
       androidScheduleMode:
           exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
@@ -557,6 +599,7 @@ class PluginNotificationsGateway implements NotificationsGateway {
     required Duration timeout,
     String? payload,
     List<(RestActionKind, String)> actions = const [],
+    bool countsUp = false,
   }) async {
     if (_android == null) return;
     await _plugin.show(
@@ -578,9 +621,10 @@ class PluginNotificationsGateway implements NotificationsGateway {
           onlyAlertOnce: true,
           showWhen: true,
           when: endsAt.millisecondsSinceEpoch,
-          // Counts down to `when` (every Android this build supports, API 24+).
+          // Counts down to `when` (every Android this build supports, API
+          // 24+); past it, up from it ("00:30", not "−00:30").
           usesChronometer: true,
-          chronometerCountDown: true,
+          chronometerCountDown: !countsUp,
           timeoutAfter: timeout.inMilliseconds,
           category: AndroidNotificationCategory.stopwatch,
           visibility: NotificationVisibility.public,
@@ -715,6 +759,10 @@ class RestAlertService implements RestAlerts {
   final _ongoing = _Slot<RestOngoing>();
   final _channels = _Slot<RestAlertSound>();
   RestAlertSound _sound = RestAlertSound.fallback;
+
+  /// Whether the channels were last named in Arabic (their names go through
+  /// [tr]).
+  bool _channelsArabic = false;
   Timer? _previewTimer;
 
   /// The taps, to whoever listens ([actions]). A tap that arrives while
@@ -730,6 +778,7 @@ class RestAlertService implements RestAlerts {
   /// prompt waits for the first workout.
   Future<void> init({RestAlertSound sound = RestAlertSound.fallback}) async {
     _sound = sound;
+    _channelsArabic = L10n.isArabic;
     try {
       await _gateway.initialize(onResponse: _onResponse);
       _ready = true;
@@ -808,11 +857,17 @@ class RestAlertService implements RestAlerts {
 
   @override
   void setSound(RestAlertSound sound) {
-    if (sound == _sound) return;
+    final arabic = L10n.isArabic;
+    if (sound == _sound && arabic == _channelsArabic) return;
+    final resound = sound != _sound;
     _sound = sound;
-    _channels.ask(sound);
+    _channelsArabic = arabic;
+    // A new sound's channels, or the same ones named in the new language.
+    _channels
+      ..ask(sound)
+      ..known = false;
     // Posted on the old sound's channel: again, on the new one.
-    if (_end.requested) _end.known = false;
+    if (resound && _end.requested) _end.known = false;
     _kick();
   }
 
@@ -931,16 +986,22 @@ class RestAlertService implements RestAlerts {
         await _gateway.showNote(id: ongoingId, title: ongoing.title, body: ongoing.body, timeout: noteFor);
         return;
       }
-      final left = endsAt.difference(clock.now());
+      // Gone by itself once the overtime is over, if nothing takes it
+      // down: from the rest's end, however late in it this is posted again.
+      final timeout = endsAt.add(RestLimits.overtimeCap).difference(clock.now());
+      if (timeout <= Duration.zero) {
+        await _gateway.cancel(ongoingId);
+        return;
+      }
       await _gateway.showOngoing(
         id: ongoingId,
         endsAt: endsAt,
         title: ongoing.title,
         body: ongoing.body,
-        // Gone by itself after the overtime, if nothing takes it down.
-        timeout: (left.isNegative ? Duration.zero : left) + RestLimits.overtimeCap,
+        timeout: timeout,
         payload: ongoing.target?.encode(),
         actions: ongoing.actions,
+        countsUp: ongoing.overtime,
       );
     } catch (e) {
       debugPrint('Couldn\'t show the rest countdown: $e');

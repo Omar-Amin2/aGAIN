@@ -4,8 +4,10 @@ import 'package:flutter/widgets.dart';
 
 import '../models/set_type.dart';
 import '../services/live_activity_service.dart';
+import '../services/rest_sounds.dart';
 import '../utils/units.dart';
 import 'active_session_controller.dart';
+import 'log_with_rest.dart' show restAfterComplete;
 import 'rest_store.dart';
 import 'rest_timer_controller.dart';
 import 'settings_controller.dart';
@@ -18,9 +20,11 @@ import '../l10n/l10n.dart';
 /// - The set that is next (the set dock's): its exercise, which set it is
 ///   among its table's rows of its kind ("Set 3 of 4", "Warm-up 1 of 2",
 ///   "Drop set", "Set 5" past the planned rows, ", left" for a side), and
-///   the reps and weight the dock shows, in the lifter's [unit]
-///   ("8 × 60 kg", as the Android notification says it); its superset's
-///   pill ("Superset A1").
+///   its values as the dock shows them for the exercise's tracking, in its
+///   own unit or the lifter's [unit] ("8 × 60 kg", "8 reps", "−20 kg × 8",
+///   "0:45", "5 km · 25:00": [ActiveSessionController.nextUpValues], the
+///   tail of what the rest bar and the Android notification say); its
+///   superset's pill ("Superset A1").
 /// - Resting: the rest's start and end, and what the card says once it is
 ///   over ("Time for set 3 · 8 × 60 kg"). Paused with the workout: the time
 ///   left. In overtime, an end that has passed: the card reads "Rest over".
@@ -34,9 +38,16 @@ import '../l10n/l10n.dart';
 ///   which a live Complete set is checked against); −15, +15 and Skip while
 ///   a rest runs. None while the workout is paused (Android's countdown is
 ///   down then too). And what the card says when it follows a tap by itself
-///   ([RestOngoing.setSaved]).
+///   ([RestOngoing.setSaved]), and for a Complete set the rest it starts
+///   ([restAfterComplete]) and that rest's alert, so it is timed and
+///   alerted with the app away, or "All sets done" after the last set.
+/// - Its own words (the status line, the clock's caption, the buttons) in
+///   the app's language ([WorkoutCardWords]), the exercise by its
+///   `displayName`, and right to left in Arabic: every word comes from here
+///   (decisions.md, la-a-card), in the language the app and the Android
+///   notification use.
 WorkoutCard? workoutCardFor(ActiveSessionController c,
-    {RestTimerController? rest, required WeightUnit unit, WorkoutCardColors? colors}) {
+    {RestTimerController? rest, required WeightUnit unit, WorkoutCardColors? colors, RestAlertSound? alertSound}) {
   if (c.loggedFor != null) return null;
   final done = c.workoutComplete;
   final focus = done ? null : c.focusedExercise;
@@ -47,24 +58,19 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
   if (focus != null) {
     final exercise = c.exerciseOf(focus);
     final row = c.currentRowOf(focus, exercise: exercise);
-    final values = c.rowValues(focus, row, exercise: exercise);
+    // The set's values as the countdown names them, a set plan's "+" set
+    // as "5+ × 85 kg" (F248); nothing to name for a run set to no distance
+    // and no time.
+    final target = c.nextUpValues(unit) ?? '';
     // A single-side set Complete set logs whole is named whole, as the
     // countdown names it ([ActiveSessionController.nextUpLabel]).
     final partner = c.wholeSetPartner(focus, exercise: exercise);
-    // A set plan's "+" set says so: "5+ × 85 kg" (F248).
-    final plus = c.isAmrap(focus, row) ? '+' : '';
-    final shown = '${values.reps}$plus × ${unit.format(values.weightKg)}';
-    final also = partner == null ? shown : '${partner.values.reps}$plus × ${unit.format(partner.values.weightKg)}';
-    final target = also == shown ? shown : '$shown$listComma$also';
     final SetRowKey whole = (setNumber: row.setNumber, side: null);
-    headline = focus.exercise.name;
-    detail = partner == null
-        ? '${_setLabel(focus, row)} · $target'
-        : '${tr('{0}, both sides', [_setLabel(focus, whole)])} · $target';
-    restOver = tr('Time for {0} · {1}', [
-      partner == null ? _setName(focus, row) : tr('{0}, both sides', [_setName(focus, whole)]),
-      target,
-    ]);
+    final label = partner == null ? _setLabel(focus, row) : tr('{0}, both sides', [_setLabel(focus, whole)]);
+    final name = partner == null ? _setName(focus, row) : tr('{0}, both sides', [_setName(focus, whole)]);
+    headline = focus.exercise.displayName;
+    detail = target.isEmpty ? label : '$label · $target';
+    restOver = target.isEmpty ? tr('Time for {0}', [name]) : tr('Time for {0} · {1}', [name, target]);
     group = c.supersetOf(focus)?.cardLabel;
   } else if (done) {
     final note = RestOngoing.workoutDone();
@@ -100,7 +106,15 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
       skipTarget = RestActionTarget(sessionId: c.session.id, generation: rest.generationAfterSkip, next: next);
     }
   }
-  final saved = canComplete && target != null ? RestOngoing.setSaved() : null;
+  // What its Complete set starts when the card follows it by itself (the
+  // app away): the next rest from the tap, with its alert in [alertSound]
+  // (null: Settings' alerts off), or "All sets done" after the last set.
+  final after = canComplete && target != null ? restAfterComplete(c) : null;
+  final afterSeconds = after?.seconds;
+  final saved = canComplete && target != null
+      ? ((after?.workoutDone ?? false) ? RestOngoing.workoutDone() : RestOngoing.setSaved())
+      : null;
+  final sound = alertSound?.sound;
   return WorkoutCard(
     sessionId: c.session.id,
     workout: c.title,
@@ -118,8 +132,18 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
     skipTarget: skipTarget,
     canComplete: canComplete && target != null,
     savedHeadline: saved?.title,
-    savedDetail: saved?.body,
+    savedDetail: afterSeconds == null ? saved?.body : RestOngoing.savedRestingBody,
+    afterSeconds: afterSeconds,
+    afterAlert: afterSeconds == null || sound == null
+        ? null
+        : {
+            'title': tr('Rest over'),
+            'body': tr('Time for your next set.'),
+            'sound': sound.iosFile ?? (sound.plays ? 'default' : ''),
+          },
     colors: colors,
+    words: WorkoutCardWords.now(),
+    rtl: L10n.isArabic,
   );
 }
 
@@ -135,7 +159,8 @@ int _rowsOf(SessionExercise e, SetType type, int setNumber) {
 
 /// "Set 3 of 4": [row] among the rows of its kind, as the SET column numbers
 /// them (W W 1 2 3 F), "of" the table's rows of that kind; a set past them
-/// is "Set 5". A drop or failure set says so.
+/// is "Set 5". A drop or failure set says so. Whole phrases, so Arabic can
+/// put the words where it needs them.
 String _setLabel(SessionExercise e, SetRowKey row) {
   final n = row.setNumber;
   final type = e.typeOf(n);
@@ -144,15 +169,16 @@ String _setLabel(SessionExercise e, SetRowKey row) {
     case SetType.normal || SetType.warmup:
       final k = _rowsOf(e, type, n);
       final of = _rowsOf(e, type, e.rowCount);
-      final name = type == SetType.normal ? tr('Set') : tr('Warm-up');
-      label = k <= of ? '$name $k of $of' : '$name $k';
+      label = type == SetType.normal
+          ? (k <= of ? tr('Set {0} of {1}', [k, of]) : tr('Set {0}', [k]))
+          : (k <= of ? tr('Warm-up {0} of {1}', [k, of]) : tr('Warm-up {0}', [k]));
     case SetType.drop:
       label = tr('Drop set');
     case SetType.failure:
       label = tr('Failure set');
   }
   final side = row.side;
-  return side == null ? label : '$label, ${side.label.toLowerCase()}';
+  return side == null ? label : '$label$listComma${side.label.toLowerCase()}';
 }
 
 /// "set 3", "warm-up 2", "the drop set": [row] as "Time for …" says it.
@@ -160,13 +186,13 @@ String _setName(SessionExercise e, SetRowKey row) {
   final n = row.setNumber;
   final type = e.typeOf(n);
   final name = switch (type) {
-    SetType.normal => 'set ${_rowsOf(e, type, n)}',
-    SetType.warmup => 'warm-up ${_rowsOf(e, type, n)}',
+    SetType.normal => tr('set {0}', [_rowsOf(e, type, n)]),
+    SetType.warmup => tr('warm-up {0}', [_rowsOf(e, type, n)]),
     SetType.drop => tr('the drop set'),
     SetType.failure => tr('the failure set'),
   };
   final side = row.side;
-  return side == null ? name : '$name, ${side.label.toLowerCase()}';
+  return side == null ? name : '$name$listComma${side.label.toLowerCase()}';
 }
 
 /// Moves the taps on the iOS card's buttons that the app wasn't there to
@@ -317,10 +343,17 @@ class WorkoutLiveActivity {
     if (c == null || !on) return _service.show(null);
     try {
       final theme = _themeId?.call() ?? _settings?.palette.id;
+      final settings = _settings;
       _service.show(workoutCardFor(c,
           rest: _rest,
-          unit: _settings?.unit ?? WeightUnit.kg,
-          colors: theme == null ? null : WorkoutCardColors.of(theme)));
+          unit: settings?.unit ?? WeightUnit.kg,
+          colors: theme == null ? null : WorkoutCardColors.of(theme),
+          // Settings' alert switch, as the app's own alert follows it.
+          alertSound: settings == null
+              ? RestAlertSound.fallback
+              : settings.restAlerts
+                  ? settings.restAlertSound
+                  : null));
     } catch (e) {
       // The card keeps what it showed; the next change tries again.
       debugPrint('Couldn\'t work out the Live Activity: $e');

@@ -2322,6 +2322,36 @@ class ActiveSessionController extends ChangeNotifier {
     return _decide(e, currentRowOf(e, exercise: ex), ex, wholeSet: true);
   }
 
+  /// What the rest [d] decided for [e] comes to with [e]'s plan as it is
+  /// now: the rule that made it, run again (the resolver's precedence, so
+  /// "Same as set 1" falls back to Every set, "→ Next" to Settings, and a
+  /// warm-up is the shorter of its rest and Every set). The rest sheet
+  /// compares it before and after an edit, to move the rest under way. 0 is
+  /// Off; null for a rest no plan value decides (a superset's, a first
+  /// side's, timers off), and for none.
+  int? restNowFor(SessionExercise e, RestDecision? d) {
+    final source = d?.source;
+    final type = switch (source) {
+      RestSource.setOverride || RestSource.exerciseDefault || RestSource.beforeNext => SetType.normal,
+      RestSource.warmup => SetType.warmup,
+      _ => null,
+    };
+    if (d == null || type == null) return null;
+    final k = d.setIndex ?? 1;
+    return resolveRest(
+      plan: e.rest,
+      type: type,
+      workingIndex: k,
+      // The branch that decided it: the last set's "→ Next", else the set's
+      // own value or Every set.
+      targetSets: source == RestSource.beforeNext ? k : (e.target == null ? null : k + 1),
+      workoutDone: false,
+      firstSideOnly: false,
+      settings: _restSettingsNow,
+      exercise: exerciseOf(e),
+    ).seconds;
+  }
+
   RestDecision _decide(SessionExercise e, SetRowKey row, Exercise ex, {bool wholeSet = false}) =>
       _decideWith(e, row, ex, wholeSet: wholeSet).decision;
 
@@ -2370,8 +2400,9 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// What comes next, for the rest bar, the alert and the lock screen:
   /// "Bench Press · Set 3 · 8 × 60 kg" (the focused row and the values it
-  /// shows), or "Set 3 · 8 × 60 kg" without [withExercise]. Null when
-  /// nothing is left to do.
+  /// shows, [nextUpValues]), or "Set 3 · 8 × 60 kg" without
+  /// [withExercise]. The exercise is named in the app's language, as the
+  /// card's headline is. Null when nothing is left to do.
   ///
   /// A single-side set the lock screen's Complete set logs whole
   /// ([wholeSetPartner]) is named whole, "Set 3, both sides", with the
@@ -2379,12 +2410,11 @@ class ActiveSessionController extends ChangeNotifier {
   /// the dock is on instead ("Set 3, right"), for the in-app rest bar,
   /// which shows the dock that logs side by side.
   String? nextUpLabel(WeightUnit unit, {bool withExercise = true, bool perSide = false}) {
+    final values = nextUpValues(unit, perSide: perSide);
     final f = focusedExercise;
-    if (f == null || workoutComplete) return null;
+    if (values == null || f == null) return null;
     final ex = exerciseOf(f);
     final row = currentRowOf(f, exercise: ex);
-    final values = rowValues(f, row, exercise: ex);
-    final shownUnit = ex.unitOverride ?? unit;
     final raw = f.nameOf(row.setNumber);
     final name = '${raw[0].toUpperCase()}${raw.substring(1)}';
     final partner = perSide ? null : wholeSetPartner(f, exercise: ex);
@@ -2393,11 +2423,27 @@ class ActiveSessionController extends ChangeNotifier {
         : partner != null
             ? tr('{0}, both sides', [name])
             : '$name$listComma${row.side!.label.toLowerCase()}';
+    return '${withExercise ? '${f.exercise.displayName} · ' : ''}$set'
+        '${values.isEmpty ? '' : ' · $values'}';
+  }
+
+  /// The focused row's values as [draftLabel] names them, in the exercise's
+  /// own unit, with the other side's too when the set is logged whole and
+  /// they differ ([wholeSetPartner], unless [perSide]): the tail of
+  /// [nextUpLabel], and the iOS card's set line, so the two can't drift
+  /// apart. Empty for a run with no distance or time set; null when nothing
+  /// is left to do.
+  String? nextUpValues(WeightUnit unit, {bool perSide = false}) {
+    final f = focusedExercise;
+    if (f == null || workoutComplete) return null;
+    final ex = exerciseOf(f);
+    final row = currentRowOf(f, exercise: ex);
+    final shownUnit = ex.unitOverride ?? unit;
     final amrap = isAmrap(f, row);
-    final label = draftLabel(values, ex.tracking, shownUnit, amrap: amrap);
+    final label = draftLabel(rowValues(f, row, exercise: ex), ex.tracking, shownUnit, amrap: amrap);
+    final partner = perSide ? null : wholeSetPartner(f, exercise: ex);
     final other = partner == null ? label : draftLabel(partner.values, ex.tracking, shownUnit, amrap: amrap);
-    return '${withExercise ? '${f.exercise.displayName} · ' : ''}$set · '
-        '${other == label ? label : '$label$listComma$other'}';
+    return other == label ? label : '$label$listComma$other';
   }
 
   /// The other side of [e]'s current set when the lock screen's Complete
@@ -2429,7 +2475,8 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// A row's values as the rest bar and the lock screen name them: "8 × 60
   /// kg", "12 reps", "+10 kg × 8", "−20 kg × 8", "0:45", "5 km · 25:00";
-  /// an [amrap] set's reps as their fewest, "5+ × 85 kg" (F248).
+  /// an [amrap] set's reps as their fewest, "5+ × 85 kg" (F248). Reps
+  /// alone are counted in the app's language ([plural]).
   static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit, {bool amrap = false}) {
     final weighted = v.weightKg > PrService.epsilonKg;
     final reps = amrap ? '${v.reps}+' : '${v.reps}';

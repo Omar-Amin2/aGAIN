@@ -155,6 +155,8 @@ final class WorkoutCardTests: XCTestCase {
       "canComplete": true,
       "savedHeadline": "Set saved",
       "savedDetail": "It's logged when you open aGAIN, with your next rest.",
+      "words": ["resting": "راحة", "complete": "إكمال المجموعة"],
+      "rtl": true,
     ]
     let state = try XCTUnwrap(State(map: map))
     XCTAssertEqual(state.headline, "Bench Press")
@@ -169,6 +171,15 @@ final class WorkoutCardTests: XCTestCase {
     XCTAssertTrue(state.canComplete)
     XCTAssertTrue(state.isResting)
     XCTAssertEqual(state.staleDate, end, "goes stale at the rest's end")
+    XCTAssertEqual(state.word("resting", "Resting"), "راحة", "Dart's words")
+    XCTAssertEqual(state.word("restOver", "Rest over"), "Rest over", "the English for a key Dart didn't send")
+    XCTAssertEqual(state.rtl, true)
+    var older = map
+    older.removeValue(forKey: "words")
+    older.removeValue(forKey: "rtl")
+    let o = try XCTUnwrap(State(map: older), "a card from an older build")
+    XCTAssertNil(o.words)
+    XCTAssertEqual(CardModel(attributes: attributes, state: o, stale: false, now: t0).direction, .leftToRight)
 
     var paused = map
     paused["restEnd"] = NSNull()
@@ -228,6 +239,30 @@ final class WorkoutCardTests: XCTestCase {
     XCTAssertEqual(buttons.map(\.spoken),
                    ["Complete set", "Take 15 seconds off the rest", "Add 15 seconds to the rest", "Skip the rest"])
     XCTAssertEqual(Set(buttons.map(\.id)).count, buttons.count, "distinct ids for ForEach")
+
+    // In Arabic: Dart's words, the numbers as they are.
+    let ar = arabic(card(restEnd: end))
+    XCTAssertEqual(actions(ar, at: t0), ["إكمال المجموعة", "−15", "+15", "تخطَّ"])
+    XCTAssertEqual(actions(ar, at: end), ["إكمال المجموعة", "تم"])
+    XCTAssertEqual(ar.buttons(at: t0, stale: false).map(\.spoken),
+                   ["إكمال المجموعة", "أنقص الراحة 15 ثانية", "زد الراحة 15 ثانية", "تخطي الراحة"])
+  }
+
+  /// [state] as Dart sends it with the app in Arabic (`WorkoutCardWords`,
+  /// `rtl`).
+  func arabic(_ state: State) -> State {
+    var s = state
+    s.headline = "سكوات خلفي بالبار"
+    s.detail = s.detail.map { _ in "الإحماء 2 من 2، يمين · 12 × 102.5 kg" }
+    s.restOver = "حان وقت المجموعة 2 · 8 × 60 kg"
+    s.words = [
+      "resting": "راحة", "restOver": "انتهت الراحة", "restPaused": "الراحة متوقفة مؤقتًا",
+      "workoutPaused": "التمرين متوقف مؤقتًا", "workout": "تمرين", "complete": "إكمال المجموعة", "skip": "تخطَّ",
+      "done": "تم", "minus15Spoken": "أنقص الراحة 15 ثانية", "plus15Spoken": "زد الراحة 15 ثانية",
+      "skipSpoken": "تخطي الراحة", "doneSpoken": "إنهاء الراحة",
+    ]
+    s.rtl = true
+    return s
   }
 
   // MARK: - A tap the app wasn't there for, followed on the card
@@ -310,6 +345,43 @@ final class WorkoutCardTests: XCTestCase {
     XCTAssertNil(wordless.following(tap(.complete, on: wordless, at: t0)))
   }
 
+  /// The next rest the app worked out (Dart's `RestAfter`): counted down
+  /// from the tap, with no buttons, and its alert as Dart worded it.
+  func testCompleteSetCountsDownTheNextRestTheAppWorkedOut() throws {
+    let tapped = t0.addingTimeInterval(10)
+    let shown = savedResting(card(restEnd: t0.addingTimeInterval(60)))
+    let saved = try XCTUnwrap(shown.following(tap(.complete, on: shown, at: tapped)))
+    XCTAssertEqual(saved.headline, "Set saved")
+    XCTAssertEqual(saved.restStart, tapped)
+    XCTAssertEqual(saved.restEnd, tapped.addingTimeInterval(120))
+    XCTAssertTrue(saved.isResting)
+    XCTAssertEqual(saved.staleDate, tapped.addingTimeInterval(120), "says Rest over at its end")
+    XCTAssertEqual(saved.buttons(at: tapped, stale: false), [], "no rest of the app's to act on")
+    XCTAssertEqual(WorkoutCardFallback.alertChange(from: shown, to: saved), .move(tapped.addingTimeInterval(120)),
+                   "followAlert posts it anew instead (a Complete set)")
+
+    let content = WorkoutCardFallback.alertContent(try XCTUnwrap(saved.afterAlert))
+    XCTAssertEqual(content.title, "Rest over")
+    XCTAssertEqual(content.body, "Time for your next set.")
+    XCTAssertEqual(content.categoryIdentifier, "", "no Complete set on it")
+    XCTAssertTrue(content.userInfo.isEmpty, "no payload: nothing for a tap on it to act on")
+    XCTAssertNotNil(WorkoutCardFallback.alertContent(["title": "t", "body": "b", "sound": "rest_chime.caf"]).sound)
+    XCTAssertNil(WorkoutCardFallback.alertContent(["title": "t", "body": "b", "sound": ""]).sound, "no sound")
+
+    var none = shown
+    none.afterSeconds = nil
+    XCTAssertNil(try XCTUnwrap(none.following(tap(.complete, on: none, at: tapped))).restEnd, "no rest: the note")
+  }
+
+  /// [state] as Dart sends it when its Complete set starts a 2:00 rest.
+  func savedResting(_ state: State) -> State {
+    var s = state
+    s.afterSeconds = 120
+    s.afterAlert = ["title": "Rest over", "body": "Time for your next set.", "sound": "default"]
+    s.savedDetail = "It's logged when you open aGAIN. Your next set is up when this ends."
+    return s
+  }
+
   func testTheAlertMovesWithTheCardOrGoes() throws {
     let end = t0.addingTimeInterval(60)
     let shown = card(restEnd: end)
@@ -377,6 +449,11 @@ final class WorkoutCardTests: XCTestCase {
       ("resting, no buttons, a long name", longDetail),
       ("rest paused", card(restEnd: nil, pausedLeft: 42, clockPausedAt: t0)),
       ("all sets done", done),
+      // A Complete set followed with the app away: saved, and resting.
+      ("set saved, resting", savedResting(card(restEnd: end)).following(tap(.complete, on: card(restEnd: end), at: t0))!),
+      // Arabic glyphs stand taller, and the card is right to left.
+      ("Arabic, resting, four buttons, a superset", arabic(card(restEnd: end, group: "سوبرسِت A1"))),
+      ("Arabic, rest paused", arabic(card(restEnd: nil, pausedLeft: 42, clockPausedAt: t0))),
     ]
   }
 
@@ -406,7 +483,13 @@ final class WorkoutCardTests: XCTestCase {
   }
 
   func testEveryButtonIsAtLeast48ptAndAllFitSideBySide() {
-    let resting = CardModel(attributes: attributes, state: card(restEnd: t0.addingTimeInterval(75)), stale: false, now: t0)
+    for state in [card(restEnd: t0.addingTimeInterval(75)), arabic(card(restEnd: t0.addingTimeInterval(75)))] {
+      buttonsFit(CardModel(attributes: attributes, state: state, stale: false, now: t0))
+    }
+  }
+
+  /// [resting]'s four buttons and the island's bottom, at every text size.
+  func buttonsFit(_ resting: CardModel) {
     XCTAssertEqual(resting.buttons.count, 4)
     let row = width - 32
     var report: [String] = []
@@ -428,16 +511,15 @@ final class WorkoutCardTests: XCTestCase {
         if size == .large { report.append("  \(button.label): \(face.width) × \(face.height) pt") }
       }
     }
-    let island = CardModel(attributes: attributes, state: card(restEnd: t0.addingTimeInterval(75)), stale: false, now: t0)
     for size in DynamicTypeSize.allCases {
-      let h = height(CardIslandBottom(card: island), size: size, scheme: .dark, width: 330).height
+      let h = height(CardIslandBottom(card: resting), size: size, scheme: .dark, width: 330).height
       // The island has 160 pt in all, its leading and trailing row (the
       // status and the countdown) and the system's margins above this.
       XCTAssertLessThanOrEqual(h, 104, "the expanded island's bottom at \(size)")
       report.append("island bottom at \(size): \(h) pt")
     }
     let attachment = XCTAttachment(string: report.joined(separator: "\n"))
-    attachment.name = "WorkoutCardButtons"
+    attachment.name = resting.state.rtl == true ? "WorkoutCardButtonsArabic" : "WorkoutCardButtons"
     attachment.lifetime = .keepAlways
     add(attachment)
   }

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../config/rest_limits.dart';
@@ -13,7 +16,9 @@ import '../utils/units.dart';
 import 'common.dart';
 import 'feature_gate.dart';
 import 'rest_plan_strip.dart';
+import 'session/duration_sheet.dart' show spokenDuration;
 import 'session/set_labels.dart';
+import 'undo_snack.dart' show kUndoDuration;
 import '../l10n/l10n.dart';
 
 /// What the rest panel above the set dock shows (roadmap §3.9, with
@@ -35,6 +40,23 @@ enum RestBarState {
 
   /// The last planned set is in: "All sets done" and Finish.
   workoutDone,
+}
+
+/// The header's ⏱ while a rest counts down: the rest picker for this rest
+/// only, from its length now. Set to another value, the rest is that long
+/// from when it started ([RestTimerController.retime]); the panel then offers
+/// "Keep" to put it in the plan, as after −15 / +15 (Intermediate and
+/// Advanced; a Beginner's change is this rest's only, as their ±15 is).
+Future<void> changeThisRest(BuildContext context, RestTimerController rest) async {
+  final pick = await showRestPicker(
+    context,
+    title: tr('This rest'),
+    subtitle: tr('Only this rest.'),
+    seconds: rest.totalSeconds,
+  );
+  final seconds = pick?.seconds;
+  if (seconds == null || seconds == rest.totalSeconds || !rest.isRunning) return;
+  rest.retime(seconds);
 }
 
 /// The panel's state, from the rest's [phase] and the workout: the rest
@@ -244,7 +266,7 @@ class _Running extends StatelessWidget {
       RestBarButton(
         label: '−${RestLimits.step}',
         semanticLabel: tr('{0} seconds less rest', [RestLimits.step]),
-        onTap: () => rest.adjust(-RestLimits.step),
+        onTap: () => _minus15(rest),
         ltr: true,
       ),
       RestBarButton(
@@ -253,8 +275,12 @@ class _Running extends StatelessWidget {
         onTap: () => rest.adjust(RestLimits.step),
         ltr: true,
       ),
-      RestBarButton(label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: rest.skip, emphasized: true),
+      RestBarButton(
+          label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: () => _skipByHand(rest), emphasized: true),
     ];
+    // Apart enough that a thumb on +15 doesn't catch Skip, the widest gap
+    // before it (Skip has an Undo too: RestSkippedLine).
+    double gapBefore(RestBarButton b) => b == buttons.last ? AppSpacing.md : AppSpacing.sm;
     if (_stacked(context)) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -264,7 +290,7 @@ class _Running extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Row(children: [
             for (final b in buttons) ...[
-              if (b != buttons.first) const SizedBox(width: 6),
+              if (b != buttons.first) SizedBox(width: gapBefore(b)),
               Expanded(child: b),
             ],
           ]),
@@ -276,7 +302,7 @@ class _Running extends StatelessWidget {
         Expanded(child: middle),
         const SizedBox(width: AppSpacing.xs),
         for (final b in buttons) ...[
-          if (b != buttons.first) const SizedBox(width: AppSpacing.xs),
+          if (b != buttons.first) SizedBox(width: gapBefore(b)),
           b,
         ],
       ],
@@ -411,7 +437,7 @@ class _CompactRest extends StatelessWidget {
         RestBarButton(
           label: '−${RestLimits.step}',
           semanticLabel: tr('{0} seconds less rest', [RestLimits.step]),
-          onTap: () => rest.adjust(-RestLimits.step),
+          onTap: () => _minus15(rest),
         ),
         Expanded(
           child: Semantics(
@@ -428,8 +454,9 @@ class _CompactRest extends StatelessWidget {
           semanticLabel: tr('{0} seconds more rest', [RestLimits.step]),
           onTap: () => rest.adjust(RestLimits.step),
         ),
-        const SizedBox(width: 6),
-        RestBarButton(label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: rest.skip, emphasized: true),
+        const SizedBox(width: AppSpacing.md),
+        RestBarButton(
+            label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: () => _skipByHand(rest), emphasized: true),
       ],
     );
   }
@@ -437,6 +464,99 @@ class _CompactRest extends StatelessWidget {
   /// "02:11", as Hevy's row has it.
   static String _twoDigits(int seconds) =>
       '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+/// The bar's Skip: kept a while for its Undo ([RestSkippedLine]), with a
+/// tick under the thumb, as the dock's Undo has.
+void _skipByHand(RestTimerController rest) {
+  HapticFeedback.selectionClick();
+  rest.skipByHand();
+}
+
+/// The bar's −15: down to zero it skips, and the Skip can be undone too.
+void _minus15(RestTimerController rest) {
+  final skips = rest.remainingSeconds <= RestLimits.step;
+  if (skips) HapticFeedback.selectionClick();
+  rest.adjust(-RestLimits.step, byHand: true);
+}
+
+/// "Rest skipped · 1:10 left" with Undo, in the rest panel's place for
+/// [kUndoDuration] after the bar's Skip (or its −15 down to zero), or until
+/// dismissed while a screen reader is on (as [UndoBanner]): the rest comes
+/// back as it ran on ([RestTimerController.resumeSkipped]). Undo is at the
+/// line's start, away from where Skip was, so a second tap on Skip doesn't
+/// undo it at once. A live region, at least 48 dp tall and growing with the
+/// text; [compact] is its one line above a text keyboard. Gone with a set
+/// logged or a rest started ([RestTimerController.canResumeSkipped]).
+class RestSkippedLine extends StatefulWidget {
+  const RestSkippedLine({super.key, this.compact = false});
+
+  final bool compact;
+
+  /// For finding it in tests.
+  static const lineKey = ValueKey('rest-skipped');
+
+  @override
+  State<RestSkippedLine> createState() => _RestSkippedLineState();
+}
+
+class _RestSkippedLineState extends State<RestSkippedLine> {
+  Timer? _timer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _timer?.cancel();
+    final reader = MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
+    final rest = context.read<RestTimerController>();
+    _timer = reader ? null : Timer(kUndoDuration, rest.dismissSkipped);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rest = context.read<RestTimerController>();
+    final left = context.select<RestTimerController, int?>((r) => r.skippedLeft?.inSeconds);
+    if (left == null) return const SizedBox.shrink();
+    final message = tr('Rest skipped · {0} left', [formatDuration(left)]);
+    return Semantics(
+      key: RestSkippedLine.lineKey,
+      container: true,
+      liveRegion: true,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: widget.compact ? 48 : RestTimerBar.minHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Row(
+            children: [
+              RestBarButton(
+                label: tr('Undo'),
+                semanticLabel: tr('Undo the skip: {0} left', [spokenDuration(left)]),
+                emphasized: true,
+                onTap: () {
+                  _timer?.cancel();
+                  rest.resumeSkipped();
+                },
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(message,
+                    maxLines: widget.compact ? 1 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The rest's progress as a thin accent line (H7), drawn over an edge so it
