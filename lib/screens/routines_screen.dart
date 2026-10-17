@@ -684,6 +684,8 @@ class _RoutineListState extends State<_RoutineList> {
             sides(const SliverToBoxAdapter(child: DuplicatesPanel(padding: EdgeInsets.only(top: AppSpacing.sm)))),
             // A routine the builder lost to the app being closed (F69).
             sides(const SliverToBoxAdapter(child: UnsavedRoutineCard(padding: EdgeInsets.only(top: AppSpacing.sm)))),
+            // And a program the editor lost so.
+            sides(const SliverToBoxAdapter(child: UnsavedProgramCard(padding: EdgeInsets.only(top: AppSpacing.sm)))),
             // A first-time tip (owner, 11 Oct), once there is a routine to
             // try it on.
             if (routines.isNotEmpty)

@@ -67,7 +67,8 @@ class PreferencePolicy {
   ///   for a screen, and whether the workout bar's first-time line has shown
   ///   (`NudgeQueue`);
   /// - `builder.*`: a routine left unsaved in the builder when the app
-  ///   went to the background (`builder.draft`, `BuilderDraftStore`), and
+  ///   went to the background (`builder.draft`, `BuilderDraftStore`), or
+  ///   a program in its editor (`builder.programDraft`, `ProgramDraftStore`), and
   ///   `routines.deleted`: the routines deleted in the last 30 days
   ///   (`RoutineStore.recentlyDeleted`). Both are this phone's, about rows a
   ///   restore replaces.

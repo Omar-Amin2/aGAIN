@@ -2321,6 +2321,8 @@ const arCatalog = <String, String>{
   'Unlimited routines and custom exercises, and the beginner and intermediate programs': 'روتينات وتمارين مخصصة بلا حدود، وبرامج المبتدئين والمتوسطين',
   'Unlimited sets, set types, effort, left and right sides, previous values, PRs, pause, notes and machine photos': 'مجموعات بلا حدود، وأنواع المجموعات، والمجهود، والجانبان الأيمن والأيسر، والقيم السابقة، والأرقام القياسية، والإيقاف المؤقت، والملاحظات، وصور الأجهزة',
   'Unsaved changes from {0}': 'تغييرات غير محفوظة من {0}',
+  'Unsaved program': 'برنامج غير محفوظ',
+  'Unsaved program discarded.': 'أُلغي البرنامج غير المحفوظ.',
   'Unsaved routine': 'روتين غير محفوظ',
   'Unsaved routine discarded.': 'أُلغي الروتين غير المحفوظ.',
   'Until you choose, this phone doesn\'t back up.': 'حتى تختار، لا يُنسخ هذا الهاتف احتياطيًا.',
