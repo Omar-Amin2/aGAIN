@@ -224,6 +224,8 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _pausedSince = _readTime(kPausedSince);
     _duplicatesOffered = _prefs?.getBool(kDuplicatesOffered) ?? false;
     _duplicateProgramIds = {...?_prefs?.getStringList(kDuplicatePrograms)};
+    _checkDuplicatesFor = _prefs?.getString(kCheckDuplicatesFor);
+    _programsHere = {...?_prefs?.getStringList(kProgramsHere)};
     _bodyPurgeFor = _prefs?.getString(kBodyPurgePending);
   }
 
@@ -276,6 +278,13 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// The programs that offer counts as copies of each other ([duplicatePrograms]).
   static const kDuplicatePrograms = 'sync.duplicatePrograms';
+
+  /// The account a merge still has to look for copies in, once it syncs,
+  /// with the programs this phone had then ([kProgramsHere]): a free second
+  /// phone's merge waits for Back up this phone or Pro, maybe past a
+  /// relaunch. Cleared by "Erase all data", never in a backup.
+  static const kCheckDuplicatesFor = 'sync.checkDuplicatesFor';
+  static const kProgramsHere = 'sync.programsHere';
 
   /// The account whose cloud body data still has to be erased (the
   /// body-data switch was turned off and the erase hasn't finished). Under
@@ -362,9 +371,10 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   bool _inFirstRun = false;
   bool _firstRunWanted = false;
 
-  /// The last attach merged data this phone had: once it has synced, look
-  /// for routines that are now there twice.
-  bool _checkDuplicates = false;
+  /// The account the last attach merged data this phone had into: once it
+  /// has synced, look for routines that are now there twice. Kept
+  /// ([kCheckDuplicatesFor]).
+  String? _checkDuplicatesFor;
   bool _duplicatesOffered = false;
   Set<String> _duplicateProgramIds = const {};
 
@@ -767,14 +777,34 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   void _boundToAccount({required bool merged}) {
     _firstSyncPending = true;
     _attachCount++;
-    _checkDuplicates = merged;
+    _checkDuplicatesFor = merged ? account.user?.uid : null;
     if (merged) _programsHere = {for (final p in _routines.programs) p.id};
+    unawaited(_keepDuplicatesCheck());
     if (_syncing) {
       _inFirstRun = true;
     } else {
       _firstRunWanted = true;
     }
     _notify();
+  }
+
+  /// Writes [_checkDuplicatesFor] and [_programsHere] for the next launch.
+  Future<void> _keepDuplicatesCheck() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final uid = _checkDuplicatesFor;
+    try {
+      if (uid == null) {
+        await prefs.remove(kCheckDuplicatesFor);
+        await prefs.remove(kProgramsHere);
+      } else {
+        await prefs.setString(kCheckDuplicatesFor, uid);
+        await prefs.setStringList(kProgramsHere, [..._programsHere]);
+      }
+    } catch (e) {
+      // This launch still checks; only a relaunch before the merge forgets.
+      debugPrint('Sync: the duplicates check not kept: $e');
+    }
   }
 
   void _onProgress(SyncProgress p) {
@@ -853,8 +883,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (report.changed.isNotEmpty) await _reload(report.changed);
     _announce(report);
-    if (_checkDuplicates && report.outcome == SyncOutcome.synced) {
-      _checkDuplicates = false;
+    if (_checkDuplicatesFor != null &&
+        _checkDuplicatesFor == account.user?.uid &&
+        report.outcome == SyncOutcome.synced) {
+      _checkDuplicatesFor = null;
+      await _keepDuplicatesCheck();
       final n = duplicateCount;
       if (n > 0) _notice(DuplicateRoutinesNotice(n));
       final programs = {

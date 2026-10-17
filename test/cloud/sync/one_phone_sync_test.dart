@@ -199,6 +199,42 @@ void main() {
       });
     });
 
+    testWidgets('a routine there twice after Back up this phone is offered for removal, even past a relaunch',
+        (tester) async {
+      remote = testRemote();
+      final a = await phone('A');
+      var b = await phone('B', prefs: prefs);
+      try {
+        await a.signIn(tester);
+        await a.saveRoutine('Push', id: 'push-a');
+        await syncNow(tester, a);
+        await b.saveRoutine('Push', id: 'push-b'); // the same routine, made on B
+        await b.signIn(tester);
+        await settle(tester);
+        expect(b.sync.status, BackupStatus.otherPhone, reason: 'merged, but nothing downloaded yet');
+
+        // The app is killed and opened again before the lifter takes the backup.
+        live.removeListener(b.sync.liveSyncChanged);
+        b = await b.relaunch(prefs: prefs);
+        b.sync.setLiveSync(() => live.value);
+        live.addListener(b.sync.liveSyncChanged);
+        final notices = <SyncNotice>[];
+        b.sync.notices.listen(notices.add);
+        await settle(tester);
+        expect(b.sync.status, BackupStatus.otherPhone);
+
+        expect(await drive(tester, b.sync.backUpThisPhone()), isTrue);
+        await settle(tester);
+        expect(b.routines.routines.map((r) => r.id), containsAll(['push-a', 'push-b']), reason: 'merged now');
+        expect(notices.whereType<DuplicateRoutinesNotice>().single.count, 1);
+        expect(b.sync.offersDuplicates, isTrue);
+        expect(prefs.getString(SyncController.kCheckDuplicatesFor), isNull, reason: 'checked once');
+      } finally {
+        await close(a);
+        await close(b);
+      }
+    });
+
     testWidgets('offline: nothing is asked until the account answers, and taking the backup changes nothing',
         (tester) async {
       remote = testRemote();
