@@ -101,7 +101,9 @@ abstract final class BillingConfig {
   static ProPlan? planForProduct(String? productId, {String? basePlan}) {
     if (productId == null) return null;
     final base = basePlan ?? (productId.contains(':') ? productId.split(':').last : null);
-    if (productId == playLifetime || productId == appStoreLifetime) return ProPlan.lifetime;
+    // Play may name a one-time product with its purchase option ("pro_lifetime:lifetime").
+    final product = productId.split(':').first;
+    if (product == playLifetime || product == appStoreLifetime) return ProPlan.lifetime;
     if (base == playPrepaidBasePlan) return ProPlan.yearlyPrepaid;
     if (base == playYearlyBasePlan || productId == appStoreYearly) return ProPlan.yearly;
     if (base == playMonthlyBasePlan || productId == appStoreMonthly) return ProPlan.monthly;

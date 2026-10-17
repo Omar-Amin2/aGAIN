@@ -70,6 +70,7 @@ void main() {
   group('store identifiers', () {
     test('map back to plans', () {
       expect(BillingConfig.planForProduct('pro_lifetime'), ProPlan.lifetime);
+      expect(BillingConfig.planForProduct('pro_lifetime:lifetime'), ProPlan.lifetime);
       expect(BillingConfig.planForProduct('pro:yearly'), ProPlan.yearly);
       expect(BillingConfig.planForProduct('pro', basePlan: 'monthly'), ProPlan.monthly);
       expect(BillingConfig.planForProduct('pro:yearly-prepaid'), ProPlan.yearlyPrepaid);

@@ -300,10 +300,10 @@ real store. During step 5, look at the RevenueCat customer page and the app for 
   still billing; `FakeBilling` answers the same), and account hold assumed to take the
   entitlement away. Look: in grace Pro stays with the payment-problem line, and Delete account
   opens on the "your subscription isn't cancelled" warning; in hold Pro ends.
-- [ ] **Play's one-time product id**: `BillingConfig.planForProduct` expects `pro_lifetime`;
-  Play's purchase option (saved as `lifetime` on 17 Oct; store-setup.md §3.6 says `buy`) may
-  come back as `pro_lifetime:lifetime`, which maps to no plan. Look: RevenueCat's product id on
-  a lifetime purchase, and the Pro screen's "Your plan".
+- [ ] **Play's one-time product id**: Play's purchase option (saved as `lifetime` on 17 Oct;
+  store-setup.md §3.6 says `buy`) may come back from RevenueCat as `pro_lifetime:lifetime`.
+  `BillingConfig.planForProduct` now reads the part before the colon, so either form maps to
+  Lifetime. Look: RevenueCat's product id on a lifetime purchase, and the Pro screen's "Your plan".
 - [ ] **Play plan switches**: monthly to yearly passes `productChangeInfo` with the old
   subscription's id (`RevenueCatBilling._replacing`). Look: Play replaces the plan rather than
   saying "already owned" or selling a second subscription; one active subscription afterwards.
