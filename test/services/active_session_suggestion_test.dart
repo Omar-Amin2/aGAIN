@@ -503,7 +503,7 @@ void main() {
       expect(e.sets.map((s) => s.actualWeight), [40, 50, 50]);
     });
 
-    test("the next set's reps set by hand keep that row as it was; the rating moves the untouched sets (F227)",
+    test("the next set's reps set by hand stay; its weight moves with the rating as the untouched sets' (F228)",
         () async {
       final c = await start([legPress]);
       final e = c.exercises.single;
@@ -511,8 +511,24 @@ void main() {
       c.updateDraft(e, reps: 12);
       await c.rateLastSet(e, null, effort: Effort.easy);
       expect(e.progression!.calibrating, isTrue);
-      expect(rows(c, e).skip(1), [(12, 40.0), (10, 45.0)], reason: 'a row set by hand keeps its weight too');
-      expect(c.draftOf(e).weightKg, 40, reason: 'the dock too');
+      expect(rows(c, e).skip(1), [(12, 45.0), (10, 45.0)], reason: 'only its reps were set by hand');
+      expect(c.draftOf(e).weightKg, 45, reason: 'the dock too');
+    });
+
+    test("a later row's reps set by hand keep following the ratings for its weight; a weight set by hand stays (F228)",
+        () async {
+      final c = await start([legPress.copyWith(targetSets: 4)]);
+      final e = c.exercises.single;
+      c.updateDraft(e, reps: 12, row: (setNumber: 3, side: null));
+      c.updateDraft(e, weight: 45, row: (setNumber: 4, side: null));
+      c.updateDraft(e, reps: 11, row: (setNumber: 4, side: null));
+      // Set 1 short of its 10, then rated Hard: a step off.
+      c.updateDraft(e, reps: 8);
+      await log(c, e);
+      expect(rows(c, e).skip(1), [(10, 40.0), (12, 40.0), (11, 45.0)]);
+      expect(await c.rateLastSet(e, null, effort: Effort.hard), isNull);
+      expect(rows(c, e).skip(1), [(10, 35.0), (12, 35.0), (11, 45.0)],
+          reason: 'set 3 keeps its 12 reps at the weight found; set 4 keeps the 45 set on it');
     });
 
     test('a warm-up set by hand leaves it going', () async {

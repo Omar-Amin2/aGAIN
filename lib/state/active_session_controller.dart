@@ -45,6 +45,12 @@ typedef SetRowKey = ({int setNumber, Side? side});
 /// tracking has none (logging.md §14).
 typedef RowValues = ({int reps, double weightKg, int seconds, double metres});
 
+/// [RowValues] the lifter set on a row, and whether its weight was one of
+/// them ([weightByHand]): a row whose reps alone were set keeps following a
+/// calibration's ratings for its weight (F228), one whose weight was set
+/// keeps that (F227).
+typedef RowEdit = ({int reps, double weightKg, int seconds, double metres, bool weightByHand});
+
 /// One exercise card in the active session. Its set table is pre-allocated
 /// from [plan]; each row not yet logged shows the values it would log, so
 /// an unchanged set is a single tap.
@@ -220,7 +226,7 @@ class SessionExercise {
 
   /// Values the lifter set on rows not logged yet. A row keeps them until
   /// it is logged, whichever row is current meanwhile.
-  final Map<SetRowKey, RowValues> _edits = {};
+  final Map<SetRowKey, RowEdit> _edits = {};
 
   /// The effort picked for a row before it is logged (owner, 12 Oct: rated
   /// like the reps and weight, then logged with them). One at a time, for
@@ -336,7 +342,10 @@ class SessionExercise {
   }
 
   /// The values the lifter set on [row], if any.
-  RowValues? editOf(SetRowKey row) => _edits[row];
+  RowValues? editOf(SetRowKey row) => switch (_edits[row]) {
+        null => null,
+        final e => (reps: e.reps, weightKg: e.weightKg, seconds: e.seconds, metres: e.metres),
+      };
 
   /// Entries grouped by set number, in order.
   List<List<SetEntry>> get groups {
@@ -645,7 +654,7 @@ class RemovedSet {
   /// Its row in the plan, or null when it was past the plan.
   final SetType? plannedType;
   final Object? token;
-  final Map<Side?, RowValues> edits;
+  final Map<Side?, RowEdit> edits;
 
   /// Completes with null once the database agrees, or with a message when
   /// the delete failed (the set is then back in the table).
@@ -1699,6 +1708,7 @@ class ActiveSessionController extends ChangeNotifier {
               seconds: edit.seconds,
               metres: edit.metres,
               source: PrefillSource.userEdit),
+      editedWeight: edit?.weightByHand ?? true,
       floorKg: emptyBarKg(ex, unit),
       fallback: _freshDraft?.call(ex, unit),
       plan: plan,
@@ -3275,17 +3285,22 @@ class ActiveSessionController extends ChangeNotifier {
     SetRowKey? row,
   }) {
     final current = currentRowOf(e, exercise: exercise);
-    RowValues values(DraftSeed shown) => (
-          reps: reps ?? shown.reps,
-          weightKg: weight ?? shown.weightKg,
-          seconds: seconds ?? shown.seconds,
-          metres: metres ?? shown.metres,
-        );
+    RowEdit values(SetRowKey at) {
+      final shown = rowValues(e, at, exercise: exercise);
+      return (
+        reps: reps ?? shown.reps,
+        weightKg: weight ?? shown.weightKg,
+        seconds: seconds ?? shown.seconds,
+        metres: metres ?? shown.metres,
+        weightByHand: weight != null || (e._edits[at]?.weightByHand ?? false),
+      );
+    }
+
     if (row != null && row != current) {
       // A value typed for a row that is no longer current (the dialog was
       // open while the focus moved): it still goes to that row.
       if (e.isLogged(row)) return;
-      e._edits[row] = values(rowValues(e, row, exercise: exercise));
+      e._edits[row] = values(row);
       _editedByHand(e, row);
       _changed([e]);
       return;
@@ -3295,7 +3310,7 @@ class ActiveSessionController extends ChangeNotifier {
     // isn't current: an untouched row's fallback seed is read live (the
     // level's, which can change mid-workout), so the draft filled in at the
     // last reseed may be behind what the dock shows.
-    final next = values(rowValues(e, current, exercise: exercise));
+    final next = values(current);
     e._edits[current] = next;
     _editedByHand(e, current);
     e
@@ -3314,6 +3329,7 @@ class ActiveSessionController extends ChangeNotifier {
       weightKg: entry.actualWeight,
       seconds: entry.durationSeconds ?? 0,
       metres: entry.distanceM ?? 0,
+      weightByHand: true,
     );
     _editedByHand(e, row);
     focusRow(e, row, exercise: exercise);
@@ -3673,6 +3689,8 @@ class ActiveSessionController extends ChangeNotifier {
         weightKg: entry.actualWeight,
         seconds: entry.durationSeconds ?? 0,
         metres: entry.distanceM ?? 0,
+        // As it was logged, its weight too: the rating that moved it may be gone.
+        weightByHand: true,
       );
     }
 

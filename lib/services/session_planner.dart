@@ -216,7 +216,9 @@ abstract final class SessionPlanner {
   /// `PrefillPolicy.seedFor`, with [plan]:
   /// - **Calibrating**, after a rating: every working set not logged nor
   ///   edited starts at the calibrated weight, for the plan's reps (the
-  ///   second side of a single-side set still copies the first).
+  ///   second side of a single-side set still copies the first). One whose
+  ///   reps alone were set by hand (not [editedWeight]) keeps them, at the
+  ///   calibrated weight (F228).
   /// - **Applied**: working sets start at the suggestion, set by set, as if
   ///   it were last time ([PrefillSource.suggested]), so today's change on
   ///   the set before carries over. Warm-ups ramp to the suggested weight
@@ -237,6 +239,7 @@ abstract final class SessionPlanner {
     WeightUnit unit = WeightUnit.kg,
     PrefillFrom prefillFrom = PrefillFrom.lastTime,
     DraftSeed? edited,
+    bool editedWeight = true,
     double floorKg = 0,
     DraftSeed? fallback,
     ExercisePlan? plan,
@@ -262,7 +265,12 @@ abstract final class SessionPlanner {
     if (calibrated != null && work) {
       final base = seed(previous, target, prefillFrom);
       // A row set by hand keeps all its values, its weight too (F227);
-      // calibration goes on from the newest working set logged.
+      // calibration goes on from the newest working set logged. Reps set
+      // alone (lowered to what was done, F228) leave the weight to it.
+      if (base.source == PrefillSource.userEdit && !editedWeight) {
+        return DraftSeed(
+            reps: base.reps, weightKg: calibrated, seconds: base.seconds, metres: base.metres, source: base.source);
+      }
       if (base.source == PrefillSource.userEdit || base.source == PrefillSource.otherSide) {
         return base;
       }
