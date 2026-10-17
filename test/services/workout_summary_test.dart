@@ -294,7 +294,8 @@ void main() {
           set('squat', 2, kg: 107.5, reps: 5),
           set('bench', 1, kg: 200, reps: 5, type: SetType.warmup),
           set('bench', 2, kg: 80, reps: 5),
-          set('row', 1, kg: 60, reps: 10), // its first ever: a baseline
+          set('row', 1, kg: 60, reps: 10), // its first workout: the baseline,
+          set('row', 2, kg: 65, reps: 10), // even where it beats set 1 (F266)
         ],
         items: const [],
         history: history,
@@ -309,19 +310,39 @@ void main() {
     });
 
     test('only workouts before this one are records to beat', () {
+      final week = today.subtract(const Duration(days: 7));
       final later = today.add(const Duration(days: 1));
-      final history = [session('today', today), session('later', later)];
+      final history = [session('week', week), session('today', today), session('later', later)];
       final s = WorkoutSummary.build(
-        session: history.first,
+        session: history[1],
         sets: [set('squat', 1, kg: 100), set('squat', 2, kg: 110)],
         items: const [],
         history: history,
         setsBySession: {
+          'week': [set('squat', 1, kg: 105, session: 'week', at: week)],
           'later': [set('squat', 1, kg: 200, session: 'later', at: later)],
         },
       );
-      expect(s.records.single.hit.kind, PrKind.e1rm, reason: 'set 2 beat set 1; tomorrow is not before');
-      expect(s.workoutNumber, 1);
+      expect(s.records.single.hit.kind, PrKind.e1rm, reason: 'set 2 beat last week; tomorrow is not before');
+      expect(s.records.single.hit.previous, closeTo(PrService.epley(105, 5), 1e-9));
+      expect(s.workoutNumber, 2);
+    });
+
+    test("an exercise's first workout is its baseline: no record, though set 2 beat set 1 (F266)", () {
+      final s = WorkoutSummary.build(
+        session: session('today', today),
+        sets: [set('squat', 1, kg: 100), set('squat', 2, kg: 110)],
+        items: const [],
+        history: [session('today', today)],
+        setsBySession: const {},
+      );
+      expect(s.records, isEmpty);
+      expect(
+          WorkoutSummary.recordCounts(sessions: [session('today', today)], setsBySession: {
+            'today': [set('squat', 1, kg: 100), set('squat', 2, kg: 110)],
+          }),
+          isEmpty,
+          reason: "History's tile counts none either");
     });
   });
 }

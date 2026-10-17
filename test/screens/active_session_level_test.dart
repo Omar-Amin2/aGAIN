@@ -241,8 +241,7 @@ void main() {
         s.rest.skip();
       });
 
-      testWidgets("the steps it finds are no records: no medal, no toast, and the summary's plan says so (F266)",
-          (tester) async {
+      testWidgets("the steps it finds are no records: no medal, no toast, none in the summary (F266)", (tester) async {
         final s = await pumpSession(tester, size: _wider, prefs: _beginner, items: const [_legPress]);
         final c = s.controller;
         final e = c.exercises.single;
@@ -253,15 +252,10 @@ void main() {
         await tester.tap(find.text('Log set 2'));
         await tester.pump();
         expect(e.sets.map((x) => x.actualWeight), [40.0, 45.0]);
-        expect(e.prEntryIds, isEmpty, reason: 'the app chose 45 from the rating');
+        expect(e.prEntryIds, isEmpty, reason: 'the app chose 45 from the rating, in its first workout');
         expect(find.byType(PrMedal), findsNothing);
         expect(find.byType(PrToast), findsNothing);
-        expect(c.finalPlan.exercises.single.calibrated, isTrue);
-        final records = WorkoutSummary.recordsOf(c.session, e.sets, const [], const {},
-            calibrated: {for (final x in c.finalPlan.exercises) if (x.calibrated) x.exerciseId});
-        expect(records, isEmpty);
-        expect(WorkoutSummary.recordsOf(c.session, e.sets, const [], const {}), hasLength(1),
-            reason: 'a workout that found nothing keeps its records');
+        expect(WorkoutSummary.recordsOf(c.session, e.sets, const [], const {}), isEmpty);
         s.rest.skip();
       });
 
