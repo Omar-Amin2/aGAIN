@@ -970,6 +970,40 @@ class ActiveSessionController extends ChangeNotifier {
   double get totalVolume =>
       volumeRules.totalKg([for (final e in exercises) ...e.sets], on: _timing.start);
 
+  /// Sets the lifter typed values into without logging them (F196): the
+  /// keypad's Next walks the table without logging, so a table filled in
+  /// that way and then finished had nothing to save. A single-side set
+  /// with both sides typed counts once, as [plannedSetsNotLogged] counts.
+  /// An exercise taken out (its Undo still up) isn't in [exercises].
+  int get draftSetCount => exercises.fold(0, (n, e) => n + {for (final r in _draftRows(e)) r.setNumber}.length);
+
+  /// [e]'s rows not logged that hold values of the lifter's, in table order.
+  List<SetRowKey> _draftRows(SessionExercise e) {
+    final ex = exerciseOf(e);
+    return [
+      for (final r in e.rowKeys(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide))
+        if (e._edits.containsKey(r) && !e.isLogged(r)) r,
+    ];
+  }
+
+  /// Logs the rows [draftSetCount] counts, in table order, with what they
+  /// show: Finish's "Mark done" (F196). Each once the one before is
+  /// written, as [_log] takes one set of an exercise at a time. No rest
+  /// starts and no record is celebrated: the workout is finishing. A row
+  /// [logRefusal] turns down is left as it is. Returns how many it logged.
+  Future<int> logDrafts() async {
+    var logged = 0;
+    for (final e in [...exercises]) {
+      for (final row in _draftRows(e)) {
+        if (_disposed || !exercises.contains(e) || e.isLogged(row)) continue;
+        final outcome = _log(e, row, exerciseOf(e));
+        if (outcome == null || outcome.entry == null) continue;
+        if (await outcome.saved == null) logged++;
+      }
+    }
+    return logged;
+  }
+
   /// Working sets the routine planned that aren't logged yet (a
   /// single-side set until both sides are): what the finish dialog warns
   /// about. Rows taken out of the table don't count, rows added do;

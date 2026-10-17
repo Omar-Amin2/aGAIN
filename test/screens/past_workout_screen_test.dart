@@ -114,6 +114,24 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a paper log typed in without a ✓: Mark done saves the sets, then it asks how long it took (F196)',
+      (tester) async {
+    final app = await pumpApp(tester);
+    final day = today().subtract(const Duration(days: 2));
+    unawaited(startWorkout(tester.element(find.byType(MainShell)), loggedFor: day));
+    await tester.pumpAndSettle();
+    final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+    final squat = c.addExercise(app.library.find('seed-back-squat')!);
+    c.updateDraft(squat, weight: 60, row: (setNumber: 1, side: null));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finish').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark done'));
+    await tester.pumpAndSettle();
+    expect(find.text('How long did it take?'), findsOneWidget);
+    expect((await app.sessions.getAllSets()).single.actualWeight, 60);
+  });
+
   testWidgets("with nothing logged yet, History's empty state offers Log a past workout, for a day picked",
       (tester) async {
     final app = await pumpApp(tester);

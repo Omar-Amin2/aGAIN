@@ -609,7 +609,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   }
 
   /// With nothing logged there is nothing to save: the workout is
-  /// discarded without a question (roadmap P3 item 8). Otherwise the
+  /// discarded without a question (roadmap P3 item 8), unless sets were
+  /// filled in without their ✓ (the keypad's Next walks the table without
+  /// logging): then it asks to mark them done, and goes on as for logged
+  /// sets (F196, over decisions.md's "Nothing is lost but a start time").
+  /// Cancel keeps the rows as typed. Otherwise the
   /// dialog says how many planned sets weren't logged; unlogged sets are
   /// never filled in for the lifter. The dock's "Finish workout"
   /// ([fromDock]) shows only once every planned set is in, so it asks
@@ -620,9 +624,27 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// since nothing reads out the label Log changed to.
   Future<void> _finish({bool fromDock = false}) async {
     if (_closing) return;
+    // What the keypad holds typed is the row's, and counted.
+    if (SetKeypad.isOpen) {
+      SetKeypad.commitTyped();
+      SetKeypad.hide();
+    }
     if (!_c.hasEntries) {
-      await _close(save: false);
-      return;
+      final drafts = _c.draftSetCount;
+      if (drafts == 0) {
+        await _close(save: false);
+        return;
+      }
+      final ok = await confirmDialog(
+        context,
+        title: tr('No sets marked done'),
+        message:
+            tr('A set is saved once you tap its ✓. Mark the {0} you filled in as done?', [plural(drafts, 'set')]),
+        confirmLabel: tr('Mark done'),
+        destructive: false,
+      );
+      if (!ok || !mounted) return;
+      if (await _c.logDrafts() == 0 || !mounted) return;
     }
     final unit = context.read<SettingsController>().unit;
     final missed = _c.plannedSetsNotLogged;
