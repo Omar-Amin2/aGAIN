@@ -28,6 +28,10 @@ abstract class Billing {
   /// the store says for the new identity.
   Future<StoreEntitlement> identify(String? appUserId);
 
+  /// Whether the store's customer is [appUserId] now, or an anonymous one
+  /// for null (a guest). Checked before a purchase or a restore.
+  Future<bool> isIdentifiedAs(String? appUserId);
+
   /// The store's current answer for this customer.
   Future<StoreEntitlement> refresh();
 
@@ -146,7 +150,25 @@ enum BillingErrorCode {
 
   /// The app's billing setup is wrong (bad key, products missing).
   notConfigured,
+
+  /// The store's customer isn't this phone's account, even after one more
+  /// `logIn`: nothing is bought or restored (`ProController`).
+  notIdentified,
   unknown,
+}
+
+/// A billing step that failed, as a non-fatal crash report records it
+/// (`CrashReports.recordNonFatal`): the step and the [BillingErrorCode]
+/// alone, never the store's message or anything about the lifter.
+class BillingProblem implements Exception {
+  const BillingProblem(this.step, this.code);
+
+  /// `configure`, `identify`, `identity`, `offers`, `purchase` or `restore`.
+  final String step;
+  final BillingErrorCode code;
+
+  @override
+  String toString() => 'BillingProblem($step: ${code.name})';
 }
 
 class BillingFailure implements Exception {

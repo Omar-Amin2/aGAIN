@@ -68,6 +68,11 @@ class RevenueCatBilling implements Billing {
   });
 
   @override
+  Future<bool> isIdentifiedAs(String? appUserId) => _guard(
+    () async => appUserId == null ? await _client.isAnonymous : await _client.appUserId == appUserId,
+  );
+
+  @override
   Future<StoreEntitlement> refresh() =>
       _guard(() async => entitlementFrom(await _client.getCustomerInfo(), now: _now()));
 
@@ -324,6 +329,7 @@ class RevenueCatClient {
   Future<LogInResult> logIn(String appUserId) => Purchases.logIn(appUserId);
   Future<CustomerInfo> logOut() => Purchases.logOut();
   Future<bool> get isAnonymous => Purchases.isAnonymous;
+  Future<String> get appUserId => Purchases.appUserID;
   Future<void> showInAppMessages() => Purchases.showInAppMessages();
   Future<Map<String, IntroEligibility>> trialEligibility(List<String> productIds) =>
       Purchases.checkTrialOrIntroductoryPriceEligibility(productIds);

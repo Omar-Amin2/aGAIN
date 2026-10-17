@@ -62,6 +62,10 @@ class FakeBilling implements Billing {
   /// The next purchase ends this way instead of completing.
   PurchaseStatus? nextPurchaseStatus;
 
+  /// Signing in to the store fails (as offline) and leaves the customer as
+  /// it was: the anonymous id a purchase must not land on.
+  bool logInFails = false;
+
   /// When set, purchases wait for it (to test busy states).
   Completer<void>? purchaseGate;
 
@@ -120,6 +124,9 @@ class FakeBilling implements Billing {
   @override
   Future<StoreEntitlement> identify(String? appUserId) async {
     _check();
+    if (appUserId != null && logInFails) {
+      throw const BillingFailure(BillingErrorCode.network, 'logIn failed');
+    }
     if (appUserId == null) {
       if (!isAnonymous) _customer = _newAnonymous();
     } else if (appUserId != _customer) {
@@ -130,6 +137,10 @@ class FakeBilling implements Billing {
     _save();
     return _answer();
   }
+
+  @override
+  Future<bool> isIdentifiedAs(String? appUserId) async =>
+      appUserId == null ? isAnonymous : _customer == appUserId;
 
   @override
   Future<StoreEntitlement> refresh() async {

@@ -57,6 +57,15 @@ void main() {
     expect(r.flutter.map((e) => e.$2), [true, false]);
   });
 
+  test('a handled problem (a billing step that failed) is recorded as non-fatal once installed', () async {
+    final r = _FakeRecorder();
+    await CrashReports.install(recorder: r, enabled: true);
+    CrashReports.recordNonFatal(StateError('purchase: network'));
+    await pumpEventQueue();
+    expect(r.errors.single.$2, isFalse);
+    expect('${r.errors.single.$1}', contains('purchase: network'));
+  });
+
   test('an uncaught async error is reported as fatal and counts as handled', () async {
     final r = _FakeRecorder();
     PlatformDispatcher.instance.onError = null;

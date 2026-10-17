@@ -348,7 +348,7 @@ void main() {
     expect(find.text('Optional extras'), findsOneWidget, reason: 'free again, as after an expiry');
   });
 
-  testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {
+  Future<AccountController> guest(WidgetTester tester) async {
     final auth = FakeAuthService();
     addTearDown(auth.dispose);
     final account = AccountController(
@@ -361,8 +361,41 @@ void main() {
     await account.start();
     await tester.pump();
     expect(account.status, AccountStatus.signedOut);
-    await open(tester, account: account);
+    return account;
+  }
+
+  testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {
+    await open(tester, account: await guest(tester));
     expect(find.text('Subscribed while signed in? Sign in to get Pro back.'), findsOneWidget);
+  });
+
+  // A guest's restore can move Pro off an account (Masareefy lesson 16).
+  testWidgets('a guest restore asks first', (tester) async {
+    await open(tester, account: await guest(tester));
+    await tapVisible(tester, find.text('Restore purchases'));
+    expect(find.text('Restore as a guest?'), findsOneWidget);
+    expect(find.textContaining('sign in instead'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('No purchases found for this Google account.'), findsNothing, reason: 'nothing restored');
+
+    await tapVisible(tester, find.text('Restore purchases'));
+    await tester.tap(find.text('Restore here'));
+    await tester.pumpAndSettle();
+    expect(find.text('No purchases found for this Google account.'), findsOneWidget);
+  });
+
+  // Apple 2.1(b): App Review's sandbox account already owned it, and the
+  // red error got Masareefy rejected.
+  testWidgets('"already owned" on Subscribe restores and says so, with no red error', (tester) async {
+    final pro = await open(tester);
+    store
+      ..grantSubscription(endsAt: now.add(const Duration(days: 300)))
+      ..nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    expect(find.text('Purchases restored.'), findsOneWidget);
+    expect(pro.error, isNull);
+    expect(find.textContaining('already'), findsNothing);
   });
 
   testWidgets("a lifetime owner finds it at the end; offline, its failure shows by it", (tester) async {

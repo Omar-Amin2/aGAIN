@@ -104,6 +104,21 @@ class _ProScreenState extends State<ProScreen> {
 
   Future<void> _restorePurchases() async {
     final pro = context.read<ProController>();
+    // A guest's restore moves the purchase to this phone's anonymous store
+    // customer ("Transfer to new App User ID", store-setup.md), off the
+    // account it may belong to (Masareefy lesson 16): asked first.
+    final guest = context.read<AccountController?>()?.status == AccountStatus.signedOut;
+    if (guest &&
+        !await confirmDialog(
+          context,
+          title: tr('Restore as a guest?'),
+          message: tr('If this Pro belongs to your aGAIN account, sign in instead. Restoring here moves it to this phone as a guest.'),
+          confirmLabel: tr('Restore here'),
+          destructive: false,
+        )) {
+      return;
+    }
+    if (!mounted) return;
     await pro.restore();
     if (mounted) await _tellNotice(pro);
   }
@@ -131,6 +146,8 @@ class _ProScreenState extends State<ProScreen> {
       ProNotice.nothingToRestore =>
         _ios ? tr('No purchases found for this Apple ID.') : tr('No purchases found for this Google account.'),
       ProNotice.pending => tr('Payment pending. Pro unlocks when {0} confirms it.', [_store]),
+      ProNotice.ownedElsewhere =>
+        tr('{0} says you already have this, but nothing came back to restore yet. Try Restore purchases in a moment.', [_store]),
       ProNotice.cancelOldSubscription => '',
     };
     _snack(ScaffoldMessenger.of(context), text);
@@ -146,9 +163,12 @@ class _ProScreenState extends State<ProScreen> {
     BillingErrorCode.storeProblem => tr('{0} had a problem. Try again in a moment.', [_store]),
     BillingErrorCode.notAllowed =>
       _ios ? tr('This Apple ID can\'t make purchases.') : tr('This Google account can\'t make purchases.'),
-    BillingErrorCode.alreadyOwned => tr('You already own this. Tap Restore purchases.'),
+    // Only a restore gets here (a purchase restores by itself): the store
+    // ties the purchase to another account.
+    BillingErrorCode.alreadyOwned => tr('This purchase belongs to another aGAIN account. Sign in to it to use Pro.'),
     BillingErrorCode.productUnavailable => tr('This plan isn\'t available right now.'),
     BillingErrorCode.notConfigured => tr('Purchases aren\'t set up yet. Try again later.'),
+    BillingErrorCode.notIdentified => tr('Couldn\'t reach your account. Try again.'),
     BillingErrorCode.unknown => tr('Something went wrong. Try again.'),
   };
 
@@ -205,8 +225,7 @@ class _ProScreenState extends State<ProScreen> {
                   tr('Also in Pro: live sync between several phones and progress-photo backup, and later an AI coach with a monthly allowance (lifetime included).'),
                   style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
                 ),
-                // Restore right under the plans, where "You already own
-                // this. Tap Restore purchases." points; a lifetime owner has
+                // Restore right under the plans; a lifetime owner has
                 // nothing to buy, and finds it at the end.
                 if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro), _restore(pro)],
                 SectionLabel(tr(FreePromise.headline)),

@@ -109,6 +109,7 @@ class FakeClient implements RevenueCatClient {
   Offerings offerings = const Offerings({});
   Object? nextError;
   bool anonymous = true;
+  String appUser = r'$RCAnonymousID:abc';
   Map<String, IntroEligibilityStatus> eligibility = {};
   final calls = <String>[];
   final listeners = <CustomerInfoUpdateListener>[];
@@ -147,17 +148,22 @@ class FakeClient implements RevenueCatClient {
   @override
   Future<LogInResult> logIn(String appUserId) async {
     anonymous = false;
+    appUser = appUserId;
     return _maybeThrow('logIn $appUserId', LogInResult(created: false, customerInfo: current));
   }
 
   @override
   Future<CustomerInfo> logOut() async {
     anonymous = true;
+    appUser = r'$RCAnonymousID:def';
     return _maybeThrow('logOut', current);
   }
 
   @override
   Future<bool> get isAnonymous async => anonymous;
+
+  @override
+  Future<String> get appUserId async => appUser;
 
   @override
   Future<void> showInAppMessages() async => _maybeThrow('showInAppMessages', null);
@@ -434,6 +440,15 @@ void main() {
     expect(client.calls, ['logIn uid-1', 'logOut']);
     await billing.identify(null);
     expect(client.calls.last, 'getCustomerInfo', reason: 'already anonymous');
+  });
+
+  test("the store's customer is checked against the account before money moves", () async {
+    expect(await billing.isIdentifiedAs(null), isTrue, reason: 'a guest: anonymous');
+    expect(await billing.isIdentifiedAs('uid-1'), isFalse, reason: r'still $RCAnonymousID');
+    await billing.identify('uid-1');
+    expect(await billing.isIdentifiedAs('uid-1'), isTrue);
+    expect(await billing.isIdentifiedAs('uid-2'), isFalse);
+    expect(await billing.isIdentifiedAs(null), isFalse);
   });
 
   test('pushed CustomerInfo updates reach the changes stream', () async {

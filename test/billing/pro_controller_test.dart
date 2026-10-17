@@ -34,12 +34,14 @@ void main() {
   late SharedPreferences prefs;
   late DateTime now;
   late FakeBilling store;
+  late List<BillingProblem> problems;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     now = DateTime(2026, 10, 6, 12);
     store = FakeBilling(countryCode: 'EG', clock: () => now);
+    problems = [];
   });
 
   ProController make({Billing? billing, bool? featuresReady, TrialReminder? reminder}) {
@@ -50,6 +52,7 @@ void main() {
       clock: () => now,
       featuresReady: featuresReady,
       trialReminder: reminder,
+      reportProblem: problems.add,
     );
     addTearDown(pro.dispose);
     return pro;
@@ -219,6 +222,69 @@ void main() {
       expect(await first, isTrue);
       expect(pro.busy, isNull);
       expect(store.purchases, [ProPlan.yearly]);
+    });
+  });
+
+  // Masareefy's billing lessons (17 Oct).
+  group('lessons from Masareefy', () {
+    late ProController pro;
+
+    setUp(() async {
+      pro = make();
+      await pro.start();
+      await pro.loadOffers();
+    });
+
+    test('"already owned" while buying restores by itself and says so, with no error', () async {
+      store.grantLifetime(); // bought on this store account in an earlier build
+      store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+      expect(await pro.buy(pro.offerFor(ProPlan.lifetime)!), isTrue);
+      expect(pro.source, ProSource.lifetime);
+      expect(pro.notice, ProNotice.restored);
+      expect(pro.error, isNull);
+    });
+
+    test('"already owned" and the restore finds nothing: a calm notice, not an error', () async {
+      store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
+      expect(pro.notice, ProNotice.ownedElsewhere);
+      expect(pro.error, isNull);
+    });
+
+    test("never buys or restores on the wrong customer: one more logIn, then a refusal", () async {
+      store.logInFails = true;
+      await pro.setUser('uid-1'); // the logIn failed: the store is still anonymous
+      expect(store.isAnonymous, isTrue);
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
+      expect(pro.error, BillingErrorCode.notIdentified);
+      expect(store.purchases, isEmpty, reason: 'nothing bought on the anonymous id');
+      expect(await pro.restore(), isFalse);
+      expect(pro.error, BillingErrorCode.notIdentified);
+      expect(problems.where((p) => p.step == 'identity'), hasLength(2));
+
+      store.logInFails = false;
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isTrue, reason: 'the retried logIn worked');
+      expect(store.customerId, 'uid-1');
+    });
+
+    test("a guest's purchase waits for the store to leave a lost account", () async {
+      await pro.setUser('uid-1');
+      store.nextFailure = const BillingFailure(BillingErrorCode.network);
+      await pro.setUser(null); // the logOut failed: still uid-1 in the store
+      expect(store.customerId, 'uid-1');
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isTrue);
+      expect(store.isAnonymous, isTrue, reason: 'logged out first, then bought');
+    });
+
+    test('billing failures are recorded by step and code only; offline starts are not', () async {
+      store.nextFailure = const BillingFailure(BillingErrorCode.storeProblem, 'details stay on the phone');
+      await pro.buy(pro.offerFor(ProPlan.monthly)!);
+      store.nextFailure = const BillingFailure(BillingErrorCode.network);
+      await pro.restore();
+      store.online = false;
+      await pro.loadOffers();
+      await pro.setUser('uid-2');
+      expect(problems.map((p) => '$p'), ['BillingProblem(purchase: storeProblem)', 'BillingProblem(restore: network)']);
     });
   });
 

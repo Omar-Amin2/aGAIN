@@ -12,6 +12,7 @@ import '../services/billing/entitlements.dart';
 import '../services/billing/fake_billing.dart';
 import '../services/billing/revenuecat_billing.dart';
 import '../services/billing/trial_reminder.dart';
+import '../services/crash_reports.dart';
 import '../services/upsell_policy.dart';
 
 enum OffersState { idle, loading, ready, failed }
@@ -28,6 +29,10 @@ enum ProNotice {
   cancelOldSubscription,
   restored,
   nothingToRestore,
+
+  /// "Already owned" while buying, and the restore that followed found
+  /// nothing yet: said calmly, not as an error.
+  ownedElsewhere,
 
   /// Paid with a method that confirms later.
   pending,
@@ -50,10 +55,12 @@ class ProController extends ChangeNotifier {
     DateTime Function()? clock,
     bool? featuresReady,
     TrialReminder? trialReminder,
+    void Function(BillingProblem problem)? reportProblem,
   }) : _billing = billing,
        _cache = cache,
        _now = clock ?? DateTime.now,
        _reminder = trialReminder,
+       _report = reportProblem ?? CrashReports.recordNonFatal,
        featuresReady = featuresReady ?? ProFeature.anyAvailable,
        _ent = cache.read();
 
@@ -80,6 +87,12 @@ class ProController extends ChangeNotifier {
   /// The notification two days before a store trial charges; it follows
   /// every store answer ([_set]) and the cached one at [start].
   final TrialReminder? _reminder;
+
+  /// A billing step that failed, as a non-fatal crash report by its code
+  /// (no behaviour analytics): configure, identify, the identity check,
+  /// offers, purchases and restores. Offline (`network`) is left out where
+  /// it is everyday: starting, signing in, loading the plans.
+  final void Function(BillingProblem problem) _report;
 
   /// Whether any Pro feature works in this build. Real purchases stay
   /// closed until one does: selling features that don't exist yet would not
@@ -184,6 +197,7 @@ class ProController extends ChangeNotifier {
       await _billing.configure(appUserId: uid);
     } on BillingFailure catch (f) {
       debugPrint('Billing unavailable: $f');
+      _report(BillingProblem('configure', f.code));
       _billingFailure = f.code;
       _configuring = null; // a later call may try again
       _notify();
@@ -237,6 +251,7 @@ class ProController extends ChangeNotifier {
       await _applyAnswer(await _billing.identify(uid));
     } on BillingFailure catch (f) {
       debugPrint('Billing identify failed: $f');
+      if (f.code != BillingErrorCode.network) _report(BillingProblem('identify', f.code));
     }
   }
 
@@ -270,6 +285,7 @@ class ProController extends ChangeNotifier {
       _offers = const [];
       _offersState = OffersState.failed;
       _offersError = f.code;
+      if (f.code != BillingErrorCode.network) _report(BillingProblem('offers', f.code));
     }
     _notify();
   }
@@ -280,6 +296,7 @@ class ProController extends ChangeNotifier {
     final hadRenewing = hasPurchase && (store?.stillBilling ?? false);
     _begin(ProTask.purchase);
     try {
+      if (!await _identified()) return false;
       final outcome = await _billing.purchase(offer);
       switch (outcome.status) {
         case PurchaseStatus.cancelled:
@@ -297,11 +314,50 @@ class ProController extends ChangeNotifier {
       }
     } on BillingFailure catch (f) {
       debugPrint('Purchase failed: $f');
+      _report(BillingProblem('purchase', f.code));
+      if (f.code == BillingErrorCode.alreadyOwned) return await _restoreOwned();
       _error = f.code;
       return false;
     } finally {
       _end();
     }
+  }
+
+  /// "Already owned" while buying: App Review's sandbox account bought it in
+  /// an earlier build, and the red error it got Masareefy rejected (Apple
+  /// 2.1(b)). The lifter asked for Pro, so restore it and say so; a restore
+  /// that finds nothing says it calmly.
+  Future<bool> _restoreOwned() async {
+    try {
+      await _applyAnswer(await _billing.restore());
+    } on BillingFailure catch (f) {
+      _report(BillingProblem('restore', f.code));
+      _error = f.code;
+      return false;
+    }
+    _notice = hasPurchase ? ProNotice.restored : ProNotice.ownedElsewhere;
+    return hasPurchase;
+  }
+
+  /// Whether the store's customer is this phone's account before money
+  /// moves: the signed-in uid, or an anonymous one for a guest. A paid
+  /// trial landed on an anonymous id in Masareefy when a failed `logIn` was
+  /// only logged (lesson 4). One more `logIn` (or `logOut`) when it isn't,
+  /// and otherwise nothing is bought or restored. Before the account is
+  /// known ([setUser] not called yet) there is nothing to check against.
+  Future<bool> _identified() async {
+    if (!_userKnown) return true;
+    final uid = _uid;
+    try {
+      if (await _billing.isIdentifiedAs(uid)) return true;
+      await _applyAnswer(await _billing.identify(uid));
+      if (await _billing.isIdentifiedAs(uid)) return true;
+    } on BillingFailure catch (f) {
+      debugPrint('Store identity not confirmed: $f');
+    }
+    _report(const BillingProblem('identity', BillingErrorCode.notIdentified));
+    _error = BillingErrorCode.notIdentified;
+    return false;
   }
 
   /// Restore purchases (always the user's choice, never automatic).
@@ -313,10 +369,12 @@ class ProController extends ChangeNotifier {
         _error = _billingFailure ?? BillingErrorCode.storeUnavailable;
         return false;
       }
+      if (!await _identified()) return false;
       await _applyAnswer(await _billing.restore());
       _notice = hasPurchase ? ProNotice.restored : ProNotice.nothingToRestore;
       return hasPurchase;
     } on BillingFailure catch (f) {
+      _report(BillingProblem('restore', f.code));
       _error = f.code;
       return false;
     } finally {
