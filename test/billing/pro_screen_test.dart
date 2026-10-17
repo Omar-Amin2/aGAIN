@@ -325,6 +325,29 @@ void main() {
     );
   });
 
+  testWidgets('a declined renewal: Pro stays, with the payment problem and Manage subscription; account hold ends it',
+      (tester) async {
+    // RevenueCat: active until the grace period's end, no "will renew".
+    store.grantSubscription(endsAt: now.add(const Duration(days: 16)));
+    store.billingIssue = true;
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Pro stays on until Oct 22, 2026 while Google Play tries the payment again.'), findsOneWidget);
+    expect(find.textContaining("It won't renew"), findsNothing);
+    expect(find.text('Payment problem: update your payment method in Google Play. You keep Pro meanwhile.'), findsOneWidget);
+    await tapVisible(tester, find.text('Manage subscription'));
+    expect(opened.single.host, 'play.google.com');
+
+    store.accountHold();
+    now = now.add(const Duration(days: 1));
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(pro.isPro, isFalse);
+    expect(find.textContaining('Payment problem'), findsNothing);
+    expect(find.text('Optional extras'), findsOneWidget, reason: 'free again, as after an expiry');
+  });
+
   testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {
     final auth = FakeAuthService();
     addTearDown(auth.dispose);

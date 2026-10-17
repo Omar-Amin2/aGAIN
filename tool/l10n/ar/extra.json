@@ -1141,5 +1141,6 @@
   "Free trial until {0}. Then the plan's price, unless you cancel in {1} at least a day before.": "فترة تجريبية مجانية حتى {0}. بعدها سعر الخطة، ما لم تلغِ من {1} قبلها بيوم على الأقل.",
   "Free trial until {0}. Then {1} a month, unless you cancel in {2} at least a day before.": "فترة تجريبية مجانية حتى {0}. بعدها {1} شهريًا، ما لم تلغِ من {2} قبلها بيوم على الأقل.",
   "Free trial until {0}. Then {1} a year, unless you cancel in {2} at least a day before.": "فترة تجريبية مجانية حتى {0}. بعدها {1} سنويًا، ما لم تلغِ من {2} قبلها بيوم على الأقل.",
-  "A reminder comes 2 days before, if notifications are on for aGAIN.": "يصلك تذكير قبلها بيومين، إن كانت إشعارات aGAIN مفعّلة."
+  "A reminder comes 2 days before, if notifications are on for aGAIN.": "يصلك تذكير قبلها بيومين، إن كانت إشعارات aGAIN مفعّلة.",
+  "Pro stays on until {0} while {1} tries the payment again.": "يبقى Pro مفعّلًا حتى {0} بينما يعيد {1} محاولة الدفع."
 }

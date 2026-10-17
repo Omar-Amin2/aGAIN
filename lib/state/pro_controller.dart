@@ -277,8 +277,7 @@ class ProController extends ChangeNotifier {
   /// Buys [offer]. True once the store confirmed the purchase.
   Future<bool> buy(PlanOffer offer) async {
     if (_busy != null || !salesOpen || !_billingReady) return false;
-    final hadRenewing =
-        hasPurchase && store?.source == ProSource.subscription && (store?.willRenew ?? false);
+    final hadRenewing = hasPurchase && (store?.stillBilling ?? false);
     _begin(ProTask.purchase);
     try {
       final outcome = await _billing.purchase(offer);

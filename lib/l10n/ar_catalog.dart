@@ -1616,6 +1616,7 @@ const arCatalog = <String, String>{
   'Pro for life · Founder': 'Pro مدى الحياة · مؤسس',
   'Pro isn\'t on sale yet: its features are still being built. Until then, the Pro features below marked free for now are yours to use.': 'Pro غير متاح للشراء بعد: ما زالت ميزاته قيد البناء. حتى ذلك الحين، ميزات Pro أدناه المكتوب عليها مجاني حاليًا متاحة لك.',
   'Pro looks': 'مظاهر Pro',
+  'Pro stays on until {0} while {1} tries the payment again.': 'يبقى Pro مفعّلًا حتى {0} بينما يعيد {1} محاولة الدفع.',
   'Pro, 12 months prepaid': 'Pro، 12 شهرًا مدفوعة مسبقًا',
   'Pro, free for now. ': 'Pro، مجاني حاليًا. ',
   'Pro, monthly': 'Pro، شهري',

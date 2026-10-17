@@ -526,6 +526,11 @@ class _StatusPanel extends StatelessWidget {
         },
         s?.expiresAt != null && s!.expiresAt!.isBefore(now)
             ? tr('Waiting for {0} to confirm your renewal. You keep Pro meanwhile.', [store])
+            // A declined renewal: the store's grace period keeps Pro while
+            // it retries (and RevenueCat says it "won't renew"), so never
+            // "It won't renew" here; the payment-problem line says what to do.
+            : pro.billingIssue
+            ? tr('Pro stays on until {0} while {1} tries the payment again.', [date(s?.expiresAt), store])
             : pro.inTrial
             ? trial(s!)
             : (s?.willRenew ?? false)

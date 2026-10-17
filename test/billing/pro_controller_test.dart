@@ -355,6 +355,45 @@ void main() {
     });
   });
 
+  // The store's billing grace period keeps Pro; account hold ends it like
+  // an expiry (owner, 17 Oct). RevenueCat moves the expiry to the grace
+  // period's end and reports no "will renew" meanwhile.
+  group('a declined renewal', () {
+    test('the grace period keeps Pro with a payment problem; account hold ends it; a fixed card brings it back',
+        () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 16)));
+      store.billingIssue = true;
+      final pro = make();
+      await pro.start();
+      expect(pro.isPro, isTrue);
+      expect(pro.billingIssue, isTrue);
+      expect(pro.store!.stillBilling, isTrue, reason: 'the store keeps trying to charge');
+
+      now = now.add(const Duration(days: 3));
+      store.accountHold();
+      await pro.refresh();
+      expect(pro.isPro, isFalse, reason: 'a fresh "no Pro" from the store, as at an expiry');
+      expect(pro.billingIssue, isFalse);
+
+      now = now.add(const Duration(days: 1));
+      store.billingIssue = false;
+      await pro.refresh();
+      expect(pro.isPro, isTrue);
+    });
+
+    test('offline through the grace period: Pro ends with it, with no extra week', () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 16)));
+      store.billingIssue = true;
+      final pro = make();
+      await pro.start();
+      store.online = false;
+      now = now.add(const Duration(days: 15));
+      expect(pro.isPro, isTrue);
+      now = now.add(const Duration(days: 1, minutes: 1));
+      expect(pro.isPro, isFalse);
+    });
+  });
+
   // The yearly plan's store trial (owner, 17 Oct): one reminder two days
   // before it charges, only while it will renew.
   test('a trial that will renew sets the reminder; cancelled in the store, it goes', () async {

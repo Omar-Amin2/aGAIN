@@ -80,6 +80,10 @@ class FakeBilling implements Billing {
   var _subscriptionTrial = false;
   var _billingIssue = false;
 
+  /// Play's account hold: the grace period ran out with the payment still
+  /// declined, so the store reports no Pro until it is fixed.
+  var _onHold = false;
+
   /// The store customer the purchases are attached to.
   String? _ownedBy;
   late String _customer;
@@ -234,9 +238,20 @@ class FakeBilling implements Billing {
     _save();
   }
 
+  /// The renewal payment was declined: the store's grace period keeps the
+  /// subscription active (until its [grantSubscription] end) while it
+  /// retries. Off: the payment went through.
   set billingIssue(bool on) {
     _billingIssue = on;
+    if (!on) _onHold = false;
     _save();
+  }
+
+  /// The grace period ended unpaid (Play's account hold): Pro ends, as at
+  /// an expiry, until [billingIssue] is set false.
+  void accountHold() {
+    _billingIssue = true;
+    _onHold = true;
   }
 
   /// Pushes the current answer to [changes], as the store does after a
@@ -287,12 +302,13 @@ class FakeBilling implements Billing {
         productId: BillingConfig.playLifetime,
         plan: ProPlan.lifetime,
       );
-    } else if (mine && ends != null && now.isBefore(ends)) {
+    } else if (mine && ends != null && now.isBefore(ends) && !_onHold) {
       answer = StoreEntitlement(
         source: ProSource.subscription,
         verifiedAt: now,
         expiresAt: ends,
-        willRenew: _subscriptionRenews,
+        // As RevenueCat's SDK says it: no "will renew" during a billing issue.
+        willRenew: _subscriptionRenews && !_billingIssue,
         billingIssue: _billingIssue,
         trial: _subscriptionTrial,
         customerId: _customer,

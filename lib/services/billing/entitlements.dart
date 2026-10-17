@@ -71,6 +71,12 @@ class StoreEntitlement {
 
   bool get isActive => source != ProSource.none;
 
+  /// The store will charge again unless the lifter cancels: set to renew,
+  /// or retrying a declined renewal. RevenueCat reports a billing issue with
+  /// `willRenew` false while the store keeps trying (its grace period, then
+  /// Play's account hold).
+  bool get stillBilling => source == ProSource.subscription && (willRenew || billingIssue);
+
   Map<String, Object?> toJson() => {
     'source': source.name,
     'verifiedAt': verifiedAt.millisecondsSinceEpoch,
