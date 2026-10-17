@@ -138,7 +138,9 @@ class PrToaster {
   /// while it waits; [note] alone, as soon as that set is gone. [note] is
   /// what a "+" set did ([plusSetText], F252): under the record, or with no
   /// records a lighter pill of its own. Nothing for neither. [check] asks
-  /// about a record that looks like a slip of the keypad (F267).
+  /// about a record that looks like a slip of the keypad (F267), in words
+  /// worked out when the toast shows: one that waits its turn can show
+  /// after a newer set has taken the dock's Undo.
   void show(
     BuildContext context, {
     required Exercise exercise,
@@ -148,7 +150,7 @@ class PrToaster {
     String? entryId,
     ActiveSessionController? session,
     String? note,
-    String? check,
+    String Function()? check,
   }) {
     if (_disposed || (records.isEmpty && note == null)) return;
     final overlay = Overlay.maybeOf(context);
@@ -183,6 +185,7 @@ class PrToaster {
     final top = y == null || box is! RenderBox ? null : box.globalToLocal(Offset(0, y)).dy;
     // A key of its own: a newer toast is a new one, not this one moved.
     final key = _key = GlobalKey<_PrToastState>();
+    final check = toast.check?.call();
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => PrToast(
@@ -194,7 +197,7 @@ class PrToaster {
         side: toast.bothSides ? null : toast.side,
         bothSides: toast.bothSides,
         note: toast.note,
-        check: toast.check,
+        check: check,
         entering: entering,
         hurry: hurry,
         top: top,
@@ -277,8 +280,9 @@ class _Toast {
   final bool bothSides;
   final String? note;
 
-  /// A record that looks like a slip of the keypad, asked about (F267).
-  final String? check;
+  /// A record that looks like a slip of the keypad, asked about (F267):
+  /// its words as of when it shows.
+  final String Function()? check;
 
   /// Whether one of its sets is still a record (always, following none);
   /// a "+" set's [note] alone, whether its set is still logged.

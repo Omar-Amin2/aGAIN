@@ -1119,5 +1119,10 @@
   "{0}, today, no workout": "{0}، اليوم، لا تمرين",
   "Discard changes": "إلغاء التغييرات",
   "Discard program": "إلغاء البرنامج",
-  "Discard matches": "تجاهل المطابقات"
+  "Discard matches": "تجاهل المطابقات",
+  "Duration {0}. Change": "المدة {0}. تغيير",
+  "Start workouts at the suggestions from now on?": "هل تبدأ تمارينك بالاقتراحات من الآن؟",
+  "You used every suggestion in your last {0}.": "استخدمت كل الاقتراحات في آخر {0}.",
+  "From your next workout, suggestions are used automatically.": "من تمرينك القادم، تُستخدم الاقتراحات تلقائيًا.",
+  "You'll keep choosing them with Use.": "ستواصل اختيارها بالضغط على «استخدم»."
 }

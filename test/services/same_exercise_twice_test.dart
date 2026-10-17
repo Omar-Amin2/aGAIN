@@ -25,6 +25,7 @@ import 'package:workout_tracker/services/export/csv_export_service.dart';
 import 'package:workout_tracker/services/export/workout_csv.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/previous_performance.dart';
+import 'package:workout_tracker/services/pr_service.dart';
 import 'package:workout_tracker/services/progression_service.dart';
 import 'package:workout_tracker/services/routine_change_set.dart';
 import 'package:workout_tracker/services/session_planner.dart';
@@ -190,9 +191,20 @@ void main() {
   });
 
   test('records are the exercise\'s: the second card is measured with the first card\'s sets', () async {
-    final c = await ActiveSessionController.start(repo: repo, library: library);
+    // Bench done before, so today's sets can be records (a first workout is
+    // the baseline, F266).
+    final c = await ActiveSessionController.start(
+        repo: repo,
+        library: library,
+        lookupRecords: (ids) async => PrBaseline({
+              _bench: PrRecords()
+                ..add(const SetEntry(
+                    id: 'x', sessionId: 'x', exerciseId: _bench, actualReps: 5, actualWeight: 90, setNumber: 1),
+                    DateTime(2026)),
+            }));
     final a = c.addExercise(library[_bench]!);
     final b = c.addExercise(library[_bench]!);
+    await Future<void>.delayed(Duration.zero);
     await log(c, a, 5, 100);
     final heavier = await log(c, a, 5, 110);
     expect(c.recordsOf(a, heavier.id), isNotEmpty, reason: 'heavier than anything before');

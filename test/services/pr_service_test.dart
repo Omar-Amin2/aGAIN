@@ -114,6 +114,16 @@ void main() {
       expect(kinds(r.record(set(105, 5), day)), contains(PrKind.weight), reason: 'the second can be');
     });
 
+    test("an exercise's first workout is its baseline; its bests are the next one's to beat (F266)", () {
+      final first = PrRecords.forWorkout(null);
+      expect(first.record(set(100, 5), day), isEmpty);
+      expect(first.record(set(105, 5), day), isEmpty, reason: 'beating set 1 of a first workout is no record');
+      final next = PrRecords.forWorkout(first);
+      expect(next.record(set(105, 5), day), isEmpty, reason: "the first workout's best");
+      expect(kinds(next.record(set(107.5, 5), day)), contains(PrKind.weight));
+      expect(first.heaviest(), 105, reason: 'a workout is replayed on a copy');
+    });
+
     test('warm-ups and drop sets never break a record, nor count as the baseline', () {
       final r = after([set(140, 1, type: SetType.warmup), set(60, 20, type: SetType.drop)]);
       expect(r.isEmpty, isTrue);
@@ -297,6 +307,22 @@ void main() {
         },
       );
       expect(prs.prEvents, 2, reason: 'the left side beat its own best; 11 pull-ups beat 10');
+    });
+
+    test("an exercise's first workout sets no record, though its bests count (F266)", () {
+      final prs = StatsService.personalRecords(
+        sessions: [session('a', 1), session('b', 8)],
+        setsBySession: {
+          'a': [set(100, 5), set(110, 5)],
+          'b': [set(105, 5), set(112.5, 5)],
+        },
+      );
+      expect(prs.prEvents, 1, reason: "only b's 112.5: a's 110 beat a's own 100");
+      expect(prs.records.single.heaviestWeight, 112.5);
+      final first = StatsService.personalRecords(sessions: [session('a', 1)], setsBySession: {
+        'a': [set(100, 5), set(110, 5)],
+      });
+      expect((first.prEvents, first.records.single.heaviestWeight), (0, 110.0));
     });
   });
 

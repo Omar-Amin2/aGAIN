@@ -91,8 +91,14 @@ void celebrateRecords(BuildContext context, SessionExercise item, SetEntry entry
     ActiveSessionController? controller,
     PrToaster? toaster}) {
   final c = controller ?? context.read<ActiveSessionController>();
-  final undo = !corrected && c.undoable?.entry.id == entry.id;
-  final fix = check == null ? null : '$check ${undo ? tr('Undo it if so.') : tr('Tap the set to fix it.')}';
+  // Undo only while it takes back this set, asked again when the toast
+  // shows: one that waits its turn (F268) can show after a newer set.
+  String fixing(String check) {
+    final undo = !corrected && c.undoable?.entry.id == entry.id;
+    return '$check ${undo ? tr('Undo it if so.') : tr('Tap the set to fix it.')}';
+  }
+
+  final fix = check == null ? null : fixing(check);
   fix == null ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
   final unit = context.read<SettingsController>().unit;
   // A Beginner's lead with what was on the bar, the estimate last (F262).
@@ -105,7 +111,7 @@ void celebrateRecords(BuildContext context, SessionExercise item, SetEntry entry
       entryId: entry.id,
       session: c,
       note: plus == null ? null : plusSetText(plus, unit),
-      check: fix);
+      check: check == null ? null : () => fixing(check));
   // A single-side set's record names its side, as the toast does.
   final side = entry.side;
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);

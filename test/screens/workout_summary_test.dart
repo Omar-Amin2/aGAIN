@@ -11,6 +11,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/routine_change_set.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/session/pr_chip.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
@@ -234,6 +235,26 @@ void main() {
       expect(app.history.setsFor('today').map((s) => s.actualWeight), [100, 100, 100]);
     });
 
+    testWidgets("a record's sheet offers See all sets too, where the typo is fixed", (tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(testRoutine, testRoutineItems);
+      await finished(app, 'last', [for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5)], daysAgo: 7);
+      await finished(app, 'today', [('seed-back-squat', 1000, 5)]);
+      await openSummary(tester, 'today');
+      final record = find.byType(PrMedal);
+      await tester.scrollUntilVisible(record, 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(record);
+      await tester.pumpAndSettle();
+      expect(find.text('was 100 kg'), findsOneWidget, reason: 'what it beat (F261)');
+      final seeAll = find.descendant(of: find.byType(GlassButton), matching: find.text('See all sets')).last;
+      expect(tester.getSize(find.ancestor(of: seeAll, matching: find.byType(GlassButton))).height,
+          greaterThanOrEqualTo(48));
+      await tester.tap(seeAll);
+      await tester.pumpAndSettle();
+      expect(find.text('was 100 kg'), findsNothing, reason: 'the record sheet closed');
+      expect(find.bySemanticsLabel(RegExp(r'^Set 1, personal record')), findsOneWidget, reason: "the workout's sets");
+    });
+
     testWidgets("deleting the workout's only set from there goes Home, with Undo", (tester) async {
       final app = await pumpApp(tester);
       await finished(app, 'today', [('seed-back-squat', 100, 5)], routineId: null);
@@ -249,6 +270,25 @@ void main() {
       expect(find.text('Workout moved to Recently deleted.'), findsOneWidget);
       expect(app.history.recentlyDeleted.map((s) => s.id), ['today']);
     });
+  });
+
+  testWidgets("the Duration tile opens History's Date and time; the length saved shows (F59)", (tester) async {
+    final app = await pumpApp(tester);
+    await finished(app, 'w', [('seed-back-squat', 100, 5)], routineId: null, daysAgo: 1);
+    await openSummary(tester, 'w');
+    final tile = find.bySemanticsLabel('Duration 45 min. Change');
+    expect(tile, findsOneWidget);
+    expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.text('Date and time'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Length'), '30');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Date and time'), findsNothing);
+    expect(app.history.sessionById('w')!.durationSeconds, 30 * 60);
+    expect(find.text('30 min'), findsOneWidget, reason: 'the summary shows the new length');
+    expect(find.bySemanticsLabel('Duration 30 min. Change'), findsOneWidget);
   });
 
   group('leaving with ticked routine changes unanswered (F189)', () {

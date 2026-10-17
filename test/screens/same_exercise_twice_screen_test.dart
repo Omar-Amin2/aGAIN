@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
@@ -62,6 +64,14 @@ void main() {
 
   testWidgets('History\'s workout shows two cards of one exercise apart, each numbered from 1', (tester) async {
     final app = await pumpApp(tester);
+    // Bench done once before, so this workout can break its records (a
+    // first workout is the baseline, F266).
+    final week = DateTime.now().subtract(const Duration(days: 7));
+    await app.sessions.insertSession(WorkoutSession(
+        id: 'week', date: week, durationSeconds: 1800, finishedAt: week.add(const Duration(minutes: 30))));
+    await app.sessions.insertSet(SetEntry(
+        id: 'week-1', sessionId: 'week', exerciseId: 'seed-bench-press', actualReps: 5, actualWeight: 60,
+        setNumber: 1, loggedAt: week));
     // A workout logged through the controller, as the screen logs it.
     final c = await ActiveSessionController.start(repo: app.sessions, library: app.library.byId);
     final first = c.addExercise(app.library.find('seed-bench-press')!);
@@ -72,7 +82,7 @@ void main() {
     }
     expect(await c.finish(), isTrue);
     await app.history.load();
-    showSessionDetail(tester.element(find.byType(MainShell)), app.history.sessions.single).ignore();
+    showSessionDetail(tester.element(find.byType(MainShell)), app.history.sessionById(c.session.id)!).ignore();
     await tester.pumpAndSettle();
     // In the sheet, not History's tile under it, which names it once.
     final headings = find.text('Barbell Bench Press').evaluate();

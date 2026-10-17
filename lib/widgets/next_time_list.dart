@@ -9,6 +9,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/feature.dart';
 import '../screens/training_settings_screen.dart' show openTrainingSettings;
 import '../services/next_time.dart';
 import '../services/progression_service.dart';
@@ -322,6 +323,101 @@ class OwnRoutineSuggestionsCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             tr('After each workout of {0} and the other routines you build or import, the next weight for every lift is worked out from how it went, as programs do. Nothing changes until you use it.', [routineName]),
+            style: TextStyle(color: p.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: AppSpacing.sm,
+            overflowSpacing: AppSpacing.sm,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => onAnswer(false),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                child: Text(tr('No thanks'), style: TextStyle(color: p.textSecondary)),
+              ),
+              FilledButton.tonal(
+                onPressed: () => onAnswer(true),
+                style: summaryActionStyle(p),
+                child: Text(tr('Turn on'), style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Start workouts at the suggestions from now on?" (F234): offered once,
+/// on the summary, to an Intermediate or Advanced lifter who took every
+/// suggestion with Use in their last [workouts] workouts, since that lifter
+/// seldom opens Why?, where the setting is linked. [onAnswer] gets Turn on
+/// (true) or No thanks (false); once [answer] is set the card says what it
+/// means and where to change it, as [OwnRoutineSuggestionsCard] does.
+class AutoSuggestionsCard extends StatelessWidget {
+  const AutoSuggestionsCard({super.key, required this.workouts, required this.onAnswer, this.answer});
+
+  final int workouts;
+  final ValueChanged<bool> onAnswer;
+  final bool? answer;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final answer = this.answer;
+    if (answer != null) {
+      final link = AdaptiveTextButton(
+        label: tr('Change in Training settings'),
+        onPressed: () => openTrainingSettings(context, focus: Feature.autoApplyProgression),
+      );
+      final line = Row(
+        children: [
+          Icon(answer ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
+              color: answer ? p.successText : p.textSecondary),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                answer
+                    ? tr('From your next workout, suggestions are used automatically.')
+                    : tr('You\'ll keep choosing them with Use.'),
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+          if (!isLargeText(context)) link,
+        ],
+      );
+      return GlassPanel(
+        radius: AppRadii.md,
+        child: isLargeText(context)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [line, Align(alignment: AlignmentDirectional.centerEnd, child: link)],
+              )
+            : line,
+      );
+    }
+    return GlassPanel(
+      radius: AppRadii.md,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              tr('Start workouts at the suggestions from now on?'),
+              style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '${tr('You used every suggestion in your last {0}.', [plural(workouts, 'workout')])} '
+            '${tr('Workouts start at the suggested weight and reps, with Undo, and finishing updates your routine\'s targets, with Undo.')}',
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.sm),

@@ -185,6 +185,19 @@ void main() {
   group("Use after a set (an Intermediate): every row still to do is the suggestion's", () {
     final linearSquat = squat.copyWith(progression: () => ProgressionRule.linear);
 
+    test("the summary is told which suggestions were taken with Use, for its offer (F234)", () async {
+      await finished('seed-back-squat', 100, [5, 5, 5]);
+      await finished('seed-leg-press', 40, [12, 12, 12]);
+      final c = await start([linearSquat, legPress], level: ExperienceLevel.intermediate);
+      final [sq, lp] = c.exercises;
+      expect(lp.progression!.suggestion.action, ProgressionAction.increase);
+      c.applySuggestion(sq);
+      await log(c, sq);
+      expect([for (final e in c.finalPlan.exercises) e.suggestionUsed], [true, null], reason: 'leg press not done');
+      await log(c, lp);
+      expect([for (final e in c.finalPlan.exercises) e.suggestionUsed], [true, false]);
+    });
+
     test("set 1's 100 under last time's numbers doesn't take set 2 back down", () async {
       await finished('seed-back-squat', 100, [5, 5, 5]);
       final c = await start([linearSquat], level: ExperienceLevel.intermediate);

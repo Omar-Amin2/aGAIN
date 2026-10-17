@@ -3,7 +3,7 @@ import '../models/set_entry.dart';
 import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import 'pr_service.dart';
-import 'routine_change_set.dart' show PlannedExercise, SessionPlan;
+import 'routine_change_set.dart' show SessionPlan;
 import 'stats/volume_rules.dart';
 import 'stats_service.dart';
 
@@ -205,10 +205,7 @@ class WorkoutSummary {
           : StatsService.totalVolume(setsBySession[lastOfRoutine.id] ?? const [],
               rules: rules, on: lastOfRoutine.date),
       workoutNumber: before.length + (session.isFinished && !session.isDeleted ? 1 : 0),
-      records: recordsOf(session, sets, before, setsBySession, isAssisted: isAssisted, calibrated: {
-        for (final e in plan?.exercises ?? const <PlannedExercise>[])
-          if (e.calibrated) e.exerciseId,
-      }),
+      records: recordsOf(session, sets, before, setsBySession, isAssisted: isAssisted),
       plusSets: session.routineId == null
           ? const []
           : PlusSetResult.ofWorkout(items, sets, setsBySession[lastOfRoutine?.id] ?? const []),
@@ -218,18 +215,16 @@ class WorkoutSummary {
   /// The workout's personal records, one per exercise (the same rules as
   /// in the workout and in Trends, [PrRecords]): its sets replayed in the
   /// order they were logged on the records of the workouts [before] it.
-  /// The exercises that were [calibrated] (finding their weight) set their
-  /// baseline and break none, as in the workout (F266).
+  /// An exercise's first workout sets its baseline and breaks none
+  /// ([PrRecords.forWorkout], F266).
   static List<ExerciseRecord> recordsOf(
     WorkoutSession session,
     List<SetEntry> sets,
     List<WorkoutSession> before,
     Map<String, List<SetEntry>> setsBySession, {
     bool Function(String exerciseId)? isAssisted,
-    Set<String> calibrated = const {},
   }) =>
-      recordsAndEntries(session, sets, before, setsBySession, isAssisted: isAssisted, calibrated: calibrated)
-          .records;
+      recordsAndEntries(session, sets, before, setsBySession, isAssisted: isAssisted).records;
 
   /// [recordsOf], and the ids of the entries that broke a headline record:
   /// the sets History's workout marks with the medal, as the workout's own
@@ -241,7 +236,6 @@ class WorkoutSummary {
     List<WorkoutSession> before,
     Map<String, List<SetEntry>> setsBySession, {
     bool Function(String exerciseId)? isAssisted,
-    Set<String> calibrated = const {},
   }) {
     final entryIds = <String>{};
     final ids = {for (final s in sets) s.exerciseId};
@@ -261,10 +255,9 @@ class WorkoutSummary {
     final best = <String, Map<PrKind, PrHit>>{};
     final order = <String>[];
     for (final s in ordered) {
-      final book = books.putIfAbsent(
-          s.exerciseId, () => baseline.forExercise(s.exerciseId)?.copy() ?? PrRecords());
+      final book = books.putIfAbsent(s.exerciseId, () => PrRecords.forWorkout(baseline.forExercise(s.exerciseId)));
       for (final hit in book.record(s, at(s), assisted: isAssisted?.call(s.exerciseId) ?? false)) {
-        if (!hit.kind.headline || calibrated.contains(s.exerciseId)) continue;
+        if (!hit.kind.headline) continue;
         entryIds.add(s.id);
         final kinds = best.putIfAbsent(s.exerciseId, () {
           order.add(s.exerciseId);
@@ -312,12 +305,16 @@ class WorkoutSummary {
           return byTime != 0 ? byTime : a.setNumber.compareTo(b.setNumber);
         });
       final broke = <String>{};
+      // Each workout on the bests before it: an exercise's first is its
+      // baseline ([PrRecords.forWorkout]).
+      final today = <String, PrRecords>{};
       for (final e in sets) {
-        final hits = books
-            .putIfAbsent(e.exerciseId, PrRecords.new)
+        final hits = today
+            .putIfAbsent(e.exerciseId, () => PrRecords.forWorkout(books[e.exerciseId]))
             .record(e, at(e), assisted: isAssisted?.call(e.exerciseId) ?? false);
         if (hits.any((h) => h.kind.headline)) broke.add(e.exerciseId);
       }
+      books.addAll(today);
       if (broke.isNotEmpty) counts[s.id] = broke.length;
     }
     return counts;

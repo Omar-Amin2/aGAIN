@@ -181,8 +181,8 @@ class SessionExercise {
 
   /// Whether [records] are known: false until an exercise added
   /// mid-workout has had its read, or for good when the read failed. Until
-  /// then no set of it is a record, since "no records" would make its
-  /// second set one.
+  /// then no set of it is a record: what it has done is unknown, not
+  /// nothing.
   bool recordsReady;
 
   /// Whether [previous] and [lastAnywhere] are known: false until an
@@ -1075,10 +1075,28 @@ class ActiveSessionController extends ChangeNotifier {
             rest: e.rest,
             choice: _choiceOf(e),
             supersetGroup: e.supersetGroup,
-            calibrated: e.progression?.calibration != null,
             plannedAtStart: e.plannedAtStart,
+            suggestionUsed: _suggestionUsed(e),
           ),
       ]);
+
+  /// Whether [e]'s suggestion was taken ([PlannedExercise.suggestionUsed]):
+  /// one that moves the numbers from last time's, as the chip offers with
+  /// Use (a hold's are last time's own), on a card done. One applied by
+  /// itself (`Feature.autoApplyProgression`) counts as taken.
+  bool? _suggestionUsed(SessionExercise e) {
+    final plan = e.progression;
+    if (plan == null || plan.calibrating || !e.sets.any((s) => s.setType.countsTowardTarget)) return null;
+    return switch (plan.suggestion.action) {
+      ProgressionAction.increase ||
+      ProgressionAction.addReps ||
+      ProgressionAction.addSet ||
+      ProgressionAction.deload ||
+      ProgressionAction.returnFromBreak =>
+        plan.applied,
+      _ => null,
+    };
+  }
 
   /// The lifter's choices about [e]'s plan, for the tables
   /// ([PlannedExercise.choice]): Use or Undo, with how many of the
@@ -1842,23 +1860,16 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   /// Measures [e]'s sets today, in the order they were logged, against its
-  /// records before today: which set broke which record. The first set
-  /// ever of an exercise (or a side) is a baseline. Run after every change
-  /// to [e]'s sets, so editing, retyping or deleting a set moves or clears
-  /// its medal. Nothing is a record while its records are unknown
+  /// records before today: which set broke which record. An exercise's
+  /// first workout is its baseline ([PrRecords.forWorkout], F266), as is a
+  /// side's first set. Run after every change to [e]'s sets, so editing,
+  /// retyping or deleting a set moves or clears its medal. Nothing is a record while its records are unknown
   /// ([SessionExercise.recordsReady]).
   ///
   /// Records are the exercise's, not a card's: with the same exercise on
   /// two cards (P7) every card of it is measured again, in the order their
   /// sets were logged, so a second card's set equal to the first card's is
   /// no record. Those other cards are marked changed.
-  ///
-  /// A card finding its weight (a first workout's calibration, §4.8) sets
-  /// the baseline but earns no records (F266): each step up is one the app
-  /// chose from a rating, not the lifter's achievement, and a Beginner's
-  /// first workout would buzz on nearly every set. Its plan's calibration,
-  /// not [ExercisePlan.calibrating], so a calibration that has ended never
-  /// puts medals on the sets it moved.
   void _recomputePrs(SessionExercise e) {
     final cards = [
       for (final x in exercises)
@@ -1872,7 +1883,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     final known = cards.where((x) => x.recordsReady).firstOrNull;
     if (known == null) return;
-    final book = known.records?.copy() ?? PrRecords();
+    final book = PrRecords.forWorkout(known.records);
     DateTime at(SetEntry s) => s.loggedAt ?? _timing.start;
     final cardOf = <String, SessionExercise>{
       for (final x in cards)
@@ -1888,7 +1899,7 @@ class ActiveSessionController extends ChangeNotifier {
     for (final s in ordered) {
       final hits = book.record(s, at(s), assisted: assisted);
       final x = cardOf[s.id]!;
-      if (hits.isEmpty || !x.recordsReady || x.progression?.calibration != null) continue;
+      if (hits.isEmpty || !x.recordsReady) continue;
       x.prHits[s.id] = hits;
       if (PrService.headline(hits) != null) x.prEntryIds.add(s.id);
     }
@@ -2394,9 +2405,6 @@ class ActiveSessionController extends ChangeNotifier {
     // A reopened workout's choices about it, kept with the tables.
     final rows = x._keptChoice?.planRows;
     x.progression = plan;
-    // Its sets were measured without the plan ([resume]): a calibrating one
-    // earns no medals (F266).
-    _recomputePrs(x);
     _restoreChoice(x);
     x._fitPlanRows(maxAdded: rows);
     _reseed(x);

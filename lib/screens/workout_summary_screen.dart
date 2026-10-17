@@ -52,6 +52,7 @@ import '../widgets/session_tile.dart';
 import '../widgets/training_max_raise_sheet.dart' show CycleDoneLine;
 import '../widgets/volume_context.dart';
 import '../widgets/workout_notes.dart';
+import '../widgets/workout_timing.dart' show showWorkoutTimingSheet;
 import '../utils/date_grouping.dart' show workoutDayTime;
 import '../l10n/l10n.dart';
 import 'trends_screen.dart' show showGoalForm;
@@ -150,6 +151,15 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   bool _askOwnRoutines = false;
   bool? _ownRoutinesAnswer;
 
+  /// Whether "Start workouts at the suggestions from now on?" shows (F234),
+  /// and its answer once given.
+  bool _offerAutoSuggestions = false;
+  bool? _autoSuggestionsAnswer;
+
+  /// The workouts in a row that took every suggestion with Use before the
+  /// summary offers to use them automatically (F234: "the last 2-3").
+  static const _autoSuggestionsAfter = 3;
+
   /// The level-up card's readiness, when the card shows.
   LevelReadiness? _levelUp;
 
@@ -211,10 +221,11 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
           });
         });
       }
+      _offerAutoSuggestions = _noteSuggestionsUsed(training);
       unawaited(_loadNextTime(applyTargets: _autoTargets));
     }
     // One question at a time: the level-up card waits for another summary.
-    if (!_askOwnRoutines) _levelUp = _levelUpFor(training, history, routines);
+    if (!_askOwnRoutines && !_offerAutoSuggestions) _levelUp = _levelUpFor(training, history, routines);
   }
 
   @override
@@ -281,13 +292,23 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     // set changed, added or gone counts, not the notes or Save as routine.
     final sets = history.setsFor(summary.session.id);
     final before = _builtFrom;
-    if (sets.length == before.length && sets.indexed.every((e) => identical(e.$2, before[e.$1]))) return;
+    // Its date and time changed from the Duration tile (F59): the length
+    // and the date line show what was saved.
+    final stored = history.sessionById(summary.session.id)!;
+    final retimed =
+        stored.date != summary.session.date || stored.durationSeconds != summary.session.durationSeconds;
+    if (!retimed && sets.length == before.length && sets.indexed.every((e) => identical(e.$2, before[e.$1]))) {
+      return;
+    }
     _builtFrom = sets;
     final card = _changeSet.currentState;
     setState(() {
       // The workout as it opened: a freeform one saved as a routine here
       // keeps its summary.
-      _summary = _summaryOf(summary.session, sets);
+      final session = retimed
+          ? summary.session.copyWith(date: stored.date, durationSeconds: stored.durationSeconds)
+          : summary.session;
+      _summary = _summaryOf(session, sets);
       if (!_changesSaved && !(card?.saving ?? false)) _changes = _changeSetOf(sets);
     });
     if (_routine != null) unawaited(_loadNextTime(applyTargets: _autoTargets));
@@ -319,6 +340,33 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
         if (s.setType.countsTowardTarget) s.exerciseId,
     };
     return _items.any((i) => i.progression == null && done.contains(i.exerciseId));
+  }
+
+  /// What this workout did with the suggestions it offered, noted for
+  /// the offer to use them automatically (F234), and whether to make it:
+  /// once, to an Intermediate or Advanced lifter who took every one with
+  /// Use in their last [_autoSuggestionsAfter] workouts, with it still off
+  /// (a Beginner who pressed Undo has it on), and not beside the
+  /// own-routines question (one question at a time).
+  bool _noteSuggestionsUsed(TrainingProfile training) {
+    final taken = [for (final e in _plan?.exercises ?? const <PlannedExercise>[]) ?e.suggestionUsed];
+    final all = !taken.contains(false);
+    final run = taken.isEmpty ? training.suggestionsUsedRun : (all ? training.suggestionsUsedRun + 1 : 0);
+    final offer = !_askOwnRoutines &&
+        run >= _autoSuggestionsAfter &&
+        training.effectiveLevel != ExperienceLevel.beginner &&
+        !training.isOn(Feature.autoApplyProgression) &&
+        !training.autoSuggestionsOffered;
+    // After the frame: they tell the profile's listeners.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (taken.isNotEmpty) await training.noteSuggestionsUsed(all: all);
+        if (offer) await training.markAutoSuggestionsOffered();
+      } catch (e) {
+        debugPrint('Couldn\'t note the suggestions used: $e');
+      }
+    });
+    return offer;
   }
 
   /// The level-up card's readiness when it may show now (§4.10): the rule
@@ -496,6 +544,19 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     if (on && mounted) await _loadNextTime(applyTargets: _autoTargets);
   }
 
+  /// The answer to "Start workouts at the suggestions from now on?" (F234):
+  /// Turn on is Training settings' "Use suggestions automatically", from
+  /// the next workout (this summary's targets were offered as they were).
+  Future<void> _answerAutoSuggestions(bool on) async {
+    setState(() => _autoSuggestionsAnswer = on);
+    if (!on) return;
+    try {
+      await context.read<TrainingProfile>().setFlag(Feature.autoApplyProgression, true);
+    } catch (e) {
+      debugPrint('Suggestions answer not stored: $e');
+    }
+  }
+
   /// A reached 1RM goal's "Set next target": its sheet, on the next round
   /// step above it ([StatsService.nextOneRepMaxTarget]).
   void _nextTarget(Goal reached) {
@@ -514,6 +575,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
 
   /// "See all sets": the workout's sheet, its sets to correct.
   void _showSets(WorkoutSession session) => unawaited(showSessionDetail(context, session, fromSummary: true));
+
+  /// The Duration tile: History's "Date and time" (F59), so a workout left
+  /// open after its last set gets its length fixed where it shows.
+  void _editTiming(WorkoutSession session) {
+    final stored = context.read<HistoryStore>().sessionById(session.id);
+    if (stored != null) unawaited(showWorkoutTimingSheet(context, stored));
+  }
 
   /// The 1RM goals met, by the exercise whose record row says so.
   Map<String, Goal> _oneRepMaxGoals(WorkoutSummary summary) {
@@ -601,7 +669,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       _ScoreHero(score: summary.score!),
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    _Stats(summary: summary),
+                    _Stats(summary: summary, onDuration: () => _editTiming(summary.session)),
                     const SizedBox(height: AppSpacing.sm),
                     // The sets themselves, to check and correct (a typo's
                     // volume and record): the summary follows.
@@ -620,6 +688,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                         records: summary.records,
                         goals: _oneRepMaxGoals(summary),
                         onNextTarget: _nextTarget,
+                        onSeeAllSets: () => _showSets(summary.session),
                       ),
                     ],
                     // Earned, as the records are: not a nudge, so the summary
@@ -652,6 +721,14 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                         routineName: _routine!.name,
                         answer: _ownRoutinesAnswer,
                         onAnswer: _answerOwnRoutines,
+                      ),
+                    ],
+                    if (_offerAutoSuggestions) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      AutoSuggestionsCard(
+                        workouts: _autoSuggestionsAfter,
+                        answer: _autoSuggestionsAnswer,
+                        onAnswer: _answerAutoSuggestions,
                       ),
                     ],
                     if (_changes != null) ...[
@@ -908,9 +985,12 @@ class _ScoreHero extends StatelessWidget {
 
 /// Duration, sets, and volume against the last time this routine was done.
 class _Stats extends StatelessWidget {
-  const _Stats({required this.summary});
+  const _Stats({required this.summary, this.onDuration});
 
   final WorkoutSummary summary;
+
+  /// A tap on Duration: its date and time to correct (F59).
+  final VoidCallback? onDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -924,12 +1004,15 @@ class _Stats extends StatelessWidget {
     // Three tiles side by side while their words fit; one under another
     // for large text, so "Duration" never breaks mid-word.
     final wide = MediaQuery.textScalerOf(context).scale(10) > 13.5;
+    final length = formatWorkoutLength(summary.session.durationSeconds);
     final stats = [
       _Stat(
         icon: Icons.timer_outlined,
-        value: formatWorkoutLength(summary.session.durationSeconds),
+        value: length,
         label: tr('Duration'),
         wide: wide,
+        onTap: onDuration,
+        tapLabel: tr('Duration {0}. Change', [length]),
       ),
       _Stat(
         icon: Icons.format_list_numbered_rounded,
@@ -977,6 +1060,8 @@ class _Stat extends StatelessWidget {
     required this.label,
     this.note,
     this.wide = false,
+    this.onTap,
+    this.tapLabel,
   });
 
   final IconData icon;
@@ -988,6 +1073,10 @@ class _Stat extends StatelessWidget {
 
   /// One full-width line (large text): label at the start, value at the end.
   final bool wide;
+
+  /// A tap changes it, which [tapLabel] says ("Duration 45 min. Change").
+  final VoidCallback? onTap;
+  final String? tapLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1001,11 +1090,14 @@ class _Stat extends StatelessWidget {
           style: TextStyle(color: p.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
         ),
     ];
+    // A pencil says it can be changed.
+    final edit = onTap == null ? null : Icon(Icons.edit_outlined, size: 14, color: p.textSecondary);
     return GlassPanel(
       radius: AppRadii.md,
       padding: const EdgeInsets.all(AppSpacing.md),
+      onTap: onTap,
       child: Semantics(
-        label: '$label: $value${note == null ? '' : ', $note'}',
+        label: onTap != null ? tapLabel : '$label: $value${note == null ? '' : ', $note'}',
         excludeSemantics: true,
         child: wide
             ? Row(
@@ -1017,12 +1109,13 @@ class _Stat extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   number,
+                  if (edit != null) ...[const SizedBox(width: AppSpacing.sm), edit],
                 ],
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(icon, size: 18, color: p.textSecondary),
+                  Row(children: [Icon(icon, size: 18, color: p.textSecondary), const Spacer(), ?edit]),
                   const SizedBox(height: AppSpacing.xs),
                   FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: number),
                   ...words,
@@ -1035,15 +1128,16 @@ class _Stat extends StatelessWidget {
 
 /// One personal record per exercise, each with Hevy's medal. A tap shows
 /// every record it broke and what each beat (F261); a record that is a
-/// typo is fixed from "See all sets" above.
+/// typo is fixed from "See all sets" above, or in that sheet ([onSeeAllSets]).
 /// A record that reached a 1RM goal ([goals], by exercise) says so, with
 /// "Set next target" (F96).
 class _Records extends StatelessWidget {
-  const _Records({required this.records, this.goals = const {}, this.onNextTarget});
+  const _Records({required this.records, this.goals = const {}, this.onNextTarget, this.onSeeAllSets});
 
   final List<ExerciseRecord> records;
   final Map<String, Goal> goals;
   final ValueChanged<Goal>? onNextTarget;
+  final VoidCallback? onSeeAllSets;
 
   @override
   Widget build(BuildContext context) {
@@ -1119,6 +1213,7 @@ class _Records extends StatelessWidget {
         hits: r.hits.isEmpty ? [r.hit] : r.hits,
         unit: unit,
         estimates: estimates,
+        onSeeAllSets: onSeeAllSets,
       );
 }
 

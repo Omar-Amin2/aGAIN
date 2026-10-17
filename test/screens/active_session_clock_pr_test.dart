@@ -3,15 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/session/duration_sheet.dart';
 import 'package:workout_tracker/widgets/session/pr_chip.dart';
 import 'package:workout_tracker/widgets/session/pr_toast.dart';
+import 'package:workout_tracker/widgets/session/session_actions.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/session/set_keypad.dart';
 
@@ -108,6 +111,7 @@ void main() {
       expect(find.text('New best e1RM · 122.5 kg'), findsOneWidget);
       expect(find.text('Heaviest weight · 105 kg'), findsOneWidget);
       expect(find.text('was 100 kg'), findsOneWidget);
+      expect(find.text('See all sets'), findsNothing, reason: "the summary's: here the sets are in view");
       await tester.tap(find.text('Change set type'));
       await tester.pumpAndSettle();
       expect(find.text('Warm-up'), findsWidgets, reason: 'the set type sheet');
@@ -254,6 +258,59 @@ void main() {
       expect(haptics, contains('HapticFeedbackType.heavyImpact'));
       expect(find.textContaining('Typo?'), findsNothing);
     });
+
+    for (final newer in [false, true]) {
+      testWidgets(
+          newer
+              ? 'a slip whose toast waits while a newer set is logged is fixed on the set, not by Undo (F267)'
+              : 'a slip whose toast waits its turn offers Undo while Undo still takes it back (F267)', (tester) async {
+        // Squat and bench, each done last week; their records toast one at
+        // a time (F268).
+        const bench = RoutineExercise(
+            id: 'item-bench', routineId: 'routine-legs', exerciseId: 'seed-bench-press', targetSets: 3,
+            targetReps: 5, targetWeight: 60, orderInRoutine: 1, restSeconds: 90);
+        final s = await pumpSession(tester, items: [...testRoutineItems, bench], beforeStart: (app) async {
+          await lastWeek(app, [(100, 5)]);
+          await app.sessions.insertSet(SetEntry(
+              id: 'last-week-bench', sessionId: 'last-week', exerciseId: 'seed-bench-press', actualReps: 5,
+              actualWeight: 60, setNumber: 1, loggedAt: FakeClock.defaultStart.subtract(const Duration(days: 7))));
+          await app.history.load();
+        });
+        final c = s.controller;
+        final [squat, press] = c.exercises;
+        final context = tester.element(find.byType(LogSetButton));
+        Future<void> log(SessionExercise e, double kg) async {
+          c.updateDraft(e, weight: kg);
+          unawaited(logSet(context, e));
+          await tester.pump();
+        }
+
+        Finder inToast(String text) => find.descendant(of: find.byType(PrToast), matching: find.text(text));
+        await log(squat, 105);
+        expect(inToast('Back Squat'), findsOneWidget);
+        // A doubled 0 on the bench: its toast waits for the squat's.
+        await log(press, 600);
+        expect(find.textContaining('Typo?'), findsNothing, reason: 'it waits');
+        expect(c.undoable?.entry.id, press.sets.single.id);
+        if (newer) {
+          await log(squat, 100);
+          expect(squat.prEntryIds, hasLength(1), reason: "no record: today's 105 was more");
+          expect(c.undoable?.entry.id, squat.sets.last.id, reason: 'Undo would take back the squat now');
+        }
+        // The squat's goes after its short hold; then the bench's shows.
+        await tester.pump(PrToast.slide);
+        await tester.pump(PrToast.shortHold + PrToast.slide * 2);
+        await tester.pump();
+        expect(inToast('Barbell Bench Press'), findsOneWidget);
+        expect(
+            inToast(newer
+                ? 'Typo? Your best was 60 kg. Tap the set to fix it.'
+                : 'Typo? Your best was 60 kg. Undo it if so.'),
+            findsOneWidget);
+        await tester.pumpAndSettle(PrToast.hold + PrToast.slide * 2);
+        s.rest.skip();
+      });
+    }
 
     testWidgets('a set corrected to a slip of its value is asked about, fixed on the set (F267)', (tester) async {
       final haptics = recordHaptics(tester);

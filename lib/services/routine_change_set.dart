@@ -34,8 +34,8 @@ class PlannedExercise {
     this.rest,
     this.choice,
     this.supersetGroup,
-    this.calibrated = false,
     this.plannedAtStart = false,
+    this.suggestionUsed,
   });
 
   final String exerciseId;
@@ -83,16 +83,16 @@ class PlannedExercise {
   /// `ss` only when set, so a layout without one reads as before.
   final int? supersetGroup;
 
-  /// It was finding its weight (a first workout's calibration, §4.8): its
-  /// sets are the baseline, not records (F266), in the summary as in the
-  /// workout. Not kept in the layout JSON: a reopened workout reads its
-  /// plan again.
-  final bool calibrated;
-
   /// A Repeat workout's card, its rows planned from the start
   /// (`SessionExercise.plannedAtStart`, F164). Kept as `start` only when
   /// set; older builds ignore it.
   final bool plannedAtStart;
+
+  /// Whether the lifter took its suggestion with the chip's Use (F234):
+  /// null when it offered none to take (a hold, a first time) or none of
+  /// its working sets was logged. The summary's offer to use suggestions
+  /// automatically counts it. Not kept in the layout JSON.
+  final bool? suggestionUsed;
 
   /// Rows that count toward the target ([SetType.countsTowardTarget]).
   int get workingRows => rows.where((t) => t.countsTowardTarget).length;

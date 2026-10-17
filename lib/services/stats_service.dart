@@ -301,8 +301,8 @@ class StatsService {
   /// Personal records per exercise, plus how many times a PR was set: a
   /// session counts once for each exercise in which some set broke a
   /// headline record, however many sets did. The rules are the workout's
-  /// own ([PrRecords]): an exercise's very first set is a baseline, not a
-  /// PR; warm-ups and drop sets never count ([SetType.countsForPr]);
+  /// own ([PrRecords]): an exercise's first workout is its baseline, not
+  /// PRs (F266), though its bests count here; warm-ups and drop sets never count ([SetType.countsForPr]);
   /// weights compare within [PrService.epsilonKg]; single-side sets are
   /// measured per side. Sets are replayed in the order they were logged.
   ///
@@ -331,9 +331,12 @@ class StatsService {
           return byTime != 0 ? byTime : a.setNumber.compareTo(b.setNumber);
         });
       final prExercises = <String>{};
+      // Each workout on the bests before it: an exercise's first is its
+      // baseline ([PrRecords.forWorkout]).
+      final today = <String, PrRecords>{};
       for (final e in sets) {
-        final hits = books
-            .putIfAbsent(e.exerciseId, PrRecords.new)
+        final hits = today
+            .putIfAbsent(e.exerciseId, () => PrRecords.forWorkout(books[e.exerciseId]))
             .record(e, s.date, assisted: isAssisted?.call(e.exerciseId) ?? false);
         if (PrService.headline(hits) != null && prExercises.add(e.exerciseId)) prEvents++;
         // A hold or a run has no load to list (its records are its time
@@ -358,6 +361,7 @@ class StatsService {
           achievedOn: better ? s.date : prev.achievedOn,
         );
       }
+      books.addAll(today);
     }
     final list = records.values.toList()
       ..sort((a, b) => b.bestOneRepMax.compareTo(a.bestOneRepMax));

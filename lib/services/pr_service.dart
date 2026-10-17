@@ -71,8 +71,9 @@ class PrHit {
 ///
 /// - Only sets that count for PRs ([SetType.countsForPr]: working and
 ///   failure sets) are measured or measured against.
-/// - An exercise's first-ever set is a baseline, not a PR; each kind also
-///   needs a best of its own to beat.
+/// - An exercise's first workout is its baseline, not PRs
+///   ([PrRecords.forWorkout], F266); each kind also needs a best of its own
+///   to beat.
 /// - Weights compare with [epsilonKg], since a 225 lb entry isn't a round
 ///   number of kilograms.
 /// - Single-side sets are measured per side ([PrRecords.evaluate]), so the
@@ -205,13 +206,30 @@ class PlusSetResult {
 /// [record] each new set in the order it was done: each returns the
 /// records it broke.
 class PrRecords {
-  PrRecords();
+  PrRecords() : _baseline = false;
 
-  PrRecords._(Map<Side?, _Bests> bySide) {
+  PrRecords._(Map<Side?, _Bests> bySide) : _baseline = false {
     bySide.forEach((side, b) => _bySide[side] = b.copy());
   }
 
+  PrRecords._first() : _baseline = true;
+
+  /// The book a workout's sets are [record]ed on, in the order they were
+  /// done: a copy of [before], the exercise's bests from the workouts before
+  /// it (null when it has none). An exercise's first workout is its
+  /// baseline (F266, the owner's rule): with nothing before it, its sets
+  /// set the bests and break no records, however they compare with each
+  /// other, so a first workout's steps up (a calibration's, chosen by the
+  /// app) aren't cheered. They are bests all the same, for the next
+  /// workout to beat. The workout, its summary, History and Trends all
+  /// replay this way, so they agree (decisions.md:9597-9598).
+  factory PrRecords.forWorkout(PrRecords? before) =>
+      before == null || before.isEmpty ? PrRecords._first() : before.copy();
+
   final Map<Side?, _Bests> _bySide = {};
+
+  /// Its sets are an exercise's first workout ([PrRecords.forWorkout]).
+  final bool _baseline;
 
   /// Whether [s] can hold or break a record: reps, or a time or a distance
   /// (a hold, a run).
@@ -325,9 +343,10 @@ class PrRecords {
     return hits;
   }
 
-  /// [evaluate]s [s], then [add]s it.
+  /// [evaluate]s [s], then [add]s it. None on a first workout's book
+  /// ([PrRecords.forWorkout]).
   List<PrHit> record(SetEntry s, DateTime date, {bool assisted = false}) {
-    final hits = evaluate(s, assisted: assisted);
+    final hits = _baseline ? const <PrHit>[] : evaluate(s, assisted: assisted);
     add(s, date);
     return hits;
   }
@@ -468,8 +487,8 @@ class PrBaseline {
   static const empty = PrBaseline._({});
 
   /// The records couldn't be read. Nothing is measured against them, so no
-  /// set is called a record: measured against nothing, the second set of
-  /// the workout would be one for a lifter with years of history.
+  /// set is called a record, for a lifter with years of history as for one
+  /// in a first workout.
   static const unavailable = PrBaseline._({}, available: false);
 
   final Map<String, PrRecords> _byExercise;

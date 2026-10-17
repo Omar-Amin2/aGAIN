@@ -98,10 +98,46 @@ void main() {
         reason: 'the quiet rep max is kept too');
   });
 
-  test("with no history, the first set is a baseline and today's sets can beat it", () async {
+  test("with no history, the first workout is the baseline: none of its sets is a record (F266)", () async {
     final c = await start();
     expect((await log(c, 60, 5)).records, isEmpty);
-    expect((await log(c, 70, 5)).records, isNotEmpty);
+    expect((await log(c, 70, 5)).records, isEmpty, reason: "it beat today's 60, but this is the squat's first workout");
+    expect(medals(c), isEmpty);
+    expect(c.exercises.single.prHits, isEmpty, reason: 'no quiet rep max either');
+  });
+
+  test('beside an exercise in its first workout, one done before still has its records (F266)', () async {
+    await history([(100, 5)]);
+    const benchItem = RoutineExercise(
+      id: 'i2',
+      routineId: 'r1',
+      exerciseId: 'seed-bench-press',
+      targetSets: 3,
+      targetReps: 5,
+      targetWeight: 60,
+      orderInRoutine: 1,
+      restSeconds: 120,
+    );
+    final c = await ActiveSessionController.start(
+      repo: repo,
+      routine: routine,
+      items: const [squatItem, benchItem],
+      library: library,
+      records: await PrBaseline.load(repo, exerciseIds: {'seed-back-squat', 'seed-bench-press'}),
+    );
+    final [squat, bench] = c.exercises;
+    Future<LogOutcome> on(SessionExercise e, double kg) async {
+      c.updateDraft(e, weight: kg, reps: 5);
+      final outcome = c.logNext(e)!;
+      expect(await outcome.saved, isNull);
+      return outcome;
+    }
+
+    await on(bench, 60);
+    expect((await on(bench, 70)).records, isEmpty, reason: "the bench's first workout");
+    expect((await on(squat, 105)).records, isNotEmpty, reason: 'it beat last week');
+    expect(squat.prEntryIds, hasLength(1));
+    expect(bench.prEntryIds, isEmpty);
   });
 
   test('a rep max alone is kept quietly: no medal, nothing to celebrate', () async {

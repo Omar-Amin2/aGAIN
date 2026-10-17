@@ -176,6 +176,15 @@ void main() {
       (tester) async {
     final app = await pumpApp(tester);
     await app.library.setDetails('seed-back-squat', isUnilateral: true, weakerSide: Side.right);
+    // A week before, each side's best: 60 × 8 left, 60 × 9 right.
+    final week = date.subtract(const Duration(days: 7));
+    await app.sessions.insertSession(WorkoutSession(
+        id: 'week', date: week, durationSeconds: 1800, finishedAt: week.add(const Duration(minutes: 30))));
+    for (final (i, (side, reps)) in [(Side.left, 8), (Side.right, 9)].indexed) {
+      await app.sessions.insertSet(SetEntry(
+          id: 'week-$i', sessionId: 'week', exerciseId: 'seed-back-squat', actualReps: reps, actualWeight: 60,
+          setNumber: 1, side: side, loggedAt: week.add(Duration(minutes: i))));
+    }
     await app.sessions.insertSession(WorkoutSession(
         id: 'uni', date: date, durationSeconds: 1800, finishedAt: date.add(const Duration(minutes: 30))));
     // The left side logged first in each pair, though the right is weaker.
@@ -189,10 +198,10 @@ void main() {
         setNumber: n, setType: type, side: side, loggedAt: date.add(Duration(minutes: i))));
     }
     await app.history.load();
-    await openDetail(tester, app.history.sessions.single);
+    await openDetail(tester, app.history.sessionById('uni')!);
     expect(find.text('W'), findsOneWidget);
     expect(find.text('Set 1'), findsOneWidget, reason: 'the first working set, as the table numbers it');
-    // Set 2's sides broke their records (the most reps): the medal in its
+    // Set 2's sides broke last week's records (more reps): the medal in its
     // number's place (F53), as in the workout's table.
     Finder medal(String label) => find.byElementPredicate((e) =>
         e.widget is Semantics &&
