@@ -1379,12 +1379,31 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     if (_movedAway) {
       final key = '$uid|${to.deviceId}|${to.movedAtMs}';
       if ((_movedSeen ?? _prefs?.getString(kBackupMovedSeen)) == key) return;
-      _movedSeen = key;
-      await _prefs?.setString(kBackupMovedSeen, key);
-      _notice(BackupMovedNotice(to));
+      unawaited(_tellMoved(uid, to, key));
     } else if (_choiceReadyFor != uid) {
       unawaited(_confirmFree(uid));
     }
+  }
+
+  /// Pro's latest answer before "Backup moved" too ([BackupMovedNotice],
+  /// once per move [key]): a lifter who just bought live sync on the other
+  /// phone, or signed in again before Pro came back, syncs live instead.
+  Future<void> _tellMoved(String uid, BackupPhone to, String key) async {
+    try {
+      await _refreshLiveSync?.call().timeout(const Duration(seconds: 10));
+    } catch (e) {
+      debugPrint('Sync: Pro not refreshed before saying the backup moved: $e');
+    }
+    if (_disposed || account.user?.uid != uid) return;
+    if (liveSync) {
+      liveSyncChanged();
+      return;
+    }
+    // Told meanwhile, by a run that stopped too.
+    if ((_movedSeen ?? _prefs?.getString(kBackupMovedSeen)) == key) return;
+    _movedSeen = key;
+    await _prefs?.setString(kBackupMovedSeen, key);
+    _notice(BackupMovedNotice(to));
   }
 
   /// Pro's latest answer before the question: a subscriber's new phone

@@ -185,6 +185,28 @@ void main() {
       });
     });
 
+    testWidgets("the old phone asks Pro before saying the backup moved: bought on the new one, it syncs live",
+        (tester) async {
+      await withTwoPhones(tester, (a, b, s) async {
+        // Bought on B; A's cached answer says free until it asks the store.
+        var aKnows = false;
+        a.sync.setLiveSync(() => aKnows, refresh: () async => aKnows = true);
+        b.sync.setLiveSync(() => true);
+        await syncNow(tester, b);
+        expect(b.sync.status, BackupStatus.upToDate);
+        expect(head(b)['backupDevice'], b.installId, reason: "B's upload named it");
+
+        final aNotices = <SyncNotice>[];
+        a.sync.notices.listen(aNotices.add);
+        await syncNow(tester, a);
+        await settle(tester);
+        expect(aNotices.whereType<BackupMovedNotice>(), isEmpty, reason: 'a subscriber: nothing moved');
+        expect(a.sync.liveSync, isTrue);
+        expect(a.sync.status, BackupStatus.upToDate, reason: 'it synced live at once');
+        expect(prefs.getString(SyncController.kBackupMovedSeen), isNull);
+      });
+    });
+
     testWidgets('No keeps it unsynced, its data its own, and Back up this phone still works later', (tester) async {
       await withTwoPhones(tester, (a, b, s) async {
         await drive(tester, b.sync.markBackupChoiceAsked()); // "Not now"
