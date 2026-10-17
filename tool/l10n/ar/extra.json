@@ -1148,5 +1148,9 @@
   "Couldn't reach your account. Try again.": "تعذّر الوصول إلى حسابك. حاول مجددًا.",
   "Restore as a guest?": "الاستعادة كضيف؟",
   "If this Pro belongs to your aGAIN account, sign in instead. Restoring here moves it to this phone as a guest.": "إن كان Pro هذا يخص حسابك في aGAIN، فسجّل الدخول بدلًا من ذلك. الاستعادة هنا تنقله إلى هذا الهاتف كضيف.",
-  "Restore here": "استعد هنا"
+  "Restore here": "استعد هنا",
+  "Your Pro subscription is still on": "اشتراكك في Pro ما زال مفعّلًا",
+  "Deleting your account doesn't stop it: {0} keeps charging you until you cancel it there.": "حذف حسابك لا يوقفه: يواصل {0} الخصم منك حتى تلغيه هناك.",
+  "Cancel the subscription first": "ألغِ الاشتراك أولًا",
+  "Continue deleting": "متابعة الحذف"
 }

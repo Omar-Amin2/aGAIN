@@ -367,7 +367,8 @@ void main() {
 
     await tapVisible(tester, find.widgetWithText(TextButton, 'Delete account'));
     expect(find.text('Delete account?'), findsOneWidget);
-    expect(find.textContaining("doesn't cancel a subscription"), findsOneWidget);
+    // Nothing renews here: no word about subscriptions (test/billing/account_delete_warning_test.dart).
+    expect(find.textContaining("doesn't cancel a subscription"), findsNothing);
 
     final confirm = find.widgetWithText(GlassButton, 'Delete account');
     expect(tester.widget<GlassButton>(confirm).onPressed, isNull, reason: 'nothing typed yet');
@@ -412,15 +413,12 @@ void main() {
     await tapVisible(tester, find.widgetWithText(GlassButton, 'Delete account'));
   }
 
-  testWidgets('delete account: the sheet links to the subscription and can erase this phone too', (tester) async {
+  testWidgets('delete account: the sheet can erase this phone too', (tester) async {
     auth
       ..addAccount(email: 'sam@example.com', password: 'secret123', emailVerified: true)
       ..signInAs('sam@example.com');
     final account = await open(tester, consent: true);
     await tapVisible(tester, find.widgetWithText(TextButton, 'Delete account'));
-
-    await tapVisible(tester, find.text('Manage subscription'));
-    expect(opened.single.host, 'play.google.com', reason: 'no Pro controller here: the store page');
 
     final erase = find.text('Also erase workouts from this phone');
     expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Also erase workouts from this phone')).value, isFalse);
@@ -439,7 +437,7 @@ void main() {
       ..signInAs('sam@example.com');
     final account = await open(tester, consent: true, syncWired: false);
     await tapVisible(tester, find.widgetWithText(TextButton, 'Delete account'));
-    expect(find.text('Manage subscription'), findsOneWidget);
+    expect(find.text('Manage subscription'), findsNothing, reason: 'nothing renews');
     expect(find.text('Also erase workouts from this phone'), findsNothing);
     await typeDelete(tester);
 
