@@ -369,6 +369,29 @@ void main() {
     s.rest.skip();
   });
 
+  testWidgets("a single-side set's Complete set keeps the rest after both sides for the app away, and All sets "
+      'done after the last', (tester) async {
+    final s = await pumpSession(tester);
+    await s.app.library.setDetails('seed-back-squat', isUnilateral: true, weakerSide: Side.right);
+    await tester.pump();
+    for (final side in ['right', 'left']) {
+      await tester.tap(find.text('Log set 1, $side side'));
+      await tester.pump();
+    }
+    expect(s.rest.isRunning, isTrue);
+    expect(s.app.settings.rest.loadSnapshot()!.after, (seconds: 90, workoutDone: false),
+        reason: "set 2 is logged whole: its rest, not a first side's none");
+    s.rest.skip();
+    await tester.pump();
+    for (final side in ['right', 'left']) {
+      await tester.tap(find.text('Log set 2, $side side'));
+      await tester.pump();
+    }
+    expect(s.rest.isRunning, isTrue);
+    expect(s.app.settings.rest.loadSnapshot()!.after, (seconds: null, workoutDone: true), reason: 'set 3 is the last');
+    s.rest.skip();
+  });
+
   testWidgets('between sides, or with a side that would be refused, it names one side and logs only that one',
       (tester) async {
     final s = await pumpSession(tester);

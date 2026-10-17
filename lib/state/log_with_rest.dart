@@ -6,16 +6,21 @@ import 'active_session_controller.dart';
 import 'rest_timer_controller.dart';
 
 /// What the lock screen's Complete set would start, logged now: the rest
-/// logging [c]'s current row calls for (the first side of a single-side
-/// set none, as [logWithRest] goes straight to the other side), the
-/// workout done, or neither; null with nothing left to log. The timer keeps
-/// it with its rest (its `afterComplete`), so a Complete
+/// logging [c]'s current row calls for, the workout done, or neither; null
+/// with nothing left to log. A single-side set it logs whole
+/// ([ActiveSessionController.wholeSetPartner], as `LiveWorkout` does) starts
+/// the rest after both sides; one it logs a side of starts none, as
+/// [logWithRest] goes straight to the other side. The timer keeps it with
+/// its rest (its `afterComplete`), so a Complete
 /// set the app wasn't there for still starts the next rest's countdown and
 /// alert (`restActionFallback`).
 RestAfter? restAfterComplete(ActiveSessionController c) {
   final f = c.focusedExercise;
   if (f == null || c.workoutComplete) return null;
-  final d = c.restAfter(f, c.currentRowOf(f));
+  final ex = c.exerciseOf(f);
+  final d = c.wholeSetPartner(f, exercise: ex) != null
+      ? c.previewRest(f, exercise: ex)
+      : c.restAfter(f, c.currentRowOf(f, exercise: ex), exercise: ex);
   if (d.startsTimer) return (seconds: d.seconds, workoutDone: false);
   return (seconds: null, workoutDone: d.source == RestSource.workoutComplete);
 }
