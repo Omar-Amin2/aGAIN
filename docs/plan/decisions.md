@@ -13232,3 +13232,123 @@ the wordmark at 82% of the width as in the tile. Android's adaptive icon has the
 background, in the middle 72 dp a launcher shows, and the wordmark as its foreground inside the
 66 dp safe circle. The themed (Android 13) and dark/tinted (iOS 18) icons are the wordmark alone.
 `play_icon_512.png` is the Play listing's icon. The App Store's comes from the build.
+
+## The UX audit's fixes: the rules they change (owner, 16 Oct)
+
+A full UX audit of every flow (226 findings, each checked against the code) was fixed in one
+pass on Omar's word: "fix all", reversals included. Where a fix changes a rule recorded above,
+the new rule is below, with the old entry it replaces. The older entries stay as history.
+
+**Onboarding and Home**
+- **Nutrition step (F1)** (13 Oct, commit 0743696): offered only after "I'll start at the gym".
+  The Start paths go straight to the workout and leave it to a one-time Home card after the
+  first workout. In onboarding the screen says "Last step, optional" and has "Skip for now".
+- **Skip keeps the answers (F2)** (roadmap §4.5 :956/:1115, levels.md :388/:790, :5605 above):
+  the answered level, days and equipment stay; Intermediate only when Q1 wasn't answered, said
+  in a snackbar. Still no program, goal or prompt.
+- **"Alert when rest ends" (F183)** is the alert switch's one name everywhere (:7538-7542's
+  "Buzz me" is gone).
+- **Welcome has a language link (F225)**, a link, not a question (:473); Language stays in
+  Settings › Appearance. **Restore from a backup** offers "From your account" too (F146; :471-474,
+  :1964-1966, :2235-2236).
+- **The compact plan card can be hidden with × (F22)** (:5745-5747); the fresh-install card can't.
+- **One Settings gear (F283)**: Home's header on phones, the rail on tablets (:13187).
+- **A Start asks first when a workout is open (F174)** (:12059-12060, :3786): Resume, start
+  anyway (the old two-open behaviour) or discard with Undo.
+- **Navigation (new rules)**: Back goes to Home before the app leaves (F19); tapping the open tab
+  scrolls it to the top (F18); the language changes in place (F17).
+- **Segmented controls measure their labels (F123)** (:4969-4970, :1695): short labels, then a
+  vertical stack, at any text size.
+
+**Logging a workout**
+- **± moves by the equipment's step (F27)** (:5290-5295, :6152-6154): dumbbells, stacks and
+  kettlebells go to the next weight they have; bars keep 2.5 kg / 5 lb. The keypad's ± too,
+  from the typed value.
+- **Effort rates the set just done (F25)** (:13064-13069) while the rest its log started counts
+  down; Undo's window is the fallback where no rest runs.
+- **Keypad (F24, F163, F243, F278)** (:12317-12322): Next moves to the next row without making it
+  current, so the dock's Log keeps the set it showed; on a set's first side the last key is Done;
+  the RPE key rates the pending set; the dock folds while the keypad is up; text clamps at 1.5×.
+- **A hold's ✓ logs the time held (F26)** (:12315).
+- **Calibration (F227, F229, F238, F231)** (:8188-8195, :8973-8982, :8103-8106, :8216-8217,
+  :8095-8097, :8669-8673; roadmap §4.7-4.8; levels.md §8.3, §8.5): a value set by hand never
+  stops it; it follows the newest logged working set. A hard, short last set eases next time one
+  step. The hints use the item's own reps or range, not 12. The calibration steps of a first
+  workout earn no records (F266, :3519).
+- **The chip (F233, F236)** (roadmap §4.7, :8207-8210, :8085, :8224): "Not today" in place of
+  "Undo"; an applied hold shows its plan; a break's note shows on the Advanced chip too.
+- **PR toast (F260, F268, F262, F263)** (:3555, :3557, :3512-3516, :3546-3547; H6): under the
+  header, a tap dismisses it; records queue (the same exercise's sides merge); a Beginner's
+  headline puts e1RM last; a keypad correction into a record is celebrated, a lost one announced.
+- **Finish (F170, F196, F164)** (:3739-3741, :12040-12043, :3924-3929, :7605-7616): the dock's
+  Finish doesn't ask once every set is in; Finish with typed but unticked rows asks "No sets
+  marked done"; a Repeat workout can be complete, and freeform's dock offers Finish once every
+  row is in (the lock screen still never calls freeform done).
+- **Discard in the workout list (F191)** (:10050-10052, :1611-1614) asks as the bar does, with Undo.
+- **Training max (F254, F256, F253)** (:13167-13168, :12356-12357, :12380-12382, :13164-13170):
+  any "+" set since the last raise that fell short keeps the max; a training-max item with no
+  weight of its own takes today's earlier set past the plan; a free lifter's deload summary says
+  the cycle is done and opens the training max sheet (the worked-out raise stays Pro).
+- **Settings in the workout sheet (F181, F48, F46)** (:4710-4711, :11873, :4983): Keep screen
+  awake is in Settings › Workout too; the sheet's "This screen" part holds plates and the
+  compact dock; its Rest timer row opens the full page; nothing prompts over a workout.
+- **Tips (F215)**: eight, with "show your best" and Pause.
+- **Card (F187, F210, F223, F250)**: ⋯ on iOS (hevy-reference §2.3); "Log each side separately"
+  in the exercise menu (the How to switch's name too); names take 2 lines above 100% text; a
+  set plan's training max stays on a narrow phone (§7.6).
+
+**Rest timer and lock screen**
+- **The lock screen counts the next rest (F44)** (:6899-6905, :11545-11547): the app stores it
+  ahead, and Complete set with the app away counts it down and alerts it.
+- **Timer off (F49)** (roadmap :766, design/rest.md :444, :4954-4957, :6974-6975): only rows 2–4
+  grey out; alerts, sound, vibrate, exact timing and the countdown stay live.
+- **Overtime (F40)** (design/rest.md :608, :6865, :6873): "Rest over · X", the alert's body, and a
+  chronometer counting up.
+- **Change this rest (F43)**: the header ⏱ works while resting.
+
+**History, summary and Health**
+- **Delete a finished workout asks nothing (F179)** (:10042): Undo and Recently deleted.
+- **The workout sheet (F166, F54, F51, F52, F53, F59)** (ux.md :447, :3723, :3686-3687,
+  :10962-10967): Repeat and Save as routine first, Delete last; freeform and past workouts can
+  be renamed; sets and exercises can be added; "Date and time" edits the date, start and length;
+  the summary's records and totals show.
+- **Closing a sheet keeps the change (F182)**, with Undo; Settings' height saves on leave.
+- **Log a past workout (F58)** (~:10952-10966, :11244-11251): it can be a routine's, and today
+  counts.
+- **Update routine? (F189)** (:3711): still shown once, but leaving with ticked changes asks.
+- **Apple Health (F271, F272, F273, F274, F276)** (:12385-12390): a workout's length there is the
+  one History shows; deleting a workout removes the app's copy, and Undo or a date change
+  re-saves it; a failed save waits and is retried at launch and on resume; earlier History can be
+  added, opt-in.
+
+**Trends, library, routines, settings, data**
+- **Trends (F97, F99, F167, F98, F93, F199, F21)** (:2970-2972, :9143, :9146, :11881,
+  logging.md :1334, :5395, :11880, ux.md :199): one caption line with a (?) sheet; the body card
+  after the weekly chart on phones, always with Log; this week says "N to go"; stacked lists show
+  every row; empty states start Up next; the Beginner's This week opens Goals.
+- **Exercise library (F76, F77, F81, F82, F247)** (:2671-2673, :101-103, :2331-2333, :9444-9445;
+  ux.md :623; H17, H18): the pick button hides while typing with nothing picked; a field may drop
+  the iOS Done bar; rows show the main muscle; pick mode's "Create" is text; an exercise with
+  history leads with its chart; History numbers normal sets only.
+- **Routines (F64, F65, F75, F193, F70)** (:9870, :11845, :5778, :2005-2013, :12935-12940;
+  ux.md §5.12): no page swipe between Routines and Exercises; the builder's Delete is in ⋯ and
+  asks with unsaved edits; an ended program's day can be filed; deleted routines stay 30 days
+  in Recently deleted (this phone only); a shared routine's unknown name can be matched.
+- **Settings (F122, F121, F130, F150, F198)** (:13180-13186, :5342, :3104, :13097-13099): the
+  Workout page is Training, then units, weeks and pre-fill, then the rest timer; equipment reads
+  Full gym / Dumbbells / No equipment; Back up & sync keeps its title signed in; ERASE and DELETE
+  show in Arabic and either word confirms.
+- **Backup and import (F138, F141, F143, F137, F132, F112)** (:1958-1961, logging.md §12.4,
+  :1763, :2077-2079, logging.md §11.2/§11.7, :1838-1841, :9150-9157): a restored file and a working
+  Back up & sync count as covered; Hevy dates read in 11 languages; back from a review with
+  matches asks; Strong and Hevy CSVs open from the share sheet; an empty phone's Replace doesn't
+  ask; the measurement sheet's photo row shows with no photos yet.
+- **Account (F149, F154)** (:756-762, :12655; money.md §3.8): sign-in needs no tick (the
+  backup's agreement is asked where backup turns on); the duplicates offer persists, counts
+  starter programs, and has Undo.
+
+**Left for the owner**: whether Measures hides the nutrition row once skipped (F117); the
+summary's optional Length row (F59); F267's typo thresholds; F98's "N to go" reading the
+10–20 band as a target; F106 showing Insights+ targets on the free card; F7's routines-first
+plan page for a Beginner with imports; the free one-sheet training max editor (F253); the
+Arabic "Set" button reading as the noun (needs its own key).
