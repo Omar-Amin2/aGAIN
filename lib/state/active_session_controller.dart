@@ -2954,10 +2954,14 @@ class ActiveSessionController extends ChangeNotifier {
   Future<String?> commitRemoval(RemovedExercise removed) async {
     if (!_removals.remove(removed)) return null;
     final e = removed.exercise;
-    final ids = [for (final s in e.sets) s.id];
-    if (ids.isEmpty) return null;
     try {
-      await _track(() => _repo.deleteSets(ids, const []));
+      await _track(() async {
+        // Its sets once the writes before have run, not now: a set's Undo
+        // still waiting (on a sync, [restoreSet]) writes its row first, and
+        // it may be the only set there is.
+        final ids = [for (final s in e.sets) s.id];
+        if (ids.isNotEmpty) await _repo.deleteSets(ids, const []);
+      });
       return null;
     } catch (_) {
       if (_disposed || _closed) return tr('Couldn\'t remove {0}.', [e.exercise.name]);
@@ -4079,25 +4083,53 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   /// Puts back a set [removeSet] took out (Undo), at its old place. Returns
-  /// an error message, or null.
+  /// an error message, or null (also when its exercise went for good first).
   Future<String?> restoreSet(RemovedSet removed) async {
     final e = removed.exercise;
     if (_closed || _disposed || !exercises.contains(e)) return tr('The workout has closed.');
     // Undo before the delete was written: wait, so the rows go back after.
     if (await removed.saved != null) return null; // already back
-    final n = _reinsert(removed);
-    final restored = [for (final s in e.sets) if (s.setNumber >= n) s];
-    final back = {for (final s in removed.entries) s.id};
+    int? n;
+    var back = const <String>{};
     try {
-      await _track(() => _repo.restoreSets(
-            [for (final s in _current(e, restored)) if (back.contains(s.id)) s],
-            [for (final s in _current(e, restored)) if (!back.contains(s.id)) s],
-          ));
+      await _track(() async {
+        // Its exercise taken out since, for good (its removal made real
+        // while this waited for its delete, [commitRemoval]): nothing to put
+        // it back in, so nothing is written, and nothing to say.
+        if (!exercises.contains(e) && !_removals.any((r) => identical(r.exercise, e))) return;
+        // Its ids before it shows again: when its delete reached the
+        // account before the Undo (a sync ran between, or is running: this
+        // waits for it), final there, it comes back under new ids, and
+        // shows under them, so a correction, rating or delete of it reaches
+        // its row. Finishing waits for all of it.
+        final entries = await _repo.restoreIds(removed.entries);
+        final at = _reinsert(removed, entries);
+        n = at;
+        back = {for (final s in entries) s.id};
+        final restored = [for (final s in e.sets) if (s.setNumber >= at) s];
+        final write = _repo.putBackSets(
+          [for (final s in restored) if (back.contains(s.id)) s],
+          [for (final s in restored) if (!back.contains(s.id)) s],
+        );
+        // A rating waits for its row, as for a set still being logged.
+        final stored = write.then((_) => true, onError: (Object _) => false);
+        for (final id in back) {
+          _pendingSaves[id] = stored;
+        }
+        try {
+          await write;
+        } finally {
+          for (final id in back) {
+            _pendingSaves.remove(id);
+          }
+        }
+      });
       return null;
     } catch (_) {
+      final i = n;
+      if (i == null) return tr('Couldn\'t put that set back. Please try again.'); // never shown
       // Take it back out, as the database has it.
       e.sets.removeWhere((s) => back.contains(s.id));
-      final i = n;
       if (removed.plannedType != null && i <= e.plan.length) e.plan.removeAt(i - 1);
       if (i <= e._rowTokens.length) e._rowTokens.removeAt(i - 1);
       _shiftRows(e, from: i + 1, by: -1, dropRow: i);
@@ -4111,8 +4143,9 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// The in-memory part of [restoreSet], also used when a delete fails.
   /// Returns the set number it went back to: its old one, or the end of
-  /// the table if rows above it have gone since.
-  int _reinsert(RemovedSet r) {
+  /// the table if rows above it have gone since. [named] has its entries
+  /// under the ids they go back with ([SessionRepository.restoreIds]).
+  int _reinsert(RemovedSet r, [List<SetEntry>? named]) {
     final e = r.exercise;
     final n = math.min(r.setNumber, e.rowCount + 1);
     _shiftRows(e, from: n, by: 1);
@@ -4129,11 +4162,18 @@ class ActiveSessionController extends ChangeNotifier {
     for (final entry in r.edits.entries) {
       e._edits[(setNumber: n, side: entry.key)] = entry.value;
     }
-    for (final s in r.entries) {
-      e.sets.add(s.copyWith(setNumber: n));
+    for (final (i, s) in r.entries.indexed) {
+      final back = named?[i] ?? s;
+      e.sets.add(back.copyWith(setNumber: n));
       // Its place in the order it was logged: a set put back is not the
       // set logged last, so the effort row and Undo stay on that one.
-      _logOrder[s.id] = r.logOrder[s.id] ?? _nextLog++;
+      _logOrder[back.id] = r.logOrder[s.id] ?? _nextLog++;
+      // Back under a new id: what named it names it still.
+      if (back.id != s.id) {
+        if (_storedRating.remove(s.id) case final rating?) _storedRating[back.id] = rating;
+        if (_undoableId == s.id) _undoableId = back.id;
+        if (_rateTargetId == s.id) _rateTargetId = back.id;
+      }
     }
     _recomputePrs(e);
     _reseed(e);

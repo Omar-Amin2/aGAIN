@@ -13,6 +13,7 @@ import 'package:workout_tracker/services/rest_permission_flow.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/state/sync_controller.dart';
 
 import '../support/harness.dart' show FakeRestAlerts;
 
@@ -107,6 +108,22 @@ void main() {
         [for (final k in ['training.suggestOwnRoutines', 'training.suggestOwnRoutinesAsked', 'training.levelUp.count.beginner', 'training.levelUp.snoozedUntil']) restored.get(k)],
         [true, true, 2, 5],
         reason: 'asked once and at most 2 cards a level, on the new phone too');
+  });
+
+  test("the one backed-up phone's memory belongs to the install; what the merge left twice doesn't", () async {
+    final restored = await prefs({
+      SyncController.kBackedUpFor: 'uid-1',
+      SyncController.kBackupAskedFor: 'uid-1',
+      SyncController.kBackupMovedSeen: 'uid-1|install-B|5',
+      SyncController.kDuplicatesOffered: true,
+    });
+    expect(await InstallMarker.resetIfNewInstall(restored, dir), isTrue);
+    expect(
+        [for (final k in [SyncController.kBackedUpFor, SyncController.kBackupAskedFor, SyncController.kBackupMovedSeen])
+          restored.containsKey(k)],
+        [false, false, false],
+        reason: 'a restored phone never backed up nor was asked: it is asked, not told the backup moved');
+    expect(restored.getBool(SyncController.kDuplicatesOffered), isTrue, reason: 'about the database, which came too');
   });
 
   test('the notification prompt is asked at most once per install', () async {

@@ -231,7 +231,7 @@ class RoutineStore extends ChangeNotifier {
       } else {
         // The delete reached the account before the Undo (a sync ran
         // between): final there, so they come back under new ids, as from
-        // Recently deleted.
+        // Recently deleted, and a deleted program with them.
         await _repo.restoreCopy(removed, const Uuid().v4, folders: {for (final r in _routines) ?r.folder});
       }
       await _dropDeleted({for (final r in removed.routines) r['id']});

@@ -323,6 +323,30 @@ void main() {
     });
   });
 
+  testWidgets('an entry whose delete reached the account first comes back under a new id, its photo with it',
+      (tester) async {
+    await FakeClock().run(() async {
+      final app = await pumpApp(tester);
+      final photoId = await _photo(tester, app, DateTime(2026, 1, 5, 7));
+      await _seedWeights(app, [(81, DateTime(2026, 1, 5, 7))]);
+      final m = app.body.measurements.single;
+      await app.progressPhotos.linkMeasurement(m.id, photoId);
+      // Sync: the delete went up before the Undo, so it can't be forgotten.
+      app.body.forgetDelete = (_) async => false;
+      await _open(tester);
+      await tester.drag(_row(m.id), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      final back = app.body.measurements.single;
+      expect(back.id, isNot(m.id));
+      expect((back.kind, back.value, back.measuredAt), (m.kind, m.value, m.measuredAt));
+      expect(app.progressPhotos.photoForMeasurement(back.id)?.id, photoId);
+      expect(app.progressPhotos.find(photoId)!.measurementIds, [back.id]);
+      expect(_row(back.id), findsOneWidget);
+    });
+  });
+
   testWidgets('a screen reader deletes an entry with its Delete action, on the row it focuses',
       (tester) async {
     final semantics = tester.ensureSemantics();

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +10,7 @@ import 'package:workout_tracker/services/cloud/sync_engine.dart';
 import 'package:workout_tracker/services/cloud/sync_models.dart';
 import 'package:workout_tracker/services/cloud/sync_remote.dart';
 import 'package:workout_tracker/services/cloud/sync_store.dart';
+import 'package:workout_tracker/services/install_marker.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 
 import '../../support/sync_phone.dart';
@@ -182,6 +185,28 @@ void main() {
       });
     });
 
+    testWidgets("the old phone asks Pro before saying the backup moved: bought on the new one, it syncs live",
+        (tester) async {
+      await withTwoPhones(tester, (a, b, s) async {
+        // Bought on B; A's cached answer says free until it asks the store.
+        var aKnows = false;
+        a.sync.setLiveSync(() => aKnows, refresh: () async => aKnows = true);
+        b.sync.setLiveSync(() => true);
+        await syncNow(tester, b);
+        expect(b.sync.status, BackupStatus.upToDate);
+        expect(head(b)['backupDevice'], b.installId, reason: "B's upload named it");
+
+        final aNotices = <SyncNotice>[];
+        a.sync.notices.listen(aNotices.add);
+        await syncNow(tester, a);
+        await settle(tester);
+        expect(aNotices.whereType<BackupMovedNotice>(), isEmpty, reason: 'a subscriber: nothing moved');
+        expect(a.sync.liveSync, isTrue);
+        expect(a.sync.status, BackupStatus.upToDate, reason: 'it synced live at once');
+        expect(prefs.getString(SyncController.kBackupMovedSeen), isNull);
+      });
+    });
+
     testWidgets('No keeps it unsynced, its data its own, and Back up this phone still works later', (tester) async {
       await withTwoPhones(tester, (a, b, s) async {
         await drive(tester, b.sync.markBackupChoiceAsked()); // "Not now"
@@ -197,6 +222,88 @@ void main() {
         expect(remote.docs(uid(b), 'sessions').keys, containsAll([s, mine]));
         expect(await ids(b), containsAll([s, mine]));
       });
+    });
+
+    testWidgets('a routine there twice after Back up this phone is offered for removal, even past a relaunch',
+        (tester) async {
+      remote = testRemote();
+      final a = await phone('A');
+      var b = await phone('B', prefs: prefs);
+      try {
+        await a.signIn(tester);
+        await a.saveRoutine('Push', id: 'push-a');
+        await syncNow(tester, a);
+        await b.saveRoutine('Push', id: 'push-b'); // the same routine, made on B
+        await b.signIn(tester);
+        await settle(tester);
+        expect(b.sync.status, BackupStatus.otherPhone, reason: 'merged, but nothing downloaded yet');
+
+        // The app is killed and opened again before the lifter takes the backup.
+        live.removeListener(b.sync.liveSyncChanged);
+        b = await b.relaunch(prefs: prefs);
+        b.sync.setLiveSync(() => live.value);
+        live.addListener(b.sync.liveSyncChanged);
+        final notices = <SyncNotice>[];
+        b.sync.notices.listen(notices.add);
+        await settle(tester);
+        expect(b.sync.status, BackupStatus.otherPhone);
+
+        expect(await drive(tester, b.sync.backUpThisPhone()), isTrue);
+        await settle(tester);
+        expect(b.routines.routines.map((r) => r.id), containsAll(['push-a', 'push-b']), reason: 'merged now');
+        expect(notices.whereType<DuplicateRoutinesNotice>().single.count, 1);
+        expect(b.sync.offersDuplicates, isTrue);
+        expect(prefs.getString(SyncController.kCheckDuplicatesFor), isNull, reason: 'checked once');
+      } finally {
+        await close(a);
+        await close(b);
+      }
+    });
+
+    testWidgets("a phone restored from the backed-up one is asked to back up, never told it moved", (tester) async {
+      remote = testRemote();
+      var a = await phone('A', prefs: prefs);
+      try {
+        await a.signIn(tester);
+        await workout(tester, a, 'Legs on A');
+        expect(head(a)['backupDevice'], 'install-A');
+        expect(prefs.getString(SyncController.kBackedUpFor), uid(a));
+        // The AI connector adds a routine, which A downloads.
+        remote.seed(uid(a), 'routines', 'from-ai', {'name': 'Legs', 'createdAt': 1, 'items': const [],
+            'updatedAt': DateTime.now().millisecondsSinceEpoch, 'deviceId': 'mcp', 'deleted': false});
+        remote.seedHead(uid(a), {...head(a), 'lastWriteAt': remote.nowMicros, 'lastWriteDevice': 'mcp'});
+        await syncNow(tester, a);
+        expect(a.routines.find('from-ai'), isNotNull);
+
+        // Device transfer: the database and the preferences arrive on a new
+        // phone; its install id and marker don't.
+        await a.engine.installIds.write('install-A2');
+        final marker = Directory.systemTemp.createTempSync('wt_marker');
+        addTearDown(() => marker.deleteSync(recursive: true));
+        expect(await tester.runAsync(() => InstallMarker.resetIfNewInstall(prefs, marker)), isTrue);
+        live.removeListener(a.sync.liveSyncChanged);
+        a = await a.relaunch(prefs: prefs);
+        a.sync.setLiveSync(() => live.value);
+        live.addListener(a.sync.liveSyncChanged);
+        final notices = <SyncNotice>[];
+        a.sync.notices.listen(notices.add);
+        await settle(tester);
+
+        expect(a.installId, 'install-A2');
+        expect(a.sync.status, BackupStatus.otherPhone, reason: 'the account still backs up the old phone');
+        expect(a.sync.backupMovedAway, isFalse, reason: 'nothing moved');
+        expect(notices.whereType<BackupMovedNotice>(), isEmpty);
+        expect(a.sync.backupChoiceDue, isTrue, reason: 'asked, as a phone that never backed up');
+
+        expect(await drive(tester, a.sync.backUpThisPhone()), isTrue);
+        await settle(tester);
+        expect(a.sync.status, BackupStatus.upToDate);
+        expect(head(a)['backupDevice'], 'install-A2');
+        final later = await workout(tester, a, 'Push on the new phone');
+        expect(remote.docs(uid(a), 'sessions').keys, contains(later));
+      } finally {
+        await close(a);
+      }
     });
 
     testWidgets('offline: nothing is asked until the account answers, and taking the backup changes nothing',

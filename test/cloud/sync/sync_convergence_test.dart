@@ -409,6 +409,29 @@ void main() {
       expectConverged([a, c]);
     });
 
+    test("a free phone restored from the backed-up one hasn't synced here: it reads the account afresh", () async {
+      final a = await guest('A');
+      await a.signIn();
+      a.account = SyncAccount(uid: uid, consent: consent, liveSync: false);
+      await a.logSet(await a.startSession());
+      expect((await a.sync()).outcome, SyncOutcome.synced);
+      expect(remote.headData(uid)!['backupDevice'], 'install-A');
+      // The AI connector adds a routine, which A downloads.
+      remote.seed(uid, 'routines', 'from-ai', {'name': 'Legs', 'createdAt': 1, 'items': const [],
+          'updatedAt': clock.now().millisecondsSinceEpoch, 'deviceId': 'mcp', 'deleted': false});
+      remote.seedHead(uid, {...remote.headData(uid)!, 'lastWriteAt': remote.nowMicros, 'lastWriteDevice': 'mcp'});
+      expect((await a.sync()).outcome, SyncOutcome.synced);
+      expect(a.store.state.cursors, isNotEmpty, reason: 'A has synced with the account');
+      final c = Device('C', remote: remote, clock: clock, store: a.store.cloneDatabase(clock: clock.now));
+      c.account = SyncAccount(uid: uid, consent: consent, liveSync: false);
+      final report = await c.sync();
+      expect(report.deviceIdChanged, isTrue);
+      expect(report.outcome, SyncOutcome.otherPhoneBacksUp, reason: 'the account still backs up A');
+      expect(report.backedUpHereBefore, isFalse, reason: 'a new phone: asked, not told the backup moved');
+      expect(c.store.state.cursors, isEmpty, reason: 'the next download is a whole one, as after a restore');
+      expect(c.store.state.lastPulledHeadMicros, isNull);
+    });
+
     test('two phones restored from one backup get different ids', () async {
       final a = await guest('A');
       await a.signIn();

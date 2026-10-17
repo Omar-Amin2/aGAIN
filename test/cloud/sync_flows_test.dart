@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -37,6 +38,12 @@ Future<void> _seedFinished(Database db) async {
   await repo.insertSession(WorkoutSession(id: 'done', date: _start, durationSeconds: 0, name: 'Push'));
   await repo.insertSet(_set('done-1', 'done'));
   await repo.finishSession('done', 3600, _start.add(const Duration(hours: 1)));
+}
+
+/// A finished workout with two sets, so deleting one leaves the workout.
+Future<void> _seedTwoSets(Database db) async {
+  await _seedFinished(db);
+  await SessionRepository(db).insertSet(_set('done-2', 'done', number: 2));
 }
 
 SetEntry _set(String id, String session, {int number = 1}) => SetEntry(
@@ -332,6 +339,140 @@ void main() {
       await syncHere(tester, app);
       expect(app.routines.find('push'), isNotNull);
       expect(app.remote.doc('uid-1', 'routines', 'push')?['deleted'], isFalse);
+    });
+
+    // A program's Undo after its delete went up: the program comes back as
+    // a new one, its day with it (kept, or deleted with it), here and on
+    // another phone.
+    Future<void> programUndoneAfterSync(WidgetTester tester, {required bool withRoutines}) async {
+      final app = await synced(tester);
+      final program = await app.routines.createProgram('My plan', ['push']);
+      await syncHere(tester, app);
+      final removed = await app.routines.deleteProgram(program.id, withRoutines: withRoutines);
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'programs', program.id)?['deleted'], isTrue, reason: 'the delete went up');
+      await app.routines.restore(removed);
+      await tester.pumpAndSettle();
+      final copy = app.routines.programs.single;
+      expect(copy.id, isNot(program.id), reason: 'a delete in the account is final');
+      expect(copy.name, 'My plan');
+      expect(copy.isActive, isTrue);
+      expect(app.routines.routinesIn(copy.id).map((r) => r.name), ['Push']);
+      await syncHere(tester, app);
+      await syncHere(tester, app);
+      expect(app.routines.programs.map((p) => p.id), [copy.id], reason: 'the next syncs kept it');
+      expect(app.routines.routinesIn(copy.id).map((r) => r.name), ['Push']);
+      expect(app.remote.doc('uid-1', 'programs', copy.id)?['deleted'], isFalse);
+      final other = await SyncPhone.open('B', remote: app.remote);
+      try {
+        await other.signIn(tester);
+        await drive(tester, other.sync.syncNow());
+        await SyncPhone.settle(tester);
+        expect(other.routines.programs.map((p) => p.name), ['My plan']);
+        expect(other.routines.routinesIn(copy.id).map((r) => r.name), ['Push']);
+      } finally {
+        await other.close();
+      }
+    }
+
+    testWidgets("a program's Undo after its delete reached the account: back as a new program with its days",
+        (tester) async {
+      await programUndoneAfterSync(tester, withRoutines: false);
+    });
+
+    testWidgets("a program deleted with its routines, undone after a sync: both back under new ids", (tester) async {
+      await programUndoneAfterSync(tester, withRoutines: true);
+    });
+
+    testWidgets("a program's last day undone after its delete reached the account: back in it, running again",
+        (tester) async {
+      final app = await synced(tester);
+      final program = await app.routines.createProgram('My plan', ['push']);
+      await syncHere(tester, app);
+      final removed = await app.routines.delete('push');
+      expect(app.routines.findProgram(program.id)?.isActive, isFalse, reason: 'left with no day, it ended');
+      await syncHere(tester, app);
+      await app.routines.restore(removed);
+      await tester.pumpAndSettle();
+      final day = app.routines.routines.single;
+      expect(day.id, isNot('push'));
+      expect(day.programId, program.id);
+      expect(app.routines.findProgram(program.id)?.isActive, isTrue);
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'programs', program.id)?['archivedAt'], isNull);
+      expect(app.remote.doc('uid-1', 'routines', day.id)?['programId'], program.id);
+    });
+  });
+
+  // A set deleted (History's, the workout's) or a measurement, and its Undo
+  // tapped, stays as a routine does: the next push doesn't send the delete
+  // after all, and one sent already leaves it back under a new id.
+  group("a deleted set's or measurement's Undo wins", () {
+    Future<AppHarness> synced(WidgetTester tester, {bool bodyData = false}) async {
+      final app = await pumpApp(tester, seed: _seedTwoSets);
+      await app.account.recordConsent(bodyData: bodyData);
+      app.auth.addAccount(email: syncEmail, password: syncPassword);
+      app.auth.signInAs(syncEmail);
+      await tester.pumpAndSettle();
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'sets', 'done-2')?['deleted'], isFalse);
+      return app;
+    }
+
+    Future<List<String>> stored(AppHarness app) async =>
+        [for (final s in await app.sessions.getSetsForSession('done')) s.id];
+
+    testWidgets('a set undone before any sync: back as it was, here and in the account', (tester) async {
+      final app = await synced(tester);
+      final removed = await app.history.deleteSet(app.history.setsFor('done').last);
+      await app.history.restoreSet(removed);
+      await syncHere(tester, app);
+      await syncHere(tester, app);
+      expect(await stored(app), ['done-1', 'done-2'], reason: 'the next sync kept it');
+      expect(app.remote.doc('uid-1', 'sets', 'done-2')?['deleted'], isFalse);
+    });
+
+    testWidgets('a set undone after its delete reached the account: back under a new id', (tester) async {
+      final app = await synced(tester);
+      final removed = await app.history.deleteSet(app.history.setsFor('done').last);
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'sets', 'done-2')?['deleted'], isTrue, reason: 'the delete went up');
+      await app.history.restoreSet(removed);
+      await syncHere(tester, app);
+      await syncHere(tester, app);
+      final ids = await stored(app);
+      expect(ids, hasLength(2), reason: 'the next sync kept it');
+      expect(ids, isNot(contains('done-2')), reason: 'a delete in the account is final');
+      expect(app.history.setsFor('done').map((s) => s.id), ids);
+      expect(app.remote.doc('uid-1', 'sets', ids.last)?['deleted'], isFalse);
+      expect(app.remote.doc('uid-1', 'sets', ids.last)?['setNumber'], 2);
+    });
+
+    testWidgets("a measurement undone before any sync stays, body data shared or not", (tester) async {
+      final app = await synced(tester);
+      final m = await app.body.add(kind: MeasurementKind.weight, value: 80, measuredAt: DateTime.now());
+      await syncHere(tester, app);
+      await app.body.delete(m.id);
+      await app.body.restore(m);
+      await syncHere(tester, app);
+      await app.body.load();
+      expect(app.body.measurements.map((e) => e.id), [m.id]);
+    });
+
+    testWidgets('a measurement undone after its delete reached the account: back under a new id', (tester) async {
+      final app = await synced(tester, bodyData: true);
+      final m = await app.body.add(kind: MeasurementKind.weight, value: 80, measuredAt: DateTime.now());
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'measurements', m.id)?['deleted'], isFalse);
+      await app.body.delete(m.id);
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'measurements', m.id)?['deleted'], isTrue);
+      final back = await app.body.restore(m);
+      await syncHere(tester, app);
+      await app.body.load();
+      expect(back.id, isNot(m.id));
+      expect(app.body.measurements.map((e) => (e.id, e.value)), [(back.id, 80.0)]);
+      expect(app.remote.doc('uid-1', 'measurements', back.id)?['deleted'], isFalse);
     });
   });
 

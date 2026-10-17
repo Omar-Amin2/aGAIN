@@ -169,12 +169,25 @@ class BodyStore extends ChangeNotifier {
 
   /// Puts back a measurement [delete] returned (Undo), with its id, so a
   /// progress photo linked to it is linked again. Nothing happens when it
-  /// is already there (a second Undo).
-  Future<void> restore(BodyMeasurement m) async {
-    if (await _repo.find(m.id) != null) return;
-    await _repo.insert(m);
+  /// is already there (a second Undo). Signed in, the Undo wins over its
+  /// own delete ([forgetDelete]); one already in the account comes back
+  /// under a new id. Returns it as written.
+  Future<BodyMeasurement> restore(BodyMeasurement m) async {
+    if (await _repo.find(m.id) != null) return m;
+    final asWas = await forgetDelete?.call(m) ?? true;
+    final back = asWas
+        ? m
+        : BodyMeasurement(id: const Uuid().v4(), kind: m.kind, value: m.value, measuredAt: m.measuredAt, note: m.note);
+    await _repo.insert(back);
     await load();
+    return back;
   }
+
+  /// Set by sync (`SyncController`): before [restore] puts a measurement
+  /// back, forgets its delete if it never left this phone, which the next
+  /// push would otherwise send, taking it away again. False when it reached
+  /// the account already (`SyncEngine.forgetUnsentDeletes`).
+  Future<bool> Function(BodyMeasurement m)? forgetDelete;
 
   static String? _clean(String? note) {
     final t = note?.trim();

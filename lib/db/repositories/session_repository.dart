@@ -1,6 +1,7 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../models/exercise.dart';
 import '../../models/set_entry.dart';
@@ -361,11 +362,31 @@ class SessionRepository {
     });
   }
 
-  /// Puts back entries [deleteSets] removed (Undo in the workout), with
-  /// their ids, types, ratings and log times, after moving [renumbered]
-  /// to their new set numbers, in one transaction. Unlike [insertSet] it
-  /// leaves `last_active_at` alone: putting a set back isn't activity.
-  Future<void> restoreSets(List<SetEntry> entries, List<SetEntry> renumbered) {
+  /// Puts back entries [deleteSets] removed (Undo in the workout and in
+  /// History), with their ids, types, ratings and log times, after moving
+  /// [renumbered] to their new set numbers, in one transaction. Unlike
+  /// [insertSet] it leaves `last_active_at` alone: putting a set back isn't
+  /// activity. Signed in, under the ids [restoreIds] gives them. Returns the
+  /// entries as written.
+  Future<List<SetEntry>> restoreSets(List<SetEntry> entries, List<SetEntry> renumbered) async {
+    final back = await restoreIds(entries);
+    await putBackSets(back, renumbered);
+    return back;
+  }
+
+  /// [entries], deleted by [deleteSets], under the ids they go back with.
+  /// Signed in, the Undo wins over its own delete ([forgetDeletes]); when
+  /// that delete reached the account already, final there, they come back
+  /// under new ids (sets are append-only). Waits for a sync under way. The
+  /// live workout asks this before it shows them again, so what is done to
+  /// them next names them as the database does.
+  Future<List<SetEntry>> restoreIds(List<SetEntry> entries) async {
+    final asWere = entries.isEmpty || (await forgetDeletes?.call([for (final e in entries) e.id]) ?? true);
+    return asWere ? entries : [for (final e in entries) e.copyWith(id: const Uuid().v4())];
+  }
+
+  /// The write of [restoreSets], for entries [restoreIds] has named.
+  Future<void> putBackSets(List<SetEntry> entries, List<SetEntry> renumbered) {
     return _db.transaction((txn) async {
       for (final s in renumbered) {
         await txn.update(
@@ -380,6 +401,12 @@ class SessionRepository {
       }
     });
   }
+
+  /// Set by sync (`SyncController`): before sets are written back
+  /// ([restoreIds]), forgets their deletes that never left this phone,
+  /// which the next push would otherwise send, deleting them again. False
+  /// when one reached the account already (`SyncEngine.forgetUnsentDeletes`).
+  Future<bool> Function(List<String> setIds)? forgetDeletes;
 
   /// The sets of each exercise in [exerciseIds] from the [maxSessions] most
   /// recent finished, non-deleted workouts that include it: "last time"

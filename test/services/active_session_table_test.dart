@@ -308,6 +308,177 @@ void main() {
       expect(c.lastLogged!.entry.id, squat.entryFor(row(2))!.id);
     });
 
+    test('a set whose delete reached the account comes back under a new id, here as in the database', () async {
+      final c = await start();
+      final squat = c.exercises.single;
+      await logRow(c, squat, 1);
+      await logRow(c, squat, 2);
+      final second = squat.entryFor(row(2))!;
+      final removed = c.removeSet(squat, 1)!;
+      expect(await removed.saved, isNull);
+      // Sync: the delete went up before the Undo, so it can't be forgotten.
+      repo.forgetDeletes = (ids) async => false;
+
+      expect(await c.restoreSet(removed), isNull);
+      final back = squat.entryFor(row(1))!;
+      expect(back.id, isNot(removed.entries.single.id));
+      expect([for (final s in await repo.getAllSets()) (s.id, s.setNumber)], [(back.id, 1), (second.id, 2)]);
+      expect(c.lastLogged!.entry.id, second.id, reason: 'the set put back is still not the one logged last');
+
+      // The table and the database name it alike: deleting it again deletes it.
+      expect(await c.removeSet(squat, 1)!.saved, isNull);
+      expect([for (final s in await repo.getAllSets()) s.id], [second.id]);
+    });
+
+    // Undo while a sync is under way (it may be sending the delete): the
+    // set shows again only once sync has said under which id, and what is
+    // done to it while it is being written reaches its row.
+    group('while a sync runs', () {
+      late ActiveSessionController c;
+      late SessionExercise squat;
+      late RemovedSet removed;
+      late Completer<bool> sync;
+
+      Future<Future<String?>> undoDuringSync() async {
+        c = await start();
+        squat = c.exercises.single;
+        await logRow(c, squat, 1);
+        await logRow(c, squat, 2);
+        removed = c.removeSet(squat, 1)!;
+        expect(await removed.saved, isNull);
+        sync = Completer<bool>();
+        repo.forgetDeletes = (ids) => sync.future;
+        repo.restoreGate = Completer<void>();
+        final undo = c.restoreSet(removed);
+        await pumpEventQueue();
+        expect(squat.sets, hasLength(1), reason: 'not back before its id is known');
+        return undo;
+      }
+
+      Future<void> expectStoredAsShown() async {
+        List<(String, int, int, double?)> rows(Iterable<SetEntry> sets) =>
+            [for (final s in sets) (s.id, s.setNumber, s.actualReps, s.rpe)]..sort((a, b) => a.$2.compareTo(b.$2));
+        expect(rows(await repo.getAllSets()), rows(squat.sets));
+      }
+
+      for (final reached in [false, true]) {
+        final how = reached ? 'its delete in the account: back under a new id' : 'its delete unsent: back as it was';
+        test('$how, rated while it is written', () async {
+          final undo = await undoDuringSync();
+          sync.complete(!reached);
+          await pumpEventQueue();
+          final back = squat.entryFor(row(1))!;
+          expect(back.id == removed.entries.single.id, !reached);
+          // Being written: the rating waits for its row.
+          final rated = c.rateEntry(squat, back.id, rpe: 8);
+          await pumpEventQueue();
+          repo.restoreGate!.complete();
+          expect(await undo, isNull);
+          expect(await rated, isNull);
+          expect(squat.entryFor(row(1))!.rpe, 8);
+          await expectStoredAsShown();
+        });
+      }
+
+      test('its delete in the account: corrected while it is written, the change reaches its row', () async {
+        final undo = await undoDuringSync();
+        sync.complete(false);
+        await pumpEventQueue();
+        final corrected = c.correctSet(squat, squat.entryFor(row(1))!.id, reps: 8);
+        await pumpEventQueue();
+        repo.restoreGate!.complete();
+        expect(await undo, isNull);
+        expect(await corrected, isNull);
+        expect(squat.entryFor(row(1))!.actualReps, 8);
+        await expectStoredAsShown();
+      });
+
+      test('its delete in the account: deleted again, it leaves no copy behind', () async {
+        final undo = await undoDuringSync();
+        sync.complete(false);
+        await pumpEventQueue();
+        expect(squat.sets, hasLength(2));
+        final again = c.removeSet(squat, 1)!;
+        await pumpEventQueue();
+        repo.restoreGate!.complete();
+        expect(await undo, isNull);
+        expect(await again.saved, isNull);
+        expect(squat.sets, hasLength(1));
+        await expectStoredAsShown();
+      });
+
+      // The exercise taken out meanwhile, and that made real before the sync
+      // ends (its snackbar gone, the workout minimised): the delete waits for
+      // the set to be written, and takes it too, even when it was the only one.
+      for (final reached in [false, true]) {
+        for (final logged in [2, 1]) {
+          final how = reached ? 'its delete in the account' : 'its delete unsent';
+          test('$how: the exercise taken out with $logged logged leaves none of its sets', () async {
+            c = await start(items: const [squatItem, curlItem]);
+            squat = c.exercises.first;
+            for (var n = 1; n <= logged; n++) {
+              await logRow(c, squat, n);
+            }
+            await logRow(c, c.exercises.last, 1);
+            removed = c.removeSet(squat, 1)!;
+            expect(await removed.saved, isNull);
+            sync = Completer<bool>();
+            repo.forgetDeletes = (ids) => sync.future;
+            final undo = c.restoreSet(removed);
+            await pumpEventQueue();
+            final commit = c.commitRemoval(c.takeOutExercise(squat)!);
+            await pumpEventQueue();
+            sync.complete(!reached);
+            expect(await undo, isNull);
+            expect(await commit, isNull);
+            expect(c.exercises.contains(squat), isFalse);
+            Future<List<String>> squatRows() async =>
+                [for (final s in await repo.getAllSets()) if (s.exerciseId == squatItem.exerciseId) s.id];
+            expect(await squatRows(), isEmpty, reason: 'taken out: none of its sets stays');
+            expect(await c.finish(), isTrue);
+            expect(await squatRows(), isEmpty, reason: 'the workout saved without them');
+          });
+        }
+      }
+
+      // A second set deleted and undone meanwhile, its Undo still waiting for
+      // its delete (queued behind the first Undo) when the exercise goes for
+      // good: there is nothing to put it back in, so it writes nothing, quietly.
+      for (final reached in [false, true]) {
+        final how = reached ? 'its delete in the account' : 'its delete unsent';
+        test('$how: a second Undo still waiting when the exercise goes for good writes nothing', () async {
+          c = await start(items: const [squatItem, curlItem]);
+          squat = c.exercises.first;
+          for (var n = 1; n <= 3; n++) {
+            await logRow(c, squat, n);
+          }
+          await logRow(c, c.exercises.last, 1);
+          removed = c.removeSet(squat, 1)!;
+          expect(await removed.saved, isNull);
+          sync = Completer<bool>();
+          repo.forgetDeletes = (ids) => sync.future;
+          final undo = c.restoreSet(removed);
+          await pumpEventQueue();
+          final second = c.removeSet(squat, 1)!;
+          final undoSecond = c.restoreSet(second);
+          await pumpEventQueue();
+          final commit = c.commitRemoval(c.takeOutExercise(squat)!);
+          await pumpEventQueue();
+          sync.complete(!reached);
+          expect(await undo, isNull);
+          expect(await undoSecond, isNull, reason: 'no message: the lifter took the exercise out after it');
+          expect(await commit, isNull);
+          expect(c.exercises.contains(squat), isFalse);
+          Future<List<String>> squatRows() async =>
+              [for (final s in await repo.getAllSets()) if (s.exerciseId == squatItem.exerciseId) s.id];
+          expect(await squatRows(), isEmpty, reason: 'taken out: none of its sets stays');
+          expect(await c.finish(), isTrue);
+          expect(await squatRows(), isEmpty, reason: 'the workout saved without them');
+          expect(squat.sets, hasLength(2), reason: 'the second set not put back in it');
+        });
+      }
+    });
+
     test('a failed delete puts the set back and says so', () async {
       final c = await start();
       final squat = c.exercises.single;

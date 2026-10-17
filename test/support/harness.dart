@@ -414,6 +414,9 @@ class FlakySessionRepository extends SessionRepository {
   /// When set, finishing the session waits for it before writing.
   Completer<void>? finishGate;
 
+  /// When set, putting sets back (Undo) waits for it before writing.
+  Completer<void>? restoreGate;
+
   @override
   Future<void> insertSet(SetEntry e) async {
     await insertGate?.future;
@@ -447,9 +450,10 @@ class FlakySessionRepository extends SessionRepository {
   }
 
   @override
-  Future<void> restoreSets(List<SetEntry> entries, List<SetEntry> renumbered) async {
+  Future<void> putBackSets(List<SetEntry> entries, List<SetEntry> renumbered) async {
+    await restoreGate?.future;
     if (failRestore) throw StateError('restore failed (test)');
-    return super.restoreSets(entries, renumbered);
+    return super.putBackSets(entries, renumbered);
   }
 
   @override
@@ -920,6 +924,7 @@ Future<AppHarness> pumpApp(
     routines: routines,
     history: history,
     goals: goals,
+    body: body,
     installId: installId,
     network: network,
     prefs: sharedPrefs,

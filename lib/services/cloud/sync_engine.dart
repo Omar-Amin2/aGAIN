@@ -1179,10 +1179,13 @@ class SyncEngine {
   // ---- plumbing ----------------------------------------------------------------
 
   /// E9: the install id lives outside the database; a database restored from
-  /// another install takes this install's id. The outbox and cursors stay:
-  /// re-sending a change is harmless (the newer copy wins, tombstones are
-  /// final), while dropping the outbox would lose changes the old phone
-  /// never uploaded. The next sync reads the head again.
+  /// another install takes this install's id. The outbox stays: re-sending a
+  /// change is harmless (the newer copy wins, tombstones are final), while
+  /// dropping the outbox would lose changes the old phone never uploaded.
+  /// The pull starts over, as after a restore ([adoptLocalDataset]): this
+  /// install hasn't synced with the account yet, so where the account backs
+  /// up the old phone it is asked whether to take the backup, rather than
+  /// told the backup moved away from it ([SyncReport.backedUpHereBefore]).
   Future<bool> _ensureDeviceId() async {
     var install = await installIds.read();
     if (install == null || install.isEmpty) {
@@ -1195,7 +1198,7 @@ class SyncEngine {
       if (s.deviceId == id) return false;
       await t.setDeviceId(id);
       if (s.deviceId == null) return false;
-      await t.setLastPulledHead(null);
+      await t.resetPullState();
       await t.clearRetries();
       return true;
     });

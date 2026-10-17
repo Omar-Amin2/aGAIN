@@ -294,3 +294,66 @@ class SyncPhone {
     if (_photos.existsSync()) _photos.deleteSync(recursive: true);
   }
 }
+
+/// The app on [SyncPhone] killed and opened again: its database, install
+/// id store, sign-in and [prefs] stay, while the account and sync
+/// controllers start afresh, so whatever they kept only in memory is gone.
+/// The install id is read again, as `main` does. Close the phone it returns,
+/// not this one.
+extension SyncPhoneRelaunch on SyncPhone {
+  Future<SyncPhone> relaunch({SharedPreferences? prefs}) async {
+    sync.dispose();
+    account.dispose();
+    await network.dispose();
+    final id = await SyncController.prepareInstall(engine) ?? installId;
+    DateTime now() => clock.now();
+    late final SyncController again;
+    final signedIn = AccountController(
+      auth: auth,
+      cloudReady: () async => true,
+      eraser: FirestoreDataEraser(documents: remote),
+      prefs: prefs,
+      clock: now,
+      stopSync: engine.detach,
+      eraseLocalData: () async {
+        await engine.detach(eraseLocal: true);
+        await again.reloadAll();
+      },
+    );
+    final online = ManualNetworkWatch();
+    again = SyncController(
+      engine: engine,
+      account: signedIn,
+      sessions: sessions,
+      library: library,
+      routines: routines,
+      history: history,
+      goals: goals,
+      installId: id,
+      network: online,
+      prefs: prefs,
+      now: now,
+      bodyDataOnPhone: () => SqliteSyncStore.hasBodyData(db),
+    );
+    await signedIn.start();
+    again.start();
+    return SyncPhone._(
+      name: name,
+      helper: helper,
+      remote: remote,
+      auth: auth,
+      account: signedIn,
+      engine: engine,
+      sync: again,
+      network: online,
+      sessions: sessions,
+      routineRepo: routineRepo,
+      library: library,
+      routines: routines,
+      history: history,
+      goals: goals,
+      installId: id,
+      photos: _photos,
+    );
+  }
+}
