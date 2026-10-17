@@ -2931,10 +2931,14 @@ class ActiveSessionController extends ChangeNotifier {
   Future<String?> commitRemoval(RemovedExercise removed) async {
     if (!_removals.remove(removed)) return null;
     final e = removed.exercise;
-    final ids = [for (final s in e.sets) s.id];
-    if (ids.isEmpty) return null;
     try {
-      await _track(() => _repo.deleteSets(ids, const []));
+      await _track(() async {
+        // Its sets once the writes before have run, not now: a set's Undo
+        // still waiting (on a sync, [restoreSet]) writes its row first, and
+        // it may be the only set there is.
+        final ids = [for (final s in e.sets) s.id];
+        if (ids.isNotEmpty) await _repo.deleteSets(ids, const []);
+      });
       return null;
     } catch (_) {
       if (_disposed || _closed) return tr('Couldn\'t remove {0}.', [e.exercise.name]);

@@ -406,6 +406,40 @@ void main() {
         expect(squat.sets, hasLength(1));
         await expectStoredAsShown();
       });
+
+      // The exercise taken out meanwhile, and that made real before the sync
+      // ends (its snackbar gone, the workout minimised): the delete waits for
+      // the set to be written, and takes it too, even when it was the only one.
+      for (final reached in [false, true]) {
+        for (final logged in [2, 1]) {
+          final how = reached ? 'its delete in the account' : 'its delete unsent';
+          test('$how: the exercise taken out with $logged logged leaves none of its sets', () async {
+            c = await start(items: const [squatItem, curlItem]);
+            squat = c.exercises.first;
+            for (var n = 1; n <= logged; n++) {
+              await logRow(c, squat, n);
+            }
+            await logRow(c, c.exercises.last, 1);
+            removed = c.removeSet(squat, 1)!;
+            expect(await removed.saved, isNull);
+            sync = Completer<bool>();
+            repo.forgetDeletes = (ids) => sync.future;
+            final undo = c.restoreSet(removed);
+            await pumpEventQueue();
+            final commit = c.commitRemoval(c.takeOutExercise(squat)!);
+            await pumpEventQueue();
+            sync.complete(!reached);
+            expect(await undo, isNull);
+            expect(await commit, isNull);
+            expect(c.exercises.contains(squat), isFalse);
+            Future<List<String>> squatRows() async =>
+                [for (final s in await repo.getAllSets()) if (s.exerciseId == squatItem.exerciseId) s.id];
+            expect(await squatRows(), isEmpty, reason: 'taken out: none of its sets stays');
+            expect(await c.finish(), isTrue);
+            expect(await squatRows(), isEmpty, reason: 'the workout saved without them');
+          });
+        }
+      }
     });
 
     test('a failed delete puts the set back and says so', () async {
