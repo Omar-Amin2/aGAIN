@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:workout_tracker/services/cloud/auth_service.dart';
+import 'package:workout_tracker/services/cloud/backup_phone.dart';
 import 'package:workout_tracker/services/cloud/cloud_consent.dart';
 import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/cloud/firebase_auth_service.dart';
+import 'package:workout_tracker/services/cloud/firestore_sync_remote.dart';
 
 void main() {
   group('Firebase error codes', () {
@@ -113,6 +115,16 @@ void main() {
       // Each typed in the rules.
       for (final key in allowed) {
         expect(rules, contains(RegExp("opt(Int|IntOrNull)\\(data\\.consent, '$key'\\)")), reason: key);
+      }
+    });
+
+    test("account deletion erases the account's list of phones too, and the head's backed-up phone is typed", () {
+      expect(FirestoreDataEraser.registryCollections, [FirestoreSyncFormat.devicesCollection]);
+      for (final c in FirestoreDataEraser.registryCollections) {
+        expect(rules, contains('match /users/{userId}/$c/{deviceId}'), reason: c);
+      }
+      for (final key in BackupPhone.headFields) {
+        expect(rules, contains(RegExp("opt(String|Int)\\(data, '$key'")), reason: key);
       }
     });
   });

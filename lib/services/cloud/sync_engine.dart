@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import 'backup_phone.dart';
 import 'cloud_consent.dart';
 import 'sync_models.dart';
 import 'sync_remote.dart';
@@ -53,6 +54,15 @@ class AttachResult {
 /// - **A record whose parent hasn't arrived waits** ("parked") instead of
 ///   failing the page; one whose parent was deleted goes too.
 ///
+/// **One backed-up phone** without live sync ([SyncAccount.liveSync]: a
+/// free account once Pro is on sale; `backup_phone.dart`): every run reads
+/// `users/{uid}` first, and a phone the account doesn't back up stops there
+/// ([SyncOutcome.otherPhoneBacksUp]) with nothing downloaded or uploaded;
+/// its data and its queue stay. The first phone to sync names itself the
+/// backed-up one; another becomes it only by [claimBackup]. With live sync
+/// every phone syncs, and each upload names its phone, so the head follows
+/// the phone used last.
+///
 /// Every operation runs one at a time. [detach] cancels a running sync at
 /// its next step before it clears the account.
 class SyncEngine {
@@ -65,9 +75,11 @@ class SyncEngine {
     this.appVersion,
     Future<void> Function()? yieldToUi,
     String Function()? newInstallId,
+    Future<SyncDevice> Function()? describeDevice,
   }) : _clock = clock ?? DateTime.now,
        _yield = yieldToUi ?? (() => Future<void>.delayed(Duration.zero)),
-       _newInstallId = newInstallId ?? (() => const Uuid().v4().replaceAll('-', ''));
+       _newInstallId = newInstallId ?? (() => const Uuid().v4().replaceAll('-', '')),
+       _describeDevice = describeDevice;
 
   final SyncStore store;
   final SyncRemote remote;
@@ -80,6 +92,14 @@ class SyncEngine {
   final DateTime Function() _clock;
   final Future<void> Function() _yield;
   final String Function() _newInstallId;
+
+  /// This phone for the account's registry and the backed-up phone's name
+  /// (`describeThisPhone` in the app); null writes no registry entry.
+  final Future<SyncDevice> Function()? _describeDevice;
+  Future<SyncDevice?>? _device;
+
+  /// When this engine last wrote its registry entry, per account (ms).
+  final _registeredAt = <String, int>{};
 
   Future<void> _tail = Future<void>.value();
   int _epoch = 0;
@@ -261,6 +281,25 @@ class SyncEngine {
     return _exclusive(() async {});
   }
 
+  /// Makes this phone the account's backed-up phone ("Back up this phone"),
+  /// for a phone that [syncOnce] stopped with [SyncOutcome.otherPhoneBacksUp].
+  /// The next [syncOnce] then downloads the account (the restore) and
+  /// uploads what waited here; the phone that backed up before stops at its
+  /// next sync. Nothing is deleted anywhere. Throws [SyncRemoteException]
+  /// (for example offline), and then nothing changed.
+  Future<void> claimBackup(String uid) => _exclusive(() async {
+    await _ensureDeviceId();
+    final deviceId = (await store.transaction((t) => t.state())).deviceId!;
+    final name = (await _thisDevice())?.name ?? '';
+    await _timed(remote.setBackupPhone(uid, BackupPhone(deviceId: deviceId, name: name, movedAtMs: _nowMs)));
+    // Seen now, in the registry too.
+    _registeredAt.remove(uid);
+  });
+
+  /// The account's phones (`users/{uid}/devices`), for Back up & sync.
+  /// Throws [SyncRemoteException].
+  Future<List<AccountPhone>> accountPhones(String uid) => _timed(remote.devices(uid));
+
   /// Checks this install's id against the database's (critic E9). [syncOnce]
   /// does this itself; call it at startup to fix the id before the app
   /// starts or prunes sessions. Returns whether the id changed.
@@ -303,6 +342,7 @@ class SyncEngine {
       );
       if (direction != SyncDirection.pushOnly) await _pull(ctx);
       if (direction != SyncDirection.pullOnly) await _push(ctx, ignoreBackoff: ignoreBackoff);
+      if (ctx.claimAlone && ctx.claim != null) await _commitClaimOnly(ctx);
       _failures = 0;
       final outcome = r.outcome ?? SyncOutcome.synced;
       return await _finish(
@@ -735,13 +775,102 @@ class SyncEngine {
     // writes the agreement) or was just erased or deleted, and an idle
     // phone mustn't bring it back.
     ctx.headConsentStale = head != null && head.consent != AccountConsent.given(ctx.consent);
+    // Not into a missing head either (as above).
+    if (head != null) await _registerIfDue(ctx);
+    await _settleBackupPhone(ctx, head);
     return head;
+  }
+
+  /// One backed-up phone (`backup_phone.dart`). The head names it; an
+  /// account from before the registry names none, and then the phone that
+  /// uploaded last is it (not the AI connector, which writes too). Without
+  /// live sync, a run on another phone stops here. Otherwise this phone is
+  /// named the backed-up one: with its next upload, and, when no phone is
+  /// named yet or live sync is off, on its own at the end of the run.
+  Future<void> _settleBackupPhone(_Ctx ctx, RemoteHead? head) async {
+    final named = head?.backupPhone;
+    final lastWriter = head?.lastWriteDevice;
+    final holder = named?.deviceId ?? (nonPhoneWriters.contains(lastWriter) ? null : lastWriter);
+    if (holder != null && holder != ctx.deviceId && !ctx.account.liveSync) {
+      ctx.report.backupPhone = named ?? BackupPhone(deviceId: holder);
+      final s = await store.transaction((t) => t.state());
+      ctx.report.backedUpHereBefore = s.lastPulledHeadMicros != null || s.cursors.isNotEmpty;
+      throw const _Stop(SyncOutcome.otherPhoneBacksUp);
+    }
+    final mine = named?.deviceId == ctx.deviceId;
+    final name = (await _thisDevice())?.name ?? (mine ? named!.name : '');
+    if (mine && named!.name == name) {
+      ctx.report.backupPhone = named;
+      return;
+    }
+    ctx.report.backupPhone = named ?? (holder == null ? null : BackupPhone(deviceId: holder));
+    ctx.claim = BackupPhone(
+      deviceId: ctx.deviceId,
+      name: name,
+      movedAtMs: mine ? named!.movedAtMs ?? _nowMs : _nowMs,
+    );
+    // A missing head is written by the first upload, never on its own.
+    ctx.claimAlone = head != null && (holder == null || !ctx.account.liveSync);
+  }
+
+  /// Names this phone the backed-up one in `users/{uid}`, with no document
+  /// to carry it. Like [_commitHeadOnly], `lastWriteAt` stays.
+  Future<void> _commitClaimOnly(_Ctx ctx) async {
+    _checkCancelled(ctx);
+    final now = _nowMs;
+    if (await _budgetLeft(now) < 1) return;
+    await _timed(remote.setBackupPhone(ctx.account.uid, ctx.claim!));
+    _claimed(ctx);
+    await store.transaction((t) => _spend(t, 1, now));
+  }
+
+  /// The run's claim went up (with a push or on its own).
+  void _claimed(_Ctx ctx) {
+    final claim = ctx.claim;
+    if (claim == null) return;
+    ctx.report.backupPhone = claim;
+    ctx.claim = null;
+  }
+
+  Future<SyncDevice?> _thisDevice() {
+    final describe = _describeDevice;
+    if (describe == null) return Future.value();
+    return _device ??= describe().then<SyncDevice?>((d) => d, onError: (Object e) {
+      debugPrint('Phone not described: $e');
+      _device = null;
+      return null;
+    });
+  }
+
+  /// This phone's registry entry, at most once a day per account (and
+  /// again after [claimBackup]). Best effort: the registry only names the
+  /// phones on screen, so a refusal (rules not deployed yet) or a dropped
+  /// write never stops a sync. Not counted in the daily budget: one write a
+  /// day can't run up a bill.
+  Future<void> _registerIfDue(_Ctx ctx) async {
+    final uid = ctx.account.uid;
+    final last = _registeredAt[uid];
+    final now = _nowMs;
+    if (last != null && now - last < const Duration(days: 1).inMilliseconds) return;
+    final device = await _thisDevice();
+    if (device == null) return;
+    try {
+      await _timed(remote.putDevice(uid, ctx.deviceId, device, appVersion: appVersion));
+      _registeredAt[uid] = now;
+    } on SyncRemoteException catch (e) {
+      debugPrint('Sync: registry entry not written: $e');
+    }
+    _checkCancelled(ctx);
   }
 
   // ---- push ------------------------------------------------------------------
 
   Future<void> _push(_Ctx ctx, {required bool ignoreBackoff}) async {
     final start = await store.transaction((t) => t.outboxStats());
+    // Without live sync a run always learns whether this phone is the
+    // backed-up one, so a push with nothing to send doesn't pass for a
+    // backup on a phone that isn't backing up.
+    if (start.count == 0 && !ctx.headRead && !ctx.account.liveSync) await _readHead(ctx);
     if (start.count == 0) {
       if (ctx.headConsentStale) await _commitHeadOnly(ctx);
       return;
@@ -801,7 +930,8 @@ class SyncEngine {
     await store.transaction((t) => _spend(t, 1, now));
   }
 
-  HeadUpdate _headUpdate(_Ctx ctx) => HeadUpdate(deviceId: ctx.deviceId, consent: ctx.consent.toFirestore());
+  HeadUpdate _headUpdate(_Ctx ctx) =>
+      HeadUpdate(deviceId: ctx.deviceId, consent: ctx.consent.toFirestore(), backup: ctx.claim);
 
   Future<_Batch> _buildBatch(
     SyncTxn t,
@@ -948,6 +1078,7 @@ class SyncEngine {
       rethrow;
     }
     ctx.headConsentStale = false;
+    _claimed(ctx);
     await store.transaction((t) async {
       await t.ack([...batch.written, ...batch.skipped]);
       await _spend(t, batch.writes.length + 1, now);
@@ -966,6 +1097,7 @@ class SyncEngine {
       try {
         await _timed(remote.commit(ctx.account.uid, [write], head));
         ctx.headConsentStale = false;
+        _claimed(ctx);
         await store.transaction((t) async {
           if (entry != null) await t.ack([entry]);
           await _spend(t, 2, now);
@@ -1108,6 +1240,11 @@ class _Ctx {
   /// The account's agreement, as read, differs from [consent]: a write of
   /// the head is due.
   bool headConsentStale = false;
+
+  /// This phone, to be named the backed-up one with the next head write
+  /// ([SyncEngine._settleBackupPhone]); [claimAlone]: even with no upload.
+  BackupPhone? claim;
+  bool claimAlone = false;
   final String deviceId;
   final int epoch;
   final _Report report;
@@ -1198,6 +1335,8 @@ class _Report {
   bool deviceIdChanged = false;
   CloudConsent? adoptedConsent;
   DateTime? consentWithdrawnAt;
+  BackupPhone? backupPhone;
+  bool backedUpHereBefore = false;
   final changed = <SyncEntity>{};
   final sessionsTakenOver = <String>{};
   final openSessionsDeleted = <String>{};
@@ -1230,6 +1369,8 @@ class _Report {
     deviceIdChanged: deviceIdChanged,
     adoptedConsent: adoptedConsent,
     consentWithdrawnAt: consentWithdrawnAt,
+    backupPhone: backupPhone,
+    backedUpHereBefore: backedUpHereBefore,
     error: error,
   );
 }

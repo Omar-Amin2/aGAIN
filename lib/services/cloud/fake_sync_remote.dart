@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 
+import 'backup_phone.dart';
 import 'cloud_consent.dart';
 import 'cloud_data_eraser.dart';
 import 'sync_models.dart';
@@ -15,7 +16,9 @@ import 'sync_remote.dart';
 ///   with nothing else, ids of at most 128 characters and at most 64 fields;
 /// - an older write never replaces a newer one, and tombstones are final;
 /// - the head document's types, the consent shape, a once-only Pro preview
-///   start, and `lastWriteAt` always the server time.
+///   start, and `lastWriteAt` always the server time;
+/// - the backed-up phone's fields in the head, and the registry's entries
+///   (`devices`, [putDevice]).
 ///
 /// A batch is atomic: one refused write refuses all of it. Every document in
 /// a batch gets the same `serverUpdatedAt`, as in Firestore. Knobs simulate
@@ -135,6 +138,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
       lastWriteMicros: h['lastWriteAt'] as int?,
       lastWriteDevice: h['lastWriteDevice'] as String?,
       consent: AccountConsent.fromFirestore(h['consent']),
+      backupPhone: BackupPhone.fromHead(h),
     );
   }
 
@@ -211,6 +215,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
       'lastWriteAt': now,
       'lastWriteDevice': head.deviceId,
       'consent': head.consent,
+      ...?head.backup?.toHead(),
     };
     final headWhy = _headRefusal(user.head, newHead);
     if (headWhy != null) throw SyncRemoteException(SyncErrorKind.permissionDenied, headWhy);
@@ -241,6 +246,67 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     consentWrites++;
     if (failure != null) throw SyncRemoteException(failure.$1, 'injected after applying');
   }
+
+  /// Head-only writes of the backed-up phone ([setBackupPhone]), and
+  /// registry writes ([putDevice]), for assertions.
+  int backupWrites = 0;
+  int deviceWrites = 0;
+
+  @override
+  Future<void> setBackupPhone(String uid, BackupPhone phone) async {
+    _gate(uid);
+    final failure = _failures.isEmpty ? null : _failures.removeAt(0);
+    if (failure != null && !failure.$2) throw SyncRemoteException(failure.$1, 'injected');
+    final user = _user(uid);
+    final newHead = {...?user.head, ...phone.toHead()};
+    final why = _headRefusal(user.head, newHead);
+    if (why != null) throw SyncRemoteException(SyncErrorKind.permissionDenied, why);
+    user.head = newHead;
+    writes++;
+    backupWrites++;
+    if (failure != null) throw SyncRemoteException(failure.$1, 'injected after applying');
+  }
+
+  @override
+  Future<void> putDevice(String uid, String deviceId, SyncDevice device, {String? appVersion}) async {
+    _gate(uid);
+    // The registry's match in firestore.rules.
+    if (deviceId.isEmpty || deviceId.length > 64) throw _refused();
+    if (device.name.length > SyncDevice.maxName || !SyncDevice.platforms.contains(device.platform)) {
+      throw const SyncRemoteException(SyncErrorKind.permissionDenied, 'device: name or platform');
+    }
+    if (appVersion != null && appVersion.length > 32) {
+      throw const SyncRemoteException(SyncErrorKind.permissionDenied, 'device: appVersion');
+    }
+    final now = _serverMicros();
+    _user(uid).docs(devicesCollection)[deviceId] = _Doc({
+      'name': device.name,
+      'platform': device.platform,
+      'appVersion': ?appVersion,
+      'lastSeenAt': now,
+    }, now);
+    writes++;
+    deviceWrites++;
+  }
+
+  @override
+  Future<List<AccountPhone>> devices(String uid) async {
+    _gate(uid);
+    final all = _users[uid]?.cols[devicesCollection] ?? const <String, _Doc>{};
+    reads += all.isEmpty ? 1 : all.length;
+    return [
+      for (final MapEntry(key: id, value: d) in all.entries)
+        AccountPhone(
+          deviceId: id,
+          name: d.data['name'] as String,
+          platform: d.data['platform'] as String,
+          lastSeen: DateTime.fromMicrosecondsSinceEpoch(d.data['lastSeenAt'] as int),
+        ),
+    ];
+  }
+
+  /// The registry's collection (`FirestoreSyncFormat.devicesCollection`).
+  static const devicesCollection = 'devices';
 
   @override
   Future<void> hardDelete(String uid, List<(String, String)> docs) async {
@@ -335,6 +401,11 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
       if (consent['photosAt'] != null && consent['photosAt'] is! int) return 'head: consent.photosAt';
     }
     if (after.containsKey('proPreviewStartedAt') && after['proPreviewStartedAt'] is! int) return 'head: preview';
+    for (final key in const ['backupDevice', 'backupDeviceName']) {
+      final v = after[key];
+      if (after.containsKey(key) && (v is! String || v.length > 64)) return 'head: $key';
+    }
+    if (after.containsKey('backupMovedAt') && after['backupMovedAt'] is! int) return 'head: backupMovedAt';
     if (before != null &&
         before.containsKey('proPreviewStartedAt') &&
         after['proPreviewStartedAt'] != before['proPreviewStartedAt']) {

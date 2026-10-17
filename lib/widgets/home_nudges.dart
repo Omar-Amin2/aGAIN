@@ -40,11 +40,12 @@ class HomeNudges extends StatelessWidget {
     final nudges = context.read<SettingsController>().nudges;
     final workouts = context.select<HistoryStore, int>((h) => h.sessions.length);
     final levelPick = context.select<TrainingProfile, bool>((t) => t.legacyIntroPending);
-    // The account's backup, when it works: its last sync. Off, signed out
-    // or waiting on the merge-or-erase choice, it backs nothing up (and
-    // lastSyncedAt outlives a sign-out).
+    // The account's backup, when it works: its last sync. Off, signed out,
+    // waiting on the merge-or-erase choice or backing up another phone, it
+    // backs nothing up here (and lastSyncedAt outlives a sign-out).
     final cloudAt = context.select<SyncController?, DateTime?>((s) => s == null ||
-            const {BackupStatus.off, BackupStatus.needsSignIn, BackupStatus.needsChoice}.contains(s.status)
+            const {BackupStatus.off, BackupStatus.needsSignIn, BackupStatus.needsChoice, BackupStatus.otherPhone}
+                .contains(s.status)
         ? null
         : s.lastSyncedAt);
     final nutrition = context.select<NutritionProfile, bool>((n) => !n.offered && !n.isSetUp);

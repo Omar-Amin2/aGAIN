@@ -423,3 +423,73 @@ describe('sync engine writes', () => {
     if (ids !== 'a,b,c') throw new Error(`paged ${ids}`);
   });
 });
+
+// The one-phone rule for free backup (lib/services/cloud/backup_phone.dart):
+// the backed-up phone named in the head, and the account's list of phones.
+describe('the backed-up phone and the list of phones', () => {
+  const consent = { cloudAt: 1790000000000, bodyDataAt: null, version: 1 };
+  const backup = { backupDevice: 'install-b', backupDeviceName: 'Google Pixel 7', backupMovedAt: 1790000000000 };
+  const backupFields = { mergeFields: ['backupDevice', 'backupDeviceName', 'backupMovedAt'] };
+
+  test('an upload names its phone in the head, in the same batch', async () => {
+    const db = alice();
+    const batch = writeBatch(db);
+    const data = { reps: 5, updatedAt: 1000, serverUpdatedAt: serverTimestamp(), deviceId: 'install-b', deleted: false };
+    batch.set(doc(db, 'users/alice/sets/e1'), data, { mergeFields: Object.keys(data) });
+    batch.set(
+      doc(db, 'users/alice'),
+      { lastWriteAt: serverTimestamp(), lastWriteDevice: 'install-b', consent, ...backup },
+      { mergeFields: ['lastWriteAt', 'lastWriteDevice', 'consent', ...backupFields.mergeFields] },
+    );
+    await assertSucceeds(batch.commit());
+  });
+
+  test('a phone takes the backup on its own; the fields are typed and the rest of the head stays', async () => {
+    await seed('users/alice', { displayName: 'Alice', proPreviewStartedAt: 5 });
+    const ref = doc(alice(), 'users/alice');
+    await assertSucceeds(setDoc(ref, backup, backupFields));
+    await assertSucceeds(setDoc(ref, { ...backup, backupDevice: 'install-a', backupDeviceName: '' }, backupFields));
+    await assertFails(setDoc(ref, { ...backup, backupDevice: 42 }, backupFields));
+    await assertFails(setDoc(ref, { ...backup, backupDevice: 'd'.repeat(65) }, backupFields));
+    await assertFails(setDoc(ref, { ...backup, backupDeviceName: 'n'.repeat(65) }, backupFields));
+    await assertFails(setDoc(ref, { ...backup, backupMovedAt: 'now' }, backupFields));
+    await assertFails(setDoc(doc(bob(), 'users/alice'), backup, backupFields));
+    const head = (await getDoc(ref)).data();
+    if (head.backupDevice !== 'install-a' || head.displayName !== 'Alice' || head.proPreviewStartedAt !== 5) {
+      throw new Error(JSON.stringify(head));
+    }
+  });
+
+  const entry = (overrides = {}) => ({
+    name: 'Google Pixel 7',
+    platform: 'android',
+    appVersion: '1.0.0',
+    lastSeenAt: serverTimestamp(),
+    ...overrides,
+  });
+
+  test('each phone writes its entry; only the owner reads the list, and can erase it', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/devices/install-a'), entry()));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/devices/install-b'), entry({ name: 'iPhone', platform: 'ios' })));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/devices/install-a'), entry({ name: '' })));
+    const snap = await assertSucceeds(getDocs(collection(alice(), 'users/alice/devices')));
+    if (snap.size !== 2) throw new Error(`expected 2 phones, got ${snap.size}`);
+    await assertFails(getDocs(collection(bob(), 'users/alice/devices')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/devices/install-x'), entry()));
+    await assertFails(setDoc(doc(guest(), 'users/alice/devices/install-x'), entry()));
+    // Account deletion and turning backup off delete every document.
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/devices/install-b')));
+  });
+
+  test('an entry is typed, and seen at the server time', async () => {
+    const ref = doc(alice(), 'users/alice/devices/install-a');
+    const { appVersion, ...noVersion } = entry();
+    await assertFails(setDoc(ref, entry({ lastSeenAt: Timestamp.fromMillis(Date.now()) })));
+    await assertFails(setDoc(ref, entry({ platform: 'windows' })));
+    await assertFails(setDoc(ref, entry({ name: 'n'.repeat(65) })));
+    await assertFails(setDoc(ref, entry({ name: 7 })));
+    await assertFails(setDoc(ref, entry({ appVersion: 'v'.repeat(33) })));
+    await assertFails(setDoc(doc(alice(), `users/alice/devices/${'x'.repeat(65)}`), entry()));
+    await assertSucceeds(setDoc(ref, noVersion));
+  });
+});

@@ -41,7 +41,7 @@ SEE PROGRESS
 
 YOUR DATA IS YOURS
 • Works offline with no account
-• Optional backup and sync to your account, and restore onto a new phone
+• Free automatic backup of one phone to your account, and restore onto a new one (live sync between several phones: Pro, free for now)
 • Import from Strong or Hevy; export CSV any time
 • Connect an AI app such as Claude or ChatGPT to plan routines for you
 • No ads, ever

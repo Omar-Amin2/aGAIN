@@ -1,3 +1,4 @@
+import 'backup_phone.dart';
 import 'sync_models.dart';
 
 /// The cloud side of sync: the account's documents under `users/{uid}`.
@@ -44,6 +45,18 @@ abstract class SyncRemote {
   /// Hard-deletes documents (withdrawing body-data consent). Sync itself
   /// never hard-deletes; it writes tombstones.
   Future<void> hardDelete(String uid, List<(String collection, String id)> docs);
+
+  /// Names [phone] the account's backed-up phone in `users/{uid}`
+  /// (`backupDevice`, `backupDeviceName`, `backupMovedAt`) and nothing else.
+  /// Like [setConsent], it leaves `lastWriteAt` alone.
+  Future<void> setBackupPhone(String uid, BackupPhone phone);
+
+  /// Writes this install's entry of the account's registry,
+  /// `users/{uid}/devices/{deviceId}`, with `lastSeenAt` = server time.
+  Future<void> putDevice(String uid, String deviceId, SyncDevice device, {String? appVersion});
+
+  /// The account's registry, read from the server.
+  Future<List<AccountPhone>> devices(String uid);
 }
 
 enum SyncErrorKind {
