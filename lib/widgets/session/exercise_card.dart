@@ -115,6 +115,7 @@ class SessionExerciseCard extends StatelessWidget {
                   ? t.targetRepsLabel
                   : null)
           : null,
+      amrapReps: planned != null && planned.amrap ? planned.reps : null,
       weightNote: note?.$1,
       weightNoteSpoken: note?.$2,
     );
@@ -326,19 +327,26 @@ class SessionExerciseCard extends StatelessWidget {
       item.addedWeightShown ||
       rows.any((r) => r.values.weightKg > PrService.epsilonKg || (r.previous?.actualWeight ?? 0) > PrService.epsilonKg);
 
+  /// "TM 100 kg" for [t]'s training-max plan; null for any other target.
+  /// Where [targetLine] doesn't fit whole beside the rest (Arabic's
+  /// "الحد التدريبي 100 kg" on a 402 dp phone), the line is this alone: the
+  /// sets are the rows', the training max is nowhere else (F257).
+  static String? _trainingMaxLine(RoutineExercise t, WeightUnit unit) {
+    final tm = t.trainingMaxKg;
+    return (t.setPlan?.usesTrainingMax ?? false) && tm != null ? tr('TM {0}', [unit.format(tm)]) : null;
+  }
+
   /// "3 × 8 · 60 kg", "3 × 12", "3 × 0:45", "1 × 5 km · 30:00": the
   /// routine's target as the card's second line shows it.
   static String targetLine(SessionExercise item, RoutineExercise t, Exercise ex, WeightUnit unit) {
     final sets = item.plannedSets ?? t.targetSets;
     // A set plan (P8's 5/3/1 and GZCLP): its reps set by set, and what its
-    // percentages are of.
+    // percentages are of. In Arabic, "5+" stays "5+" (F257).
     if (t.setPlan case final plan?) {
-      final tm = t.trainingMaxKg;
       return [
-        plan.repsSummary,
-        if (plan.usesTrainingMax && tm != null) tr('TM {0}', [unit.format(tm)])
-        else if (t.targetWeight > PrService.epsilonKg) unit.format(t.targetWeight),
-      ].join(' · ');
+        plan.shownRepsSummary,
+        _trainingMaxLine(t, unit) ?? (t.targetWeight > PrService.epsilonKg ? unit.format(t.targetWeight) : null),
+      ].nonNulls.join(' · ');
     }
     final weighted = t.targetWeight > PrService.epsilonKg;
     if (!ex.tracking.usesReps || t.targetReps == 0) {
@@ -394,6 +402,7 @@ class SessionExerciseCard extends StatelessWidget {
               ? item.exercise.displayMuscle
               // A range as the plan page and the builder show it.
               : targetLine(item, t, exercise, unit),
+      shortSubtitle: switchedTo != null || t == null ? null : _trainingMaxLine(t, unit),
       coach: coach,
       switched: switchedTo != null,
     );
@@ -706,6 +715,7 @@ class _RestRow extends StatelessWidget {
     required this.item,
     required this.exercise,
     required this.subtitle,
+    this.shortSubtitle,
     this.coach,
     this.switched = false,
   });
@@ -716,6 +726,10 @@ class _RestRow extends StatelessWidget {
   /// range), the muscle for an exercise without one, or "Switched to Hack
   /// Squat" ([switched]).
   final String subtitle;
+
+  /// [subtitle] where it doesn't fit whole: a training-max plan's "TM 100
+  /// kg" ([SessionExerciseCard._trainingMaxLine]); null for none.
+  final String? shortSubtitle;
 
   /// The suggestion chip; null without a plan.
   final _Coach? coach;
@@ -875,14 +889,15 @@ class _RestRow extends StatelessWidget {
           ],
         );
       }
-      final fits = restWidth(text) + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= max;
-      if (!fits) return Row(children: [Flexible(child: control(text))]);
+      bool fits(String s) => restWidth(text) + AppSpacing.sm + _textWidth(context, s, targetStyle) <= max;
+      final shown = fits(subtitle) ? subtitle : [?shortSubtitle].where(fits).firstOrNull;
+      if (shown == null) return Row(children: [Flexible(child: control(text))]);
       return Row(
         children: [
           // Its own width (bounded, for the text inside), the target after.
           ConstrainedBox(constraints: BoxConstraints(maxWidth: max), child: control(text)),
           const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
+          Expanded(child: Text(shown, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
         ],
       );
     });

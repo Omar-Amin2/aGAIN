@@ -42,6 +42,7 @@ class SetRowData {
     this.isCurrent = false,
     this.isPr = false,
     this.repsRange,
+    this.amrapReps,
     this.weightNote,
     this.weightNoteSpoken,
   })  : spokenName = spokenName ?? name,
@@ -85,6 +86,11 @@ class SetRowData {
   /// The rep range a pending working set aims in ("8–12"), shown under its
   /// reps as Hevy shows a range in REPS; null without one.
   final String? repsRange;
+
+  /// The fewest reps of a set plan's "+" set (5/3/1's "5+", P8), pending
+  /// or logged; null for any other set. It, not [repsRange]'s text, says
+  /// the set is as many as possible (F257).
+  final int? amrapReps;
 
   /// What a pending set's load is of, under it: "85%" of the training max
   /// (a set plan, P8); null otherwise.
@@ -595,7 +601,7 @@ class _RowLine extends StatelessWidget {
     final under = rating ?? range ?? pace ?? note;
     final spoken = '$spokenValue'
         '${field == ratingField && entry != null ? spokenRating(entry, scale: table.effortScale) ?? '' : ''}'
-        '${range == null ? '' : range.endsWith('+') ? tr(', as many as possible') : spokenRange(range)}'
+        '${range == null ? '' : row.amrapReps != null ? tr(', as many as possible') : spokenRange(range)}'
         '${note == null ? '' : row.weightNoteSpoken ?? ''}'
         '${pace == null ? '' : spokenPace(pace)}';
     // With the keypad up, a pending row's value moves the keypad there too.
@@ -637,6 +643,9 @@ class _RowLine extends StatelessWidget {
                           Text(
                             under,
                             maxLines: 1,
+                            // "5+" reads "5+" in Arabic too, not "+5" (F257).
+                            textDirection:
+                                rating == null && range != null && row.amrapReps != null ? TextDirection.ltr : null,
                             style: TextStyle(
                               fontSize: 12,
                               height: 1.1,

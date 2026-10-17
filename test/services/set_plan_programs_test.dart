@@ -8,6 +8,7 @@ import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -213,7 +214,7 @@ void main() {
       final squat = planned.first.items.first;
       expect((squat.exercise.id, squat.trainingMaxKg), ('seed-back-squat', null));
       expect(squat.targetLabel, '5 · 5 · 5+');
-      expect(squat.weightLabel(WeightUnit.kg), 'Up to 85% of your max');
+      expect(squat.weightLabel(WeightUnit.kg), 'Up to 85% of your training max');
       final bench = planned[1].items.first;
       expect(bench.weightLabel(WeightUnit.kg), 'Up to 67.5 kg', reason: '85% of 80');
 
@@ -223,6 +224,22 @@ void main() {
       expect(day.first.setPlan!.repsSummary, '3 · 3 · 3 · 3 · 3+');
       expect(day.first.targetSets, 5);
       expect(day.every((i) => i.trainingMaxKg == null), isTrue);
+    });
+
+    // F257: in Arabic each "+" set is isolated left to right, not drawn "+5";
+    // the sets keep their order, and the plan's own summary stays plain.
+    test('in Arabic a plan\'s "5+" is kept left to right, set by set; the training max is named', () {
+      L10n.apply(AppLanguage.arabic);
+      addTearDown(L10n.reset);
+      final plan = SetPlan(_week1);
+      expect(plan.shownRepsSummary, '5 · 5 · \u20665+\u2069');
+      expect(plan.repsSummary, '5 · 5 · 5+');
+      expect(withoutBidiMarks(plan.shownRepsSummary), plan.repsSummary);
+      expect(targetLabelOf(sets: 3, reps: '5', setPlan: plan), plan.shownRepsSummary);
+      expect(trainingMaxTopLabel(plan, null, WeightUnit.kg), 'حتى 85% من الحد التدريبي');
+      expect(tr('TM {0}', ['100 kg']), 'الحد التدريبي 100 kg');
+      L10n.reset();
+      expect(plan.shownRepsSummary, '5 · 5 · 5+', reason: 'unchanged in English');
     });
 
     test("a suggested training max is 90% of the best estimated 1RM, floored to the plates", () {

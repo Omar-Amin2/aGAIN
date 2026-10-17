@@ -1316,6 +1316,8 @@ class _Row extends StatelessWidget {
                 Text(
                   text,
                   maxLines: 1,
+                  // A plan's "5+" reads "5+" in Arabic too, not "+5" (F257).
+                  textDirection: text.endsWith('+') ? TextDirection.ltr : null,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: strong ? FontWeight.w600 : FontWeight.w400,

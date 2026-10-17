@@ -97,3 +97,12 @@ const _arMuscleGroups = {'Back': 'الظهر'};
 /// A stored muscle group ("Chest", "Back") as the app shows it: [tr], except
 /// where the English word is also a button's.
 String trMuscle(String group) => L10n._arabic ? (_arMuscleGroups[group] ?? tr(group)) : group;
+
+/// [text] kept left to right inside an Arabic line, as a number with a sign
+/// after it reads: 5/3/1's "5+" (at least 5) is drawn "+5" otherwise
+/// (F257). Each such token is isolated on its own, so a line of them keeps
+/// its right-to-left order. Unchanged in English.
+String ltrIsolate(String text) => L10n._arabic ? '\u2066$text\u2069' : text;
+
+/// [text] without [ltrIsolate]'s marks: what a screen reader is handed.
+String withoutBidiMarks(String text) => text.replaceAll(RegExp('[\u2066-\u2069]'), '');

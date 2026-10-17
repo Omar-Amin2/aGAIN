@@ -122,7 +122,8 @@ class SharedExercise {
       final load = top <= 0
           ? weight
           : tr(' at {0}%{1}', [formatNumber(top), tm == null ? '' : ' of ${formatNumber(unit.fromKg(tm))} ${unit.label}']);
-      return tr('{0}{1} of {2}{3}, {4}', [warmup, plural(plan.length, 'set'), plan.repsSummary, load, rest]);
+      // In Arabic, "5+" stays "5+" (F257).
+      return tr('{0}{1} of {2}{3}, {4}', [warmup, plural(plan.length, 'set'), plan.shownRepsSummary, load, rest]);
     }
     final what = reps > 0
         ? range

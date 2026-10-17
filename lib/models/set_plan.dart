@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../l10n/l10n.dart';
+
 /// One working set of a [SetPlan]: its reps and its load.
 ///
 /// 5/3/1's week one is `65% × 5, 75% × 5, 85% × 5+`: three sets with a
@@ -114,6 +116,11 @@ class SetPlan {
 
   /// "5 · 5 · 5+".
   String get repsSummary => sets.map((s) => s.repsLabel).join(' · ');
+
+  /// [repsSummary] as a line of the app shows it: in Arabic each "5+" is
+  /// kept left to right ([ltrIsolate]), not drawn "+5", while the sets keep
+  /// their right-to-left order (F257). Data and tests read [repsSummary].
+  String get shownRepsSummary => sets.map((s) => s.amrap ? ltrIsolate(s.repsLabel) : s.repsLabel).join(' · ');
 
   List<Map<String, Object?>> toJson() => [for (final s in sets) s.toJson()];
 

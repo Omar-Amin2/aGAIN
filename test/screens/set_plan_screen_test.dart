@@ -60,6 +60,16 @@ void main() {
     s.rest.skip();
   });
 
+  // F257: the sets are the rows', so where the whole line doesn't fit beside
+  // the rest (a 360 dp phone; Arabic's longer name from 402 dp) the training
+  // max keeps its place, which nothing else on the card shows.
+  testWidgets("on a 360 dp phone the target line is the training max alone, not nothing", (tester) async {
+    await pumpSession(tester, size: const Size(360, 640), items: [_wendler]);
+    expect(find.text('5 · 5 · 5+ · TM 100 kg'), findsNothing, reason: 'too long beside "Rest 3:00"');
+    expect(find.text('TM 100 kg'), findsOneWidget);
+    expect(find.text('Rest 3:00'), findsOneWidget, reason: 'the rest whole');
+  });
+
   testWidgets('the "+" set reads as one on the dock and the lock screen, which offers no Complete set (F248)',
       (tester) async {
     final s = await pumpSession(tester, items: [_wendler]);
