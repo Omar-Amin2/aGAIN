@@ -194,12 +194,15 @@ class RestStore implements RestSnapshotStore {
   @override
   void saveRestGeneration(int generation) => _write(_prefs.setInt(generationKey, generation));
 
-  /// Whether Settings wants the end-of-rest alert (the timer and the alert
-  /// switches on), as the timer's `alertsEnabled` does.
-  bool get alertsOn => (_prefs.getBool(timersEnabledKey) ?? true) && (_prefs.getBool(alertsKey) ?? true);
+  /// Whether Settings wants the end-of-rest alert (the alert switch on), as
+  /// the timer's `alertsEnabled` does. Not the timer switch: turning it off
+  /// ends the rest under way, so a rest stored while it is off was started
+  /// by hand (the hourglass), and alerts as Settings says.
+  bool get alertsOn => _prefs.getBool(alertsKey) ?? true;
 
-  /// Whether Settings wants the lock-screen countdown.
-  bool get lockScreenOn => (_prefs.getBool(timersEnabledKey) ?? true) && (_prefs.getBool(lockScreenKey) ?? true);
+  /// Whether Settings wants the lock-screen countdown (as [alertsOn], the
+  /// timer switch aside).
+  bool get lockScreenOn => _prefs.getBool(lockScreenKey) ?? true;
 
   /// The end alert's sound and vibration, as Settings has them
   /// ([RestAlertSound.read]): for the background isolate, which has only

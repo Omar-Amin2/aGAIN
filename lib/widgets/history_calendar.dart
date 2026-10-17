@@ -202,11 +202,12 @@ class _Month extends StatelessWidget {
       for (var d = 1; d <= days; d++) ...?byDay[DateTime(month.year, month.month, d)],
     ].length;
     final title = DateFormat.yMMMM().format(month);
-    // From the first weekday: Jan 5 2026 was a Monday.
-    final initials = [
-      for (var i = 0; i < 7; i++)
-        DateFormat.E().format(DateTime(2026, 1, 5 + (firstWeekday - DateTime.monday) + i))[0],
-    ];
+    // From the first weekday, in the date picker's narrow names (indexed
+    // from Sunday): S M T W T F S, and Arabic's ح ن ث ر خ ج س. Not the
+    // short name's first letter, which in Arabic is the article's alef on
+    // all seven ("الأحد", "الاثنين"…).
+    final names = MaterialLocalizations.of(context).narrowWeekdays;
+    final initials = [for (var i = 0; i < 7; i++) names[(firstWeekday + i) % 7]];
 
     // A month alone on a wide window stops at a calendar's width.
     return Align(
@@ -316,12 +317,18 @@ class _Day extends StatelessWidget {
     );
   }
 
-  void _open(BuildContext context) {
+  /// The day's workout, or a list of its workouts to pick from. The list
+  /// closes before the workout's sheet opens: under it, the list would
+  /// cover a Delete's Undo snackbar and keep listing a workout deleted or
+  /// moved to another day.
+  Future<void> _open(BuildContext context) async {
     if (sessions.length == 1) {
-      showSessionDetail(context, sessions.single);
+      await showSessionDetail(context, sessions.single);
       return;
     }
-    showGlassSheet<void>(
+    // The navigator outlives the sheet.
+    final host = Navigator.of(context).context;
+    final picked = await showGlassSheet<WorkoutSession>(
       context,
       builder: (ctx) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -329,10 +336,11 @@ class _Day extends StatelessWidget {
         children: [
           Text(DateFormat.MMMMEEEEd().format(day), style: Theme.of(ctx).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.md),
-          for (final s in sessions) SessionTile(session: s, showDay: false),
+          for (final s in sessions) SessionTile(session: s, showDay: false, onTap: () => Navigator.pop(ctx, s)),
         ],
       ),
     );
+    if (picked != null && host.mounted) await showSessionDetail(host, picked);
   }
 
   @override
@@ -376,10 +384,12 @@ class _Day extends StatelessWidget {
     }
 
     final (fill, text) = HistoryCalendar.workoutDayColors(p);
-    final count = sessions.length == 1 ? 'workout' : plural(sessions.length, 'workout');
+    final count = sessions.length == 1 ? tr('workout') : plural(sessions.length, 'workout');
     return Semantics(
       button: true,
-      label: '${DateFormat.MMMMEEEEd().format(day)}${isToday ? ', today' : ''}, $count',
+      label: isToday
+          ? tr('{0}, today, {1}', [DateFormat.MMMMEEEEd().format(day), count])
+          : tr('{0}, {1}', [DateFormat.MMMMEEEEd().format(day), count]),
       onTap: () => _open(context),
       excludeSemantics: true,
       child: Material(

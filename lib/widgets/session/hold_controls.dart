@@ -8,6 +8,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import 'session_actions.dart';
+import 'set_keypad.dart';
 import 'set_table.dart';
 import 'set_dock.dart';
 import '../../l10n/l10n.dart';
@@ -38,7 +39,10 @@ class HoldClock extends StatelessWidget {
         return Semantics(
           liveRegion: false,
           label: tr('Holding'),
-          value: '${spokenTime(held)} of ${spokenTime(run.targetSeconds)}${run.isPaused ? ', paused' : ''}',
+          value: [
+            tr('{0} of {1}', [spokenTime(held), spokenTime(run.targetSeconds)]),
+            if (run.isPaused) tr('paused'),
+          ].join(listComma),
           excludeSemantics: true,
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -147,6 +151,8 @@ class HoldActions extends StatelessWidget {
 
 /// "Start 0:45 hold": the timer runs on the row's card.
 void startHold(BuildContext context, SessionExercise item) {
+  // A time typed on the keypad is the hold's target (F24).
+  if (!SetKeypad.commitTyped()) return;
   final c = context.read<ActiveSessionController>();
   if (c.startHold(item) == null) return;
   HapticFeedback.selectionClick();

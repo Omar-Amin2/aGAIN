@@ -8,7 +8,6 @@ import 'data_eraser.dart';
 import 'export/csv_export_service.dart';
 import 'routine_share.dart';
 import 'temporary_files.dart';
-import '../l10n/l10n.dart';
 
 /// Which of Android's own backups carry a [StoredData.autoBackupPath].
 enum AutoBackupScope {
@@ -209,6 +208,10 @@ abstract final class AppStorage {
   /// The erase step and restore step [register] adds for sync.
   static const syncStep = 'sync';
 
+  /// What a restore that couldn't finish names the sync step: the lifter's
+  /// word for it ("…not everything else (Back up & sync)").
+  static const syncRestoreStep = 'Back up & sync';
+
   /// The erase step that unstars every exercise.
   static const favoritesStep = 'favorites';
 
@@ -232,8 +235,8 @@ abstract final class AppStorage {
   /// included. The rest's alarm, outside the preferences, is `main`'s
   /// `RestStore.eraseStep`.
   static const keptPreferences = {
-    'account.': 'AccountController: the account this phone backs up to, and a cloud erase '
-        'the lifter asked for that has not finished',
+    'account.': 'AccountController: the account this phone backs up to (its id, email and ways '
+        'in), and a cloud erase the lifter asked for that has not finished',
     'consent.': 'CloudConsentStore: the agreement of the account, which stays signed in',
     'pro.': 'EntitlementCache: the purchase and the once-only preview, which live with the '
         'store',
@@ -252,7 +255,11 @@ abstract final class AppStorage {
   /// [JsonBackupSection] too: a preference, so it travels (merging adds the
   /// choices the phone hasn't made).
   ///
-  /// [sync] is the sync engine. It gets two steps, both named [syncStep]:
+  /// Names and labels are English: the screens show them through `tr`, so
+  /// they follow a language changed since launch.
+  ///
+  /// [sync] is the sync engine. It gets two steps, [syncStep] and
+  /// [syncRestoreStep]:
   /// - before the erase touches the database, `detach(eraseLocal: true)`:
   ///   a running sync stops, and the engine drops its record of this
   ///   phone's data (queue, tombstones, cursors, parked documents) without
@@ -281,17 +288,17 @@ abstract final class AppStorage {
     eraser
       ..addStep('exports', exports.clear)
       ..addStep('backups', backup.clear)
-      ..addStep(tr('shared routines'), routineFiles.clear)
+      ..addStep('shared routines', routineFiles.clear)
       // What plugins copied there: shared and picked files.
-      ..addStep(tr('temporary files'), temporaryFiles.clear)
+      ..addStep('temporary files', temporaryFiles.clear)
       ..addStep(favoritesStep, favorites.clear)
       ..addStep(progressPhotosStep, progressPhotos.clear)
       ..addStep(routineSectionsStep, routineSections.clear);
     backup
       ..addSection(JsonBackupSection(
         id: FavoritesStore.boxName,
-        label: tr('Favourite exercises'),
-        countLabel: tr('Favourites'),
+        label: 'Favourite exercises',
+        countLabel: 'Favourites',
         read: () async => favorites.toJson(),
         validate: FavoritesStore.parse,
         write: (json) => favorites.replaceAll(FavoritesStore.parse(json)),
@@ -300,8 +307,11 @@ abstract final class AppStorage {
       ))
       ..addSection(DirectoryBackupSection(
         id: progressPhotoFilesSection,
-        label: tr('Progress photo images'),
-        countLabel: tr('Progress photo images'),
+        label: 'Progress photo images',
+        countLabel: 'Progress photo images',
+        // The records' row below says how many; a count of files beside it
+        // would only puzzle.
+        showCount: false,
         directory: () async => progressPhotos.directory,
         // With the box in memory the records below can't be restored, so
         // the images aren't either: the phone's own stay with their records.
@@ -309,8 +319,8 @@ abstract final class AppStorage {
       ))
       ..addSection(JsonBackupSection(
         id: ProgressPhotoStore.boxName,
-        label: tr('Progress photos'),
-        countLabel: tr('Progress photos'),
+        label: 'Progress photos',
+        countLabel: 'Progress photos',
         read: () async => progressPhotos.toJson(),
         validate: ProgressPhotoStore.parse,
         write: (json) => progressPhotos.replaceAll(ProgressPhotoStore.parse(json)),
@@ -319,8 +329,10 @@ abstract final class AppStorage {
       ))
       ..addSection(JsonBackupSection(
         id: RoutineSectionsStore.boxName,
-        label: tr('Routine sections'),
-        countLabel: tr('Collapsed or opened sections'),
+        label: 'Routine sections',
+        countLabel: 'Collapsed or opened sections',
+        // The Routines tab's state, not something a lifter weighs up.
+        showCount: false,
         read: () async => routineSections.toJson(),
         validate: RoutineSectionsStore.parse,
         write: (json) => routineSections.replaceAll(RoutineSectionsStore.parse(json)),
@@ -332,7 +344,7 @@ abstract final class AppStorage {
     }
     if (sync != null) {
       eraser.addStep(syncStep, () => sync.detach(eraseLocal: true), beforeDatabase: true);
-      backup.addStep(syncStep, sync.adoptLocalDataset);
+      backup.addStep(syncRestoreStep, sync.adoptLocalDataset);
     }
     if (pauseSync != null) {
       eraser.addGuard(pauseSync);

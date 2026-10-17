@@ -27,18 +27,22 @@ class HealthWorkout {
   final int sets;
   final double volumeKg;
 
-  /// Finished workout [s] as Health keeps it: from its start to when it
-  /// was finished, or, for a past workout typed in later ([past]), for the
-  /// length the lifter gave it.
-  factory HealthWorkout.of(WorkoutSession s,
-      {required String title, int sets = 0, double volumeKg = 0, bool past = false}) {
-    final timed = s.date.add(Duration(seconds: s.durationSeconds + s.pausedSeconds));
-    final finished = s.finishedAt;
+  /// Health refuses a workout that ends as it starts.
+  static const minSeconds = 60;
+
+  /// Finished workout [s] as Health keeps it: from its start for the length
+  /// History shows, its active time, never the wall clock to when Finish
+  /// was tapped. Pauses and long time away aren't workout time (roadmap P3
+  /// item 6), so a workout finished the next morning isn't 14 hours there
+  /// (owner, over p8d's "start to finish"). A past workout's is the length
+  /// the lifter gave it, as its stored finish is. At least [minSeconds].
+  factory HealthWorkout.of(WorkoutSession s, {required String title, int sets = 0, double volumeKg = 0}) {
+    final seconds = s.durationSeconds < minSeconds ? minSeconds : s.durationSeconds;
     return HealthWorkout(
       id: s.id,
       title: title,
       start: s.date,
-      end: past || finished == null || finished.isBefore(s.date) ? timed : finished,
+      end: s.date.add(Duration(seconds: seconds)),
       sets: sets,
       volumeKg: volumeKg,
     );

@@ -158,6 +158,65 @@ void main() {
       expect(await picked, isNull);
     });
 
+    // Backing out drops picks nothing else brings back: it asks first.
+    group('back with exercises picked asks', () {
+      Future<Future<List<Exercise>?>> pickTwo(WidgetTester tester) async {
+        final picked = pickExercises(tester.element(find.byType(MainShell)));
+        await tester.pumpAndSettle();
+        for (final (query, name) in [('leg press', 'Leg Press'), ('squat', 'Back Squat')]) {
+          await tester.enterText(find.byType(TextField).first, query);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(name));
+          await tester.pumpAndSettle();
+        }
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Add 2 exercises?'), findsOneWidget);
+        return picked;
+      }
+
+      testWidgets('Keep picking stays, the picks kept', (tester) async {
+        await pumpApp(tester);
+        final picked = await pickTwo(tester);
+        await tester.tap(find.text('Keep picking'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ExerciseLibraryScreen), findsOneWidget);
+        await tester.tap(find.text('Add 2 exercises'));
+        await tester.pumpAndSettle();
+        expect((await picked)!.map((e) => e.id), ['seed-leg-press', 'seed-back-squat']);
+      });
+
+      testWidgets('Discard returns null', (tester) async {
+        await pumpApp(tester);
+        final picked = await pickTwo(tester);
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(await picked, isNull);
+        expect(find.byType(ExerciseLibraryScreen), findsNothing);
+      });
+
+      testWidgets('Add returns them, in the order picked', (tester) async {
+        await pumpApp(tester);
+        final picked = await pickTwo(tester);
+        await tester.tap(find.widgetWithText(TextButton, 'Add 2 exercises'));
+        await tester.pumpAndSettle();
+        expect((await picked)!.map((e) => e.id), ['seed-leg-press', 'seed-back-squat']);
+      });
+    });
+
+    testWidgets('picking one (Replace), back just goes', (tester) async {
+      await pumpApp(tester);
+      final picked = pickExercises(tester.element(find.byType(MainShell)), single: true);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'leg press');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leg Press'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(await picked, isNull);
+    });
+
     testWidgets('without arguments it browses', (tester) async {
       await pumpApp(tester);
       unawaited(navigator(tester).pushNamed(AppRoutes.library));

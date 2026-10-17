@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -27,6 +28,7 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/glass.dart';
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
@@ -64,6 +66,18 @@ Future<void> _seedWorkout(Database db, {bool custom = false}) async {
       'actual_weight': 40, 'set_number': 1, 'logged_at': ms + 600000,
     });
   }
+}
+
+/// A backup of a phone with the "Push" workout ([_seedWorkout]), after which
+/// this phone is emptied again: a new phone's restore.
+Future<Uint8List> _backupOfOneThenEmpty(WidgetTester tester, AppHarness app) async {
+  await _seedWorkout(app.db.db);
+  final backup = (await tester.runAsync(app.backup.createBackup))!;
+  final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+  for (final t in ['set_entries', 'workout_sessions', 'routine_exercises', 'routines']) {
+    await app.db.db.delete(t);
+  }
+  return bytes;
 }
 
 /// Avatar, then the drawer's Settings (`support/navigation.dart`).
@@ -158,8 +172,16 @@ void main() {
       expect(find.descendant(of: row('Workouts'), matching: find.text('1')), findsOneWidget);
       expect(find.descendant(of: row('Workouts'), matching: find.text('0')), findsOneWidget);
       expect(find.descendant(of: row('Routines'), matching: find.text('2')), findsOneWidget);
+      // Measurements travel, so they have a row; counts that mean nothing to
+      // a lifter (preference keys, Routines tab state, image files) don't.
+      expect(find.descendant(of: row('Body measurements'), matching: find.text('1')), findsOneWidget);
+      expect(find.descendant(of: row('Body measurements'), matching: find.text('0')), findsOneWidget);
+      for (final hidden in ['Settings', 'Collapsed or opened sections', 'Progress photo images']) {
+        expect(find.descendant(of: find.byType(GlassPanel), matching: find.text(hidden)), findsNothing,
+            reason: hidden);
+      }
 
-      await tester.tap(find.text('Restore'));
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
       await tester.pumpAndSettle();
       expect(find.text('Replace this phone\'s data?'), findsOneWidget);
       // The dialog's button; the Replace | Merge control is built of TextButtons too.
@@ -315,6 +337,131 @@ void main() {
       expect((await tester.runAsync(app.backup.safetyCopies))!, hasLength(1));
     });
 
+    /// A backup of the seeded phone; afterwards a workout is logged here
+    /// that the backup lacks.
+    Future<Uint8List> backupThenLogOne(WidgetTester tester, AppHarness app) async {
+      final backup = (await tester.runAsync(app.backup.createBackup))!;
+      final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+      final ms = _start.millisecondsSinceEpoch + 86400000;
+      await app.db.db.insert('workout_sessions', {'id': 'later', 'date': ms, 'finished_at': ms + 3600000});
+      await app.history.load();
+      return bytes;
+    }
+
+    Future<void> pickBackup(WidgetTester tester, AppHarness app, Uint8List bytes) async {
+      app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: bytes);
+      await _openBackup(tester);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+    }
+
+    const lostOne = '1 workout on this phone isn\'t in this backup. Replace removes it; Merge keeps it.';
+
+    testWidgets('Replace says which workouts only this phone has, and asks again; Merge doesn\'t',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await pickBackup(tester, app, await backupThenLogOne(tester, app));
+      expect(find.text(lostOne, skipOffstage: false), findsOneWidget);
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining(lostOne)),
+          findsOneWidget, reason: 'the confirm says it too');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Merge').first);
+      await tester.pumpAndSettle();
+      expect(find.text(lostOne, skipOffstage: false), findsNothing, reason: 'a merge keeps it');
+    });
+
+    testWidgets('with Back up & sync on, the warning says the account brings them back',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await app.account.recordConsent(bodyData: false);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      expect(app.account.backupEnabled, isTrue);
+      await pickBackup(tester, app, await backupThenLogOne(tester, app));
+      expect(find.text('$lostOne Those already in your account come back at the next sync.',
+          skipOffstage: false), findsOneWidget);
+    });
+
+    testWidgets('after a Replace, the snackbar\'s Go back opens the safety copy', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await pickBackup(tester, app, await backupThenLogOne(tester, app));
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.widgetWithText(TextButton, 'Replace')));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      await tester.pumpAndSettle();
+      expect(app.history.sessions.map((s) => s.id), ['s']);
+      expect(find.textContaining('Restored the backup from'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Go back'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
+      expect(find.descendant(of: row('Workouts'), matching: find.text('2')), findsOneWidget,
+          reason: 'the copy holds the workout logged since');
+    });
+
+    testWidgets('an empty phone: Restore first, nothing to back up, and no Replace | Merge or confirm',
+        (tester) async {
+      final app = await pumpApp(tester);
+      final old = await _backupOfOneThenEmpty(tester, app);
+      app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: old);
+      await _openBackup(tester);
+      // Once the phone's counts are read.
+      await _pumpUntil(tester, () => find.text(kRestorePrompt).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text(kRestorePrompt), findsOneWidget, reason: 'the title');
+      expect(find.widgetWithText(PrimaryButton, 'Choose a backup file'), findsOneWidget);
+      expect(find.text('Nothing to back up yet'), findsOneWidget);
+      expect(tester.widget<GlassButton>(find.widgetWithText(GlassButton, 'Back up to a file')).onPressed,
+          isNull);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text('This phone has nothing yet, so it becomes the backup.'), findsOneWidget);
+      expect(find.text('Merge'), findsNothing);
+      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      await tester.pumpAndSettle();
+      expect(app.history.sessions.map((s) => s.id), ['s'], reason: 'restored, with no dialog');
+      expect((await tester.runAsync(app.backup.safetyCopies))!, hasLength(1), reason: 'still saved first');
+    });
+
+    testWidgets('from Welcome at 200% on 360 × 640, Choose a backup file is the main button, in view',
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, onboarded: false, size: const Size(360, 640));
+      await tester.ensureVisible(find.text(kRestorePrompt));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(kRestorePrompt));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(PrimaryButton, 'Choose a backup file').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a phone with only a weigh-in can back up, and its restore asks first', (tester) async {
+      final app = await pumpApp(tester);
+      final old = await _backupOfOneThenEmpty(tester, app);
+      await app.body.add(kind: MeasurementKind.weight, value: 82.4, measuredAt: _start);
+      app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: old);
+      await _openBackup(tester);
+      expect(find.text('Back up and restore'), findsOneWidget);
+      expect(find.widgetWithText(PrimaryButton, 'Back up to a file'), findsOneWidget);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replace this phone\'s data?'), findsOneWidget);
+    });
+
     testWidgets('weekly copies are listed and open like a backup', (tester) async {
       final app = await pumpApp(tester, seed: _seedWorkout);
       expect(await tester.runAsync(app.backup.writeWeeklyCopyIfDue), isNotNull);
@@ -337,7 +484,7 @@ void main() {
       await tester.tap(find.text('Choose a backup file'));
       await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
       await tester.pumpAndSettle();
-      expect(find.textContaining('This file isn\'t a aGAIN backup.'), findsOneWidget);
+      expect(find.textContaining('This file isn\'t an aGAIN backup.'), findsOneWidget);
       expect(find.text('Back up and restore'), findsOneWidget, reason: 'still the start page');
       expect(app.history.sessions, hasLength(1));
       expect((await tester.runAsync(app.backup.safetyCopies))!, isEmpty);
@@ -366,6 +513,74 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Back up to a file'), findsOneWidget);
       // A RenderFlex overflow would have failed the test by now.
+    });
+
+    final platforms = TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS});
+    // Straight from the tabs: at 200% Settings' rows are far down its list.
+    Future<void> openFromShell(WidgetTester tester) async {
+      unawaited(openBackupScreen(tester.element(find.byType(MainShell))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<AppHarness> openPreview(WidgetTester tester, {Size size = phoneSize}) async {
+      final app = await pumpApp(tester, size: size, seed: _seedWorkout);
+      final backup = (await tester.runAsync(app.backup.createBackup))!;
+      app.picker.next =
+          PickedDocument(name: 'b.wtbackup', bytes: (await tester.runAsync(backup.file.readAsBytes))!);
+      await openFromShell(tester);
+      // Built only once scrolled near: at 200% it is far down a lazy list.
+      await tester.scrollUntilVisible(find.text('Choose a backup file'), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      return app;
+    }
+
+    for (final width in [360.0, 320.0]) {
+      testWidgets('at 200% on a ${width.toInt()} dp phone the bar\'s buttons stack, labels whole',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await openPreview(tester, size: Size(width, 640));
+        // Ellipsis is no RenderFlex overflow: the labels themselves are read.
+        for (final label in ['Another file', 'Replace']) {
+          final text = find.descendant(of: find.byType(GlassButton), matching: find.text(label));
+          expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: label);
+        }
+      }, variant: platforms);
+    }
+
+    testWidgets('a restore that fails says so above its button, in view', (tester) async {
+      final app = await openPreview(tester);
+      app.backup.addStep('fail', () async => throw StateError('no'), beforeRestore: true);
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
+      await tester.pumpAndSettle();
+      // The dialog's button (a CupertinoAlertDialog's on iOS), over the control.
+      await tester.tap(find.text('Replace').last);
+      await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text('Restore this backup?'), findsOneWidget, reason: 'still the preview');
+      expect(find.byType(InlineError).hitTestable(), findsOneWidget);
+      expect(find.text('Couldn\'t restore the backup. Nothing on this phone was changed.'), findsOneWidget);
+    }, variant: platforms);
+
+    testWidgets('at 200%, a refused file\'s error is scrolled into view', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester, size: const Size(360, 640), seed: _seedWorkout);
+      app.picker.next = PickedDocument(name: 'x.csv', bytes: Uint8List.fromList([1, 2, 3]));
+      await openFromShell(tester);
+      // Built only once scrolled near: at 200% it is far down a lazy list.
+      await tester.scrollUntilVisible(find.text('Choose a backup file'), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.byType(InlineError).hitTestable(), findsOneWidget);
     });
   });
 
@@ -429,6 +644,63 @@ void main() {
       await pumpApp(tester,
           seed: (db) => seedWorkouts(db, 10),
           prefs: {UpsellPolicy.kLastShownDay: NudgeQueue.dayKey(DateTime.now())});
+      expect(find.text('Back up your workouts'), findsNothing);
+    });
+
+    /// On an empty phone, a copy of 12 workouts made by [copy] (the workouts
+    /// then gone from this phone again), restored from Back up and restore
+    /// by [open]; then back on Home.
+    Future<void> restoreTwelve(WidgetTester tester, AppHarness app,
+        {required Future<File> Function() copy, required Future<void> Function() open}) async {
+      await seedWorkouts(app.db.db, 12);
+      await tester.runAsync(copy);
+      await app.db.db.delete('set_entries');
+      await app.db.db.delete('workout_sessions');
+      await _openBackup(tester);
+      await open();
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      await leaveSettings(tester);
+      expect(app.history.sessions, hasLength(12));
+    }
+
+    testWidgets('restoring a picked file leaves Home without the card: its workouts are in it',
+        (tester) async {
+      final app = await pumpApp(tester);
+      await restoreTwelve(tester, app, copy: () async {
+        final backup = await app.backup.createBackup();
+        app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: await backup.file.readAsBytes());
+        return backup.file;
+      }, open: () => tester.tap(find.text('Choose a backup file')));
+      expect(find.text('Back up your workouts'), findsNothing);
+      expect(app.prefs.getString(NudgeQueue.kLastShown), isNull, reason: "the day's slot is still free");
+      expect(app.backup.lastBackupAt.value, isNull, reason: 'this phone made no file');
+    });
+
+    testWidgets("restoring a weekly copy still shows it: that copy stays on this phone", (tester) async {
+      final app = await pumpApp(tester);
+      await restoreTwelve(tester, app, copy: () async => (await app.backup.writeWeeklyCopyIfDue())!,
+          open: () async {
+        await _pumpUntil(tester,
+            () => find.text('Weekly copies on this phone', skipOffstage: false).evaluate().isNotEmpty);
+        await tester.scrollUntilVisible(find.textContaining('Copy of '), 200,
+            scrollable: find.byType(Scrollable).first);
+        await tester.tap(find.textContaining('Copy of '));
+      });
+      expect(find.text('Back up your workouts'), findsOneWidget);
+    });
+
+    testWidgets("with Back up & sync working, Home doesn't say they live only on this phone",
+        (tester) async {
+      final app = await pumpApp(tester, seed: (db) => seedWorkouts(db, 10));
+      expect(find.text('Back up your workouts'), findsOneWidget);
+      await app.account.recordConsent(bodyData: false);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      expect(app.sync.lastSyncedAt, isNotNull);
       expect(find.text('Back up your workouts'), findsNothing);
     });
 
@@ -596,6 +868,28 @@ void main() {
       expect(app.library.find('meadows'), isNull);
       expect(app.history.setsFor('s').map((e) => e.exerciseId),
           containsAll(['seed-bench-press', 'seed-seated-cable-row']));
+    });
+
+    testWidgets('the merge search sits above the closest names, which give way to its results', (tester) async {
+      await pumpApp(tester, seed: (db) => _seedWorkout(db, custom: true));
+      await openExercise(tester, 'Meadows Row');
+      await tester.tap(find.byTooltip('More for Meadows Row'));
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Merge into…');
+      final field = find.widgetWithText(TextField, 'Search the library');
+      expect(tester.widget<TextField>(field).autofocus, isFalse, reason: 'the keyboard would cover the names');
+      expect(tester.getTopLeft(field).dy, lessThan(tester.getTopLeft(find.text('Closest names')).dy));
+
+      await tester.enterText(field, 'bench');
+      await tester.pumpAndSettle();
+      expect(find.text('Closest names'), findsNothing);
+      final result = find.text('Barbell Bench Press');
+      expect(result, findsOneWidget);
+      expect(tester.getTopLeft(result).dy, greaterThan(tester.getTopLeft(field).dy));
+
+      await tester.tap(find.byTooltip('Clear'));
+      await tester.pumpAndSettle();
+      expect(find.text('Closest names'), findsOneWidget);
     });
 
     testWidgets('in a workout, a custom exercise can\'t be merged or deleted', (tester) async {

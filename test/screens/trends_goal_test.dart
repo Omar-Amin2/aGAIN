@@ -64,7 +64,7 @@ void main() {
 
     final slider = _slider(tester);
     expect((slider.min, slider.max, slider.divisions, slider.value), (1, 7, 6, 3));
-    expect(find.text('3 of the 7 days, Monday to Sunday.'), findsOneWidget);
+    expect(find.text('3 workouts a week, Monday to Sunday.'), findsOneWidget);
 
     await _slideTo(tester, max: false);
     expect(_slider(tester).value, 1, reason: 'the slider stops at one a week');
@@ -80,6 +80,14 @@ void main() {
         (GoalType.weeklySessionCount, 7, null));
     expect(find.text('Workouts this week'), findsOneWidget);
     expect(find.text('0 / 7'), findsOneWidget);
+  });
+
+  testWidgets("the weekly caption names the week Settings' \"Week starts on\" counts", (tester) async {
+    await pumpApp(tester, prefs: {'settings.weekStart': DateTime.saturday});
+    await _openGoalSheet(tester);
+    expect(find.text('3 workouts a week, Saturday to Friday.'), findsOneWidget);
+    await _slideTo(tester, max: false);
+    expect(find.text('1 workout a week, Saturday to Friday.'), findsOneWidget);
   });
 
   testWidgets('the slider reads as one control: its name and the count', (tester) async {
@@ -290,6 +298,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Undo'), findsNothing);
     expect(app.goals.goals, isEmpty);
+  });
+
+  testWidgets('closing the sheet keeps what was set: an edit is saved with Undo, a new goal waits for next time',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 4);
+    await _openGoals(tester);
+    await _menu(tester, 'Edit');
+    await _slideTo(tester, max: false);
+    // The dimmed area above the sheet.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit goal'), findsNothing);
+    expect(app.goals.goals.single.targetValue, 1);
+    expect(find.text('Goal saved'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.goals.goals.single.targetValue, 4);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Add goal'));
+    await tester.pumpAndSettle();
+    await _slideTo(tester, max: true);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(app.goals.goals, hasLength(1), reason: 'closing adds nothing');
+    await tester.tap(find.widgetWithText(TextButton, 'Add goal'));
+    await tester.pumpAndSettle();
+    expect(_slider(tester).value, 7, reason: 'the new goal as it was left');
   });
 
   testWidgets('a goal from before the slider keeps its value: opening and saving it changes nothing',

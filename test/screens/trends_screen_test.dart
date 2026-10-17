@@ -57,7 +57,7 @@ void main() {
           ['Overview', 'Lifts', 'Goals']);
 
       // Overview: the totals, the weeks and the muscles; nothing of Lifts.
-      expect(find.text('Sessions'), findsOneWidget);
+      expect(find.text('Workouts'), findsOneWidget);
       expect(find.text('Weight lifted per week'), findsOneWidget);
       expect(find.byType(SparkLine), findsNothing);
 
@@ -107,6 +107,9 @@ void main() {
 
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Volume')).selected, isTrue);
     expect(bars(), [for (final w in weeks) w.volume]);
+    // One caption line whatever the chip: the chips stay under the thumb.
+    final chips = tester.getTopLeft(find.widgetWithText(ChoiceChip, 'Volume')).dy;
+    expect(find.text('Last 8 weeks. The outlined bar is this week so far.'), findsOneWidget);
     expect(find.textContaining('this week · ${weeks.last.sessions} workout'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Duration'));
@@ -117,6 +120,7 @@ void main() {
     expect(bars().reduce((a, b) => a + b), 7 * 60, reason: 'seven one-hour workouts');
     expect(find.semantics.byLabel(RegExp(r'^Time trained per week, last 8 weeks: .*this week so far')),
         findsOne);
+    expect(tester.getTopLeft(find.widgetWithText(ChoiceChip, 'Volume')).dy, chips);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Sets'));
     await tester.pumpAndSettle();
@@ -124,6 +128,16 @@ void main() {
     expect(bars(), [for (final w in weeks) w.sets.toDouble()]);
     expect(bars().reduce((a, b) => a + b), 13, reason: 'two sets a week for six weeks, plus one');
     expect(find.text(plural(weeks.last.sets, 'set')), findsOneWidget, reason: 'the headline');
+    expect(tester.getTopLeft(find.widgetWithText(ChoiceChip, 'Volume')).dy, chips);
+
+    // How each is counted, all three whatever the chip, behind the (?).
+    await tester.tap(find.byTooltip('How weekly totals are counted'));
+    await tester.pumpAndSettle();
+    expect(find.text('Each workout from start to finish, added up'), findsOneWidget);
+    expect(find.textContaining('Reps × weight, added up over every working set'), findsOneWidget);
+    expect(find.textContaining('Every working set logged'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
 
     for (final g in [androidTapTargetGuideline, labeledTapTargetGuideline]) {
       await expectLater(tester, meetsGuideline(g));
@@ -167,6 +181,64 @@ void main() {
       isSemantics(isSelected: true, isButton: true),
     );
     semantics.dispose();
+  });
+
+  testWidgets('the 1RM chart is placed by date over 3M | 1Y | All, with its dates, as an exercise\'s page',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await _openTrends(tester);
+    await logExercises(app, ['seed-back-squat'], ago: const Duration(days: 200));
+    await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 150));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    Future<void> pick(String lift) async {
+      await tester.tap(find.byType(DropdownMenu<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, lift).last);
+      await tester.pumpAndSettle();
+    }
+
+    ChartRange range() =>
+        tester.widget<SegmentedButton<ChartRange>>(find.byType(SegmentedButton<ChartRange>)).selected.single;
+    await pick('Back Squat');
+    expect(range(), ChartRange.threeMonths, reason: 'done in the last 3 months');
+    final line = tester.widget<SparkLine>(find.byType(SparkLine));
+    expect(line.positions, hasLength(6), reason: 'the 200-day-old squat is out of range');
+    expect(line.positions!.last, closeTo(1, 0.02), reason: 'by date, up to today');
+    expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Back Squat over 6 workouts in the last 3 months')),
+        findsOne);
+    final now = DateTime.now();
+    expect(find.text(DateFormat.MMMd().format(DateTime(now.year, now.month - 3, now.day))), findsOneWidget,
+        reason: "the range's start under the line");
+
+    await tester.tap(find.text('1Y'));
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Back Squat over 7 workouts in the last year')),
+        findsOne);
+    // Kept as the lift changes: Leg Press, 150 days ago, is in the year.
+    await pick('Leg Press');
+    expect(range(), ChartRange.year);
+    expect(tester.widget<SparkLine>(find.byType(SparkLine)).positions, hasLength(1));
+    await tester.tap(find.text('3M'));
+    await tester.pumpAndSettle();
+    expect(find.text('No workouts with it in the last 3 months.'), findsOneWidget);
+    expect(find.byType(SegmentedButton<ChartRange>), findsOneWidget, reason: 'the range can be changed back');
+    expect(find.textContaining('Latest'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('a lift not done in 3 months opens on All', (tester) async {
+    final app = await _openTrends(tester, fill: false);
+    await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 150));
+    await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 120));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SegmentedButton<ChartRange>>(find.byType(SegmentedButton<ChartRange>)).selected,
+        {ChartRange.all});
+    final positions = tester.widget<SparkLine>(find.byType(SparkLine)).positions!;
+    expect((positions.length, positions.first), (2, 0), reason: 'all time: from the first workout to today');
   });
 
   // logging.md §17.5: the 1RM chip row hides exercises with no e1RM data.

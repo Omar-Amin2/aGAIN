@@ -12,6 +12,7 @@ import '../models/routine_exercise.dart';
 import '../services/demo_service.dart';
 import '../services/routine_sections.dart' show RoutineNames;
 import '../services/supersets.dart';
+import '../state/active_session_controller.dart' show SwitchPreview;
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_item_draft.dart';
@@ -35,6 +36,7 @@ import '../widgets/routine_actions.dart';
 import '../widgets/routine_builder/routine_exercise_card.dart';
 import '../widgets/routine_builder/routine_rest.dart';
 import '../widgets/superset_tag.dart';
+import '../widgets/swap_sheet.dart';
 import '../widgets/undo_snack.dart';
 import 'exercise_library_screen.dart';
 import '../l10n/l10n.dart';
@@ -99,6 +101,9 @@ class RoutineBuilderScreen extends StatefulWidget {
   @override
   State<RoutineBuilderScreen> createState() => _RoutineBuilderScreenState();
 }
+
+/// The bar's ⋯.
+enum _BarAction { delete }
 
 class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   static const _uuid = Uuid();
@@ -352,6 +357,84 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     );
   }
 
+  /// The ⋮ menu's "Replace exercise" (the workout card's, hevy-reference
+  /// §2.10, §3.2): the same-movement sheet, then the pick in [d]'s place,
+  /// its rows, warm-ups, rest, superset and rule kept, at its own weight
+  /// ([replacedRoutineItem]), with Undo. Strict as the workout's Replace:
+  /// one already in the routine can't be picked (Add can still add it).
+  Future<void> _replace(RoutineItemDraft d) async {
+    final from = context.read<LibraryStore>().find(d.exerciseId);
+    if (from == null) return;
+    final to = await showSwapSheet(
+      context,
+      exercise: from,
+      preview: const SwitchPreview(inPlace: true, logged: 0, moving: 0),
+      inWorkout: {for (final x in _drafts) x.exerciseId},
+      inBuilder: true,
+    );
+    final at = _drafts.indexOf(d);
+    if (to == null || !mounted || at < 0 || to.id == d.exerciseId) return;
+    final training = context.read<TrainingProfile>();
+    final history = context.read<HistoryStore>();
+    final fresh = newRoutineItem(
+      to,
+      restSeconds: _newRest(to),
+      level: training.effectiveLevel,
+      advancedTargets: training.isOn(Feature.builderAdvanced),
+      lastTopSet: TrainingDefaults.lastTopSet(
+        sessions: history.sessions,
+        setsBySession: history.setsBySession,
+        exerciseId: to.id,
+      ),
+      unit: _unit,
+    );
+    final item = d.toItem(routineId: d.base.routineId, order: d.base.orderInRoutine, newId: () => '');
+    final n = RoutineItemDraft(replacedRoutineItem(item, to, fresh: fresh), isNew: d.isNew)
+      ..restShown.value = d.restShown.value;
+    final message = tr('{0} in place of {1}', [to.displayName, from.displayName]);
+    setState(() {
+      _drafts[at] = n;
+      if (_ownRest.remove(d)) _ownRest.add(n);
+      _dirty = true;
+    });
+    // Its set's Undo would put a set back into an exercise that is gone.
+    if (_undoFor == d) _undoFor = null;
+    _problemShown = false;
+    d.removeListener(_edited);
+    n.addListener(_edited);
+    _removed.add(d);
+    SemanticsService.sendAnnouncement(View.of(context), message, Directionality.of(context));
+    _showUndo(
+      ScaffoldMessenger.of(context),
+      message,
+      () {
+        if (!_removed.remove(d)) return;
+        final i = _drafts.indexOf(n);
+        if (i < 0) {
+          d.dispose();
+          return;
+        }
+        setState(() {
+          // In the superset the card is in now.
+          d.setSupersetGroup(n.supersetGroup);
+          _drafts[i] = d;
+          if (_ownRest.remove(n)) _ownRest.add(d);
+          _dirty = true;
+        });
+        if (_undoFor == n) _undoFor = null;
+        n.removeListener(_edited);
+        d.addListener(_edited);
+        // Its card goes with this frame.
+        WidgetsBinding.instance.addPostFrameCallback((_) => n.dispose());
+        SemanticsService.sendAnnouncement(
+            View.of(context), tr('{0} is back', [from.displayName]), Directionality.of(context));
+      },
+      commit: () {
+        if (_removed.remove(d)) d.dispose();
+      },
+    );
+  }
+
   /// Moves the exercise at [from] to [to] (a drag, or a screen reader's or
   /// keyboard's Move), supersets kept together ([Supersets.move]): a member
   /// moved away from the others leaves its group, with Undo, and a card
@@ -461,7 +544,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         if (x.supersetGroup == d.supersetGroup) _nameOf(x),
     ];
     SemanticsService.sendAnnouncement(
-        View.of(context), '${members.join(' and ')} are ${tag.label}', Directionality.of(context));
+        View.of(context), tr('{0} are {1}', [listAnd(members), tag.label]), Directionality.of(context));
   }
 
   /// The ⋮ menu's "Remove from superset": [d] leaves its group (from the
@@ -563,7 +646,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       _undo.dismiss();
       nav.pop();
     } catch (_) {
-      if (mounted) _notice(tr('Couldn\'t save the routine.'));
+      // The screen stays, every edit on it and Save working again.
+      if (mounted) _notice(tr('Couldn\'t save the routine. Your changes are still here. Try again.'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -609,9 +693,20 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
   /// Delete, with Undo on the screen underneath rather than a confirm
   /// ([deleteRoutineWithUndo]): its workouts stay, and Undo brings the
-  /// routine back as it was saved (edits not saved here go with it).
+  /// routine back as it was saved. With edits not saved here it asks first,
+  /// as Back's "Discard changes?" does: Undo can't bring those back, where
+  /// the confirm stays (decisions.md, "nothing can bring it back").
   Future<void> _delete() async {
     final store = context.read<RoutineStore>();
+    if (_dirty) {
+      final ok = await confirmDialog(
+        context,
+        title: tr('Delete {0}?', [(store.find(widget.routine!.id) ?? widget.routine!).name]),
+        message: tr('Your unsaved changes go too. Undo brings back the routine as it was last saved.'),
+        confirmLabel: tr('Delete'),
+      );
+      if (!ok || !mounted) return;
+    }
     final routine = store.find(widget.routine!.id) ?? widget.routine!;
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
@@ -743,12 +838,32 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
               tooltip: tr('Add exercises'),
               onPressed: () => _addExercises(reveal: true),
             ),
+            // Delete in a ⋯, not beside the +: a slip off "+" only opens
+            // the menu.
             if (_isEdit)
-              IconButton(
-                icon: Icon(AppIcons.delete),
-                tooltip: tr('Delete routine'),
-                color: p.dangerText,
-                onPressed: _delete,
+              PopupMenuButton<_BarAction>(
+                tooltip: tr('More'),
+                icon: Icon(AppIcons.more),
+                color: Color.alphaBlend(p.glassFillStrong, p.base),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                  side: BorderSide(color: p.glassBorder),
+                ),
+                onSelected: (a) => switch (a) {
+                  _BarAction.delete => _delete(),
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: _BarAction.delete,
+                    child: Row(
+                      children: [
+                        Icon(AppIcons.delete, size: 20, color: p.dangerText),
+                        const SizedBox(width: AppSpacing.md),
+                        Flexible(child: Text(tr('Delete routine'), style: TextStyle(color: p.dangerText))),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             const SizedBox(width: AppSpacing.xs),
           ],
@@ -816,6 +931,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                                         routineRest: shownRest,
                                         keepsOwnRest: beginner && _keepsOwnRest(d, shownRest),
                                         onRemove: () => _remove(d),
+                                        onReplace: () => _replace(d),
                                         onNotice: _notice,
                                         superset: tags[i],
                                         onAddToSuperset: _drafts.length > 1 &&

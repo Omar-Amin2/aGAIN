@@ -193,6 +193,23 @@ void main() {
       expect((t.restCompoundSeconds, t.restOtherSeconds), (RestLimits.max, RestLimits.min));
     });
 
+    test("clearRest: both follow the level again, in one notify; levelRest is the level's", () async {
+      final (t, prefs) = await profile({
+        'training.level': 'advanced',
+        'training.restCompoundSeconds': 120,
+        'training.restOtherSeconds': 120,
+      });
+      expect(t.levelRest, (compound: 180, other: 120));
+      var notified = 0;
+      t.addListener(() => notified++);
+      await t.clearRest();
+      expect(notified, 1);
+      expect(prefs.containsKey('training.restCompoundSeconds'), isFalse);
+      expect(prefs.containsKey('training.restOtherSeconds'), isFalse);
+      expect((t.restCompoundSeconds, t.restOtherSeconds), (180, 120));
+      expect(t.ownRest, (compound: null, other: null));
+    });
+
     test('stored values out of range read in range; values of the wrong type are ignored',
         () async {
       final (t, _) = await profile({

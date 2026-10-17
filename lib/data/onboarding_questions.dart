@@ -24,7 +24,7 @@ const onboardingQuestions = <Map<String, Object>>[
     'id': OnboardingKeys.level,
     'title': 'How much have you lifted before?',
     'detail': 'This sets what the app shows you. You can change it any time in '
-        'Settings › Training.',
+        'Settings › Workout › Training.',
     'kind': 'cards',
     'answers': <Map<String, Object>>[
       {

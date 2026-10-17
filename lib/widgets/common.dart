@@ -33,7 +33,7 @@ class ScreenHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.md,
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.md,
           AppSpacing.gutter, AppSpacing.md),
       child: Row(
         children: [
@@ -345,7 +345,7 @@ Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  String confirmLabel = 'Delete',
+  String? confirmLabel,
   bool destructive = true,
 }) async {
   List<Widget> actions(BuildContext ctx) => [
@@ -354,7 +354,8 @@ Future<bool> confirmDialog(
           onPressed: () => Navigator.pop(ctx, false),
         ),
         AdaptiveTextButton.dialogAction(
-          label: confirmLabel,
+          // In the app's language: the default is no literal of the caller's.
+          label: confirmLabel ?? tr('Delete'),
           isDefaultAction: !destructive,
           isDestructiveAction: destructive,
           onPressed: () => Navigator.pop(ctx, true),
@@ -382,6 +383,19 @@ Future<bool> confirmDialog(
     );
   }
   return ok ?? false;
+}
+
+/// Back to the top of [controller]'s list (a re-tap of the tab it is on):
+/// animated, or at once with reduced motion. Only the controller's own
+/// jumpTo and animateTo, which a controller several pages share (Trends'
+/// three) allows.
+void scrollListToTop(BuildContext context, ScrollController controller) {
+  if (!controller.hasClients) return;
+  if (MediaQuery.disableAnimationsOf(context)) {
+    controller.jumpTo(0);
+  } else {
+    controller.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+  }
 }
 
 void showSnack(BuildContext context, String message) {
@@ -512,7 +526,9 @@ class ExerciseNotesSummary extends StatelessWidget {
                     child: Text(
                       side == null
                           ? tr('Single side: do both sides each set')
-                          : tr('Single side: start with your {0} (weaker) side', [side.label.toLowerCase()]),
+                          : side == Side.left
+                              ? tr('Single side: start with your left (weaker) side')
+                              : tr('Single side: start with your right (weaker) side'),
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),

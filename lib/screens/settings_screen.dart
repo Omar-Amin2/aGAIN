@@ -17,6 +17,7 @@ import '../services/prefill_policy.dart';
 import '../state/body_store.dart';
 import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
+import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -25,7 +26,6 @@ import '../utils/units.dart';
 import '../utils/validators.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
-import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/effort_picker.dart';
 import '../widgets/help_links.dart';
@@ -35,6 +35,7 @@ import '../widgets/health_settings.dart';
 import '../widgets/measurement_sheet.dart';
 import '../widgets/pro_gate.dart';
 import '../widgets/rest_timer_settings.dart';
+import '../widgets/sync_widgets.dart';
 import '../widgets/week_start_setting.dart';
 import 'body_screen.dart';
 import 'pro_screen.dart';
@@ -63,13 +64,21 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = context.select<SettingsController, String>((s) => s.displayName);
+    // Backup waiting for the lifter shows here, not only a level down
+    // (decisions.md: "Settings shows where the account stands"). A select,
+    // so sync's progress doesn't rebuild the hub.
+    final attention = context.select<SyncController?, String?>((s) => s == null ? null : syncAttentionLine(s));
     return SettingsPageScaffold(
       title: tr('Settings'),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
         children: [
           for (final group in SettingsGroup.values) ...[
-            _GroupRow(group: group, detail: group == SettingsGroup.account && name.isNotEmpty ? name : null),
+            _GroupRow(
+              group: group,
+              detail: group != SettingsGroup.account ? null : attention ?? (name.isNotEmpty ? name : null),
+              warning: group == SettingsGroup.account && attention != null,
+            ),
             const SizedBox(height: AppSpacing.sm),
           ],
         ],
@@ -80,11 +89,13 @@ class SettingsScreen extends StatelessWidget {
 
 /// Settings' groups, in the order the hub lists them.
 enum SettingsGroup {
-  account('Account & backup', 'Your name, backup and Pro', Icons.person_outline_rounded),
-  workout('Workout', 'Training, rest timer, units, pre-fill', Icons.fitness_center_rounded),
+  // Which backup is where, from the hub: the account's copy in the cloud
+  // here, the file (no account needed) under Your data.
+  account('Account & backup', 'Your name, cloud backup and Pro', Icons.person_outline_rounded),
+  workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest timer', Icons.fitness_center_rounded),
   appearance('Appearance', 'Mode, theme, background, language', Icons.palette_outlined),
   body('Body & health', 'Height, body weight, Apple Health', Icons.monitor_weight_outlined),
-  data('Your data', 'Export, import, backups, Recently deleted', Icons.folder_outlined),
+  data('Your data', 'Backup files, export, import, Recently deleted', Icons.folder_outlined),
   help('Help & about', 'Tips, the effort guide, feedback', Icons.help_outline_rounded);
 
   const SettingsGroup(this._title, this._summary, this.icon);
@@ -96,12 +107,22 @@ enum SettingsGroup {
   String get summary => tr(_summary);
 }
 
+/// "Settings › Your data › Add a shared routine": a place in Settings as the
+/// lifter reads it, built from the group's own title (and [row]'s), so a
+/// renamed group can't leave a path behind it (the 13 Oct regroup did).
+/// '›' mirrors itself in Arabic.
+String settingsPath(SettingsGroup group, [String? row]) =>
+    [tr('Settings'), group.title, if (row != null) tr(row)].join(' › ');
+
 class _GroupRow extends StatelessWidget {
-  const _GroupRow({required this.group, this.detail});
+  const _GroupRow({required this.group, this.detail, this.warning = false});
   final SettingsGroup group;
 
   /// In place of the summary (the lifter's name on Account).
   final String? detail;
+
+  /// [detail] is something to do (backup waits for the lifter): marked.
+  final bool warning;
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +142,20 @@ class _GroupRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(group.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                  Text(detail ?? group.summary, style: context.secondaryText),
+                  if (warning)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(Icons.error_outline_rounded, size: 16, color: p.warningText),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(child: Text(detail ?? group.summary, style: context.secondaryText)),
+                      ],
+                    )
+                  else
+                    Text(detail ?? group.summary, style: context.secondaryText),
                 ],
               ),
             ),
@@ -159,18 +193,21 @@ class SettingsGroupScreen extends StatelessWidget {
                 const _NameCard(),
                 // Optional, and only when the lifter asks: no account is
                 // needed anywhere, and Pro never comes up by itself here.
-                SectionLabel(tr('Backup and Pro')),
+                SectionLabel(tr('Cloud backup and Pro')),
                 const CloudSettingsCard(),
               ],
             SettingsGroup.workout => [
-                // Level, equipment, gyms, steps and the level switches.
+                // Level, how sets are rated, equipment, gyms, steps and the
+                // level switches.
                 const TrainingSettingsEntry(),
+                // The short, plain settings people look for, above the rest
+                // card's long list of mostly advanced rows.
+                SectionLabel(tr('Units, weeks and pre-fill')),
+                const _LoggingCard(),
                 // Rest between sets: the switch, the times, the alert and
                 // what the phone allows it (roadmap §3.12).
                 SectionLabel(tr('Rest timer')),
                 const RestTimerSettings(),
-                SectionLabel(tr('Logging')),
-                const _LoggingCard(),
               ],
             SettingsGroup.appearance => [const _AppearanceCard(), SectionLabel(tr('Language')), const _LanguageCard()],
             SettingsGroup.body => const [
@@ -317,9 +354,11 @@ class _LanguageCard extends StatelessWidget {
       child: GlassSegmented<AppLanguage>(
         values: AppLanguage.values,
         selected: settings.language,
-        // Each language in its own words, so it can be found from either.
+        // Each language in its own words, so it can be found from either;
+        // the phone's (or tablet's) is "System", as Mode says.
         labelOf: (l) => switch (l) {
-          AppLanguage.system => tr('Phone'),
+          // One name for "follow the device", as Mode's segment above says it.
+          AppLanguage.system => tr('System'),
           AppLanguage.english => tr('English'),
           AppLanguage.arabic => 'العربية',
         },
@@ -478,7 +517,9 @@ class _ThemeSwatch extends StatelessWidget {
 
 /// The body profile: body weight, logged as measurements ("Body weight
 /// 82.4 kg · Oct 1 · Log", logging.md §16.3), and the height, saved on the
-/// single-row `user_profile` table. The profile's old weight is no longer
+/// single-row `user_profile` table as the field is left (focus moves on,
+/// or the page closes), as the name saves as it is typed: no Save button to
+/// forget beside a switch that saves at once. The profile's old weight is no longer
 /// edited here: it stays only as the timeline's fallback (§16.1).
 class _BodyProfileCard extends StatefulWidget {
   const _BodyProfileCard();
@@ -490,14 +531,24 @@ class _BodyProfileCard extends StatefulWidget {
 class _BodyProfileCardState extends State<_BodyProfileCard> {
   final _form = GlobalKey<FormState>();
   final _height = TextEditingController();
+  final _heightFocus = FocusNode();
   UserProfile _profile = const UserProfile();
   bool _loaded = false;
-  bool _saving = false;
+  late ProfileRepository _repo;
 
   @override
   void initState() {
     super.initState();
+    _heightFocus.addListener(() {
+      if (!_heightFocus.hasFocus) _saveHeight();
+    });
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _repo = context.read<ProfileRepository>();
   }
 
   Future<void> _load() async {
@@ -510,21 +561,28 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
 
   @override
   void dispose() {
+    // Left with Back while the field had focus.
+    _saveHeight();
+    _heightFocus.dispose();
     _height.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
-    FocusScope.of(context).unfocus();
-    if (!_form.currentState!.validate()) return;
-    final h = _height.text.trim().isEmpty ? null : Validators.parseDouble(_height.text);
-    setState(() => _saving = true);
+  /// Saves the height when it changed and is valid (an invalid one stays
+  /// unsaved, its error showing; an empty field saves none).
+  Future<void> _saveHeight() async {
+    if (!_loaded) return;
+    final text = _height.text.trim();
+    if (Validators.optionalPositiveDouble(text, max: 300) != null) return;
+    final h = text.isEmpty ? null : Validators.parseDouble(text);
+    if (h == _profile.heightCm) return;
     // The weight read is saved back as it was.
     _profile = UserProfile(heightCm: h, weightKg: _profile.weightKg);
-    await context.read<ProfileRepository>().save(_profile);
-    if (!mounted) return;
-    setState(() => _saving = false);
-    showSnack(context, tr('Body profile saved.'));
+    try {
+      await _repo.save(_profile);
+    } catch (e) {
+      debugPrint('Height not saved: $e');
+    }
   }
 
   @override
@@ -545,18 +603,14 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
             const Divider(height: AppSpacing.xl),
             TextFormField(
               controller: _height,
+              focusNode: _heightFocus,
               enabled: _loaded,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: formatter,
+              textInputAction: TextInputAction.done,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               decoration: InputDecoration(labelText: tr('Height (cm)')),
               validator: (v) => Validators.optionalPositiveDouble(v, max: 300),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            PrimaryButton(
-              label: tr('Save profile'),
-              height: 48,
-              loading: _saving,
-              onPressed: _save,
             ),
           ],
         ),

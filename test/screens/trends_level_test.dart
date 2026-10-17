@@ -85,6 +85,9 @@ void main() {
     await _openTrends(tester, level: 'intermediate');
     expect(find.text('Weight lifted per week'), findsOneWidget);
     // P8: hard sets per muscle lead; the weight by muscle group is its toggle.
+    // Below the Body weight card on a phone.
+    await tester.scrollUntilVisible(find.text('Hard sets per muscle'), 300,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     expect(find.text('Hard sets per muscle'), findsOneWidget);
     await _tab(tester, 'Lifts');
     expect(find.text('Estimated 1RM progression'), findsOneWidget);
@@ -108,7 +111,7 @@ void main() {
     await app.training.setFlag(Feature.strengthCharts, true);
     await tester.pumpAndSettle();
     expect(find.text('Weight lifted per week'), findsOneWidget, reason: 'the override shows the charts');
-    expect(find.text('Hard sets per muscle'), findsOneWidget);
+    expect(find.text('Hard sets per muscle', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('the dashboard (840 dp and up) swaps the same sections', (tester) async {

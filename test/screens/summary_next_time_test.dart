@@ -388,7 +388,8 @@ void main() {
       await tester.tap(find.text('Turn on'));
       await tester.pumpAndSettle();
       expect(app.training.suggestOwnRoutines, isTrue);
-      expect(find.text('Suggestions are on for your own routines. Change it in Settings › Training.'), findsOneWidget);
+      expect(find.text('Suggestions are on for your own routines.'), findsOneWidget);
+      expect(find.text('Change in Training settings'), findsOneWidget);
       expect(find.text('Next time'), findsOneWidget);
       expect(find.text('62.5 kg × 6 · +1 rep a set'), findsOneWidget);
 
@@ -406,8 +407,12 @@ void main() {
       await tester.tap(find.text('No thanks'));
       await tester.pumpAndSettle();
       expect(app.training.suggestOwnRoutines, isFalse);
-      expect(find.text('No suggestions on your own routines. Turn them on in Settings › Training.'), findsOneWidget);
+      expect(find.text('No suggestions on your own routines.'), findsOneWidget);
       expect(find.text('Next time'), findsNothing);
+      // Where to change it is one tap away.
+      await tester.tap(find.text('Change in Training settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TrainingSettingsScreen), findsOneWidget);
     });
 
     testWidgets("left unanswered, it isn't asked again (and stays unanswered)", (tester) async {
@@ -483,8 +488,9 @@ void main() {
 
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
-      expect(find.text('Not now, then. Settings › Training shows how close you are to Intermediate.'),
+      expect(find.text('Not now, then. Training settings shows how close you are to Intermediate.'),
           findsOneWidget);
+      expect(find.text('Open Training settings'), findsOneWidget, reason: 'one tap there, not a path');
       final snoozed = app.training.levelUpSnoozedUntil!;
       expect(snoozed.difference(DateTime.now()).inDays, inInclusiveRange(27, 28));
       expect(app.training.level, ExperienceLevel.beginner, reason: 'never automatic');

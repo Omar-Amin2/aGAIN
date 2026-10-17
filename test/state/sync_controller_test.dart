@@ -3,7 +3,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
+import 'package:workout_tracker/models/program.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/services/cloud/auth_service.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/sync_models.dart';
@@ -159,6 +163,13 @@ void main() {
       expect(phone.sync.lastOutcome, SyncOutcome.offline);
       expect(phone.sync.pending, 2, reason: 'the workout and its set');
       expect(syncStatusLine(phone.sync), '2 changes waiting, will back up when online');
+      // The line an Arabic lifter checks their data is safe by: no English in it.
+      L10n.apply(AppLanguage.arabic);
+      try {
+        expect(syncStatusLine(phone.sync), 'تغييران بانتظار الرفع، ستُنسخ عند الاتصال بالإنترنت');
+      } finally {
+        L10n.reset();
+      }
       expect(phone.sync.failingSince, isNotNull);
       expect(prefs.getInt(SyncController.kFailingSince), isNotNull);
 
@@ -195,6 +206,24 @@ void main() {
     });
   });
 
+  test('how long ago it backed up, in Arabic with no English word', () async {
+    await L10n.init();
+    final now = DateTime(2026, 10, 6, 18);
+    L10n.apply(AppLanguage.arabic);
+    addTearDown(L10n.reset);
+    expect(backedUpAgo(now.subtract(const Duration(seconds: 20)), now), isNot(matches(RegExp('[A-Za-z]'))));
+    expect(backedUpAgo(now.subtract(const Duration(minutes: 2)), now), 'منذ دقيقتان');
+    expect(backedUpAgo(now.subtract(const Duration(minutes: 5)), now), 'منذ 5 دقائق');
+    expect(backedUpAgo(now.subtract(const Duration(hours: 3)), now), 'منذ 3 ساعات');
+    expect(backedUpAgo(DateTime(2026, 10, 5, 9), now), 'أمس');
+    expect(backedUpAgo(DateTime(2026, 10, 2, 9), now), isNot(matches(RegExp('[A-Za-z]'))));
+    L10n.reset();
+    expect(backedUpAgo(now.subtract(const Duration(minutes: 5)), now), '5 minutes ago');
+    expect(backedUpAgo(now.subtract(const Duration(hours: 1)), now), '1 hour ago');
+    expect(backedUpAgo(DateTime(2026, 10, 5, 9), now), 'yesterday');
+    expect(backedUpAgo(DateTime(2026, 10, 2, 9), now), 'Oct 2');
+  });
+
   testWidgets("Home's cloud-off icon: only after a day of failures with changes waiting", (tester) async {
     await withPhone(tester, (phone) async {
       await phone.signIn(tester);
@@ -229,7 +258,72 @@ void main() {
       expect(phone.account.status, AccountStatus.needsReauth);
       expect(phone.sync.status, BackupStatus.needsSignIn);
       expect(syncStatusLine(phone.sync), 'Backup paused: sign in again');
+      expect(syncAttentionLine(phone.sync), 'Sign in again to resume backup');
       expect(await phone.engine.boundAccount(), isNotNull, reason: 'nothing is let go of meanwhile');
+    });
+  });
+
+  testWidgets('a lost sign-in waits for the lifter: on Home after a day, across a relaunch', (tester) async {
+    remote = testRemote();
+    final phone = await SyncPhone.open('A', remote: remote, prefs: prefs);
+    try {
+      await phone.signIn(tester);
+      await settle(tester);
+      expect(phone.sync.needsAttention, isFalse);
+      phone.auth.expireSession();
+      await settle(tester);
+      expect(phone.sync.needsAttention, isTrue);
+      expect(phone.sync.showsTrouble, isFalse, reason: 'backup is off, so it never counts as failing');
+      expect(phone.sync.showsPaused, isFalse, reason: 'not at once');
+      expect(prefs.getInt(SyncController.kPausedSince), isNotNull);
+    } finally {
+      await phone.close();
+    }
+    await tester.pump(const Duration(hours: 23));
+    // The app opens again: the account is starting, then still signed out.
+    final again = await SyncPhone.open('A', remote: remote, prefs: prefs);
+    try {
+      await settle(tester);
+      expect(again.account.status, AccountStatus.needsReauth);
+      expect(again.sync.showsPaused, isFalse);
+      await tester.pump(const Duration(hours: 1, minutes: 10));
+      await settle(tester);
+      expect(again.sync.showsPaused, isTrue, reason: 'the day counts from the first launch that saw it');
+
+      await again.signIn(tester);
+      await settle(tester);
+      expect(again.sync.needsAttention, isFalse);
+      expect(again.sync.showsPaused, isFalse);
+      expect(prefs.getInt(SyncController.kPausedSince), isNull);
+    } finally {
+      await again.close();
+    }
+  });
+
+  testWidgets('a newer consent text waits for the lifter, once the account has been asked', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'consent.version': 1,
+      'consent.cloudAt': clock.now().millisecondsSinceEpoch,
+    });
+    prefs = await SharedPreferences.getInstance();
+    await withPhone(tester, (phone) async {
+      await settle(tester); // the account's first event: signed out
+      expect(await drive(tester, phone.account.signInWithEmail(email: syncEmail, password: syncPassword)), isTrue);
+      await settle(tester);
+      expect(phone.account.consentOutdated, isTrue);
+      expect(phone.sync.status, BackupStatus.off);
+      expect(phone.sync.needsAttention, isTrue);
+      expect(syncAttentionLine(phone.sync), 'Backup paused: review what it covers');
+      expect(phone.sync.showsPaused, isFalse);
+      await tester.pump(const Duration(hours: 24, minutes: 5));
+      await settle(tester);
+      expect(phone.sync.showsPaused, isTrue);
+
+      await phone.account.recordConsent(bodyData: false);
+      await settle(tester);
+      expect(phone.sync.needsAttention, isFalse);
+      expect(phone.sync.pausedSince, isNull);
+      expect(phone.sync.showsPaused, isFalse);
     });
   });
 
@@ -399,13 +493,137 @@ void main() {
       expect(phone.routines.routines.map((r) => r.id), containsAll(['push-a', 'push-b', 'pull-a']));
       expect(notices.whereType<DuplicateRoutinesNotice>().single.count, 1);
       expect(phone.sync.duplicateRoutines().single.map((r) => r.id), ['push-b', 'push-a'], reason: 'oldest first');
+      expect(phone.sync.offersDuplicates, isTrue, reason: 'past the snackbar');
+      expect(prefs.getBool(SyncController.kDuplicatesOffered), isTrue, reason: 'and past a relaunch');
 
-      expect(await phone.sync.removeDuplicateRoutines(), 1);
+      final removed = await phone.sync.removeDuplicateRoutines();
+      expect(removed.count, 1);
       await settle(tester);
+      expect(phone.sync.offersDuplicates, isFalse);
       expect(phone.routines.routines.map((r) => r.id).toSet(), {'push-b', 'pull-a'});
       expect((await phone.sessions.getSession(s))!.routineId, 'push-b', reason: 'its workout moved, not lost');
+
+      // Undo puts the copy back, before anything went up.
+      await phone.sync.restoreDuplicates(removed.undo);
+      await settle(tester);
+      expect(phone.routines.routines.map((r) => r.id), contains('push-a'));
+
+      // Removed again, and Undo gone: the next sync sends it.
+      expect((await phone.sync.removeDuplicateRoutines()).count, 1);
+      await drive(tester, phone.sync.syncNow());
+      await settle(tester);
       expect(remote.docs(uid(phone), 'routines')['push-a']!['deleted'], isTrue);
       expect(remote.docs(uid(phone), 'sessions')[s]!['routineId'], 'push-b');
+    });
+  });
+
+  testWidgets('the offer ends once no copy is left: one deleted by hand, or both kept', (tester) async {
+    await withPhone(tester, (phone) async {
+      final other = await SyncPhone.open('B', remote: remote);
+      try {
+        await other.signIn(tester);
+        await settle(tester);
+        await other.saveRoutine('Push', id: 'push-b');
+        await drive(tester, other.sync.syncNow());
+        await settle(tester);
+      } finally {
+        await other.close();
+      }
+      await tester.pump(const Duration(minutes: 1));
+      await phone.saveRoutine('Push', id: 'push-a');
+      await phone.signIn(tester);
+      await settle(tester);
+      expect(phone.sync.duplicateCount, 1);
+      expect(duplicatesLine(phone.sync), 'A routine is here twice after joining your account.');
+
+      await drive(tester, phone.routines.delete('push-a'));
+      await settle(tester);
+      expect(phone.sync.offersDuplicates, isFalse, reason: 'deleted by hand: nothing left to offer');
+      expect(duplicatesLine(phone.sync), isNull);
+      expect(prefs.getBool(SyncController.kDuplicatesOffered), isNull);
+    });
+  });
+
+  testWidgets('a starter program on both phones: the trained copy stays, and runs', (tester) async {
+    Future<Program> install(SyncPhone phone, String prefix) async {
+      final program = Program(id: '$prefix-ppl', templateId: 'ppl-3', name: 'Push Pull Legs', startedAt: clock.now());
+      await drive(tester, phone.routines.enroll(program, [
+        for (final (i, name) in ['Push', 'Pull', 'Legs'].indexed)
+          (
+            Routine(id: '$prefix-$name', name: name, createdAt: clock.now()),
+            [
+              RoutineExercise(
+                id: '$prefix-$name-0',
+                routineId: '$prefix-$name',
+                exerciseId: 'seed-bench-press',
+                targetSets: 3,
+                targetReps: 8 + i,
+                targetWeight: 60,
+                orderInRoutine: 0,
+              ),
+            ],
+          ),
+      ]));
+      return program;
+    }
+
+    await withPhone(tester, (phone) async {
+      // The lifter's real plan, trained on the other phone.
+      final other = await SyncPhone.open('B', remote: remote);
+      try {
+        await other.signIn(tester);
+        await settle(tester);
+        await install(other, 'b');
+        for (final day in ['b-Push', 'b-Pull']) {
+          final w = await other.startWorkout(routineId: day, name: day);
+          await other.logSet(w);
+          await other.finishWorkout(w);
+        }
+        await drive(tester, other.sync.syncNow());
+        await settle(tester);
+      } finally {
+        await other.close();
+      }
+      await tester.pump(const Duration(minutes: 1));
+      // A new phone: onboarding installs the same program, then it signs in.
+      await install(phone, 'a');
+      final mine = await phone.startWorkout(routineId: 'a-Pull', name: 'Pull');
+      await phone.logSet(mine);
+      await phone.finishWorkout(mine);
+      await phone.signIn(tester);
+      await settle(tester);
+      expect(phone.routines.activeProgram?.id, 'a-ppl', reason: "the merge's load ended all but the newest");
+      expect(phone.sync.duplicatePrograms().single.map((p) => p.id), ['b-ppl', 'a-ppl'],
+          reason: 'the copy trained more first');
+      expect(duplicatesLine(phone.sync), contains('Push Pull Legs is here twice'));
+
+      final removed = await phone.sync.removeDuplicateRoutines();
+      await settle(tester);
+      expect(removed.count, 3, reason: "the copy's three days");
+      expect(phone.routines.programs.map((p) => p.id), ['b-ppl']);
+      expect(phone.routines.activeProgram?.id, 'b-ppl', reason: 'the plan kept runs in the copy\'s place');
+      expect((await phone.sessions.getSession(mine))!.routineId, 'b-Pull', reason: 'its workout moved day for day');
+
+      await phone.sync.restoreDuplicates(removed.undo);
+      await settle(tester);
+      expect(phone.routines.programs.map((p) => p.id), containsAll(['a-ppl', 'b-ppl']));
+    });
+  });
+
+  testWidgets('a starter program run twice on one phone is no copy', (tester) async {
+    await withPhone(tester, (phone) async {
+      for (final prefix in ['first', 'again']) {
+        final program = Program(id: '$prefix-ppl', templateId: 'ppl-3', name: 'PPL', startedAt: clock.now());
+        await drive(tester, phone.routines.enroll(program, [
+          (Routine(id: '$prefix-Push', name: 'Push', createdAt: clock.now()), const <RoutineExercise>[]),
+        ]));
+        await tester.pump(const Duration(minutes: 1));
+      }
+      await phone.saveRoutine('Solo', id: 'solo');
+      await phone.signIn(tester);
+      await settle(tester);
+      expect(phone.sync.duplicatePrograms(), isEmpty);
+      expect(phone.sync.offersDuplicates, isFalse);
     });
   });
 

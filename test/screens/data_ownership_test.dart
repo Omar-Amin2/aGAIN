@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -21,6 +23,7 @@ import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/layout.dart';
 import 'package:workout_tracker/utils/csv.dart';
+import 'package:workout_tracker/utils/validators.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
@@ -177,9 +180,8 @@ void main() {
         expect(tester.getSize(field).width, lessThanOrEqualTo(kFormMaxWidth), reason: label);
         if (group == SettingsGroup.account) await leaveSettings(tester);
       }
-      // The Save button sits with its fields, not across the card.
-      final save = find.widgetWithText(PrimaryButton, 'Save profile');
-      expect(tester.getSize(save).width, lessThanOrEqualTo(kFormMaxWidth));
+      // The height sits with the card's other fields, not across it.
+      expect(tester.getSize(find.widgetWithText(TextField, 'Height (cm)')).width, lessThanOrEqualTo(kFormMaxWidth));
     });
   });
 
@@ -198,9 +200,9 @@ void main() {
       expect(find.byTooltip('Recently deleted'), findsNothing, reason: 'nothing deleted yet');
       await openWorkout(tester);
       await _tapRow(tester, 'Delete workout');
-      expect(find.textContaining('moves to Recently deleted'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-      await tester.pumpAndSettle();
+      // No question first (owner, UX round 1): Undo and Recently deleted
+      // are the ways back.
+      expect(find.byType(AlertDialog), findsNothing);
 
       expect(app.history.sessions, isEmpty);
       expect(find.text('No workouts yet'), findsOneWidget);
@@ -228,8 +230,6 @@ void main() {
       final app = await pumpApp(tester, seed: _seedWorkout);
       await openWorkout(tester);
       await _tapRow(tester, 'Delete workout');
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(app.history.sessions, hasLength(1));
@@ -457,6 +457,44 @@ void main() {
       await _openSettings(tester);
       await _tapRow(tester, 'Erase all data on this phone');
       expect(find.textContaining('Your account'), findsNothing);
+    });
+
+    testWidgets('Back up first opens the backup screen, says whether there is one, and erases nothing',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await _openSettings(tester);
+      await _tapRow(tester, 'Erase all data on this phone');
+      expect(find.text('No backup yet'), findsOneWidget, reason: 'whether one is needed');
+      final backUp = find.widgetWithText(TextButton, 'Back up first');
+      expect(tester.getSize(backUp).height, greaterThanOrEqualTo(48));
+      await tester.tap(backUp);
+      await tester.pumpAndSettle();
+      expect(find.text('Erase all data?'), findsNothing);
+      expect(find.byType(BackupScreen), findsOneWidget);
+      expect(app.history.sessions, hasLength(1));
+    });
+
+    // An Arabic keyboard needs no switch: مسح confirms, and ERASE still does.
+    testWidgets('in Arabic the word is مسح, and either word confirms', (tester) async {
+      await L10n.init();
+      addTearDown(L10n.reset);
+      await pumpApp(tester, seed: _seedWorkout, prefs: {SettingsController.languageKey: 'arabic'});
+      await openSettingsGroup(tester, SettingsGroup.data);
+      final row = find.text(tr('Erase all data on this phone'));
+      await revealInSettings(tester, row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text('اكتب مسح للتأكيد'), findsOneWidget);
+      TextButton erase() => tester.widget(find.widgetWithText(TextButton, tr('Erase everything')));
+      for (final (typed, ok) in [('مسح', true), ('مَسْح', true), ('ERASE', true), ('حذف', false)]) {
+        await tester.enterText(find.byType(TextField).last, typed);
+        await tester.pump();
+        expect(erase().onPressed != null, ok, reason: typed);
+      }
+      expect(Validators.typedConfirmMatches(' delete ', 'DELETE'), isTrue);
+      expect(Validators.typedConfirmMatches('حذف', 'DELETE'), isTrue, reason: "account deletion's word too");
+      await tester.tap(find.text(tr('Cancel')));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('Cancel erases nothing', (tester) async {

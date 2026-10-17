@@ -46,8 +46,8 @@ Future<void> _log(AppHarness app, DateTime start, String exercise, int count) as
 }
 
 /// This week: 12 bench sets and 4 squat sets; last week 6 squat sets.
-Future<AppHarness> _openTrends(WidgetTester tester, {String? level}) async {
-  final app = await pumpApp(tester, seed: _muscles, prefs: {'training.level': ?level});
+Future<AppHarness> _openTrends(WidgetTester tester, {String? level, bool proOnSale = false}) async {
+  final app = await pumpApp(tester, seed: _muscles, prefs: {'training.level': ?level}, proOnSale: proOnSale);
   final weekStart = StatsService.startOfWeek(clock.now());
   final today = clock.now().subtract(const Duration(minutes: 90));
   await _log(app, today.isBefore(weekStart) ? weekStart : today, 'seed-bench-press', 12);
@@ -64,7 +64,9 @@ Future<AppHarness> _openTrends(WidgetTester tester, {String? level}) async {
 /// Brings the card's period choice to the middle of the screen, clear of
 /// the tab bar above and the floating nav bar below.
 Future<void> _showCard(WidgetTester tester) async {
-  await tester.scrollUntilVisible(find.byType(MuscleMap), 300, scrollable: find.byType(Scrollable).first);
+  // Overview's list, below the Body weight card (not the tabs' pager).
+  final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+  await tester.scrollUntilVisible(find.byType(MuscleMap), 300, scrollable: list);
   await Scrollable.ensureVisible(tester.element(find.text('Last week')), alignment: 0.4);
   await tester.pumpAndSettle();
 }
@@ -73,8 +75,16 @@ void main() {
   testWidgets('this week so far: the map and the bars, each in words, against 10–20', (tester) async {
     final semantics = tester.ensureSemantics();
     await _openTrends(tester);
-    expect(find.text('Hard sets per muscle'), findsOneWidget);
     await _showCard(tester);
+    expect(find.text('Hard sets per muscle'), findsOneWidget);
+    // The band's caveat stays in sight; the counting rules are behind (?).
+    expect(find.textContaining('a commonly cited range, not a prescription'), findsOneWidget);
+    expect(find.textContaining('RPE 7'), findsNothing);
+    await tester.tap(find.byTooltip('How hard sets are counted'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('RPE 7 or harder'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
 
     final map = tester.widget<MuscleMap>(find.byType(MuscleMap));
     expect(map.shades[Muscle.chest], MuscleShade.full, reason: '12 sets: in the band');
@@ -87,12 +97,15 @@ void main() {
     final bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
     expect(bars.band, (low: 10.0, high: 20.0));
     expect({for (final d in bars.data) d.label: (d.value, d.note)}, containsPair('Chest', (12.0, 'In range')));
-    expect({for (final d in bars.data) d.label: (d.value, d.note)}, containsPair('Quads', (4.0, 'Below range')));
+    // This week is still under way: what is left to the band, not a verdict.
+    expect({for (final d in bars.data) d.label: (d.value, d.note)}, containsPair('Quads', (4.0, '6 to go')));
+    expect(find.text('Below range'), findsNothing);
+    expect({for (final d in bars.data) d.partial}, {true}, reason: 'outlined, as the weekly chart\'s');
     expect(bars.data, hasLength(14), reason: 'every muscle, a week without one included');
     expect(find.semantics.byLabel('Chest: 12 hard sets, in range'), findsOne);
     String spoken(String muscle) => bars.semanticsOf!(bars.data.firstWhere((d) => d.label == muscle));
-    expect(spoken('Glutes'), 'Glutes: 2 hard sets, below range');
-    expect(spoken('Calves'), 'Calves: 0 hard sets, below range');
+    expect(spoken('Glutes'), 'Glutes: 2 hard sets, 8 to go');
+    expect(spoken('Calves'), 'Calves: 0 hard sets, 10 to go');
     expect(find.text('In range'), findsOneWidget, reason: 'said in words, not by colour');
     semantics.dispose();
   });
@@ -153,6 +166,9 @@ void main() {
     var bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
     final last = {for (final d in bars.data) d.label: d.value};
     expect((last['Quads'], last['Chest'], last['Glutes']), (6.0, 0.0, 3.0));
+    // A finished week is judged.
+    expect(bars.data.firstWhere((d) => d.label == 'Chest').note, 'Below range');
+    expect({for (final d in bars.data) d.partial}, {false});
     expect(tester.widget<MuscleMap>(find.byType(MuscleMap)).semanticLabel, contains('last week'));
 
     // Their first workout was last week: an average of that week, not
@@ -175,6 +191,55 @@ void main() {
     expect(find.textContaining('full weeks so far'), findsNothing);
     expect(tester.widget<MuscleMap>(find.byType(MuscleMap)).semanticLabel,
         contains('a week on average over the last 4 full weeks'));
+  });
+
+  testWidgets("a Pro lifter's own targets from Insights+ are what their rows say; when Pro ends, the band again",
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await _openTrends(tester, proOnSale: true);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await app.training.setSetTarget(MuscleBucket.quads, 4);
+    await app.training.setSetTarget(MuscleBucket.chest, 14);
+    await tester.pumpAndSettle();
+    await _showCard(tester);
+    Map<String, String?> notes() =>
+        {for (final d in tester.widget<HorizontalBars>(find.byType(HorizontalBars)).data) d.label: d.note};
+    expect(notes(), allOf(containsPair('Quads', 'Target 4 met'), containsPair('Chest', 'Target 14')));
+    expect(notes()['Glutes'], '8 to go', reason: 'no target of its own: the band');
+    final bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
+    String spoken(String muscle) => bars.semanticsOf!(bars.data.firstWhere((d) => d.label == muscle));
+    expect(spoken('Quads'), 'Quads: 4 hard sets, target 4, met');
+    expect(find.semantics.byLabel('Chest: 12 hard sets, target 14'), findsOne);
+    expect(tester.widget<HorizontalBars>(find.byType(HorizontalBars)).band, (low: 10.0, high: 20.0),
+        reason: 'the shading stays the general guide');
+
+    app.billing.refund();
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    expect(notes(), allOf(containsPair('Quads', '6 to go'), containsPair('Chest', 'In range')));
+    expect(app.training.setTargets, {MuscleBucket.quads: 4, MuscleBucket.chest: 14}, reason: 'kept');
+    semantics.dispose();
+  });
+
+  testWidgets('on a phone Body weight comes before the long muscle card, whose Hard sets | Weight leads it',
+      (tester) async {
+    await _openTrends(tester);
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    await tester.scrollUntilVisible(find.text('Hard sets per muscle'), 200,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+    expect(top(find.text('Body weight')), lessThan(top(find.text('Hard sets per muscle'))));
+    await _showCard(tester);
+    final weight = find.widgetWithText(ChoiceChip, 'Weight');
+    expect(top(weight), lessThan(top(find.text('Last week'))), reason: 'what, then when, then the data');
+    expect(top(weight), lessThan(top(find.byType(MuscleMap))));
+
+    // Tapped, it is still in view to tap back: the rows below it go, not it
+    // (at the bottom it went out of sight with them).
+    await tester.tap(weight);
+    await tester.pumpAndSettle();
+    expect(find.text('Weight lifted by muscle group'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Hard sets').hitTestable(), findsOneWidget);
   });
 
   testWidgets('Weight shows the weight lifted by muscle group, all time', (tester) async {

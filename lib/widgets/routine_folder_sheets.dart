@@ -69,33 +69,63 @@ Future<void> showMoveToFolderSheet(BuildContext context, Routine routine) async 
       context, builder: (_) => _MoveToFolderSheet(routine: routine));
   if (pick == null || !context.mounted) return;
   if (pick.isNew) {
+    final folders = _folders(context);
+    // Any of the lifter's routines may be ticked in the sheet.
+    final before = folders.snapshot([routine.id, for (final r in folders.movable) r.id]);
     final made = await showNewFolderSheet(context, moving: {routine.id});
     if (made == null) return;
     // The lifter may have unticked it, or ticked others too.
-    _say(
-        messenger,
-        made.moved.length == 1 && made.moved.contains(routine.id)
-            ? tr('Moved {0} to {1}.', [routine.name, made.name])
-            : _madeText(made));
+    final text = made.moved.length == 1 && made.moved.contains(routine.id)
+        ? tr('Moved {0} to {1}.', [routine.name, made.name])
+        : _madeText(made);
+    if (made.moved.isEmpty) {
+      _say(messenger, text);
+      return;
+    }
+    // Undo moves them back, and the folder goes if that empties it.
+    showUndoSnack(
+      messenger,
+      text,
+      undo: () async {
+        await folders.putBack(MovedRoutines(
+          folders: {
+            for (final id in made.moved)
+              if (before.folders.containsKey(id)) id: before.folders[id],
+          },
+          days: {
+            for (final id in made.moved) id: ?before.days[id],
+          },
+          order: before.order,
+        ));
+        if (folders.routines.routinesInFolder(made.name).isEmpty) await folders.delete(made.name);
+      },
+      failed: tr('Couldn\'t bring {0} back. Try again.',
+          [made.moved.length == 1 ? routine.name : plural(made.moved.length, 'routine')]),
+    );
     return;
   }
   await moveRoutines(context, [routine], pick.folder);
 }
 
 /// Files [routines] in [folder] (null: "My routines"), before routine
-/// [before] or at the end, and says so; a failure says it too.
+/// [before] or at the end, and says so with Undo, as the tab's other
+/// changes have: a drag let go over a collapsed folder looks like the
+/// routine vanished. Undo files them back at their places
+/// ([RoutineFolders.putBack]). A failure says so.
 Future<void> moveRoutines(BuildContext context, List<Routine> routines, String? folder,
     {String? before}) async {
   final messenger = ScaffoldMessenger.of(context);
   final folders = _folders(context);
   final where = folder ?? tr(RoutineSection.mineTitle);
+  final what = routines.length == 1 ? routines.single.name : plural(routines.length, 'routine');
   try {
-    await folders.move([for (final r in routines) r.id], folder, before: before);
-    _say(
-        messenger,
-        routines.length == 1
-            ? tr('Moved {0} to {1}.', [routines.single.name, where])
-            : tr('Moved {0} to {1}.', [plural(routines.length, 'routine'), where]));
+    final moved = await folders.moveForUndo([for (final r in routines) r.id], folder, before: before);
+    showUndoSnack(
+      messenger,
+      tr('Moved {0} to {1}.', [what, where]),
+      undo: () => folders.putBack(moved),
+      failed: tr('Couldn\'t bring {0} back. Try again.', [what]),
+    );
   } catch (e) {
     debugPrint('Move to folder: $e');
     _say(messenger, tr('Couldn\'t move it. Try again.'));
@@ -266,7 +296,12 @@ class _NewFolderSheetState extends State<_NewFolderSheet> {
     final folders = _folders(context);
     context.watch<RoutineStore>();
     final problem = folders.problem(_name.text);
-    final movable = folders.movable;
+    // An ended program's day it was opened for shows too.
+    final movable = [
+      for (final id in widget.moving)
+        if (folders.routines.find(id) case final r? when folders.routines.isEndedDay(r)) r,
+      ...folders.movable,
+    ];
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -595,7 +630,10 @@ class _MoveToFolderSheet extends StatelessWidget {
     final p = context.palette;
     final store = context.watch<RoutineStore>();
     final folders = _folders(context);
-    final current = store.find(routine.id)?.folder ?? routine.folder;
+    // A day of an ended program is in no folder yet: filing it takes it out.
+    final day = store.find(routine.id) ?? routine;
+    final leaves = store.isEndedDay(day) ? store.findProgram(day.programId) : null;
+    final current = leaves != null ? null : day.folder;
     String count(String? folder) => plural(store.routinesInFolder(folder).length, 'routine');
     Widget row(IconData icon, String title, String? subtitle, _Destination to) => ListTile(
           contentPadding: EdgeInsets.zero,
@@ -618,9 +656,13 @@ class _MoveToFolderSheet extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(tr('Now in {0}.', [current ?? tr(RoutineSection.mineTitle)]), style: context.secondaryText),
+            Text(
+                leaves != null
+                    ? tr('It leaves {0}. Start again won\'t include it.', [leaves.name])
+                    : tr('Now in {0}.', [current ?? tr(RoutineSection.mineTitle)]),
+                style: context.secondaryText),
             const SizedBox(height: AppSpacing.sm),
-            if (current != null)
+            if (current != null || leaves != null)
               row(Icons.folder_off_outlined, tr(RoutineSection.mineTitle), count(null),
                   const _Destination.folder(null)),
             for (final name in folders.names)

@@ -66,18 +66,42 @@ String setSummary(SetEntry s, Exercise e, WeightUnit unit) {
   ].join(' · ');
 }
 
+/// A weight as a screen reader says it, [number] as shown without its unit:
+/// "100 kilograms", "220.5 pounds".
+String spokenWeight(String number, WeightUnit unit) =>
+    unit == WeightUnit.kg ? tr('{0} kilograms', [number]) : tr('{0} pounds', [number]);
+
+/// A distance as a screen reader says it: "5.25 kilometers", "3.1 miles".
+String spokenDistance(double meters, WeightUnit unit) {
+  final d = formatDistanceValue(meters, unit);
+  return unit == WeightUnit.lb ? tr('{0} miles', [d]) : tr('{0} kilometers', [d]);
+}
+
+/// A rep range ("8–12") as a screen reader hears it after the reps: ",
+/// range 8 to 12".
+String spokenRange(String range) {
+  final parts = range.split('–');
+  return parts.length == 2 ? tr(', range {0} to {1}', [parts[0], parts[1]]) : tr(', range {0}', [range]);
+}
+
+/// A run's pace ([formatPace], "5:06 /km") as a screen reader hears it
+/// after the time: ", pace 5:06 per km".
+String spokenPace(String pace) {
+  final at = pace.indexOf(' /');
+  return at < 0 ? tr(', pace {0}', [pace]) : tr(', pace {0} per {1}', [pace.substring(0, at), pace.substring(at + 2)]);
+}
+
 /// [setSummary] as a screen reader says it: "100 kilograms for 5 reps",
 /// "12 reps", "held 1 minute 30 seconds", "5.25 kilometers in 25 minutes".
 String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
   final w = s.actualWeight;
   final weighted = w > _epsilonKg;
-  final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
-  final load = '${unit.format(w, withUnit: false)} $unitName';
+  final load = spokenWeight(unit.format(w, withUnit: false), unit);
   final time = s.durationSeconds;
   final distance = s.distanceM;
   final reps = s.actualReps > 0
       ? switch (e.tracking) {
-          ExerciseTracking.weightReps => '$load for ${plural(s.actualReps, 'rep')}',
+          ExerciseTracking.weightReps => tr('{0} for {1}', [load, plural(s.actualReps, 'rep')]),
           ExerciseTracking.assisted =>
             weighted ? tr('{0}, {1} of assistance', [plural(s.actualReps, 'rep'), load]) : plural(s.actualReps, 'rep'),
           _ => weighted ? tr('{0} with {1} added', [plural(s.actualReps, 'rep'), load]) : plural(s.actualReps, 'rep'),
@@ -85,9 +109,9 @@ String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
       : null;
   return [
     ?reps,
-    if (distance != null && distance > 0)
-      '${formatDistanceValue(distance, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}',
-    if (time != null && time > 0) '${reps == null && distance == null ? 'held ' : ''}${spokenTime(time)}',
+    if (distance != null && distance > 0) spokenDistance(distance, unit),
+    if (time != null && time > 0)
+      reps == null && distance == null ? tr('held {0}', [spokenTime(time)]) : spokenTime(time),
     if (reps == null && weighted && e.tracking.usesWeight) tr('with {0} added', [load]),
   ].join(listComma);
 }

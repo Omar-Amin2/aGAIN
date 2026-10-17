@@ -189,8 +189,9 @@ class _Bar extends StatelessWidget {
 /// 10–20, logging.md §19.3), marked at both ends so it shows through a bar
 /// that covers it, and the scale reaches past its top. A datum's
 /// [BarDatum.note] is a second line under its label ("In range"), so the
-/// bar's meaning is never its colour or length alone. With [semanticsOf]
-/// each row is one node to a screen reader, read as that text.
+/// bar's meaning is never its colour or length alone. A [BarDatum.partial]
+/// bar (this week so far) is outlined, as [SimpleBarChart]'s is. With
+/// [semanticsOf] each row is one node to a screen reader, read as that text.
 class HorizontalBars extends StatelessWidget {
   const HorizontalBars({
     super.key,
@@ -220,17 +221,24 @@ class HorizontalBars extends StatelessWidget {
     var max = data.fold<double>(0, (m, d) => d.value > m ? d.value : m);
     if (band != null && max < band.high * 1.15) max = band.high * 1.15;
     double at(double v) => max == 0 ? 0 : (v / max).clamp(0.0, 1.0);
+    // Right to left, the bar grows from the label's side, as a
+    // LinearProgressIndicator does: the painter's x mirrored, band and all.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     Widget track(BarDatum d) => SizedBox(
           height: 18,
           width: double.infinity,
-          child: CustomPaint(
-            painter: _TrackPainter(
-              value: at(d.value),
-              band: band == null ? null : (at(band.low), at(band.high)),
-              track: p.glassFill,
-              bar: d.color ?? p.accent,
-              bandFill: p.success.withValues(alpha: 0.28),
-              bandEdge: p.textSecondary,
+          child: Transform.flip(
+            flipX: rtl,
+            child: CustomPaint(
+              painter: _TrackPainter(
+                value: at(d.value),
+                band: band == null ? null : (at(band.low), at(band.high)),
+                track: p.glassFill,
+                bar: d.color ?? p.accent,
+                partial: d.partial,
+                bandFill: p.success.withValues(alpha: 0.28),
+                bandEdge: p.textSecondary,
+              ),
             ),
           ),
         );
@@ -297,7 +305,8 @@ class HorizontalBars extends StatelessWidget {
 
 /// One [HorizontalBars] track: the bar from the left to [value] (0 to 1)
 /// on a rounded track, over the [band] shaded between its two ends, which
-/// are marked on top so they show through the bar.
+/// are marked on top so they show through the bar. A [partial] bar is a
+/// faint fill with an outline.
 class _TrackPainter extends CustomPainter {
   const _TrackPainter({
     required this.value,
@@ -306,11 +315,13 @@ class _TrackPainter extends CustomPainter {
     required this.bar,
     required this.bandFill,
     required this.bandEdge,
+    this.partial = false,
   });
 
   final double value;
   final (double, double)? band;
   final Color track, bar, bandFill, bandEdge;
+  final bool partial;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -326,7 +337,18 @@ class _TrackPainter extends CustomPainter {
       canvas.drawRect(
           Rect.fromLTRB(band.$1 * size.width, top, band.$2 * size.width, top + h), Paint()..color = bandFill);
     }
-    canvas.drawRect(Rect.fromLTWH(0, top, value * size.width, h), Paint()..color = bar);
+    final filled = Rect.fromLTWH(0, top, value * size.width, h);
+    if (!partial) {
+      canvas.drawRect(filled, Paint()..color = bar);
+    } else if (value > 0) {
+      canvas.drawRect(filled, Paint()..color = bar.withValues(alpha: 0.16));
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(filled.deflate(0.75), const Radius.circular(6)),
+          Paint()
+            ..color = bar
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+    }
     canvas.restore();
     if (band != null) {
       final edge = Paint()..color = bandEdge;
@@ -344,7 +366,8 @@ class _TrackPainter extends CustomPainter {
       old.track != track ||
       old.bar != bar ||
       old.bandFill != bandFill ||
-      old.bandEdge != bandEdge;
+      old.bandEdge != bandEdge ||
+      old.partial != partial;
 }
 
 /// Minimal line chart for 1RM progression and body measurements.
@@ -352,8 +375,14 @@ class _TrackPainter extends CustomPainter {
 /// read).
 ///
 /// The points are spaced evenly unless [positions] places each one across
-/// the width (0 the left edge, 1 the right), e.g. by date, so a gap of
+/// the width (0 the start edge, 1 the end), e.g. by date, so a gap of
 /// weeks between two weigh-ins looks like one.
+///
+/// Time runs with the reading direction (money.md §4.1, Material's
+/// bidirectional guidance): right to left in Arabic the oldest point is on
+/// the right, as [SimpleBarChart]'s oldest week and a date row under the
+/// chart (start date first) are. The painter draws no text, so it is
+/// mirrored whole.
 ///
 /// [SparkLine.fill] takes the height it is given (it must be bounded, e.g.
 /// under an `Expanded`), and asks for [minHeight]: in a row of cards paired
@@ -388,8 +417,10 @@ class SparkLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final paint =
-        CustomPaint(painter: _SparkPainter(values, p.selectionEdge, p.glassBorder, positions));
+    final paint = Transform.flip(
+      flipX: Directionality.of(context) == TextDirection.rtl,
+      child: CustomPaint(painter: _SparkPainter(values, p.selectionEdge, p.glassBorder, positions)),
+    );
     return Semantics(
       container: semanticLabel != null,
       label: semanticLabel,
@@ -399,6 +430,76 @@ class SparkLine extends StatelessWidget {
               child: SizedBox.expand(child: paint),
             )
           : SizedBox(height: height, width: double.infinity, child: paint),
+    );
+  }
+}
+
+/// A [SparkLine] of the points in a [ChartRange], placed by date from the
+/// range's start (or the first point, for all time) to [now], with the two
+/// ends' dates under it: Trends' 1RM chart and an exercise's page draw a
+/// lift the same way. [dates] and [values] are in range, oldest first; with
+/// none, [emptyText] stands in the line's place, as tall. [fill] fills a
+/// bounded height, as [SparkLine.fill] does.
+///
+/// The date row follows the reading direction, as the line does: right to
+/// left, the start date is on the right, under the oldest point.
+class RangedSparkLine extends StatelessWidget {
+  const RangedSparkLine({
+    super.key,
+    required this.dates,
+    required this.values,
+    required this.range,
+    required this.now,
+    required this.formatDate,
+    this.semanticLabel,
+    this.emptyText,
+    this.fill = false,
+  }) : assert(dates.length == values.length);
+
+  final List<DateTime> dates;
+  final List<double> values;
+  final ChartRange range;
+  final DateTime now;
+  final String Function(DateTime) formatDate;
+  final String? semanticLabel;
+
+  /// What shows with no point in range.
+  final String? emptyText;
+  final bool fill;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    if (dates.isEmpty) {
+      final empty = Center(
+        child: Text(emptyText ?? '', textAlign: TextAlign.center, style: context.secondaryText),
+      );
+      return fill
+          ? ConstrainedBox(constraints: const BoxConstraints(minHeight: SparkLine.minHeight), child: empty)
+          : SizedBox(height: SparkLine.minHeight, child: empty);
+    }
+    final positions = chartPositions(dates, from: range.start(now), now: now);
+    final line = fill
+        ? Expanded(child: SparkLine.fill(values: values, positions: positions, semanticLabel: semanticLabel))
+        : SparkLine(values: values, positions: positions, semanticLabel: semanticLabel);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        line,
+        const SizedBox(height: AppSpacing.xs),
+        // The line says it all to a screen reader.
+        ExcludeSemantics(
+          child: Row(
+            children: [
+              // Large text in a half-width card wraps rather than overflows.
+              Flexible(child: Text(formatDate(range.start(now) ?? dates.first), style: small)),
+              const Spacer(),
+              Flexible(child: Text(formatDate(now), textAlign: TextAlign.end, style: small)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -44,6 +44,8 @@ Future<void> openTrainingMaxRaise(BuildContext context, Program program) async {
     setsBySession: history.setsBySession,
     findExercise: library.find,
     unit: context.read<SettingsController>().unit,
+    // The cycle's "+" sets, as cycleDone counts the cycle.
+    since: context.read<TrainingProfile>().trainingMaxRaisedAt(program.id) ?? program.startedAt,
   );
   if (lifts.isEmpty) return;
   await showGlassSheet<void>(context, builder: (_) => _RaiseSheet(program: program, lifts: lifts));
@@ -122,8 +124,23 @@ class _RaiseSheetState extends State<_RaiseSheet> {
                             style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
                         Text(tr('{0} → {1}', [unit.format(l.currentKg), unit.format(l.nextKg)]),
                             style: TextStyle(color: p.textSecondary)),
+                        // What decides it: each "+" set and its reps,
+                        // the short ones marked. Free to wrap.
+                        if (l.plusSets.isNotEmpty)
+                          Text.rich(
+                            TextSpan(children: [
+                              for (final (i, s) in l.plusSets.indexed) ...[
+                                if (i > 0) const TextSpan(text: ' · '),
+                                TextSpan(
+                                  text: tr('{0}+: {1}', [s.planned, s.done]),
+                                  style: s.short ? TextStyle(color: p.warningText, fontWeight: FontWeight.w700) : null,
+                                ),
+                              ],
+                            ]),
+                            style: TextStyle(color: p.textSecondary, fontSize: 13),
+                          ),
                         if (l.missedReps && l.nextKg == l.currentKg)
-                          Text(tr('The last + set fell short of its reps, so it stays.'),
+                          Text(tr('A + set fell short of its reps, so it stays.'),
                               style: TextStyle(color: p.warningText, fontSize: 13)),
                       ],
                     ),

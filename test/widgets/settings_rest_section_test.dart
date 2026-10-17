@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -22,6 +23,7 @@ import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
@@ -71,10 +73,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Settings › Workout, scrolled to the section's top.
+  /// Settings › Workout, scrolled to the section's top (the page's last
+  /// card, under units, weeks and pre-fill: at large text it is built only
+  /// once scrolled near).
   Future<void> openRestSettings(WidgetTester tester) async {
     await openSettingsGroup(tester, SettingsGroup.workout);
-    await reveal(tester, inSection(find.text('Rest timer')));
+    await revealInSettings(tester, inSection(find.text('Rest timer')));
   }
 
   Future<void> tapSwitch(WidgetTester tester, String title) async {
@@ -105,7 +109,8 @@ void main() {
   }
 
   group('the master switch', () {
-    testWidgets('persists, and greys out rows 2–7 (nothing in them responds)', (tester) async {
+    testWidgets('persists, and greys out rows 2–4 (nothing in them responds); the alert rows stay live',
+        (tester) async {
       final app = await pumpApp(tester);
       app.alerts.exactAllowed = false;
       await openRestSettings(tester);
@@ -115,7 +120,8 @@ void main() {
       await tapSwitch(tester, 'Rest timer');
       expect(app.settings.restTimersEnabled, isFalse);
       expect(app.prefs.getBool('settings.restTimersEnabled'), isFalse);
-      expect(find.textContaining('Off: no rest starts by itself.'), findsOneWidget);
+      expect(find.text('Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set '
+          'below.'), findsOneWidget);
 
       // 2–4: the rest values and "Before next exercise".
       for (final label in [
@@ -135,12 +141,18 @@ void main() {
       expect(segmented.onChanged, isNull);
       await tapSegment(tester, 'Off');
       expect(app.prefs.containsKey('training.restBeforeNextSeconds'), isFalse);
-      // 5–7: the switches, and Exact timing's Allow.
-      expect(switchTile(tester, 'Alert when rest ends').onChanged, isNull);
-      expect(switchTile(tester, 'Lock-screen countdown').onChanged, isNull);
-      expect(find.text(allowedLine), findsNothing, reason: 'no status line while off');
+      // 5–10: a rest started by hand (the hourglass) alerts, buzzes and
+      // shows on the lock screen as they say, so they stay live.
+      expect(switchTile(tester, 'Alert when rest ends').onChanged, isNotNull);
+      expect(switchTile(tester, 'Vibrate').onChanged, isNotNull);
+      expect(switchTile(tester, 'Lock-screen countdown').onChanged, isNotNull);
+      await reveal(tester, inSection(find.text(allowedLine)));
+      expect(inSection(find.text(allowedLine)), findsOneWidget, reason: 'the status line too');
       final allow = inSection(find.widgetWithText(OutlinedButton, 'Allow'));
-      expect(tester.widget<OutlinedButton>(allow).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(allow).onPressed, isNotNull);
+      await tapSwitch(tester, 'Lock-screen countdown');
+      expect(app.settings.restLockScreen, isFalse);
+      await tapSwitch(tester, 'Lock-screen countdown');
 
       // And back.
       await tapSwitch(tester, 'Rest timer');
@@ -198,6 +210,32 @@ void main() {
       }
     });
 
+    testWidgets('a value stepped and closed with the X is kept; stepped there and back, nothing is stored',
+        (tester) async {
+      final app = await pumpApp(tester);
+      await openRestSettings(tester);
+      await reveal(tester, valueRow('Big lifts, 2 minutes, change'));
+      await tester.tap(valueRow('Big lifts, 2 minutes, change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Longer rest'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(app.prefs.getInt('training.restCompoundSeconds'), 135);
+      expect(valueRow('Big lifts, 2 minutes 15 seconds, change'), findsOneWidget);
+
+      await reveal(tester, valueRow('Other exercises, 1 minute 30 seconds, change'));
+      await tester.tap(valueRow('Other exercises, 1 minute 30 seconds, change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Longer rest'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Shorter rest'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(app.prefs.containsKey('training.restOtherSeconds'), isFalse, reason: 'it still follows the level');
+    });
+
     testWidgets('a Beginner gets one value, which sets both, and sees a big-lift rest set before', (tester) async {
       final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
       await openRestSettings(tester);
@@ -225,6 +263,51 @@ void main() {
       await tester.pumpAndSettle();
       expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
       expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);
+    });
+
+    // A rest set here outlives a level change (decisions.md, P5), so it says
+    // what the level's is, and gives a way back.
+    testWidgets("a rest of their own names the level's, and Use {level} rest goes back to it", (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
+      await openRestSettings(tester);
+      expect(inSection(find.textContaining('default:')), findsNothing, reason: "the level's own values");
+      expect(inSection(find.text('Use Beginner rest')), findsNothing);
+      await pickPreset(tester, 'Default rest, 1 minute 30 seconds, change', '2:00');
+      expect(inSection(find.text('Beginner default: 1:30')), findsOneWidget);
+
+      await app.training.setLevel(ExperienceLevel.advanced);
+      await tester.pumpAndSettle();
+      expect(valueRow('Big lifts, 2 minutes, change'), findsOneWidget, reason: 'kept through the switch');
+      expect(inSection(find.text('Advanced default: 3:00')), findsOneWidget, reason: 'under Big lifts');
+      expect(inSection(find.text('Advanced default: 2:00')), findsNothing, reason: 'Other is 2:00 already');
+      final use = inSection(find.widgetWithText(AdaptiveTextButton, 'Use Advanced rest'));
+      await reveal(tester, use);
+      // Greyed out with the timer off, as the rows are.
+      await app.settings.setRestTimersEnabled(false);
+      await tester.pumpAndSettle();
+      expect(tester.widget<AdaptiveTextButton>(use).onPressed, isNull);
+      await app.settings.setRestTimersEnabled(true);
+      await tester.pumpAndSettle();
+      await tester.tap(use);
+      await tester.pumpAndSettle();
+      expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
+      expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);
+      expect(app.prefs.containsKey('training.restCompoundSeconds'), isFalse);
+      expect(app.prefs.containsKey('training.restOtherSeconds'), isFalse);
+      expect(use, findsNothing, reason: 'nothing of their own left');
+      expect(inSection(find.textContaining('default:')), findsNothing);
+    });
+
+    testWidgets("a legacy 90/90 at Intermediate: only big lifts differ from the level's", (tester) async {
+      await pumpApp(tester, prefs: {
+        'training.level': 'intermediate',
+        'training.restCompoundSeconds': 90,
+        'training.restOtherSeconds': 90,
+      });
+      await openRestSettings(tester);
+      expect(inSection(find.text('Intermediate default: 2:00')), findsOneWidget);
+      expect(inSection(find.text('Intermediate default: 1:30')), findsNothing);
+      expect(inSection(find.widgetWithText(AdaptiveTextButton, 'Use Intermediate rest')), findsOneWidget);
     });
 
     testWidgets('warm-up rest, with the stepper and Off', (tester) async {
@@ -546,17 +629,30 @@ void main() {
           findsOneWidget);
     });
 
-    for (final key in ['settings.restAlerts', 'settings.restTimersEnabled']) {
-      testWidgets('Sound is greyed out with $key off', (tester) async {
-        await pumpApp(tester, prefs: {key: false});
-        await openRestSettings(tester);
-        await reveal(tester, soundRow('Phone\'s default'));
-        await tester.tap(soundRow('Phone\'s default'), warnIfMissed: false);
-        await tester.pumpAndSettle();
-        expect(picker, findsNothing);
-        expect(tester.getSemantics(soundRow('Phone\'s default')), isSemantics(isEnabled: false, isButton: true));
-      });
-    }
+    testWidgets('Sound is greyed out with settings.restAlerts off', (tester) async {
+      await pumpApp(tester, prefs: {'settings.restAlerts': false});
+      await openRestSettings(tester);
+      await reveal(tester, soundRow('Phone\'s default'));
+      await tester.tap(soundRow('Phone\'s default'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+      expect(tester.getSemantics(soundRow('Phone\'s default')), isSemantics(isEnabled: false, isButton: true));
+    });
+
+    testWidgets('with the timer off, Sound and Vibrate still set what a rest started by hand does', (tester) async {
+      final app = await pumpApp(tester, prefs: {'settings.restTimersEnabled': false});
+      await openRestSettings(tester);
+      await reveal(tester, soundRow('Phone\'s default'));
+      expect(tester.getSemantics(soundRow('Phone\'s default')), isSemantics(isEnabled: true, isButton: true));
+      await tester.tap(soundRow('Phone\'s default'));
+      await tester.pumpAndSettle();
+      expect(picker, findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tapSwitch(tester, 'Vibrate');
+      expect(app.prefs.getBool('settings.restVibrate'), isFalse);
+      expect(app.alerts.sound, const RestAlertSound(RestSound.phone, vibrate: false));
+    });
 
     testWidgets('Vibrate persists and reaches the alerts', (tester) async {
       final app = await pumpApp(tester);
@@ -806,6 +902,16 @@ void main() {
         await tapSwitch(tester, 'Alert when rest ends');
         expect(app.alerts.calls.last, 'cancel');
       });
+
+      testWidgets('with the timer off (a rest started by hand), alerts off take only its alarm down',
+          (tester) async {
+        final app = await killedMidRest(tester);
+        await app.settings.setRestTimersEnabled(false);
+        await openRestSettings(tester);
+        await tapSwitch(tester, 'Alert when rest ends');
+        expect(app.alerts.calls.last, 'cancel');
+        expect(app.prefs.containsKey(RestStore.activeKey), isTrue, reason: 'only the timer switch ends it');
+      });
     });
   });
 
@@ -911,14 +1017,18 @@ void main() {
     }
   });
 
-  testWidgets('Settings › Workout: Training, then the rest timer, then logging', (tester) async {
+  // Units, week start and pre-fill are short and looked for; the rest card
+  // is long and mostly advanced, so it comes last.
+  testWidgets('Settings › Workout: Training, then units, weeks and pre-fill, then the rest timer', (tester) async {
     await pumpApp(tester);
     await openSettingsGroup(tester, SettingsGroup.workout);
-    final rest = tester.getTopLeft(find.byType(RestTimerSettings)).dy;
-    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy, lessThan(rest));
-    expect(find.text('Rest timer'), findsNWidgets(2), reason: 'the section title and its switch');
+    final units = tester.getTopLeft(find.text('Weight units')).dy;
+    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy, lessThan(units));
+    expect(find.text('Units, weeks and pre-fill'), findsOneWidget);
+    expect(find.text('Week starts on'), findsOneWidget, reason: 'on the first screen, not under the rest card');
     final list = find.descendant(of: find.byType(SettingsGroupScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text('Logging'), 300, scrollable: list);
-    expect(tester.getTopLeft(find.text('Logging')).dy, greaterThan(tester.getTopLeft(find.byType(RestTimerSettings)).dy));
+    await tester.scrollUntilVisible(find.byType(RestTimerSettings), 300, scrollable: list);
+    expect(tester.getTopLeft(find.byType(RestTimerSettings)).dy, greaterThan(tester.getTopLeft(find.text('Pre-fill sets from')).dy));
+    expect(find.text('Rest timer'), findsNWidgets(2), reason: 'the section title and its switch');
   });
 }

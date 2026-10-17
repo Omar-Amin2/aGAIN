@@ -151,10 +151,23 @@ void main() {
     Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
     await tester.pumpAndSettle();
 
-    // A swipe back to Routines turns it back into "Create".
-    await tester.fling(find.byType(TabBarView), const Offset(400, 0), 1000);
+    // Back on Routines, the button is "Create" again.
+    await tester.tap(find.widgetWithText(Tab, 'Routines'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
+  });
+
+  testWidgets("a sideways swipe doesn't page the tabs: on this page it belongs to a card's Delete",
+      (tester) async {
+    final app = await pumpApp(tester);
+    await savePushPullLegs(app);
+    await openRoutinesTab(tester);
+    await tester.fling(find.byKey(RoutinesScreen.routinesHeadingKey), const Offset(-400, 0), 1000,
+        warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, 0);
+    expect(find.byType(ExerciseLibraryView), findsNothing);
+    expect(app.routines.routines.map((r) => r.id), containsAll(['push', 'pull', 'legs']));
   });
 
   testWidgets("a routine is shared from its ⋯ menu, and a shared one added from Create's Shared routine",
@@ -321,6 +334,37 @@ void main() {
           'legs');
     });
 
+    testWidgets("the card Home's Up next offers says so: the rotation, a Change pick, a program's next day",
+        (tester) async {
+      final app = await pumpApp(tester);
+      final [push, pull, legs] = await savePushPullLegs(app);
+      await logFinished(app, push, ago: const Duration(days: 1));
+      await openRoutinesTab(tester);
+      Finder marked(String name) => inCard(name, find.text('Up next'));
+      expect(marked('Pull'), findsOneWidget, reason: 'after Push, the lifter\'s own rotation');
+      expect(find.text('Up next'), findsOneWidget, reason: 'one card');
+
+      // Home's Change moves it on both tabs.
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Home')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(RadioListTile<String>, 'Legs'));
+      await tester.pumpAndSettle();
+      await openRoutinesTab(tester);
+      expect(marked('Legs'), findsOneWidget);
+      expect(marked('Pull'), findsNothing);
+
+      // A program: its next day, which a workout of it moves on.
+      await app.routines.createProgram('PPL', [pull.id, push.id, legs.id]);
+      await tester.pumpAndSettle();
+      expect(marked('Pull'), findsOneWidget, reason: 'its first day');
+      await logFinished(app, app.routines.find(pull.id), ago: const Duration(minutes: 30)); // finished since it started
+      await tester.pumpAndSettle();
+      expect(marked('Push'), findsOneWidget);
+      expect(find.text('Up next'), findsOneWidget);
+    });
+
     testWidgets('a routine with no exercises offers to add some', (tester) async {
       final app = await pumpApp(tester);
       await app.routines.save(Routine(id: 'e', name: 'Empty', createdAt: DateTime(2026)), const []);
@@ -385,6 +429,44 @@ void main() {
       expect(app.routines.itemsFor(copy.id).single.exerciseId, 'seed-bench-press');
       expect(find.text('Saved "Push (copy)".'), findsOneWidget);
       expect(card('Push (copy)'), findsOneWidget);
+
+      // The snackbar's Rename: the first step of a variant.
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Rename'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Routine name'), 'Push B');
+      await tester.tap(find.text('Save').last);
+      await tester.pumpAndSettle();
+      expect(app.routines.find(copy.id)!.name, 'Push B');
+    });
+
+    testWidgets("a program day's copy goes to My routines: the snackbar says so and it comes into view, "
+        'its section opened', (tester) async {
+      final app = await pumpApp(tester, size: const Size(390, 700));
+      await savePushPullLegs(app);
+      await app.routines.save(Routine(id: 'arms', name: 'Arms', createdAt: DateTime(2026)), [
+        const RoutineExercise(id: 'arms-1', routineId: 'arms', exerciseId: 'seed-bicep-curl', targetSets: 3,
+            targetReps: 10, targetWeight: 10, orderInRoutine: 0),
+      ]);
+      await app.routines.createProgram('Split', ['push', 'pull', 'legs']);
+      await openRoutinesTab(tester);
+      // My routines collapsed, below the program.
+      final list = find.descendant(of: find.byKey(RoutinesScreen.listKey), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.textContaining('My routines ·'), 200, scrollable: list);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('My routines ·'));
+      await tester.pumpAndSettle();
+      expect(find.text('Arms'), findsNothing);
+      await tester.drag(list, const Offset(0, 3000));
+      await tester.pumpAndSettle();
+
+      await tester.tap(inCard('Push', find.byTooltip('More')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Duplicate'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved "Push (copy)" in My routines.'), findsOneWidget);
+      final copy = app.routines.routines.firstWhere((r) => r.name == 'Push (copy)');
+      expect(copy.programId, isNull);
+      expect(find.text('Push (copy)').hitTestable(), findsOneWidget, reason: 'on screen, its section open');
     });
   });
 }

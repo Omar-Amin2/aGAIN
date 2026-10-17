@@ -292,7 +292,8 @@ void main() {
     }
     expect(s.rest.isRunning, isTrue);
     lifecycle(tester, leave);
-    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 2, right · 5 × 100 kg');
+    // Named as what the tap logs (F240).
+    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 2, both sides · 5 × 100 kg');
 
     s.alerts.tapOngoing(RestActionKind.complete);
     await tester.pump();
@@ -302,7 +303,44 @@ void main() {
         [(1, Side.right), (1, Side.left), (2, Side.right), (2, Side.left)]);
     expect(await stored(s), hasLength(4));
     expect(s.rest.isRunning, isTrue, reason: 'the rest after both sides, still on the lock screen');
-    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 3, right · 5 × 100 kg');
+    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 3, both sides · 5 × 100 kg');
+    lifecycle(tester, comeBack);
+    s.rest.skip();
+  });
+
+  testWidgets('between sides, or with a side that would be refused, it names one side and logs only that one',
+      (tester) async {
+    final s = await pumpSession(tester);
+    await s.app.library.setDetails('seed-back-squat', isUnilateral: true, weakerSide: Side.right);
+    await tester.pump();
+    final squat = s.controller.exercises.single;
+    // The right side logged in the app; a rest started by hand before the left.
+    await tester.tap(find.text('Log set 1, right side'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Start rest'));
+    await tester.pump();
+    lifecycle(tester, leave);
+    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 1, left · 5 × 100 kg');
+    s.alerts.tapOngoing(RestActionKind.complete);
+    await tester.pump();
+    await tester.pump();
+    expect([for (final e in squat.sets) (e.setNumber, e.side)], [(1, Side.right), (1, Side.left)]);
+    lifecycle(tester, comeBack);
+    s.rest.skip();
+    await tester.pump();
+
+    // Set 2's left side has 0 reps typed: Complete set can't log it, so it
+    // isn't promised.
+    s.controller.updateDraft(squat, reps: 0, row: (setNumber: 2, side: Side.left));
+    await tester.tap(find.byTooltip('Start rest'));
+    await tester.pump();
+    lifecycle(tester, leave);
+    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 2, right · 5 × 100 kg');
+    s.alerts.tapOngoing(RestActionKind.complete);
+    await tester.pump();
+    await tester.pump();
+    expect([for (final e in squat.sets) (e.setNumber, e.side)],
+        [(1, Side.right), (1, Side.left), (2, Side.right)]);
     lifecycle(tester, comeBack);
     s.rest.skip();
   });

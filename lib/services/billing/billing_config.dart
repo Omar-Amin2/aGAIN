@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../config/pricing.dart';
+import '../../l10n/l10n.dart';
 
 /// Store and RevenueCat setup (money.md §2.2). The identifiers must match
 /// Play Console, App Store Connect and the RevenueCat dashboard exactly;
@@ -70,6 +71,12 @@ abstract final class BillingConfig {
       platform == TargetPlatform.iOS
       ? Uri.parse('https://apps.apple.com/account/subscriptions')
       : Uri.https('play.google.com', '/store/account/subscriptions', {'package': packageName});
+
+  /// The store's name in a sentence ("Open {0} to manage your
+  /// subscription."), in the app's language: one place, so the account and
+  /// Pro screens can't drift apart.
+  static String storeName(TargetPlatform platform) =>
+      platform == TargetPlatform.iOS ? tr('the App Store') : tr('Google Play');
 
   /// The Android application id (for the Play subscriptions link).
   static const androidPackageName = 'com.againgym.app';

@@ -14,6 +14,7 @@ import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/data/swap_groups.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
@@ -245,6 +246,21 @@ void main() {
       expect(first(a, 5, db), 'I3');
       expect(first(a, 5, none), 'B3');
     });
+  });
+
+  test("5/3/1's and Strength Wave's main lifts plan their warm-ups, but not in the deload", () async {
+    for (final t in [StarterPrograms.fiveThreeOne, StarterPrograms.strengthWave]) {
+      final installer = ProgramInstaller(routines: store, findExercise: (id) => library[id]);
+      final installed = await installer.install(t, WeightUnit.kg);
+      for (var d = 0; d < t.days.length; d++) {
+        final deload = t.days[d].name.contains(tr('Deload'));
+        for (final item in store.itemsFor(installed.days[d].id)) {
+          final main = item.setPlan?.usesTrainingMax ?? false;
+          expect(item.warmupSets, main && !deload ? 3 : 0,
+              reason: '${t.days[d].name} ${item.exerciseId}: warm-ups only before the heavy main lift');
+        }
+      }
+    }
   });
 
   test('every program installs, nothing skipped, through one enroll each', () async {

@@ -224,7 +224,7 @@ class RoutineRestPanel extends StatelessWidget {
           );
     return GlassPanel(
       radius: AppRadii.md,
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
           AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
       child: isLargeText(context)
           // At large text the label takes the line, and the controls wrap
@@ -253,8 +253,9 @@ class RoutineRestPanel extends StatelessWidget {
 
 /// The confirmation Apply to all asks for: "Apply 1:30 to 5 exercises?"
 /// (roadmap §3.8).
-String applyAllTitle(int seconds, int exercises) =>
-    tr('Apply {0} to {1}?', [seconds <= RestLimits.off ? 'Off' : formatDuration(seconds), plural(exercises, 'exercise')]);
+String applyAllTitle(int seconds, int exercises) => seconds <= RestLimits.off
+    ? tr('Turn rest off for {0}?', [plural(exercises, 'exercise')])
+    : tr('Apply {0} to {1}?', [formatDuration(seconds), plural(exercises, 'exercise')]);
 
 /// Where an existing routine's own rest starts ([RoutineRestPanel]): the
 /// rest after each set most of [rests] (its exercises, in order) share.

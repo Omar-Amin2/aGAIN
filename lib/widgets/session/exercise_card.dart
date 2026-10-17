@@ -15,6 +15,7 @@ import '../../models/feature.dart';
 import '../../models/routine_exercise.dart';
 import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
+import '../../services/prefill_policy.dart';
 import '../../services/rest_resolver.dart';
 import '../../services/supersets.dart';
 import '../../state/active_session_controller.dart';
@@ -63,16 +64,16 @@ class SessionExerciseCard extends StatelessWidget {
   final VoidCallback? onAddBelow;
 
   /// What the table shows for each row.
-  List<SetRowData> _rows(ActiveSessionController c, Exercise ex) {
+  List<SetRowData> _rows(ActiveSessionController c, Exercise ex, WeightUnit unit) {
     final keys = item.rowKeys(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
     final focused = identical(c.focusedExercise, item);
     final current = c.currentRowOf(item, exercise: ex);
     return [
-      for (final k in keys) _row(c, ex, k, isCurrent: focused && k == current),
+      for (final k in keys) _row(c, ex, k, unit, isCurrent: focused && k == current),
     ];
   }
 
-  SetRowData _row(ActiveSessionController c, Exercise ex, SetRowKey k, {required bool isCurrent}) {
+  SetRowData _row(ActiveSessionController c, Exercise ex, SetRowKey k, WeightUnit unit, {required bool isCurrent}) {
     final entry = item.entryFor(k);
     final slot = item.slotFor(k.setNumber, side: k.side);
     final t = item.target;
@@ -89,6 +90,7 @@ class SessionExerciseCard extends StatelessWidget {
       final seed = c.rowValues(item, k, exercise: ex);
       values = (reps: seed.reps, weightKg: seed.weightKg, seconds: seed.seconds, metres: seed.metres);
     }
+    final note = entry == null && planned != null ? _percentNote(t!, slot.ordinal, values.weightKg, unit) : null;
     return SetRowData(
       key: k,
       token: item.rowToken(k.setNumber),
@@ -96,6 +98,7 @@ class SessionExerciseCard extends StatelessWidget {
       type: slot.type,
       name: rowName(item, k),
       spokenName: rowName(item, k, spoken: true),
+      spokenSet: spokenSetName(item, k.setNumber),
       values: values,
       entry: entry,
       previous: item.previous?.slot(slot.setClass, slot.ordinal, side: k.side),
@@ -111,23 +114,41 @@ class SessionExerciseCard extends StatelessWidget {
                   ? t.targetRepsLabel
                   : null)
           : null,
-      weightNote: entry == null && planned != null ? _percentLabel(t!, slot.ordinal) : null,
+      weightNote: note?.$1,
+      weightNoteSpoken: note?.$2,
     );
   }
 
-  /// "85%" for working set [k] of [t]'s plan when its load is a share of
-  /// the training max; null otherwise.
-  static String? _percentLabel(RoutineExercise t, int k) {
+  /// "85%" under pending working set [k] of [t]'s plan when its load is a
+  /// share of the training max, and how a screen reader hears it after the
+  /// value; null otherwise. Once the weight is no longer the one planned
+  /// (a step, a typed value, PREVIOUS copied in) it is the share the
+  /// weight is now, "90%", and a screen reader hears the planned one too
+  /// (F251). Compared in kg with the plan as the row was filled in: snapped
+  /// to the exercise's [unit].
+  static (String, String)? _percentNote(RoutineExercise t, int k, double weightKg, WeightUnit unit) {
     final p = t.setPlan?.forSet(k)?.percent;
-    if (p == null || t.trainingMaxKg == null) return null;
-    return '${formatNumber(p)}%';
+    final tm = t.trainingMaxKg;
+    if (p == null || tm == null || tm <= 0) return null;
+    final plan = '${formatNumber(p)}%';
+    final max = unit.format(tm);
+    final planned = PrefillPolicy.plannedFor(t, k, unit)?.weightKg;
+    if (planned == null || (weightKg - planned).abs() <= PrService.epsilonKg) {
+      return (plan, tr(', {0} of the training max, {1}', [plan, max]));
+    }
+    final now = '${(weightKg / tm * 100).round()}%';
+    return (now, tr(', {0} of the training max, {1}, planned {2}', [now, max, plan]));
   }
 
   Future<void> _pickType(BuildContext context, int setNumber) async {
+    // A "+" set says what it asks for (F248).
+    final amrap = context.read<ActiveSessionController>().isAmrap(item, (setNumber: setNumber, side: null));
     final choice = await showSetTypeSheet(
       context,
       current: item.typeOf(setNumber),
       setName: setName(item, setNumber),
+      amrap: amrap ? true : null,
+      amrapFixed: true,
     );
     if (!context.mounted) return;
     switch (choice) {
@@ -157,7 +178,7 @@ class SessionExerciseCard extends StatelessWidget {
       if (!item.recordsReady) return tr('Best not available yet');
       return tr('No best yet at {0}+ reps', [reps]);
     }
-    return tr('Best: {0} × {1} ({2})', [unit.format(best.weightKg, withUnit: false), best.reps, DateFormat('d MMM').format(best.date)]);
+    return tr('Best: {0} × {1} ({2})', [unit.format(best.weightKg, withUnit: false), best.reps, DateFormat.MMMd().format(best.date)]);
   }
 
   /// The ⋮ sheet (H10) and what its choice does. With form cues on, it
@@ -239,7 +260,7 @@ class SessionExerciseCard extends StatelessWidget {
       preview.inPlace
           ? tr('{0} in place of {1}', [picked.displayName, item.exercise.displayName])
           : tr('{0} added below {1} with {2}', [picked.displayName, item.exercise.displayName, plural(preview.moving, 'set')]),
-      TextDirection.ltr,
+      Directionality.of(context),
     );
   }
 
@@ -293,7 +314,7 @@ class SessionExerciseCard extends StatelessWidget {
     SemanticsService.sendAnnouncement(
       view,
       applied ? tr('{0}: suggestion in use', [item.exercise.displayName]) : tr('{0}: back to last time\'s numbers', [item.exercise.displayName]),
-      TextDirection.ltr,
+      Directionality.of(context),
     );
   }
 
@@ -345,7 +366,7 @@ class SessionExerciseCard extends StatelessWidget {
     final exercise = context.watch<LibraryStore>().find(item.exercise.id) ?? item.exercise;
     // The exercise's own unit (its KG header), else Settings'.
     final unit = exercise.unitOverride ?? settingsUnit;
-    final rows = _rows(c, exercise);
+    final rows = _rows(c, exercise, unit);
     final t = item.target;
     final library = context.read<LibraryStore>();
     final switchedTo = item.switchedTo;
@@ -410,7 +431,9 @@ class SessionExerciseCard extends StatelessWidget {
               unit: unit,
               tracking: exercise.tracking,
               showWeight: showsWeight(item, rows, exercise),
-              onUnitTap: exercise.tracking.usesWeight ? () => toggleExerciseUnit(context, exercise, settingsUnit) : null,
+              onUnitTap: exercise.tracking.usesWeight
+                  ? () => toggleExerciseUnit(context, exercise, settingsUnit, offerUndo: true)
+                  : null,
               liveTime: (row) => c.holds.isRunning(item, row.key) ? HoldClock(item: item) : null,
               effortScale: scale,
               onSelect: (row) => c.focusRow(item, row, exercise: exercise),
@@ -433,7 +456,7 @@ class SessionExerciseCard extends StatelessWidget {
                   ? plateSummary(c.rowValues(item, current, exercise: exercise).weightKg, unit)
                   : null,
             ),
-            if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise),
+            if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise, unit: unit),
           ],
         ),
       ),
@@ -605,7 +628,7 @@ class _NoteLine extends StatelessWidget {
     final text = parts.join(' · ');
     return Semantics(
       button: true,
-      label: 'Notes: $text',
+      label: tr('Notes: {0}', [text]),
       onTapHint: tr('edit the notes'),
       onTap: onTap,
       excludeSemantics: true,
@@ -760,7 +783,7 @@ class _RestRow extends StatelessWidget {
                   onTap: open,
                   borderRadius: BorderRadius.circular(AppRadii.sm),
                   child: Padding(
-                    padding: const EdgeInsets.only(right: _endPadding),
+                    padding: const EdgeInsetsDirectional.only(end: _endPadding),
                     child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48), child: row),
                   ),
                 ),
@@ -1156,7 +1179,7 @@ class _PlatesToggle extends StatelessWidget {
     void toggle() => settings.setPlatesExpanded(!expanded);
     return Semantics(
       button: true,
-      label: 'Plates: $summary',
+      label: tr('Plates: {0}', [summary]),
       hint: expanded ? tr('Hide the bar') : tr('Show the bar'),
       expanded: expanded,
       onTap: toggle,
@@ -1184,16 +1207,18 @@ class _PlatesToggle extends StatelessWidget {
 /// The loaded bar for the card's current row, when the lifter chose to
 /// see it.
 class _PlatesDrawing extends StatelessWidget {
-  const _PlatesDrawing({required this.item, required this.current, required this.exercise});
+  const _PlatesDrawing({required this.item, required this.current, required this.exercise, required this.unit});
   final SessionExercise item;
   final SetRowKey current;
   final Exercise exercise;
+
+  /// The card's unit, the exercise's own if it has one: the plates line's.
+  final WeightUnit unit;
 
   @override
   Widget build(BuildContext context) {
     final expanded = context.select<SettingsController, bool>((s) => s.platesExpanded);
     if (!expanded) return const SizedBox.shrink();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final c = context.read<ActiveSessionController>();
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.sm),

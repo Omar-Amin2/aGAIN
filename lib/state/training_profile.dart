@@ -342,6 +342,21 @@ class TrainingProfile extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Puts the gyms back as [list] was, in its order, with [activeId] in use:
+  /// [removeGym]'s Undo (down to one gym, it drops the list and the gym in
+  /// use's name with it). Today's equipment and steps stay: they are the
+  /// gym in use's.
+  Future<void> restoreGyms(List<GymProfile> list, String? activeId) async {
+    if (list.isEmpty) {
+      await _prefs.remove(_kGyms);
+      await _prefs.remove(_kActiveGym);
+    } else {
+      await _prefs.setString(_kGyms, GymProfile.encodeList(list));
+      if (activeId != null) await _prefs.setString(_kActiveGym, activeId);
+    }
+    notifyListeners();
+  }
+
   // ---- weekly set targets (Pro's Insights+) ---------------------------------------
 
   /// The most hard sets a week a target can ask of one muscle.
@@ -481,6 +496,20 @@ class TrainingProfile extends ChangeNotifier {
   /// the level. A level change leaves them as they are.
   ({int? compound, int? other}) get ownRest =>
       (compound: _rest(_kRestCompound), other: _rest(_kRestOther));
+
+  /// [effectiveLevel]'s rest defaults, after big lifts and after the rest:
+  /// what [restCompoundSeconds] and [restOtherSeconds] are until set.
+  ({int compound, int other}) get levelRest =>
+      (compound: _defaults.restCompoundSeconds, other: _defaults.restOtherSeconds);
+
+  /// Back to [levelRest]: both rest defaults follow the level again
+  /// (Settings' "Use {level} rest"). Training's reset never does this: rest
+  /// is Settings › Rest timer's (design/levels.md).
+  Future<void> clearRest() async {
+    await _prefs.remove(_kRestCompound);
+    await _prefs.remove(_kRestOther);
+    notifyListeners();
+  }
 
   /// Rest after a warm-up set.
   int get warmupRestSeconds => _rest(_kWarmupRest) ?? RestLimits.warmup;

@@ -101,6 +101,26 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("a workout deleted from a day's list leaves its Undo in reach, and the list closed", (tester) async {
+    final app = await pumpApp(tester);
+    await _log(app, 1, hour: 6);
+    await _log(app, 1, hour: 7);
+    await _openCalendar(tester, app);
+    await tester.tap(_day(_today.subtract(const Duration(days: 1))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SessionTile).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(SessionTile), findsNothing, reason: 'the day\'s list closed for the workout\'s sheet');
+    await tester.ensureVisible(find.text('Delete workout'));
+    await tester.tap(find.text('Delete workout'));
+    await tester.pumpAndSettle();
+    expect(app.history.sessions, hasLength(1));
+    expect(find.byType(BottomSheet), findsNothing, reason: 'no sheet left over the snackbar');
+    await tester.tap(find.text('Undo').hitTestable());
+    await tester.pumpAndSettle();
+    expect(app.history.sessions, hasLength(2));
+  });
+
   testWidgets('months go back to the first workout, six at a time', (tester) async {
     final app = await pumpApp(tester);
     await _log(app, 0);
@@ -165,10 +185,9 @@ void main() {
       expect(column, (month.weekday - first) % 7);
 
       // The weekday initials above the grid start from it too.
-      final initials = [
-        for (var i = 0; i < 7; i++)
-          DateFormat.E().format(DateTime(2026, 1, 5 + (first - DateTime.monday) + i))[0],
-      ];
+      final names = MaterialLocalizations.of(tester.element(find.byType(HistoryCalendar))).narrowWeekdays;
+      final initials = [for (var i = 0; i < 7; i++) names[(first + i) % 7]];
+      expect(initials.first, first == DateTime.monday ? 'M' : 'S');
       final row = find.ancestor(of: find.text(initials[1]).first, matching: find.byType(Row)).first;
       expect([for (final t in tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))) t.data],
           initials);

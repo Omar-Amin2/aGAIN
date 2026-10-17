@@ -105,7 +105,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
-      expect(app.alerts.permissionRequests, 1, reason: "the plan page's Buzz me, before the workout");
+      expect(app.alerts.permissionRequests, 1, reason: "the plan page's alert switch, before the workout");
       expect(find.byType(RestPermissionCard), findsNothing);
       expect(app.alerts.sound, app.settings.restAlertSound, reason: "the alerts carry Settings' sound");
       final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
@@ -284,7 +284,7 @@ void main() {
   group("onboarding's prompt and P7's channels", () {
     // `main`'s order: Settings, then the alerts with its sound (the pair of
     // channels made before anything shows), then the prompt, from
-    // onboarding's Buzz me (RestPermissionFlow), at most once.
+    // onboarding's alert switch (RestPermissionFlow), at most once.
     Future<(SettingsController, RestAlertService, RestPermissionFlow, _PromptGateway)> launch(
         Map<String, Object> prefs) async {
       SharedPreferences.setMockInitialValues(prefs);
@@ -325,7 +325,7 @@ void main() {
       expect(os.log.where((l) => l == 'requestPermission'), hasLength(1), reason: 'a new sound asks nothing');
     });
 
-    test('Buzz me off: no prompt, and Settings turning alerts on later asks once', () async {
+    test('Onboarding alerts off: no prompt, and Settings turning alerts on later asks once', () async {
       final (settings, _, flow, os) = await launch({});
       await settings.setRestAlerts(false);
       expect(await flow.run(), RestPermissionOutcome.alertsOff);
@@ -385,8 +385,10 @@ void main() {
     await openSettingsGroup(tester, SettingsGroup.workout);
     expect(find.bySemanticsLabel(RegExp('^Training, Beginner')), findsOneWidget);
     final section = find.byType(RestTimerSettings);
+    // The rest timer is the page's last card, under units, weeks and
+    // pre-fill: built once scrolled near.
     expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy,
-        lessThan(tester.getTopLeft(section).dy), reason: 'Training first, the rest timer below');
+        lessThan(tester.getTopLeft(find.text('Weight units')).dy), reason: 'Training first, the rest timer below');
     Finder inSection(Finder f) => find.descendant(of: section, matching: f);
     final rows = [
       find.byType(TrainingSettingsEntry),
@@ -397,8 +399,7 @@ void main() {
       inSection(find.text('Vibrate')),
     ];
     for (final f in rows) {
-      await tester.ensureVisible(f);
-      await tester.pumpAndSettle();
+      await revealInSettings(tester, f);
       final rect = tester.getRect(f);
       expect(rect.left, greaterThanOrEqualTo(0), reason: '$f');
       expect(rect.right, lessThanOrEqualTo(360), reason: '$f');

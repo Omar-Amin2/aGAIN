@@ -98,6 +98,28 @@ Want me to add a third day?''';
     expect(find.text('Add a shared routine'), findsNothing);
   });
 
+  testWidgets("pasting the AI's questions says it isn't the plan yet and stays open", (tester) async {
+    fakeClipboard(tester);
+    await pumpApp(tester);
+    showAskAi(tester.element(find.byType(GlassNavBar))).ignore();
+    await tester.pumpAndSettle();
+    clipboard = 'I need to know your goal first. How many days a week?';
+    await tester.tap(find.text('Paste the answer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("That's not the plan yet."), findsOneWidget);
+    expect(find.text('Add a shared routine'), findsNothing);
+    expect(find.text('Copy the prompt'), findsWidgets, reason: 'the steps stay on screen');
+
+    // A plan the app can't read is not "not the plan yet".
+    clipboard = '```json\n{"format": "${SharedRoutine.format}", "version": 0, "name": "Push", "exercises": []}\n```';
+    await tester.ensureVisible(find.text('Paste the answer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste the answer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("The AI's plan has a mistake"), findsOneWidget);
+    expect(find.text('Add a shared routine'), findsNothing);
+  });
+
   testWidgets('Settings › Data has it too', (tester) async {
     await pumpApp(tester);
     Navigator.of(tester.element(find.byType(GlassNavBar)))

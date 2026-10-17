@@ -5,12 +5,15 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/training_limits.dart';
 import '../../models/exercise_tracking.dart';
+import '../../models/experience_level.dart';
 import '../../models/set_entry.dart';
 import '../../services/prefill_policy.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/library_store.dart';
 import '../../state/settings_controller.dart';
+import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
@@ -20,6 +23,7 @@ import '../glass.dart';
 import 'effort_row.dart';
 import 'hold_controls.dart';
 import 'session_actions.dart';
+import 'set_keypad.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
 import '../../l10n/l10n.dart';
@@ -49,7 +53,8 @@ class DockSurface extends StatelessWidget {
             child: Center(
               heightFactor: 1,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: context.contentMaxWidth),
+                // On a tablet, no wider than the keypad over it.
+                constraints: BoxConstraints(maxWidth: math.min(context.contentMaxWidth, kDockMaxWidth)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
                   child: child,
@@ -79,10 +84,15 @@ class DockSurface extends StatelessWidget {
 /// Log becomes "Finish workout" ([onFinish]) and the steppers step aside:
 /// an extra set is the table's "Add set" (owner, 12 Oct).
 class SetDock extends StatelessWidget {
-  const SetDock({super.key, this.onFinish});
+  const SetDock({super.key, this.onFinish, this.folded = false});
 
   /// The header's Finish; null leaves Log as it is.
   final VoidCallback? onFinish;
+
+  /// Folded under the keypad (F24), whatever [SettingsController.compactDock]
+  /// says, and never saved: the keypad shows the values and has the RPE
+  /// key, and Undo and Log keep their places. Its ⌃ puts the keypad away.
+  final bool folded;
 
   static const finishLabel = 'Finish workout';
 
@@ -97,7 +107,13 @@ class SetDock extends StatelessWidget {
     if (e == null) return const SizedBox.shrink();
     final ex = context.watch<LibraryStore>().find(e.exercise.id) ?? e.exercise;
     final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final compact = context.select<SettingsController, bool>((s) => s.compactDock);
+    final saved = context.select<SettingsController, bool>((s) => s.compactDock);
+    final compact = folded || saved;
+    // Finding its weight moves on the Easy / Good / Hard picks alone, so
+    // the effort row stays in a dock folded by hand while it does (F235).
+    final calibrates = context.select<SettingsController, bool>((s) => s.effortScale == EffortScale.simple) &&
+        (e.progression?.calibrating ?? false);
+    final showEffort = !folded && (!saved || calibrates);
     final unit = ex.unitOverride ?? settingsUnit;
     final tracking = ex.tracking;
     final row = c.currentRowOf(e, exercise: ex);
@@ -110,21 +126,21 @@ class SetDock extends StatelessWidget {
       type: e.typeOf(row.setNumber),
       name: name,
       spokenName: rowName(e, row, spoken: true),
+      spokenSet: spokenSetName(e, row.setNumber),
       values: (reps: values.reps, weightKg: values.weightKg, seconds: values.seconds, metres: values.metres),
       isCurrent: true,
     );
 
-    double heavier(double kg) => unit.toKg(unit.fromKg(kg) + unit.step);
-    double lighter(double kg) {
-      final next = unit.fromKg(kg) - unit.step;
-      return next <= 0 ? 0 : unit.toKg(next);
-    }
+    // The equipment's smallest real change: a 2 kg rack, a 5 kg pin, the
+    // bar's 2.5 kg ([TrainingLimits.workoutStep]).
+    final steps = context.select<TrainingProfile, StepPrefs>((t) => t.steps);
+    double heavier(double kg) => TrainingLimits.nudge(ex, unit, kg, 1, prefs: steps);
+    double lighter(double kg) => TrainingLimits.nudge(ex, unit, kg, -1, prefs: steps);
 
     // Read at the tap, so two taps before a rebuild step twice.
     DraftSeed now() => c.draftOf(e, exercise: ex);
 
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
-    String spoken(double kg) => '${unit.format(kg, withUnit: false)} $unitName';
+    String spoken(double kg) => spokenWeight(unit.format(kg, withUnit: false), unit);
     final w = values.weightKg;
     final r = values.reps;
 
@@ -148,12 +164,15 @@ class SetDock extends StatelessWidget {
       );
     }
 
+    // A set plan's "+" set: its reps are the fewest, as many as possible
+    // (F248).
+    final amrap = c.isAmrap(e, row);
     Widget repsStepper() => DockStepper(
           label: tr('Reps'),
-          unitLabel: tr('reps'),
+          unitLabel: amrap ? tr('{0}+ reps', [r]) : tr('reps'),
           value: '$r',
           semanticLabel: tr('Reps'),
-          semanticValue: '$r',
+          semanticValue: amrap ? tr('{0}, at least {0}, as many as possible', [r]) : '$r',
           increasedValue: '${r + 1}',
           decreasedValue: r > 1 ? '${r - 1}' : null,
           onTapValue: () => editRowValue(context, e, data, SetField.reps),
@@ -172,10 +191,10 @@ class SetDock extends StatelessWidget {
       final pace = formatPace(t, values.metres, unit);
       return DockStepper(
         label: tr('Time'),
-        unitLabel: pace ?? 'time',
+        unitLabel: pace ?? tr('time'),
         value: formatClock(t),
         semanticLabel: tr('Time'),
-        semanticValue: '${spokenTime(t)}${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}',
+        semanticValue: '${spokenTime(t)}${pace == null ? '' : spokenPace(pace)}',
         increasedValue: spokenTime(t + step),
         decreasedValue: t > step ? spokenTime(t - step) : null,
         onTapValue: () => editRowValue(context, e, data, SetField.time),
@@ -194,7 +213,7 @@ class SetDock extends StatelessWidget {
       final d = distanceIn(m, unit);
       final du = distanceUnitLabel(unit);
       double moved(double metres, int by) => metersFrom(math.max(0, ((distanceIn(metres, unit) + by * 0.1) * 10).round() / 10), unit);
-      String say(double metres) => '${formatDistanceValue(metres, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}';
+      String say(double metres) => spokenDistance(metres, unit);
       return DockStepper(
         label: tr('Distance ({0})', [du]),
         unitLabel: du,
@@ -228,11 +247,15 @@ class SetDock extends StatelessWidget {
 
     final fold = DockFoldButton(
       compact: compact,
-      onPressed: () => context.read<SettingsController>().setCompactDock(!compact),
+      onPressed: () {
+        if (folded) SetKeypad.hide();
+        if (!folded || saved) context.read<SettingsController>().setCompactDock(!saved);
+      },
     );
     // Folded, Log says what it will log: the steppers that showed it are
-    // away (a hold's Log already names its time).
-    final summary = compact && tracking != ExerciseTracking.duration
+    // away (a hold's Log already names its time). Not while the keypad over
+    // it holds digits typed into this row: Log saves those first.
+    final summary = compact && tracking != ExerciseTracking.duration && !SetKeypad.typingInto(e, row)
         ? setSummary(
             SetEntry(
               id: '',
@@ -247,6 +270,7 @@ class SetDock extends StatelessWidget {
             ex,
             unit)
         : null;
+    final shownSummary = summary != null && amrap && tracking == ExerciseTracking.weightReps ? '$summary+' : summary;
 
     final finish = onFinish;
     if (finish != null && c.workoutComplete) {
@@ -254,7 +278,7 @@ class SetDock extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!compact) ...[const EffortRow(), const SizedBox(height: 6)],
+          if (showEffort) ...[const EffortRow(), const SizedBox(height: 6)],
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -282,9 +306,11 @@ class SetDock extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!compact) ...[
+        if (showEffort) ...[
           const EffortRow(),
-          const SizedBox(height: AppSpacing.xs),
+          SizedBox(height: compact ? 6 : AppSpacing.xs),
+        ],
+        if (!compact) ...[
           Row(
             children: [
               Expanded(child: first),
@@ -308,7 +334,9 @@ class SetDock extends StatelessWidget {
                 Expanded(
                   child: LogSetButton(
                     label: tr('Log {0}', [name]),
-                    exercise: summary == null ? e.exercise.displayName : '$summary · ${e.exercise.displayName}',
+                    exercise: shownSummary == null
+                        ? e.exercise.displayName
+                        : '$shownSummary · ${e.exercise.displayName}',
                     onPressed: () => logSet(context, e),
                   ),
                 ),
@@ -396,7 +424,7 @@ class _UndoSlotState extends State<_UndoSlot> {
     final name = rowName(last.exercise, (setNumber: last.entry.setNumber, side: last.entry.side));
     return identical(last.exercise, c.focusedExercise)
         ? name
-        : '$name of ${last.exercise.exercise.displayName}';
+        : tr('{0} of {1}', [name, last.exercise.exercise.displayName]);
   }
 
   @override

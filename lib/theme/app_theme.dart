@@ -54,8 +54,9 @@ class AppSpacing {
   static const double gutter = lg;
 
   /// Card edge to the text inside it. Headings outside cards are indented by
-  /// this much too, so all text shares one left edge (rounded corners would
-  /// otherwise make headings look like they hang left of the cards).
+  /// this much too, so all text shares one start edge, the left or (Arabic)
+  /// the right (rounded corners would otherwise make headings look like they
+  /// hang outside the cards). Insets are by start and end for that reason.
   static const double cardInset = lg;
 }
 

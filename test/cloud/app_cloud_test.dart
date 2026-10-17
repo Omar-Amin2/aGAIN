@@ -68,7 +68,8 @@ void main() {
     await tester.tap(find.text('Back up & sync'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);
-    expect(find.textContaining('keeps your phones in sync'), findsOneWidget);
+    expect(find.textContaining('free cloud backup'), findsOneWidget);
+    expect(find.textContaining('in sync'), findsNothing, reason: 'syncing several phones is Pro');
     expect(find.textContaining('later update'), findsNothing);
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Use without an account'), findsNothing,

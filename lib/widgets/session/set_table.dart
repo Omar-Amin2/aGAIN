@@ -12,6 +12,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import '../../utils/units.dart';
+import '../common.dart';
 import '../feature_gate.dart';
 import 'pr_chip.dart';
 import 'set_keypad.dart';
@@ -34,6 +35,7 @@ class SetRowData {
     required this.type,
     required this.name,
     String? spokenName,
+    String? spokenSet,
     required this.values,
     this.entry,
     this.previous,
@@ -41,7 +43,9 @@ class SetRowData {
     this.isPr = false,
     this.repsRange,
     this.weightNote,
-  }) : spokenName = spokenName ?? name;
+    this.weightNoteSpoken,
+  })  : spokenName = spokenName ?? name,
+        spokenSet = spokenSet ?? spokenName ?? name;
 
   final SetRowKey key;
 
@@ -58,6 +62,11 @@ class SetRowData {
   /// [name] for screen readers: "warm-up 1, right side" ([rowName]'s
   /// spoken form).
   final String spokenName;
+
+  /// The set's own name for a screen reader, without the side ("warm-up
+  /// 1"): what the SET cell, PREVIOUS and the swipe's Delete name, which
+  /// are the whole set's ([spokenSetName]).
+  final String spokenSet;
 
   /// What the row shows: the logged entry's values, or what ✓ would log.
   final RowValues values;
@@ -81,6 +90,10 @@ class SetRowData {
   /// (a set plan, P8); null otherwise.
   final String? weightNote;
 
+  /// [weightNote] as a screen reader hears it after the value: ", 85% of
+  /// the training max, 100 kg".
+  final String? weightNoteSpoken;
+
   bool get isLogged => entry != null;
 }
 
@@ -100,7 +113,8 @@ class SetRowData {
 ///   [Feature.setTypePicker] is on.
 /// - PREVIOUS copies last time's set into the row ([onCopyPrevious]); a long
 ///   press shows the best ever for those reps ([bestFor]).
-/// - Swiping a set left removes it ([onRemove]); the parent offers Undo.
+/// - Swiping a set toward its start (left; right in Arabic) removes it
+///   ([onRemove]); the parent offers Undo.
 ///
 /// All of it goes back to the card through these callbacks; the table holds
 /// no state of its own.
@@ -309,7 +323,7 @@ class _HeaderRow extends StatelessWidget {
 }
 
 /// One set: one line, or two for the sides of a single-side set. Swiping
-/// it left removes the whole set.
+/// it toward its start removes the whole set.
 class _SetGroup extends StatelessWidget {
   const _SetGroup({
     super.key,
@@ -328,10 +342,10 @@ class _SetGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final setNumber = lines.first.key.setNumber;
-    final setName = capitalized(lines.first.spokenName.split(',').first);
     return Dismissible(
       key: ObjectKey(lines.first.token),
       direction: DismissDirection.endToStart,
+      // At the end the swipe goes to: the right in Arabic.
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsetsDirectional.only(end: 16),
@@ -342,8 +356,7 @@ class _SetGroup extends StatelessWidget {
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: tr('Delete {0}', [setName.toLowerCase()])): () =>
-              table.onRemove(setNumber),
+          CustomSemanticsAction(label: tr('Delete {0}', [lines.first.spokenSet])): () => table.onRemove(setNumber),
         },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -407,15 +420,28 @@ class _RowLine extends StatelessWidget {
             ],
           ),
         ),
-        // The current row's accent bar, over the row so it takes no width.
+        // The current row's accent bar, over the row so it takes no width,
+        // by the SET cell in either direction.
         if (row.isCurrent)
-          Positioned(
-            left: 0,
+          PositionedDirectional(
+            start: 0,
             top: 0,
             bottom: 0,
             width: 3,
             child: ColoredBox(color: p.selectionEdge),
           ),
+        // Ringed while the keypad types into it, which after Next need not
+        // be the current row (F163).
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: SetKeypad.changes,
+              builder: (context, _) => SetKeypad.editing(row.token, row.key.side)
+                  ? DecoratedBox(decoration: BoxDecoration(border: Border.all(color: p.selectionEdge, width: 2)))
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -423,14 +449,33 @@ class _RowLine extends StatelessWidget {
   Widget _setCell(BuildContext context) {
     final p = context.palette;
     final side = row.key.side;
+    // "L" and "R"; whole words in Arabic, where a letter would read as either
+    // side (F244).
     final sideTag = side == null
         ? null
         : Text(side == Side.left ? tr('L') : tr('R'),
+            maxLines: 1,
             style: TextStyle(color: p.textSecondary, fontSize: 11, fontWeight: FontWeight.w700));
-    // The set's second side: the side only.
+    // The set's second side: the side only, with the medal when that side
+    // set the record (F259).
     if (!first) {
-      return ExcludeSemantics(
-        child: SizedBox(height: SetTable.rowHeight, child: Center(child: sideTag)),
+      final tag = SizedBox(
+        height: SetTable.rowHeight,
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: row.isPr
+                ? Row(mainAxisSize: MainAxisSize.min, children: [const PrMedal(size: 18), const SizedBox(width: 2), sideTag!])
+                : sideTag,
+          ),
+        ),
+      );
+      if (!row.isPr) return ExcludeSemantics(child: tag);
+      return Semantics(
+        container: true,
+        label: tr('{0}, personal record', [capitalized(row.spokenName)]),
+        excludeSemantics: true,
+        child: tag,
       );
     }
     final Widget mark = row.isPr
@@ -445,23 +490,29 @@ class _RowLine extends StatelessWidget {
                   : setTypeColor(row.type, p),
             ),
           );
-    final setName = capitalized(row.spokenName.split(',').first);
-    // "Set 2, normal", "Warm-up 1", or "Set 1, personal record" (H3).
+    final setName = capitalized(row.spokenSet);
+    // "Set 2, normal", "Warm-up 1", or "Set 1, personal record" (H3); a
+    // single-side set's record names its side, the medal being that side's.
     final kind = row.isPr
-        ? tr('{0}, personal record', [setName])
+        ? tr('{0}, personal record', [capitalized(row.spokenName)])
         : row.type == SetType.normal
             ? tr('{0}, normal', [setName])
             : setName;
+    // At large text the side goes under the number, so the number keeps its
+    // size in the 48 dp cell.
+    final stacked = sideTag != null && isLargeText(context);
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
       child: Center(
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [mark, if (sideTag != null) ...[const SizedBox(width: 2), sideTag]],
-          ),
+          child: stacked
+              ? Column(mainAxisSize: MainAxisSize.min, children: [mark, sideTag])
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [mark, if (sideTag != null) ...[const SizedBox(width: 2), sideTag]],
+                ),
         ),
       ),
     );
@@ -483,33 +534,34 @@ class _RowLine extends StatelessWidget {
     );
   }
 
-  /// What [field] shows for this row, and how a screen reader says it.
-  (String text, String spoken, String fieldName) _value(SetField field) {
+  /// What [field] shows for this row, how a screen reader says it, and the
+  /// cell's name ("Set 2 weight": whole phrases, so Arabic can put the
+  /// field first).
+  (String text, String spoken, String label) _value(SetField field) {
     final unit = table.unit;
     final v = row.values;
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final name = capitalized(row.spokenName);
     switch (field) {
       case SetField.weight:
         final w = unit.format(v.weightKg, withUnit: false);
-        final (name, sign) = switch (table.tracking) {
-          ExerciseTracking.assisted => ('assistance', v.weightKg > 0 ? '−' : ''),
-          ExerciseTracking.weightReps => ('weight', ''),
-          _ => (tr('added weight'), v.weightKg > 0 ? '+' : ''),
+        final (label, sign) = switch (table.tracking) {
+          ExerciseTracking.assisted => (tr('{0} assistance', [name]), v.weightKg > 0 ? '−' : ''),
+          ExerciseTracking.weightReps => (tr('{0} weight', [name]), ''),
+          _ => (tr('{0} added weight', [name]), v.weightKg > 0 ? '+' : ''),
         };
-        return ('$sign$w', '$w $unitName', name);
+        return ('$sign$w', spokenWeight(w, unit), label);
       case SetField.reps:
-        return ('${v.reps}', plural(v.reps, 'rep'), tr('reps'));
+        return ('${v.reps}', plural(v.reps, 'rep'), tr('{0} reps', [name]));
       case SetField.time:
-        return (formatClock(v.seconds), spokenTime(v.seconds), 'time');
+        return (formatClock(v.seconds), spokenTime(v.seconds), tr('{0} time', [name]));
       case SetField.distance:
-        final d = formatDistanceValue(v.metres, unit);
-        return (d, '$d ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}', 'distance');
+        return (formatDistanceValue(v.metres, unit), spokenDistance(v.metres, unit), tr('{0} distance', [name]));
     }
   }
 
   Widget _valueCell(BuildContext context, SetField field) {
     final p = context.palette;
-    final (text, spokenValue, fieldName) = _value(field);
+    final (text, spokenValue, label) = _value(field);
     final entry = row.entry;
     // A logged set's rating sits under its reps ("@8", "Hard"), or under
     // the time of a hold, so it stays in view once the effort row has moved
@@ -526,10 +578,9 @@ class _RowLine extends StatelessWidget {
     final under = rating ?? range ?? pace ?? note;
     final spoken = '$spokenValue'
         '${field == ratingField && entry != null ? spokenRating(entry, scale: table.effortScale) ?? '' : ''}'
-        '${range == null ? '' : range.endsWith('+') ? ', as many as possible' : ', range ${range.replaceAll('–', ' to ')}'}'
-        '${note == null ? '' : ', $note of the training max'}'
-        '${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}';
-    final name = capitalized(row.spokenName);
+        '${range == null ? '' : range.endsWith('+') ? tr(', as many as possible') : spokenRange(range)}'
+        '${note == null ? '' : row.weightNoteSpoken ?? ''}'
+        '${pace == null ? '' : spokenPace(pace)}';
     // With the keypad up, a pending row's value moves the keypad there too.
     final VoidCallback onTap = row.isLogged || row.isCurrent
         ? () => table.onEdit(row, field)
@@ -546,7 +597,7 @@ class _RowLine extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: '$name $fieldName',
+      label: label,
       value: live == null ? spoken : null,
       onTap: onTap,
       onTapHint: hint,
@@ -680,7 +731,7 @@ class _PreviousCellState extends State<_PreviousCell> {
       if (mounted) _tooltip.currentState?.ensureTooltipVisible();
     });
     final view = View.maybeOf(context);
-    if (view != null) SemanticsService.sendAnnouncement(view, best, TextDirection.ltr);
+    if (view != null) SemanticsService.sendAnnouncement(view, best, Directionality.of(context));
   }
 
   @override
@@ -698,8 +749,8 @@ class _PreviousCellState extends State<_PreviousCell> {
         container: true,
         button: widget.onCopy != null,
         label: prev == null
-            ? tr('No previous {0}', [name.split(',').first])
-            : 'Previous: ${spokenSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking)}',
+            ? tr('No previous {0}', [widget.row.spokenSet])
+            : tr('Previous: {0}', [spokenSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking)]),
         onTap: widget.onCopy,
         onTapHint: widget.onCopy == null ? null : tr('copy to {0}', [name]),
         onLongPress: _showBest,

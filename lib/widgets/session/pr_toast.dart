@@ -46,12 +46,14 @@ class PrToaster {
   bool _disposed = false;
 
   /// Toasts [records] (headline records, the one to name first first) of
-  /// [exercise] in the overlay above [context]. Nothing for no records.
+  /// [exercise] in the overlay above [context], set on [side] of a
+  /// single-side set. Nothing for no records.
   void show(
     BuildContext context, {
     required Exercise exercise,
     required List<PrHit> records,
     required WeightUnit unit,
+    Side? side,
   }) {
     if (_disposed || records.isEmpty) return;
     final overlay = Overlay.maybeOf(context);
@@ -63,6 +65,7 @@ class PrToaster {
         exercise: exercise,
         records: records,
         unit: unit,
+        side: side,
         onDone: () {
           if (identical(_entry, entry)) _remove();
         },
@@ -97,9 +100,14 @@ class PrToast extends StatefulWidget {
     required this.records,
     required this.unit,
     required this.onDone,
+    this.side,
   });
 
   final Exercise exercise;
+
+  /// The side of a single-side set that set it (F259): named after the
+  /// exercise, as both sides' lines are in view.
+  final Side? side;
 
   /// Headline records, the one to name first first.
   final List<PrHit> records;
@@ -162,7 +170,7 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
             border: Border.all(color: p.recordText.withValues(alpha: 0.7)),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 16, 8),
             child: Row(
               children: [
                 ClipOval(
@@ -174,7 +182,11 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.exercise.displayName,
+                      Text(
+                          switch (widget.side) {
+                            null => widget.exercise.displayName,
+                            final side => '${widget.exercise.displayName} · ${side.label}',
+                          },
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 14)),

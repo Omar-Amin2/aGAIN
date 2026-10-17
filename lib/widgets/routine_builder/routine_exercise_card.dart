@@ -88,6 +88,7 @@ class RoutineExerciseCard extends StatelessWidget {
     this.superset,
     this.onAddToSuperset,
     this.onLeaveSuperset,
+    this.onReplace,
   });
 
   final RoutineItemDraft draft;
@@ -116,8 +117,12 @@ class RoutineExerciseCard extends StatelessWidget {
   /// The ⋮ menu's "Remove from superset"; null hides it.
   final VoidCallback? onLeaveSuperset;
 
-  /// The ⋮ sheet (Hevy's, hevy-reference §2.10): Add to superset, Remove
-  /// from superset, and Remove exercise in red.
+  /// The ⋮ menu's "Replace exercise", its first entry as the workout
+  /// card's; null hides it.
+  final VoidCallback? onReplace;
+
+  /// The ⋮ sheet (Hevy's, hevy-reference §2.10 and §3.2): Replace exercise,
+  /// Add to superset, Remove from superset, and Remove exercise in red.
   Future<void> _openMenu(BuildContext context) async {
     final tag = superset;
     // P8's set plan, behind Advanced targets: reps and loads set by set.
@@ -137,20 +142,25 @@ class RoutineExerciseCard extends StatelessWidget {
                 onTap: () => Navigator.pop(ctx, action),
               ),
             );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(exercise.displayName, style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.sm),
-            if (onAddToSuperset case final add?)
-              row(add, Icons.link_rounded, tag == null ? tr('Add to superset') : tr('Add to {0}', [tag.label])),
-            if (onLeaveSuperset case final leave?) row(leave, Icons.link_off_rounded, tr('Remove from superset')),
-            if (canPlan && draft.plan == null) row(draft.startPlan, Icons.format_list_numbered_rounded, tr('Plan set by set')),
-            if (draft.plan != null && advanced)
-              row(draft.clearPlan, Icons.horizontal_rule_rounded, tr('Back to one target')),
-            row(onRemove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
-          ],
+        // Up to six rows: at large text in landscape they scroll.
+        return SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(exercise.displayName, style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.sm),
+              if (onReplace case final replace?) row(replace, Icons.swap_horiz_rounded, tr('Replace exercise')),
+              if (onAddToSuperset case final add?)
+                row(add, Icons.link_rounded, tag == null ? tr('Add to superset') : tr('Add to {0}', [tag.label])),
+              if (onLeaveSuperset case final leave?) row(leave, Icons.link_off_rounded, tr('Remove from superset')),
+              if (canPlan && draft.plan == null)
+                row(draft.startPlan, Icons.format_list_numbered_rounded, tr('Plan set by set')),
+              if (draft.plan != null && advanced)
+                row(draft.clearPlan, Icons.horizontal_rule_rounded, tr('Back to one target')),
+              row(onRemove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
+            ],
+          ),
         );
       },
     );
@@ -424,6 +434,13 @@ class RoutineExerciseCard extends StatelessWidget {
         await _editRange(context);
       case RepsTyped():
         await _typeReps(context, advanced: advanced);
+      // The builder stays open underneath, edits and all; with ranges on,
+      // the sheet opens again with them.
+      case RepsOpenSettings():
+        await openTrainingSettings(context, focus: Feature.builderAdvanced);
+        if (context.mounted && context.featureNow(Feature.builderAdvanced)) {
+          await _editReps(context, advanced: true);
+        }
       case null:
         break;
     }
@@ -487,8 +504,9 @@ class RoutineExerciseCard extends StatelessWidget {
 }
 
 /// The drag handle, the thumbnail (the exercise's details), the name with
-/// its muscle, equipment and superset pill, and ⋮ (Add to superset, Remove
-/// from superset, Remove exercise: Hevy's builder, hevy-reference §2.10). A
+/// its muscle, equipment and superset pill, and ⋮ (Replace exercise, Add to
+/// superset, Remove from superset, Remove exercise: Hevy's builder,
+/// hevy-reference §2.10). A
 /// drag on the handle, or a long press anywhere on the header, moves the
 /// card ([ExerciseReorderHost]).
 class _Header extends StatelessWidget {
@@ -618,7 +636,7 @@ class _LineButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
             child: Padding(
-              padding: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsetsDirectional.only(end: 6),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1080,7 +1098,7 @@ class _HeaderRow extends StatelessWidget {
                 info,
                 tr('About the rep range for {0}', [exercise]),
                 Padding(
-                  padding: const EdgeInsets.only(left: 3),
+                  padding: const EdgeInsetsDirectional.only(start: 3),
                   child: Icon(Icons.info_outline_rounded, size: 14, color: p.textSecondary),
                 ),
               )
@@ -1185,7 +1203,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final name = capitalized(row.name);
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final unitName = unit == WeightUnit.kg ? tr('kilograms') : tr('pounds');
     final content = ColoredBox(
       color: SetTable.rowColor(p, logged: false, striped: striped),
       child: Row(
@@ -1210,7 +1228,8 @@ class _Row extends StatelessWidget {
             Expanded(
               child: _button(
                 label: tr('{0} weight', [name]),
-                value: '$weight $unitName${weightCaption == null ? '' : ', $weightCaption of the training max'}',
+                value: '${spokenWeight(weight, unit)}'
+                    '${weightCaption == null ? '' : tr(', {0} of the training max', [weightCaption])}',
                 onTap: onWeightTap ?? table.onWeight,
                 child: _value(context, weight, strong: true, caption: weightCaption),
               ),

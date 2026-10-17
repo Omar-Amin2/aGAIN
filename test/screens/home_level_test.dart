@@ -11,6 +11,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/state/plan_card.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 
@@ -207,6 +208,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(app.routines.programs, isEmpty);
       expect(app.routines.routines, hasLength(3));
+      expect(find.byType(ProgramPickerScreen), findsOneWidget, reason: 'back on the list, not Home');
+    });
+
+    testWidgets('Cancel keeps the list as it was, to compare another plan', (tester) async {
+      final app = await pumpAt(tester, 'beginner');
+      await savePushPullLegs(app);
+      await tester.pumpAndSettle();
+      await reveal(tester, find.widgetWithText(OutlinedButton, 'Browse starter plans'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Browse starter plans'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show all 10 plans'));
+      await tester.pumpAndSettle();
+      final list = find.descendant(of: find.byType(ProgramPickerScreen), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.text('Dumbbell Basics'), 200, scrollable: list);
+      await tester.tap(find.text('Dumbbell Basics'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show all 10 plans'), findsNothing, reason: 'every plan still shows');
+      await tester.scrollUntilVisible(find.text('No-Equipment Starter'), 200, scrollable: list);
+      await tester.tap(find.text('No-Equipment Starter'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Start plan'));
+      await tester.tap(find.text('Start plan'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProgramPickerScreen), findsNothing);
+      expect(app.routines.activeProgram?.templateId, StarterPrograms.noEquipment.id);
     });
 
     testWidgets('a fresh install leads with the plan card', (tester) async {
@@ -221,6 +250,51 @@ void main() {
         expect(find.text(old), findsNothing, reason: old);
       }
       expect(find.text('Let\'s build your first routine'), findsNothing);
+    });
+
+    testWidgets('the compact plan card hides for good with its ×, with Undo (F22)', (tester) async {
+      final app = await pumpAt(tester, 'beginner');
+      await savePushPullLegs(app);
+      await tester.pumpAndSettle();
+      final hide = onHome(find.byTooltip('Hide'));
+      await reveal(tester, hide);
+      await tester.tap(hide);
+      await tester.pumpAndSettle();
+      expect(find.text('Start with a plan'), findsNothing);
+      expect(find.text('Hidden. Starter plans stay in Routines › Create.'), findsOneWidget);
+      expect(app.prefs.getBool(PlanCardStore.key), isTrue);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Start with a plan'), findsOneWidget);
+      expect(app.prefs.getBool(PlanCardStore.key), isNull);
+
+      // Hidden, it stays hidden on a new Home (the app opened again).
+      await tester.pumpWidget(const SizedBox());
+      final again = await pumpAt(tester, 'beginner', prefs: {PlanCardStore.key: true});
+      await savePushPullLegs(again);
+      await tester.pumpAndSettle();
+      expect(find.text('Start with a plan'), findsNothing);
+      expect(find.text('This week'), findsOneWidget);
+    });
+
+    testWidgets("a fresh install's plan card is its way in: hiding the compact one never hides it",
+        (tester) async {
+      await pumpAt(tester, 'beginner', prefs: {PlanCardStore.key: true});
+      expect(find.text('Start with a plan'), findsOneWidget);
+      expect(find.byTooltip('Hide'), findsNothing);
+      expect(find.widgetWithText(ElevatedButton, 'Browse starter plans'), findsOneWidget);
+    });
+
+    testWidgets('the compact plan card with its × fits a 360 × 640 phone at 200% text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester,
+          size: const Size(360, 640), librarySeed: bundledLibrary, prefs: {'training.level': 'beginner'});
+      await savePushPullLegs(app);
+      await tester.pumpAndSettle();
+      await reveal(tester, onHome(find.byTooltip('Hide')));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('fits a 360 × 640 phone at 200% text', (tester) async {

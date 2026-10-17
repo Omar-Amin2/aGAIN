@@ -46,7 +46,8 @@ class _TickingBuilderState extends State<TickingBuilder> {
 /// [seconds] as a screen reader says it: "24 minutes 13 seconds", "1 hour
 /// 5 minutes".
 String spokenDuration(int seconds) {
-  String unit(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
+  // Counted in the app's language (Arabic has its dual and 3–10 plural).
+  String unit(int n, String word) => plural(n, word);
   final h = seconds ~/ 3600;
   final m = (seconds % 3600) ~/ 60;
   final s = seconds % 60;
@@ -174,8 +175,10 @@ class _DurationSheetState extends State<_DurationSheet> {
     );
     // The day too, once it isn't today, so a start a day back never reads
     // like this morning's.
-    final day = relativeDay(c.startedAt, now: clock.now());
-    final started = day == 'Today' ? time : '$day $time';
+    // By the calendar: relativeDay's word is Arabic in Arabic.
+    final now = clock.now();
+    final started =
+        calendarDaysBetween(c.startedAt, now) == 0 ? time : '${relativeDay(c.startedAt, now: now)} $time';
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -189,7 +192,7 @@ class _DurationSheetState extends State<_DurationSheet> {
             final active = c.activeSeconds;
             final off = c.pausedSecondsNow;
             return Semantics(
-              label: tr('Active time {0}{1}', [spokenDuration(active), paused ? ', paused' : '']),
+              label: [tr('Active time {0}', [spokenDuration(active)]), if (paused) tr('paused')].join(listComma),
               excludeSemantics: true,
               child: Column(
                 children: [

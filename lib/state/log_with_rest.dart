@@ -52,7 +52,7 @@ LogOutcome? logWithRest(
       decision.seconds,
       // From the tap, not from when the write or this frame got here.
       startedAt: loggedAt,
-      title: item.exercise.name,
+      title: item.exercise.displayName,
       next: c.nextUpLabel(unit),
       completable: c.nextUpLoggable,
       decision: decision,

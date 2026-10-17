@@ -210,8 +210,8 @@ void main() {
         'Starter Full Body',
         'How it progresses',
         'Free, always',
-        'Weights in',
-        'Buzz me when rest is over',
+        'Weight units',
+        'Alert when rest ends',
         'Start Full Body A',
         "I'll start at the gym",
         'Other plans',
@@ -224,7 +224,8 @@ void main() {
       _noPricing('the plan page');
       expect(_taps, 4);
       await _shot('05_plan');
-      await _t.scrollUntilVisible(find.text("I'll start at the gym"), 200,
+      // The Start pair is pinned under the page; its links are what scroll.
+      await _t.scrollUntilVisible(find.text('Change answers'), 200,
           scrollable: find.descendant(of: find.byType(PlanPreviewPage), matching: find.byType(Scrollable)).first);
       await _settle();
       await _shot('05b_plan_bottom');
@@ -365,7 +366,7 @@ void main() {
       for (final text in ['Your log, your way', 'Start freeform workout', 'Create a routine', 'Browse starter plans']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      expect(find.text('Weights in'), findsOneWidget, reason: 'units always show');
+      expect(find.text('Weight units'), findsOneWidget, reason: 'units always show');
       _noPricing('the Experienced plan page');
       await _shot('13_plan_experienced');
 

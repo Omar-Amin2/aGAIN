@@ -320,6 +320,9 @@ void main() {
       expect(preview.backupCount('deleted'), 1);
       expect(preview.backupCount('custom_exercises'), 1);
       expect(preview.currentCount('custom_exercises'), 2);
+      // Restored, so counted: the preview has a row for them.
+      expect(preview.backupCount('measurements'), 2);
+      expect(preview.currentCount('measurements'), 2);
       expect(preview.skipped, isEmpty);
       expect(preview.kept, isEmpty);
       final tombstones = await phone.db.query('sync_tombstones', orderBy: 'entity, entity_id');
@@ -485,6 +488,7 @@ void main() {
       expect(result.count('deleted'), 1, reason: "'binned'");
       expect(result.count('routines'), 1, reason: "'r2'; 'r' was here");
       expect(result.count('custom_exercises'), 1);
+      expect(result.count('measurements'), 2);
 
       // The phone's workout 's' and routine 'r' are as they were, with
       // their own sets and items.
@@ -596,6 +600,28 @@ void main() {
       expect(phone.prefs.getInt(BackupService.nudgeDismissedKey), now.millisecondsSinceEpoch);
       expect(backup.shouldNudge(workouts: 50, now: now.add(const Duration(days: 29))), isFalse);
       expect(backup.shouldNudge(workouts: 50, now: now.add(const Duration(days: 30))), isTrue);
+    });
+
+    test("the Home nudge counts a restored file and the account's last sync as backups", () async {
+      final phone = await _Phone.open('a');
+      final backup = phone.backup;
+      final now = DateTime(2026, 10, 6);
+      expect(backup.shouldNudge(workouts: 50, now: now), isTrue);
+      final synced = now.subtract(const Duration(days: 3));
+      expect(backup.shouldNudge(workouts: 50, cloudBackedUpAt: synced, now: now), isFalse);
+      expect(
+          backup.shouldNudge(
+              workouts: 50, cloudBackedUpAt: now.subtract(const Duration(days: 30)), now: now),
+          isTrue,
+          reason: 'a cloud backup broken for 30 days brings the card back');
+
+      await FakeClock(now).run(backup.markCoveredByFile);
+      expect(phone.prefs.getInt(BackupService.coveredKey), now.millisecondsSinceEpoch);
+      expect(backup.lastBackupAt.value, isNull, reason: '"Last backup" is only this phone\'s files');
+      expect(backup.shouldNudge(workouts: 50, now: now.add(const Duration(days: 29))), isFalse);
+      expect(backup.shouldNudge(workouts: 50, now: now.add(const Duration(days: 30))), isTrue);
+      await backup.clear();
+      expect(backup.fileCoveredAt.value, isNull);
     });
   });
 

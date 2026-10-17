@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/seed_data.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/rest_plan.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -390,6 +392,42 @@ void main() {
     expect(routineRestOf([120, 90], settingsDefault: 90), 90, reason: 'a tie: Settings\' if it is there');
     expect(routineRestOf([180, 120, 120, 180, 60], settingsDefault: 90), 180,
         reason: 'otherwise the first exercise\'s of the tied');
+  });
+
+  test("Replace exercise keeps the item's rows, rest and rule, at the new exercise's weight, planned as it "
+      'is logged', () {
+    const dumbbell = Exercise(id: 'db', name: 'Dumbbell Bench Press', muscleGroup: 'Chest', equipmentType: 'Dumbbell');
+    const plank = Exercise(
+        id: 'plank', name: 'Plank', muscleGroup: 'Core', equipmentType: 'Body', tracking: ExerciseTracking.duration);
+    const run = Exercise(
+        id: 'run', name: 'Run', muscleGroup: 'Cardio', equipmentType: 'None', tracking: ExerciseTracking.cardio);
+    final planned = item.copyWith(
+        setPlan: () => SetPlan(const [PlannedSet(reps: 5, percent: 65)]), trainingMaxKg: () => 120);
+    final fresh = item.copyWith(targetWeight: 30, targetReps: 10, targetRepsMax: () => null);
+
+    final swapped = replacedRoutineItem(planned, dumbbell, fresh: fresh);
+    expect(swapped.id, item.id);
+    expect(swapped.exerciseId, 'db');
+    expect(swapped.targetWeight, 30, reason: "the new exercise's own, never the barbell's");
+    expect(swapped.trainingMaxKg, isNull, reason: "a barbell's max says nothing about the dumbbell's");
+    expect([swapped.targetSets, swapped.warmupSets, swapped.targetReps, swapped.targetRepsMax], [4, 2, 8, 12]);
+    expect(swapped.setPlan, planned.setPlan, reason: "the plan's reps stay");
+    expect([swapped.restSeconds, swapped.setRestOverrides, swapped.nextRestSeconds], [120, [null, null, 180], 0]);
+    expect([swapped.supersetGroup, swapped.progression, swapped.targetRpe], [1, ProgressionRule.doubleProgression, 8.5]);
+
+    // A reps item to a hold: the hold's own time.
+    final hold = replacedRoutineItem(planned, plank,
+        fresh: fresh.copyWith(targetReps: 0, targetWeight: 0, targetDurationSeconds: () => 45));
+    expect([hold.targetReps, hold.targetRepsMax, hold.targetDurationSeconds, hold.setPlan], [0, null, 45, null]);
+    expect(hold.targetSets, 4);
+
+    // A timed item keeps its time; to a run, and back to reps.
+    final timed = item.copyWith(targetReps: 0, targetRepsMax: () => null, targetDurationSeconds: () => 60);
+    final ran = replacedRoutineItem(timed, run,
+        fresh: fresh.copyWith(targetReps: 0, targetDurationSeconds: () => 600, targetDistanceM: () => 5000));
+    expect([ran.targetDurationSeconds, ran.targetDistanceM], [60, null]);
+    final back = replacedRoutineItem(timed, dumbbell, fresh: fresh);
+    expect([back.targetReps, back.targetDurationSeconds, back.targetDistanceM], [10, null, null]);
   });
 
   test('Apply to all asks in the lifter\'s words', () {

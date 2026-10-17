@@ -149,22 +149,30 @@ void main() {
       s.rest.skip();
     });
 
-    testWidgets('a drop or failure set says so; a single-side set names its side', (tester) async {
+    testWidgets('a drop or failure set says so; a single-side set is named as Complete set logs it',
+        (tester) async {
       final s = await start(tester,
           beforeStart: (app) => app.library.setDetails('seed-back-squat', isUnilateral: true, weakerSide: Side.right));
       final phone = s.app.cards!;
-      expect(phone.card!.detail, 'Set 1 of 3, right · 5 × 100 kg', reason: 'the weaker side first');
-      expect(phone.card!.restOver, 'Time for set 1, right · 5 × 100 kg');
+      // Complete set logs both sides (F240).
+      expect(phone.card!.detail, 'Set 1 of 3, both sides · 5 × 100 kg');
+      expect(phone.card!.restOver, 'Time for set 1, both sides · 5 × 100 kg');
 
       final squat = s.controller.exercises.single;
       await s.controller.setSetType(squat, 1, SetType.failure);
       await settle(tester, s.app);
-      expect(phone.card!.detail, 'Failure set, right · 5 × 100 kg');
-      expect(phone.card!.restOver, 'Time for the failure set, right · 5 × 100 kg');
+      expect(phone.card!.detail, 'Failure set, both sides · 5 × 100 kg');
+      expect(phone.card!.restOver, 'Time for the failure set, both sides · 5 × 100 kg');
       await s.controller.setSetType(squat, 1, SetType.drop);
       await settle(tester, s.app);
-      expect(phone.card!.detail, startsWith('Drop set, right · '));
-      expect(phone.card!.restOver, startsWith('Time for the drop set, right · '));
+      expect(phone.card!.detail, startsWith('Drop set, both sides · '));
+      expect(phone.card!.restOver, startsWith('Time for the drop set, both sides · '));
+
+      // The weaker side logged in the app: the card names the side left.
+      s.controller.logNext(squat);
+      await settle(tester, s.app);
+      expect(phone.card!.detail, startsWith('Drop set, left · '));
+      expect(phone.card!.restOver, startsWith('Time for the drop set, left · '));
     });
 
     testWidgets("a superset's member carries its pill, and the card follows the round", (tester) async {
@@ -326,6 +334,9 @@ void main() {
       await tester.pumpAndSettle();
 
       unawaited(startWorkout(tester.element(find.byType(MainShell))));
+      await tester.pumpAndSettle();
+      // The Start asks first (F174).
+      await tester.tap(find.text('Start a freeform workout anyway'));
       await tester.pumpAndSettle();
       await settle(tester, s.app);
       final second = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.id;

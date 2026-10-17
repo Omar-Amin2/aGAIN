@@ -68,6 +68,21 @@ void main() {
     s.rest.skip();
   });
 
+  testWidgets("the row's ✓ while its hold runs logs the time held, as Done does (F26)", (tester) async {
+    final s = await pumpSession(tester, items: [item('my-plank', 0, seconds: 45)], seed: ownExercises);
+    final plank = s.controller.exercises.single;
+    await tester.tap(find.text('Start 0:45 hold'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 65));
+    await tester.tap(find.bySemanticsLabel('Mark set 1 done').first);
+    await tester.pump();
+    final stored = await s.app.sessions.getAllSets();
+    expect(stored.single.durationSeconds, 65, reason: 'not the 0:45 target');
+    expect(s.controller.holds.isRunning(plank, (setNumber: 1, side: null)), isFalse);
+    expect(s.rest.isRunning, isTrue);
+    s.rest.skip();
+  });
+
   testWidgets("Log without timer logs the row's time; a hold's time is typed on the keypad", (tester) async {
     final s = await pumpSession(tester, items: [item('my-plank', 0, seconds: 45)], seed: ownExercises);
     await tester.tap(find.bySemanticsLabel('Time'));
@@ -146,6 +161,17 @@ void main() {
     expect(find.text('LB'), findsOneWidget);
     expect(find.text('220.5'), findsWidgets, reason: '100 kg in pounds');
     expect(s.controller.exercises.single.draftWeight, 100, reason: 'stored in kg, unchanged');
+    // A stray tap on the small header is said, with Undo (F34).
+    expect(find.text('Back Squat now in lb'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(s.app.library.find('seed-back-squat')!.unitOverride, isNull, reason: "Undo: Settings' unit again");
+    expect(find.text('KG'), findsOneWidget);
+    await tester.tap(find.text('KG'));
+    await tester.pumpAndSettle();
+    expect(find.text('LB'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.text('LB'))).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Options for Back Squat').first);
     await tester.pumpAndSettle();
@@ -153,6 +179,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.app.library.find('seed-back-squat')!.unitOverride, isNull, reason: "back to Settings' unit");
     expect(find.text('KG'), findsOneWidget);
+    expect(find.text('Back Squat now in kg'), findsNothing, reason: 'the menu, a choice made on purpose, has no Undo');
   });
 
   testWidgets('the dock has no dotted underline under its values (owner, 12 Oct)', (tester) async {

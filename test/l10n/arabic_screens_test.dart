@@ -103,6 +103,41 @@ void main() {
     await tester.pumpAndSettle();
     look('workout');
 
+    // The rest after the first set (F36): the panel's caption, the
+    // lock-screen countdown and the rest-over alert, then overtime. The
+    // countdown ticks, so no pumpAndSettle.
+    await tester.tap(find.text(tr('Log {0}', [tr('set {0}', [1])])));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    look('resting');
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    final word = RegExp(r'[A-Za-z]{3,}');
+    for (final (name, text) in [
+      ('countdown title', app.alerts.ongoing?.title),
+      ('countdown', app.alerts.ongoing?.body),
+      ('rest over', app.alerts.end?.body),
+    ]) {
+      expect(text, isNotNull, reason: name);
+      if (word.allMatches(text!).any((m) => !keptInArabic.contains(m[0]))) report[name] = [text];
+    }
+    for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    // The signed numbers read left to right, or Arabic draws "15+".
+    for (final label in ['−15', '+15']) {
+      expect(tester.widget<Text>(find.text(label)).textDirection, TextDirection.ltr, reason: label);
+    }
+    await tester.pump(const Duration(minutes: 3));
+    look('overtime');
+    final over = find.textContaining(RegExp(r'^\+\d+:\d\d$'));
+    expect(over, findsOneWidget);
+    expect(tester.widget<Text>(over).textDirection, TextDirection.ltr);
+    await tester.tap(find.text(tr('Done')));
+    await tester.pump();
+
     final lines = [
       for (final MapEntry(:key, :value) in report.entries) ...['## $key', ...value.map((t) => '  $t')],
     ];

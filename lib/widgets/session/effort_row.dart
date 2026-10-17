@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../../models/experience_level.dart';
 import '../../state/active_session_controller.dart';
+import '../../state/log_with_rest.dart';
+import '../../state/rest_timer_controller.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../common.dart';
@@ -16,11 +19,15 @@ import '../../l10n/l10n.dart';
 /// The set dock's effort row (P3 item 3; owner, 12 Oct): rates the set
 /// about to be logged, like its reps and weight, in the scale chosen in
 /// Settings (`settings.effortScale`), labelled "Effort · set 2". Log takes
-/// the pick with the set ([ActiveSessionController.ratePending]). For the
-/// Undo window after a log it rates that set, so rating right after Log
-/// still lands on the set just done; with nothing left to log it rates the
-/// set logged last. It keeps one height, so logging never moves the Log
-/// button. Hidden with the scale off.
+/// the pick with the set ([ActiveSessionController.ratePending]). After a
+/// log it rates that set while the rest the log started counts down, or
+/// for the Undo window where no rest runs (rest off, a first side, a
+/// superset mid-round), so rating mid-rest still lands on the set just
+/// done ([ActiveSessionController.justDone]); once the countdown ends, or
+/// the lifter moves to another row, it pre-rates the next set, so rating
+/// before Log still rates the set about to be logged. With nothing left to
+/// log it rates the set logged last. It keeps one height, so logging never
+/// moves the Log button. Hidden with the scale off.
 class EffortRow extends StatefulWidget {
   const EffortRow({super.key});
 
@@ -45,7 +52,8 @@ class _EffortRowState extends State<EffortRow> {
     final p = context.palette;
     final focused = c.focusedExercise;
     final row = focused == null ? null : c.currentRowOf(focused);
-    // Moves on to the next set when the Undo window closes.
+    // Moves on to the next set when the Undo window closes, unless the
+    // rest that log started still counts down.
     _timer?.cancel();
     final until = c.undoExpiresAt;
     if (until != null) {
@@ -53,30 +61,44 @@ class _EffortRowState extends State<EffortRow> {
         if (mounted) setState(() {});
       });
     }
-    final justLogged = c.undoable;
+    // The rest's countdown, not its overtime: rating once it has run out
+    // is rating the set about to be done.
+    final done = c.justDone;
+    final resting = context.select<RestTimerController, bool>(
+        (r) => done != null && r.isRunning && restStartedBy[r] == done.entry.id);
+    final justLogged = c.undoable ?? (resting ? done : null);
     final upcoming =
         justLogged == null && focused != null && row != null && !c.workoutComplete && !focused.isLogged(row);
     final last = justLogged ?? c.lastLogged;
     final String caption;
+    // The caption with the exercise's name left out, for when it is too
+    // long for its one line: the set and its side are never cut.
+    String? short;
     final String chipName;
     final double? rpe;
     final Effort? effort;
     final bool enabled;
+    // A single-side set is rated as one set where the rating reaches both
+    // sides (F242): "set 1, both sides".
+    String named(SessionExercise e, SetRowKey r, {bool spoken = false}) => c.ratesBothSides(e, r)
+        ? tr('{0}, both sides', [spoken ? spokenSetName(e, r.setNumber) : setName(e, r.setNumber)])
+        : rowName(e, r, spoken: spoken);
     if (upcoming) {
       final pick = c.pendingRating(focused, row);
-      caption = tr('Effort · {0}', [rowName(focused, row)]);
-      chipName = rowName(focused, row, spoken: true);
+      caption = tr('Effort · {0}', [named(focused, row)]);
+      chipName = named(focused, row, spoken: true);
       rpe = pick?.rpe;
       effort = pick?.effort;
       enabled = true;
     } else if (last != null) {
       final logged = (setNumber: last.entry.setNumber, side: last.entry.side);
-      final shown = rowName(last.exercise, logged);
-      chipName = rowName(last.exercise, logged, spoken: true);
+      final shown = named(last.exercise, logged);
+      chipName = named(last.exercise, logged, spoken: true);
       // Named by exercise once the focus has moved on to another one.
       caption = identical(last.exercise, focused)
           ? tr('Effort · {0}', [shown])
           : tr('Effort · {0}, {1}', [last.exercise.exercise.displayName, shown]);
+      if (!identical(last.exercise, focused)) short = tr('Effort · {0}', [shown]);
       rpe = last.entry.rpe;
       effort = last.entry.effort;
       enabled = true;
@@ -94,7 +116,7 @@ class _EffortRowState extends State<EffortRow> {
         return;
       }
       if (last == null) return;
-      final error = await c.rateEntry(last.exercise, last.entry.id, rpe: rpe, effort: effort);
+      final error = await c.rateSet(last.exercise, last.entry.id, rpe: rpe, effort: effort);
       if (error != null && context.mounted) showSnack(context, error);
     }
 
@@ -104,18 +126,28 @@ class _EffortRowState extends State<EffortRow> {
       // On narrow phones the ⓘ moves up next to the label, so every chip
       // keeps its 44 dp.
       final inline = EffortPicker.fitsInfo(scale, constraints.maxWidth);
+      final style = TextStyle(color: p.textSecondary, fontSize: 12, height: 1.2, fontWeight: FontWeight.w700);
+      // One line, so the dock keeps its height (decisions.md:3846).
+      final painter = TextPainter(
+        text: TextSpan(text: caption, style: DefaultTextStyle.of(context).style.merge(style)),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: math.max(0, constraints.maxWidth - (inline ? 2 : 48)));
+      final tooLong = painter.didExceedMaxLines;
+      painter.dispose();
       final label = Text(
-        caption,
+        short != null && tooLong ? short : caption,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: p.textSecondary, fontSize: 12, height: 1.2, fontWeight: FontWeight.w700),
+        style: style,
       );
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (inline)
-            Padding(padding: const EdgeInsets.only(left: 2), child: label)
+            Padding(padding: const EdgeInsetsDirectional.only(start: 2), child: label)
           else
             Row(
               children: [

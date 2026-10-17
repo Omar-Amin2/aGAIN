@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../cloud/cloud_bootstrap.dart';
 import '../config/legal_links.dart';
 import '../services/billing/billing_config.dart';
+import '../services/billing/entitlements.dart';
 import '../services/cloud/auth_service.dart';
 import '../state/account_controller.dart';
 import '../state/live_workout.dart';
@@ -24,6 +25,13 @@ import '../widgets/google_mark.dart';
 import '../widgets/legal_link.dart';
 import '../widgets/sync_widgets.dart';
 import '../l10n/l10n.dart';
+import 'backup_screen.dart' show openBackupScreen;
+import 'settings_screen.dart';
+
+/// The account's name everywhere it is offered: Settings' row and this
+/// screen's title, which stays the same signed in or out (it used to turn
+/// into "Account" the moment a sign-in went through).
+const kCloudBackupLabel = 'Back up & sync';
 
 /// Back up & sync: the optional account (guest-first; the app never needs
 /// one). Signed out it offers Google and email with the backup consent;
@@ -93,7 +101,7 @@ class _AccountScreenState extends State<AccountScreen> {
     );
     return GlassScaffold(
       appBar: AppBar(
-        title: Text(status == AccountStatus.signedIn ? tr('Account') : tr('Back up & sync')),
+        title: Text(tr(kCloudBackupLabel)),
       ),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
@@ -115,6 +123,42 @@ class _AccountScreenState extends State<AccountScreen> {
 void _snack(ScaffoldMessengerState messenger, String message) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(message)));
+
+/// [message], and when it is the account's "couldn't remove the workouts on
+/// this phone", a way to where they are erased (Settings › Your data).
+void _snackAfterLeaving(ScaffoldMessengerState messenger, NavigatorState nav, String message) {
+  if (message != AccountController.signOutEraseFailedMessage &&
+      message != AccountController.localEraseFailedMessage) {
+    return _snack(messenger, message);
+  }
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(tr(message)),
+      duration: const Duration(seconds: 10),
+      persist: MediaQuery.accessibleNavigationOf(nav.context),
+      action: SnackBarAction(
+        label: tr('Open Your data'),
+        onPressed: () => SettingsScreen.openGroup(nav.context, SettingsGroup.data),
+      ),
+    ));
+}
+
+/// The file backup, for a guest or when the account can't start: it needs
+/// no account, and lives under Settings › Your data, away from this screen.
+class _FileBackupLink extends StatelessWidget {
+  const _FileBackupLink();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: TextButton.icon(
+      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+      icon: const Icon(Icons.save_alt_rounded),
+      label: Text(tr('Save a backup file instead')),
+      onPressed: () => openBackupScreen(context),
+    ),
+  );
+}
 
 /// The privacy policy, in the browser (or the screen's [AccountScreen.openUrl]).
 Future<void> _openPrivacyPolicy(BuildContext context) => openLegalPage(
@@ -167,6 +211,9 @@ class _Unavailable extends StatelessWidget {
                   icon: Icons.refresh_rounded,
                   onPressed: () => context.read<AccountController>().retry(),
                 ),
+                // The one backup left while the account can't start.
+                const SizedBox(height: AppSpacing.sm),
+                const _FileBackupLink(),
               ],
             ),
           ),
@@ -202,7 +249,8 @@ class _SignedOutViewState extends State<_SignedOutView> {
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
 
-  var _mode = _EmailMode.create;
+  /// Sign in after a lost sign-in: the app knows there is an account.
+  late var _mode = widget.reauth ? _EmailMode.signIn : _EmailMode.create;
   var _obscure = true;
   var _errorSpot = _ErrorSpot.email;
   late bool _agreed;
@@ -215,7 +263,13 @@ class _SignedOutViewState extends State<_SignedOutView> {
   @override
   void initState() {
     super.initState();
-    _followConsent(context.read<AccountController>());
+    final account = context.read<AccountController>();
+    _followConsent(account);
+    // A password account's email, filled in; never a Google or Apple one's
+    // (Apple's "Hide my email" is an address the lifter never typed).
+    if (widget.reauth && account.accountProviders.contains(SignInProvider.password)) {
+      _email.text = account.accountEmail ?? '';
+    }
   }
 
   /// The tick shows the consent on file. When that changes under the form
@@ -246,12 +300,14 @@ class _SignedOutViewState extends State<_SignedOutView> {
     if (!_agreed) {
       if (!required) return true;
       setState(() => _consentError = true);
+      // The box itself, with its error under it: at large text the panel is
+      // taller than the screen, so its top would leave the box below.
       final target = _consentKey.currentContext;
       if (target != null) {
         await Scrollable.ensureVisible(
           target,
-          duration: const Duration(milliseconds: 300),
-          alignment: 0.1,
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+          alignment: 0.5,
         );
       }
       return false;
@@ -309,7 +365,19 @@ class _SignedOutViewState extends State<_SignedOutView> {
             name: _name.text,
           )
         : await account.signInWithEmail(email: _email.text, password: _password.text);
-    if (!ok) return;
+    if (!ok) {
+      if (mounted && _creating && account.errorCode == AuthErrorCode.emailInUse) {
+        // A returning lifter: Sign in, keeping the email and the password
+        // they typed, so one tap finishes. Not through _setMode, which
+        // would clear the message saying so.
+        setState(() {
+          _mode = _EmailMode.signIn;
+          _errorSpot = _ErrorSpot.email;
+        });
+        _passwordFocus.requestFocus();
+      }
+      return;
+    }
     TextInput.finishAutofillContext();
     _snack(
       messenger,
@@ -335,7 +403,11 @@ class _SignedOutViewState extends State<_SignedOutView> {
 
   void _setMode(_EmailMode mode) {
     context.read<AccountController>().clearError();
-    setState(() => _mode = mode);
+    setState(() {
+      _mode = mode;
+      // Signing in needs no tick.
+      if (mode == _EmailMode.signIn) _consentError = false;
+    });
   }
 
   Future<void> _useWithoutAccount() async {
@@ -370,36 +442,49 @@ class _SignedOutViewState extends State<_SignedOutView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.reauth)
-                _ReauthBanner(onUseWithoutAccount: busy ? null : _useWithoutAccount)
+                _ReauthBanner(
+                  ways: account.accountProviders,
+                  onUseWithoutAccount: busy ? null : _useWithoutAccount,
+                )
               else
                 const _Intro(),
               SectionLabel(tr('Your data')),
-              KeyedSubtree(
-                key: _consentKey,
-                child: CloudConsentPanel(
-                  agreed: _agreed,
-                  onAgreedChanged: busy
-                      ? null
-                      : (v) => setState(() {
-                          _agreed = v;
-                          if (v) _consentError = false;
-                          if (!v) _bodyData = false;
-                        }),
-                  bodyData: _bodyData,
-                  onBodyDataChanged: busy || !_agreed ? null : (v) => setState(() => _bodyData = v),
-                  errorText: _consentError && !_agreed
-                      ? tr(AccountController.consentRequiredMessage)
-                      : null,
-                  onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
-                ),
+              CloudConsentPanel(
+                agreementKey: _consentKey,
+                agreed: _agreed,
+                onAgreedChanged: busy
+                    ? null
+                    : (v) => setState(() {
+                        _agreed = v;
+                        if (v) _consentError = false;
+                        if (!v) _bodyData = false;
+                      }),
+                bodyData: _bodyData,
+                onBodyDataChanged: busy || !_agreed ? null : (v) => setState(() => _bodyData = v),
+                errorText: _consentError && !_agreed
+                    ? tr(AccountController.consentRequiredMessage)
+                    : null,
+                onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
               ),
               if (!widget.reauth) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  tr('Already backing up on another phone? Just sign in: the agreement you gave there carries over.'),
+                  // Neither one phone nor several: true under either sync rule (decisions.md, 12 Oct).
+                  tr('Already have a backup? Just sign in: it comes back to this phone, and the agreement you gave carries over.'),
                   style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
                 ),
               ],
+              // The way out of Create account a tap away, right under the
+              // tick's error: a returning lifter needs no tick to sign in.
+              if (_creating)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: busy ? null : () => _setMode(_EmailMode.signIn),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    child: Text(tr('Sign in instead')),
+                  ),
+                ),
               const SizedBox(height: AppSpacing.xl),
               // Apple first where it is offered: App Store guideline 4.8 and
               // Apple's design rules want it at least as prominent as Google.
@@ -518,6 +603,9 @@ class _SignedOutViewState extends State<_SignedOutView> {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
+              // A guest who came here for "backup" (Account & backup) and
+              // wants a copy without an account. Not after a lost sign-in.
+              if (!widget.reauth) const _FileBackupLink(),
             ],
           ),
         ),
@@ -538,8 +626,10 @@ class _SignedOutViewState extends State<_SignedOutView> {
 /// "Sign in again to resume backup" (money.md §3.3): the sign-in ended
 /// without the user signing out. Nothing is lost; backup waits.
 class _ReauthBanner extends StatelessWidget {
-  const _ReauthBanner({required this.onUseWithoutAccount});
+  const _ReauthBanner({required this.ways, required this.onUseWithoutAccount});
 
+  /// How the lifter signed in to that account, to say so.
+  final Set<SignInProvider> ways;
   final VoidCallback? onUseWithoutAccount;
 
   @override
@@ -568,6 +658,10 @@ class _ReauthBanner extends StatelessWidget {
                         tr('Your sign-in ended, so backup is paused. Your workouts are safe on this phone and will back up once you sign in.'),
                         style: TextStyle(color: p.textSecondary, height: 1.35),
                       ),
+                      if (_waysLine(ways) case final line?) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(line, style: TextStyle(color: p.textPrimary, height: 1.35)),
+                      ],
                     ],
                   ),
                 ),
@@ -609,7 +703,8 @@ class _Intro extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tr('Your workouts already live on this phone. An account adds a free backup and keeps your phones in sync.'),
+                  // Live sync between several phones is Pro (decisions.md, 12 Oct).
+                  tr('Your workouts already live on this phone. An account adds a free cloud backup, and puts it back on a new phone.'),
                   style: TextStyle(color: p.textSecondary, height: 1.35),
                 ),
               ],
@@ -860,9 +955,20 @@ class _SignedInView extends StatelessWidget {
     final sync = maybeSync(context, listen: false);
     final live = context.read<LiveWorkout?>();
     final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
+    // A subscription belongs to the account and leaves the phone with it
+    // (money.md §2.5): said before, and read now, since sign-out clears it
+    // at once. A lifetime purchase and a preview stay.
+    ProController? pro;
+    try {
+      pro = Provider.of<ProController>(context, listen: false);
+    } on ProviderNotFoundException {
+      pro = null;
+    }
+    final subscribed = pro?.source == ProSource.subscription;
     final choice = await showGlassSheet<_SignOutChoice>(
       context,
-      builder: (_) => _SignOutSheet(sync: account.canEraseLocalData ? sync : null),
+      builder: (_) => _SignOutSheet(sync: account.canEraseLocalData ? sync : null, subscribed: subscribed),
     );
     if (choice == null) return;
     final remove = choice == _SignOutChoice.remove;
@@ -878,12 +984,16 @@ class _SignedInView extends StatelessWidget {
       live?.end();
     }
     if (await account.signOut(eraseLocalData: remove)) {
-      _snack(
+      _snackAfterLeaving(
         messenger,
+        nav,
         account.error ??
-            (remove
-                ? tr('Signed out. The workouts on this phone were removed; they are in your account.')
-                : tr('Signed out. Your workouts are still on this phone.')),
+            switch ((remove, subscribed)) {
+              (true, false) => tr('Signed out. The workouts on this phone were removed; they are in your account.'),
+              (true, true) => tr('Signed out. The workouts on this phone were removed; they are in your account. Sign in again to get Pro back.'),
+              (false, false) => tr('Signed out. Your workouts are still on this phone.'),
+              (false, true) => tr('Signed out. Your workouts are still on this phone. Sign in again to get Pro back.'),
+            },
       );
     }
   }
@@ -892,6 +1002,7 @@ class _SignedInView extends StatelessWidget {
   Future<void> _delete(BuildContext context) async {
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
     account.clearError();
     final choice = await showGlassSheet<_DeleteChoice>(
       context,
@@ -908,8 +1019,9 @@ class _SignedInView extends StatelessWidget {
     for (var attempt = 0; attempt < 3; attempt++) {
       final result = await account.deleteAccount(eraseLocalData: choice.eraseLocal);
       if (result == DeleteResult.deleted) {
-        _snack(
+        _snackAfterLeaving(
           messenger,
+          nav,
           account.error ??
               (choice.eraseLocal
                   ? tr('Account deleted, and the workouts on this phone were removed.')
@@ -927,7 +1039,6 @@ class _SignedInView extends StatelessWidget {
   Future<void> _openManage(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final platform = Theme.of(context).platform;
-    final ios = platform == TargetPlatform.iOS;
     final open =
         context.findAncestorWidgetOfExactType<AccountScreen>()?.openUrl ??
         (u) => launchUrl(u, mode: LaunchMode.externalApplication);
@@ -952,7 +1063,7 @@ class _SignedInView extends StatelessWidget {
     if (!ok) {
       _snack(
         messenger,
-        tr('Open {0} to manage your subscription.', [ios ? 'the App Store' : 'Google Play']),
+        tr('Open {0} to manage your subscription.', [BillingConfig.storeName(platform)]),
       );
     }
   }
@@ -1024,18 +1135,34 @@ class _SignedInView extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     if (await account.resendVerification()) {
       _snack(messenger, tr('Verification email sent to {0}.', [account.user?.email]));
+    } else {
+      _snackError(messenger, account);
     }
   }
 
   Future<void> _checkVerified(BuildContext context) async {
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
-    if (!await account.refreshUser()) return;
+    if (!await account.refreshUser()) {
+      _snackError(messenger, account);
+      return;
+    }
     if (account.user?.emailVerified ?? false) {
       _snack(messenger, tr('Email verified.'));
     } else {
       _snack(messenger, tr('Not verified yet. Open the link in the email first.'));
     }
+  }
+
+  /// A failure of the account card's buttons, as their successes show: in a
+  /// snackbar, by the card the lifter is looking at, not under the consent
+  /// panel far below. Cleared after, or it would show (and be read out)
+  /// there too.
+  static void _snackError(ScaffoldMessengerState messenger, AccountController account) {
+    final error = account.error;
+    if (error == null) return; // a no-op while busy
+    _snack(messenger, error);
+    account.clearError();
   }
 
   @override
@@ -1139,29 +1266,12 @@ class _SignedInView extends StatelessWidget {
                   const SyncStatusPanel(),
                   const SizedBox(height: AppSpacing.md),
                 ],
+                const DuplicatesPanel(padding: EdgeInsets.only(bottom: AppSpacing.md)),
               ],
-              if (!account.hasConsent &&
-                  !account.cloudErasePending &&
-                  !account.deletePending &&
-                  !withdrawing) ...[
-                _ConsentNeeded(
-                  outdated: account.consentOutdated,
-                  check: sync?.consentCheck ?? ConsentCheck.idle,
-                  onRetry: sync?.recheckConsent,
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              CloudConsentPanel(
-                // A newer consent text asks again, even when signed in.
-                agreed: account.hasConsent ? null : false,
-                onAgreedChanged: busy
-                    ? null
-                    : (v) {
-                        if (v) account.recordConsent(bodyData: false);
-                      },
-                bodyData: account.hasConsent && (account.consent?.includesBodyData ?? false),
-                onBodyDataChanged: busy || !account.hasConsent ? null : account.setBodyDataConsent,
-                onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
+              _ConsentSection(
+                account: account,
+                sync: sync,
+                asks: !account.hasConsent && !account.cloudErasePending && !account.deletePending && !withdrawing,
               ),
               if (account.cloudErasePending && !withdrawing)
                 _PendingErase(onErase: busy ? null : () => _finishErase(context)),
@@ -1218,15 +1328,95 @@ class _SignedInView extends StatelessWidget {
   }
 }
 
+/// The signed-in view's agreement: [_ConsentNeeded] while backup waits for
+/// it ([asks]), and the panel. Signing in with Google, Apple or a password
+/// needs no tick (an account that backs up already has the agreement), so
+/// the box can be the last thing on a long screen: "Review and agree"
+/// brings it into view. Stateful for the box's key and focus: a key made in
+/// a build would be new each time, and remount the panel.
+class _ConsentSection extends StatefulWidget {
+  const _ConsentSection({required this.account, required this.sync, required this.asks});
+
+  final AccountController account;
+  final SyncController? sync;
+  final bool asks;
+
+  @override
+  State<_ConsentSection> createState() => _ConsentSectionState();
+}
+
+class _ConsentSectionState extends State<_ConsentSection> {
+  final _agreement = GlobalKey();
+  final _agreementFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _agreementFocus.dispose();
+    super.dispose();
+  }
+
+  /// The box in the middle of the screen, focused (its focus ring shows
+  /// where it is).
+  Future<void> _showAgreement() async {
+    final target = _agreement.currentContext;
+    if (target == null) return;
+    await Scrollable.ensureVisible(
+      target,
+      alignment: 0.5,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+    );
+    if (mounted) _agreementFocus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = widget.account;
+    final sync = widget.sync;
+    final busy = account.isBusy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.asks) ...[
+          _ConsentNeeded(
+            outdated: account.consentOutdated,
+            check: sync?.consentCheck ?? ConsentCheck.idle,
+            onRetry: sync?.recheckConsent,
+            onShowAgreement: _showAgreement,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        CloudConsentPanel(
+          // A newer consent text asks again, even when signed in.
+          agreed: account.hasConsent ? null : false,
+          onAgreedChanged: busy
+              ? null
+              : (v) {
+                  if (v) account.recordConsent(bodyData: false);
+                },
+          bodyData: account.hasConsent && (account.consent?.includesBodyData ?? false),
+          onBodyDataChanged: busy || !account.hasConsent ? null : account.setBodyDataConsent,
+          onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
+          agreementKey: _agreement,
+          agreementFocus: _agreementFocus,
+        ),
+      ],
+    );
+  }
+}
+
 /// Signed in, but backup waits for the agreement: being looked up in the
 /// account (it may have been given on another phone), a newer consent text
 /// to review, or none yet.
 class _ConsentNeeded extends StatelessWidget {
-  const _ConsentNeeded({required this.outdated, required this.check, this.onRetry});
+  const _ConsentNeeded({required this.outdated, required this.check, this.onRetry, this.onShowAgreement});
 
   final bool outdated;
   final ConsentCheck check;
   final Future<void> Function()? onRetry;
+
+  /// Scrolls to the box. Not while the agreement is looked up: it may
+  /// arrive by itself.
+  final VoidCallback? onShowAgreement;
 
   @override
   Widget build(BuildContext context) {
@@ -1279,20 +1469,41 @@ class _ConsentNeeded extends StatelessWidget {
                 ),
               ],
             ),
-            if (check == ConsentCheck.failed && onRetry != null)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton(
-                  onPressed: onRetry,
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: Text(tr('Try again')),
-                ),
+            if (check != ConsentCheck.checking)
+              Wrap(
+                alignment: WrapAlignment.end,
+                children: [
+                  if (check == ConsentCheck.failed && onRetry != null)
+                    TextButton(
+                      onPressed: onRetry,
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      child: Text(tr('Try again')),
+                    ),
+                  if (onShowAgreement != null)
+                    TextButton(
+                      onPressed: onShowAgreement,
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      // It scrolls to the box; the tick turns backup on.
+                      child: Text(tr('Review and agree')),
+                    ),
+                ],
               ),
           ],
         ),
       ),
     );
   }
+}
+
+/// "You signed in with Google.", for a lost sign-in; null when the phone
+/// doesn't know how.
+String? _waysLine(Set<SignInProvider> ways) {
+  final names = [
+    if (ways.contains(SignInProvider.password)) tr('email'),
+    if (ways.contains(SignInProvider.google)) tr('Google'),
+    if (ways.contains(SignInProvider.apple)) tr('Apple'),
+  ];
+  return names.isEmpty ? null : tr('You signed in with {0}.', [listAnd(names)]);
 }
 
 /// "Signed in with Google", "Signed in with email and Apple", …
@@ -1440,6 +1651,7 @@ class _DeleteChoice {
 class _DeleteAccountSheet extends StatefulWidget {
   const _DeleteAccountSheet({required this.onManageSubscription, required this.canEraseLocal});
 
+  /// Typed in English or the app's Arabic (حذف), as Erase's word is.
   static const word = 'DELETE';
 
   final VoidCallback onManageSubscription;
@@ -1456,7 +1668,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
   final _typed = TextEditingController();
   var _eraseLocal = false;
 
-  bool get _matches => _typed.text.trim().toUpperCase() == _DeleteAccountSheet.word;
+  bool get _matches => Validators.typedConfirmMatches(_typed.text, _DeleteAccountSheet.word);
 
   @override
   void dispose() {
@@ -1538,7 +1750,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _confirm(),
             decoration: InputDecoration(
-              labelText: tr('Type {0} to confirm', [_DeleteAccountSheet.word]),
+              labelText: tr('Type {0} to confirm', [tr(_DeleteAccountSheet.word)]),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -1647,10 +1859,13 @@ enum _SignOutChoice {
 /// still waiting, removing waits for them: "Back up now" sends them and the
 /// sheet checks again.
 class _SignOutSheet extends StatefulWidget {
-  const _SignOutSheet({required this.sync});
+  const _SignOutSheet({required this.sync, this.subscribed = false});
 
   /// Null when this phone can't remove anything (no sync engine).
   final SyncController? sync;
+
+  /// The lifter's Pro is a subscription, which stays with the account.
+  final bool subscribed;
 
   @override
   State<_SignOutSheet> createState() => _SignOutSheetState();
@@ -1706,8 +1921,11 @@ class _SignOutSheetState extends State<_SignOutSheet> {
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Whole sentences: English words passed into one would show in Arabic.
               Text(
-                tr('{0} {1} backed up yet, so the workouts on this phone can\'t be removed until {2}.', [plural(check.pending, 'change'), check.pending == 1 ? "hasn't" : "haven't", check.pending == 1 ? 'it has' : 'they have']),
+                check.pending == 1
+                    ? tr('{0} hasn\'t backed up yet, so the workouts on this phone can\'t be removed until it has.', [plural(1, 'change')])
+                    : tr('{0} haven\'t backed up yet, so the workouts on this phone can\'t be removed until they have.', [plural(check.pending, 'change')]),
                 style: TextStyle(color: p.textSecondary, height: 1.35),
               ),
               Align(
@@ -1735,6 +1953,14 @@ class _SignOutSheetState extends State<_SignOutSheet> {
             tr('Your workouts stay on this phone, and backup pauses until you sign in again.'),
             style: TextStyle(height: 1.35),
           ),
+          if (widget.subscribed) ...[
+            const SizedBox(height: AppSpacing.sm),
+            // Not "pauses": the subscription keeps billing.
+            Text(
+              tr('Your Pro subscription stays with your account, so Pro is off on this phone until you sign in again. It still renews.'),
+              style: TextStyle(color: p.textSecondary, height: 1.35),
+            ),
+          ],
           const SizedBox(height: AppSpacing.xl),
           PrimaryButton(
             label: tr('Sign out'),

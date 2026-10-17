@@ -21,12 +21,15 @@ import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
+import '../utils/week_start.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
@@ -132,6 +135,11 @@ class _TrendsScreenState extends State<TrendsScreen> {
   /// charts the strongest.
   String? _exerciseId;
 
+  /// How far back the 1RM chart reaches. Null until the lifter picks one:
+  /// then 3 months, or all time for a lift not done in them (as an
+  /// exercise's page). A range picked stays as the lift changes.
+  ChartRange? _range;
+
   /// What the weekly chart counts; volume until the lifter picks another.
   WeeklyMetric _metric = WeeklyMetric.volume;
 
@@ -144,19 +152,23 @@ class _TrendsScreenState extends State<TrendsScreen> {
     final history = context.watch<HistoryStore>();
     final library = context.watch<LibraryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    // Bodyweight work counts the body weight of its day (logging.md §17).
+    final rules = context.watchVolumeRules();
     final data = TrendsData.from(history, library,
         now: clock.now(),
         firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
-        // Bodyweight work counts the body weight of its day (logging.md §17).
-        rules: context.watchVolumeRules());
+        rules: rules);
     final selected =
         data.trackedIds.contains(_exerciseId) ? _exerciseId : data.trackedIds.firstOrNull;
     final parts = _Parts(
       data: data,
       unit: unit,
       strengthCharts: context.feature(Feature.strengthCharts),
+      countsBodyweight: rules.countBodyweight,
       selectedId: selected,
       onSelect: (id) => setState(() => _exerciseId = id),
+      range: _range,
+      onRange: (r) => setState(() => _range = r),
       metric: _metric,
       onMetric: (m) => setState(() => _metric = m),
       muscleMetric: _muscleMetric,
@@ -224,7 +236,7 @@ class TrendsData {
       ),
       byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId,
           rules: rules, sessionDates: {for (final s in history.sessions) s.id: s.date}),
-      names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.displayName ?? 'Exercise'},
+      names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.displayName ?? tr('Exercise')},
       liftRecords: [for (final r in prs.records) if (hasE1rm(r)) r],
       history: history,
       exercises: library.byId,
@@ -292,7 +304,7 @@ class TrendsData {
   List<String> get trackedIds => [for (final r in liftRecords) r.exerciseId];
 
   /// [trackedIds]' names, for the lift picker.
-  Map<String, String> get liftNames => {for (final id in trackedIds) id: names[id] ?? 'Exercise'};
+  Map<String, String> get liftNames => {for (final id in trackedIds) id: names[id] ?? tr('Exercise')};
 
   bool get isEmpty => sessions.isEmpty;
 
@@ -312,8 +324,11 @@ class _Parts {
     required this.data,
     required this.unit,
     required this.strengthCharts,
+    required this.countsBodyweight,
     required this.selectedId,
     required this.onSelect,
+    required this.range,
+    required this.onRange,
     required this.metric,
     required this.onMetric,
     required this.muscleMetric,
@@ -328,8 +343,16 @@ class _Parts {
   /// [Feature.strengthCharts]: the muscle and 1RM charts and the records,
   /// or "Best sets" in their place.
   final bool strengthCharts;
+
+  /// Settings' "Count body weight in volume", which the totals follow
+  /// ([VolumeRules.countBodyweight]): the captions say which way it is.
+  final bool countsBodyweight;
   final String? selectedId;
   final ValueChanged<String> onSelect;
+
+  /// The 1RM chart's range; null picks it by the lift ([liftChart]).
+  final ChartRange? range;
+  final ValueChanged<ChartRange> onRange;
   final WeeklyMetric metric;
   final ValueChanged<WeeklyMetric> onMetric;
   final MuscleMetric muscleMetric;
@@ -343,7 +366,7 @@ class _Parts {
         icon: Icons.insights_rounded,
         title: tr('Trends need a workout'),
         message:
-            tr('Log your first session to see weight lifted, personal records and estimated 1RM here.'),
+            tr('Finish your first workout to see weight lifted, personal records and estimated 1RM here.'),
         actionLabel: tr(kStartFreeformLabel),
         onAction: () => startWorkout(context),
       );
@@ -360,7 +383,8 @@ class _Parts {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: StatTile(
-              label: tr('Sessions'),
+              // The app's word for it, as Home's tile and History say.
+              label: tr('Workouts'),
               value: '${data.sessions.length}',
               icon: Icons.event_available_rounded,
             ),
@@ -409,7 +433,7 @@ class _Parts {
     final thisWeek = weeks.last;
     final title = _weeklyTitle;
     String spoken(WeeklyPoint w) =>
-        '${w == thisWeek ? 'this week so far' : weekLabel(w.weekStart)} ${_spokenValue(w)}';
+        '${w == thisWeek ? HardSetPeriod.thisWeek.spoken : weekLabel(w.weekStart)} ${_spokenValue(w)}';
     final bars = [
       for (final w in weeks)
         BarDatum(
@@ -423,17 +447,28 @@ class _Parts {
         ),
     ];
     final chartLabel = tr('{0}, last {1} weeks: {2}', [title, weeks.length, weeks.map(spoken).join(listComma)]);
-    final caption = switch (metric) {
-      WeeklyMetric.duration => tr('Each workout from start to finish, added up'),
-      // P3's counting: warm-ups are left out (SetType.countsForVolume);
-      // P8's: body weight where it is the load (VolumeRules).
-      WeeklyMetric.volume => tr('Reps × weight, added up over every working set (warm-ups left out; your body weight counted where it is the load)'),
-      WeeklyMetric.sets =>
-        tr('Every working set logged (warm-ups left out), a left and right pair counted once'),
-    };
+    String rule(WeeklyMetric m) => switch (m) {
+          WeeklyMetric.duration => tr('Each workout from start to finish, added up'),
+          // P3's counting: warm-ups are left out (SetType.countsForVolume);
+          // P8's: body weight where it is the load (VolumeRules), unless
+          // Settings turned that off.
+          WeeklyMetric.volume => countsBodyweight
+              ? tr('Reps × weight, added up over every working set (warm-ups left out; your body weight counted where it is the load)')
+              : tr('Reps × weight, added up over every working set (warm-ups left out; body weight not counted, as set in Settings › Body & health)'),
+          WeeklyMetric.sets =>
+            tr('Every working set logged (warm-ups left out), a left and right pair counted once'),
+        };
     return _section(
       title: title,
-      caption: tr('{0}, for the last 8 weeks. The outlined bar is this week so far.', [caption]),
+      // One line whatever the chip, so the chips under the chart stay where
+      // the thumb left them; how each metric is counted is behind the (?),
+      // all three at once. The 8 weeks stay in sight: the chart's span is
+      // fixed (decisions.md, P2d).
+      caption: tr('Last 8 weeks. The outlined bar is this week so far.'),
+      explain: (
+        title: tr('How weekly totals are counted'),
+        lines: [for (final m in WeeklyMetric.values) (m.label, rule(m))],
+      ),
       child: (fill) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -499,10 +534,25 @@ class _Parts {
     if (muscleMetric == MuscleMetric.weight) {
       return _section(
         title: tr('Weight lifted by muscle group'),
-        caption: tr('All time, reps × weight over every working set, your body weight counted where it is the load'),
+        // Its span differs from the cards beside it, so it stays in sight.
+        caption: tr('All time'),
+        explain: (
+          title: tr('How weight by muscle is counted'),
+          lines: [
+            (
+              null,
+              countsBodyweight
+                  ? tr('All time, reps × weight over every working set, your body weight counted where it is the load')
+                  : tr('All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health'),
+            ),
+            (null, tr('Each exercise\'s weight all goes to its own muscle group.')),
+          ],
+        ),
         child: (_) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            toggle,
+            const SizedBox(height: AppSpacing.md),
             HorizontalBars(
               data: [
                 for (final e in data.byGroup)
@@ -510,8 +560,6 @@ class _Parts {
               ],
               valueLabel: formatCompact,
             ),
-            const SizedBox(height: AppSpacing.sm),
-            toggle,
           ],
         ),
       );
@@ -519,7 +567,19 @@ class _Parts {
     final band = StatsService.hardSetBand;
     return _section(
       title: tr('Hard sets per muscle'),
-      caption: tr('Working and failure sets at RPE 7 or harder (unrated sets count), a left and right pair once; a muscle an exercise also works counts half. Shaded: {0}–{1} sets a week, a commonly cited range, not a prescription.', [formatNumber(band.low), formatNumber(band.high)]),
+      // The band's "not a prescription" stays in sight (decisions.md, P8's
+      // hard sets: the range is guidance, logging.md marks it [weak]); the
+      // counting rules are behind the (?).
+      caption: tr('Shaded: {0}–{1} sets a week, a commonly cited range, not a prescription.',
+          [formatNumber(band.low), formatNumber(band.high)]),
+      explain: (
+        title: tr('How hard sets are counted'),
+        lines: [
+          (null, tr('Working and failure sets at RPE 7 or harder count. Sets without an RPE count too.')),
+          (null, tr('A left and right pair counts once.')),
+          (null, tr('A muscle an exercise also works counts half a set.')),
+        ],
+      ),
       child: (_) => _HardSetsBody(
         sets: data.hardSets(period),
         period: period,
@@ -573,8 +633,8 @@ class _Parts {
   /// 1RM to estimate.
   bool get _noWeightedLifts => !data.isEmpty && data.trackedIds.isEmpty;
 
-  static const _noWeightedText = 'The estimated 1RM charts lifts done with a weight. Your '
-      'bodyweight work\'s records are on each exercise\'s page.';
+  static String get _noWeightedText =>
+      tr('The estimated 1RM charts lifts done with a weight. Your bodyweight work\'s records are on each exercise\'s page.');
 
   _Card liftChart(BuildContext context) {
     if (_noWeightedLifts) {
@@ -586,10 +646,29 @@ class _Parts {
     final id = selectedId;
     final progression = id == null ? const <OneRepMaxPoint>[] : data.progressionOf(id);
     final name = id == null ? '' : data.names[id] ?? tr('Exercise');
-    final values = [for (final pt in progression) unit.fromKg(pt.value)];
-    final spoken = progression.isEmpty
+    // Placed by date over a range, with the dates under it, as the
+    // exercise's page draws it (ux.md's start/end dates): a two-month
+    // break looks like one, and two years of bench aren't 200 dots in a
+    // row.
+    final now = clock.now();
+    final range = this.range ??
+        (progression.isNotEmpty && ChartRange.threeMonths.includes(progression.last.date, now)
+            ? ChartRange.threeMonths
+            : ChartRange.all);
+    final shown = [for (final pt in progression) if (range.includes(pt.date, now)) pt];
+    final spoken = shown.isEmpty
         ? null
-        : tr('Estimated one-rep max for {0} over {1}: from {2} to {3}', [name, plural(progression.length, 'workout'), unit.format(progression.first.value), unit.format(progression.last.value)]);
+        : tr('Estimated one-rep max for {0} over {1} in {2}: from {3} to {4}', [name, plural(shown.length, 'workout'), range.spoken, unit.format(shown.first.value), unit.format(shown.last.value)]);
+    Widget chart(bool fill) => RangedSparkLine(
+          dates: [for (final pt in shown) pt.date],
+          values: [for (final pt in shown) unit.fromKg(pt.value)],
+          range: range,
+          now: now,
+          formatDate: _shortDate,
+          semanticLabel: spoken,
+          emptyText: progression.isEmpty ? null : tr('No workouts with it in {0}.', [range.spoken]),
+          fill: fill,
+        );
     return _section(
       title: tr('Estimated 1RM progression'),
       child: (fill) => Column(
@@ -602,28 +681,41 @@ class _Parts {
           ),
           const SizedBox(height: AppSpacing.lg),
           // Filling, the chart grows with the card it is paired with.
-          if (fill) Expanded(child: SparkLine.fill(values: values, semanticLabel: spoken))
-          else SparkLine(values: values, semanticLabel: spoken),
+          if (fill) Expanded(child: chart(true)) else chart(false),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            _progressCaption(progression),
+            _progressCaption(progression, shown, range),
             style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<ChartRange>(
+            values: ChartRange.values,
+            selected: range,
+            labelOf: (r) => r.label,
+            onChanged: onRange,
           ),
         ],
       ),
     );
   }
 
-  /// "Latest 105 kg · +12.5 kg since Aug 10".
-  String _progressCaption(List<OneRepMaxPoint> points) {
+  /// "Oct 5", or "Oct 5, 2025" from another year.
+  static String _shortDate(DateTime d) =>
+      d.year == clock.now().year ? DateFormat.MMMd().format(d) : DateFormat.yMMMd().format(d);
+
+  /// "Latest 105 kg · +12.5 kg since Aug 10": the latest of all time, the
+  /// change over the [shown] points in [range].
+  String _progressCaption(List<OneRepMaxPoint> points, List<OneRepMaxPoint> shown, ChartRange range) {
     if (points.isEmpty) return tr('No weighted sets of this exercise yet.');
     final latest = tr('Latest {0}', [unit.format(points.last.value)]);
     if (points.length == 1) {
       return tr('{0} · first logged {1}', [latest, DateFormat.MMMd().format(points.first.date)]);
     }
-    final change = points.last.value - points.first.value;
+    if (shown.isEmpty) return latest;
+    if (shown.length == 1) return tr('{0} · {1}', [latest, tr('One workout in {0}', [range.spoken])]);
+    final change = shown.last.value - shown.first.value;
     final sign = change < 0 ? '−' : '+';
-    return tr('{0} · {1}{2} since {3}', [latest, sign, unit.format(change.abs()), DateFormat.MMMd().format(points.first.date)]);
+    return tr('{0} · {1}{2} since {3}', [latest, sign, unit.format(change.abs()), _shortDate(shown.first.date)]);
   }
 
   _Card records(BuildContext context) => _section(
@@ -722,15 +814,29 @@ class _Card {
 }
 
 /// A [_Card] of [title] over a glass panel holding [child]. The child is
-/// told whether the panel fills a given height.
+/// told whether the panel fills a given height. With [explain], a (?) by
+/// the title opens how the card is counted ([_explain]).
 _Card _section({
   required String title,
   required Widget Function(bool fill) child,
   String? caption,
+  _Explainer? explain,
   EdgeInsetsGeometry padding = const EdgeInsets.all(AppSpacing.lg),
 }) =>
     _Card(
-      label: SectionLabel(title),
+      label: SectionLabel(
+        title,
+        trailing: explain == null
+            ? null
+            : Builder(
+                builder: (context) => IconButton(
+                  // Each its own name: two (?) on Overview must not sound alike.
+                  tooltip: explain.title,
+                  icon: Icon(Icons.help_outline_rounded, color: context.palette.textSecondary),
+                  onPressed: () => _explain(context, explain),
+                ),
+              ),
+      ),
       body: (fill) {
         final panel = GlassPanel(padding: padding, child: child(fill));
         return Builder(
@@ -744,6 +850,37 @@ _Card _section({
                   child: Text(caption, style: Theme.of(context).textTheme.bodySmall),
                 ),
               fill ? Expanded(child: panel) : panel,
+            ],
+          ),
+        );
+      },
+    );
+
+/// How a card is counted: the sheet's title (also the (?)'s tooltip), and
+/// its paragraphs, each with an optional lead ("Volume").
+typedef _Explainer = ({String title, List<(String?, String)> lines});
+
+/// The (?) beside a card's title: how it is counted, in a glass sheet, as
+/// the exercise page's "How records are counted" (the app's explainers are
+/// sheets, with UX round 1's close X).
+Future<void> _explain(BuildContext context, _Explainer explain) => showGlassSheet<void>(
+      context,
+      builder: (ctx) {
+        final p = ctx.palette;
+        final body = TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4);
+        return SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(explain.title, style: Theme.of(ctx).textTheme.titleLarge),
+              for (final (lead, line) in explain.lines) ...[
+                const SizedBox(height: AppSpacing.md),
+                if (lead != null) Text(lead, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                Text(line, style: body),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
             ],
           ),
         );
@@ -849,8 +986,10 @@ class _Tabs extends StatelessWidget {
                     : [
                         parts.statTiles,
                         parts.weekly(context).stacked,
-                        if (parts.strengthCharts) parts.muscles(context).stacked,
+                        // The short body card (and its way to Measures and
+                        // the photos) before the long muscle card.
                         parts.body(context).stacked,
+                        if (parts.strengthCharts) parts.muscles(context).stacked,
                         _insightsPlus,
                       ]),
                 page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
@@ -923,8 +1062,10 @@ class _Dashboard extends StatelessWidget {
 }
 
 /// The Body weight card: the latest weigh-in, its day and the change over
-/// 30 days ([recentChangeText], as Measures' card says it); the panel
-/// opens Measures. Before the first weigh-in it offers to log one.
+/// 30 days ([recentChangeText], as Measures' card says it), opening
+/// Measures, and Log beside it, as Settings' Body weight row has (the next
+/// weigh-in is one tap, not Measures and its +). Before the first weigh-in
+/// it offers to log one.
 class _BodySummary extends StatelessWidget {
   const _BodySummary();
 
@@ -956,33 +1097,56 @@ class _BodySummary extends StatelessWidget {
     }
     final latest = weighIns.first;
     final change = recentChangeText(body.recentChange(kind, now: clock.now())!, unit);
-    return GlassPanel(
-      onTap: () => openBodyScreen(context),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  spacing: AppSpacing.sm,
+    // Two buttons side by side, not one inside the other: the weigh-in
+    // opens Measures, Log opens the sheet.
+    final info = MergeSemantics(
+      child: Semantics(
+        button: true,
+        hint: tr('Opens Measures'),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          onTap: () => openBodyScreen(context),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(kind.format(latest.value, unit), style: AppType.numeral(26, color: p.textPrimary)),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Text(DateFormat.MMMd().format(latest.measuredAt), style: context.secondaryText),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        Text(kind.format(latest.value, unit), style: AppType.numeral(26, color: p.textPrimary)),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text(DateFormat.MMMd().format(latest.measuredAt), style: context.secondaryText),
+                        ),
+                      ],
                     ),
+                    Text(change, style: context.secondaryText),
                   ],
                 ),
-                Text(change, style: context.secondaryText),
-              ],
-            ),
+              ),
+              ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+            ],
           ),
-          ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
-        ],
+        ),
       ),
+    );
+    // "Log" on screen, "Log body weight" to a screen reader among the cards.
+    final log = Semantics(
+      container: true,
+      button: true,
+      label: tr('Log body weight'),
+      onTap: () => _log(context),
+      excludeSemantics: true,
+      child: AdaptiveTextButton(label: tr('Log'), onPressed: () => _log(context)),
+    );
+    return GlassPanel(
+      child: isLargeText(context)
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, log])
+          : Row(children: [Expanded(child: info), const SizedBox(width: AppSpacing.xs), log]),
     );
   }
 }
@@ -1200,7 +1364,9 @@ class _BestSetRow extends StatelessWidget {
 
 /// The hard-sets card's panel: the week picked, the muscle map shaded by
 /// it, and a bar per muscle against the 10–20 band with what it means in
-/// words ("Below range", "In range", "Above range").
+/// words ("Below range", "In range", "Above range"; this week, still under
+/// way, "6 to go" below the band). A Pro lifter's own weekly target from
+/// Insights+ takes the band's place in its row's words ("Target 12 met").
 class _HardSetsBody extends StatelessWidget {
   const _HardSetsBody({
     required this.sets,
@@ -1233,18 +1399,38 @@ class _HardSetsBody extends StatelessWidget {
   /// Each muscle row's pictogram.
   static const pictogramSize = 32.0;
 
-  /// Where [n] hard sets stand against the band, in words.
-  static String status(double n) {
+  /// Where [n] hard sets in [period] stand, in words: against the lifter's
+  /// own weekly [target] when they set one, otherwise against the band.
+  /// This week is still filling up, as the weekly chart's outlined bar is,
+  /// so below the band it says what is left rather than judging a week that
+  /// has barely started (a Monday, or a Saturday in Egypt, read "Below
+  /// range" on every muscle). Finished weeks keep "Below range".
+  static String status(double n, HardSetPeriod period, {int? target}) {
+    if (target != null) return n >= target ? tr('Target {0} met', [target]) : tr('Target {0}', [target]);
     final band = StatsService.hardSetBand;
-    if (n < band.low) return tr('Below range');
+    if (n < band.low) {
+      return period == HardSetPeriod.thisWeek ? tr('{0} to go', [formatNumber(band.low - n)]) : tr('Below range');
+    }
     if (n > band.high) return tr('Above range');
     return tr('In range');
   }
+
+  /// [status] in a sentence: "below range", "target 12, met".
+  static String spokenStatus(double n, HardSetPeriod period, {int? target}) => target == null
+      ? status(n, period).toLowerCase()
+      : n >= target
+          ? tr('target {0}, met', [target])
+          : tr('target {0}', [target]);
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final band = StatsService.hardSetBand;
+    // A Pro lifter's own targets (Insights+). When Pro ends they stay stored
+    // and the rows go back to the band, as Pro's other features do
+    // (roadmap.md: what was made with Pro stays, the feature doesn't).
+    final isPro = context.select<ProController, bool>((p) => p.isPro);
+    final targets = isPro ? context.watch<TrainingProfile>().setTargets : const <MuscleBucket, int>{};
     // The 14 muscles always, so a week without one shows it; the coarse
     // groups (exercises without muscle data) only with sets.
     final rows = [
@@ -1260,15 +1446,20 @@ class _HardSetsBody extends StatelessWidget {
     final some = names((n) => n > 0 && n < band.low);
     final none = names((n) => n == 0);
     final total = rows.fold(0.0, (t, r) => t + r.$2);
+    final spoken = {for (final (b, n) in rows) b.label: spokenStatus(n, period, target: targets[b])};
     final mapLabel = [
       tr('Muscle map of hard sets, {0}', [_spoken]),
       if (full.isNotEmpty) tr('{0} or more: {1}', [formatNumber(band.low), full]),
-      if (some.isNotEmpty) 'fewer: $some',
-      if (none.isNotEmpty) 'none: $none',
+      if (some.isNotEmpty) tr('fewer: {0}', [some]),
+      if (none.isNotEmpty) tr('none: {0}', [none]),
     ].join('. ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // What, then when, then the data: the toggle at the top, where it
+        // stays put when tapped, not under some 1,000 dp of rows.
+        toggle,
+        const SizedBox(height: AppSpacing.md),
         GlassSegmented<HardSetPeriod>(
           values: HardSetPeriod.values,
           selected: period,
@@ -1314,7 +1505,9 @@ class _HardSetsBody extends StatelessWidget {
                 b.label,
                 n,
                 color: p.accentLarge,
-                note: status(n),
+                note: status(n, period, target: targets[b]),
+                // This week so far, outlined as the weekly chart's is.
+                partial: period == HardSetPeriod.thisWeek,
                 // UX round 1's pictogram, the muscle lit as the thumbnails
                 // light it (the merge of main into ux1).
                 leading: MusclePictogram.muscles(
@@ -1327,11 +1520,12 @@ class _HardSetsBody extends StatelessWidget {
           valueLabel: formatNumber,
           band: band,
           labelWidth: 96,
-          semanticsOf: (d) => '${d.label}: ${formatNumber(d.value)} '
-              '${d.value == 1 ? 'hard set' : 'hard sets'}, ${d.note!.toLowerCase()}',
+          // Hard sets can be fractions (a muscle an exercise also works
+          // counts half), so the count is written out rather than plural().
+          semanticsOf: (d) => d.value == 1
+              ? tr('{0}: 1 hard set, {1}', [d.label, spoken[d.label]!])
+              : tr('{0}: {1} hard sets, {2}', [d.label, formatNumber(d.value), spoken[d.label]!]),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        toggle,
       ],
     );
   }
@@ -1429,7 +1623,7 @@ class _GoalCard extends StatelessWidget {
     );
     final isOneRm = goal.type == GoalType.targetOneRepMax;
     final title = isOneRm
-        ? '${library.find(goal.targetExerciseId ?? '')?.displayName ?? 'Exercise'} 1RM'
+        ? tr('{0} 1RM', [library.find(goal.targetExerciseId ?? '')?.displayName ?? tr('Exercise')])
         : tr('Workouts this week');
     final progressText = isOneRm
         ? '${unit.format(prog.current)} / ${unit.format(goal.targetValue)}'
@@ -1438,12 +1632,12 @@ class _GoalCard extends StatelessWidget {
     // percentage (a progress bar's value must be a number): "1 of 3
     // workouts, 33%".
     final spoken = isOneRm
-        ? '${unit.format(prog.current)} of ${unit.format(goal.targetValue)}'
-        : '${prog.current.toInt()} of ${plural(goal.targetValue.toInt(), 'workout')}';
+        ? tr('{0} of {1}', [unit.format(prog.current), unit.format(goal.targetValue)])
+        : tr('{0} of {1}', [prog.current.toInt(), plural(goal.targetValue.toInt(), 'workout')]);
 
     return GlassPanel(
       radius: AppRadii.md,
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
           AppSpacing.cardInset, AppSpacing.xs, AppSpacing.xs, AppSpacing.cardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1486,7 +1680,7 @@ class _GoalCard extends StatelessWidget {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.cardInset - AppSpacing.xs),
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.cardInset - AppSpacing.xs),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: LinearProgressIndicator(
@@ -1503,6 +1697,11 @@ class _GoalCard extends StatelessWidget {
     );
   }
 }
+
+/// A new goal set up and closed without Save (in memory only, one per
+/// [GoalStore]), brought back when the sheet opens again: closing never
+/// drops it, and never adds it.
+final _goalDrafts = Expando<({GoalType type, String? exerciseId, String value, double perWeek})>('goal drafts');
 
 /// Opens the goal sheet: a new goal, or [goal] to edit.
 Future<void> showGoalForm(BuildContext context, {Goal? goal}) =>
@@ -1521,14 +1720,16 @@ class _GoalForm extends StatefulWidget {
 class _GoalFormState extends State<_GoalForm> {
   final _form = GlobalKey<FormState>();
   final _value = TextEditingController();
-  late GoalType _type = widget.goal?.type ?? GoalType.weeklySessionCount;
-  late String? _exerciseId = widget.goal?.targetExerciseId;
+  late final _draft = widget.goal == null ? _goalDrafts[context.read<GoalStore>()] : null;
+  late GoalType _type = _draft?.type ?? widget.goal?.type ?? GoalType.weeklySessionCount;
+  late String? _exerciseId = _draft == null ? widget.goal?.targetExerciseId : _draft.exerciseId;
 
   /// The weekly target: whole workouts, from one a week to every day. A
   /// slider can't land on 0 or a fraction, which the database refuses.
-  late double _perWeek = widget.goal?.type == GoalType.weeklySessionCount
-      ? widget.goal!.targetValue.roundToDouble().clamp(minPerWeek, _maxPerWeek)
-      : 3;
+  late double _perWeek = _draft?.perWeek ??
+      (widget.goal?.type == GoalType.weeklySessionCount
+          ? widget.goal!.targetValue.roundToDouble().clamp(minPerWeek, _maxPerWeek)
+          : 3);
 
   static const double minPerWeek = 1;
   static const double maxPerWeek = 7;
@@ -1544,20 +1745,93 @@ class _GoalFormState extends State<_GoalForm> {
   String? _error;
   String? _exerciseError;
 
+  /// The fields as the sheet opened, to tell a change from none.
+  late final (GoalType, String?, String, double) _opened;
+  (GoalType, String?, String, double) get _fields => (_type, _exerciseId, _value.text, _perWeek);
+
+  /// Save closed the sheet: nothing is left to keep.
+  bool _closed = false;
+
+  /// Read while the sheet is up, for what closing it keeps.
+  late GoalStore _store;
+  late WeightUnit _unit;
+  ScaffoldMessengerState? _messenger;
+
   @override
   void initState() {
     super.initState();
     final goal = widget.goal;
-    if (goal != null && goal.type == GoalType.targetOneRepMax) {
+    if (_draft != null) {
+      _value.text = _draft.value;
+    } else if (goal != null && goal.type == GoalType.targetOneRepMax) {
       final unit = context.read<SettingsController>().unit;
       _value.text = formatNumber(unit.fromKg(goal.targetValue));
     }
+    _opened = _fields;
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _store = context.read<GoalStore>();
+    _unit = context.read<SettingsController>().unit;
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  /// Closed with the X, a drag or a tap outside: a goal's edit is saved,
+  /// with Undo, as the workout's keypad and notes keep theirs (one rule for
+  /// closing a sheet); a new goal is kept for the next time ([_goalDrafts]).
+  @override
   void dispose() {
+    final goal = widget.goal;
+    if (!_closed) {
+      if (goal == null) {
+        _goalDrafts[_store] = _fields == _opened && _draft == null
+            ? null
+            : (type: _type, exerciseId: _exerciseId, value: _value.text, perWeek: _perWeek);
+      } else if (_fields != _opened) {
+        _keepEdit(goal);
+      }
+    }
     _value.dispose();
     super.dispose();
+  }
+
+  /// Saves [goal] as the fields left it, with Undo; or says why it can't be.
+  void _keepEdit(Goal goal) {
+    final messenger = _messenger;
+    if (messenger == null) return;
+    final isOneRm = _type == GoalType.targetOneRepMax;
+    final problem = isOneRm ? (_exerciseId == null ? tr('Choose an exercise') : _validateTarget(_value.text)) : null;
+    if (problem != null) {
+      final message = tr('Goal not changed: {0}', [problem]);
+      // After this frame: the tree is locked while the sheet goes.
+      Future.microtask(() {
+        if (!messenger.mounted) return;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      });
+      return;
+    }
+    final store = _store;
+    final edited = Goal(
+      id: goal.id,
+      type: _type,
+      targetValue: isOneRm ? _unit.toKg(Validators.parseDouble(_value.text)!) : _perWeek.roundToDouble(),
+      targetExerciseId: isOneRm ? _exerciseId : null,
+    );
+    // After this frame: the tree is locked while the sheet goes.
+    Future.microtask(() => store.update(edited)).then((_) {
+      if (!messenger.mounted) return;
+      showUndoSnack(messenger, tr('Goal saved'), undo: () => store.update(goal));
+    }, onError: (Object e) {
+      debugPrint('Goal save on close failed: $e');
+      if (!messenger.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t save the goal. Try again.'))));
+    });
   }
 
   Future<void> _save() async {
@@ -1587,6 +1861,8 @@ class _GoalFormState extends State<_GoalForm> {
           targetExerciseId: _exerciseId,
         ));
       }
+      _closed = true;
+      if (editing == null) _goalDrafts[_store] = null;
       nav.pop();
     } catch (_) {
       if (mounted) {
@@ -1626,6 +1902,9 @@ class _GoalFormState extends State<_GoalForm> {
     final choices = _choices(context.watch<HistoryStore>(), context.watch<LibraryStore>());
     final isOneRm = _type == GoalType.targetOneRepMax;
     final perWeek = _perWeek.round();
+    // The goal counts from Settings' "Week starts on" (StatsService.goalProgress).
+    final first = context.select<SettingsController, int>((s) => s.weekStart);
+    final last = first == DateTime.monday ? DateTime.sunday : first - 1;
 
     return SingleChildScrollView(
       child: Form(
@@ -1723,7 +2002,9 @@ class _GoalFormState extends State<_GoalForm> {
                 switch (perWeek) {
                   7 => tr('Every day of the week.'),
                   > 7 => tr('More than one a day. New goals go up to 7.'),
-                  _ => tr('{0} of the 7 days, Monday to Sunday.', [perWeek]),
+                  // Workouts, not days: two in one day count twice.
+                  _ => tr('{0} a week, {1} to {2}.',
+                      [plural(perWeek, 'workout'), WeekStart.label(first), WeekStart.label(last)]),
                 },
                 style: Theme.of(context).textTheme.bodySmall,
               ),

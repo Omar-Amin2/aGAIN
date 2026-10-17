@@ -709,8 +709,11 @@ Future<void> _pass(String mode) async {
     await _t.scrollUntilVisible(find.text('Discard workout'), 300, scrollable: list);
     await _tap(find.text('Discard workout'));
     // Nothing logged: nothing to lose, so no question.
-    if (find.text('Discard this workout?').evaluate().isNotEmpty) {
-      await _tap(find.text('Discard').last);
+    // With sets: the bar's question, then its Undo (F191).
+    if (find.text('Discard workout').evaluate().length > 1) {
+      await _tap(find.text('Discard workout').last);
+      await _waitGone(find.byType(ActiveSessionScreen));
+      await _waitGone(find.textContaining('Discarded '));
     }
     await _waitGone(find.byType(ActiveSessionScreen));
     // Leg Day's exercises are untouched by the workout's reorder.

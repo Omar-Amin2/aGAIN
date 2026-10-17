@@ -18,8 +18,9 @@ import 'routine_store.dart';
 /// only routines name (a restored or synced one) is kept once this empties
 /// it. The section's collapse state follows a rename and goes with a delete.
 ///
-/// Program days are never filed: they show with their program
-/// ([RoutineStore.isOwn]).
+/// A running program's days are never filed: they show with their program
+/// ([RoutineStore.isOwn]). An ended program's day filed from its ⋯ leaves
+/// the program, the lifter's own from then on ([RoutineStore.isEndedDay]).
 class RoutineFolders {
   RoutineFolders(this.routines, this.sections);
 
@@ -66,6 +67,53 @@ class RoutineFolders {
     await _keepIfEmptied(leaving, without: moving);
     if (folder != null) await _keep(folder);
     await routines.moveToFolder(moving, folder, before: before);
+  }
+
+  /// What Undo needs to put routines [ids] back where they are now
+  /// ([putBack]): each one's folder, and the whole list's order.
+  MovedRoutines snapshot(Iterable<String> ids) => MovedRoutines(
+        folders: {
+          for (final id in ids)
+            if (routines.find(id) case final r? when routines.isOwn(r) || routines.isEndedDay(r)) id: r.folder,
+        },
+        days: {
+          for (final id in ids)
+            if (routines.find(id) case final r? when routines.isEndedDay(r))
+              id: (programId: r.programId!, day: r.programDay, folder: r.folder),
+        },
+        order: [for (final r in routines.routines) r.id],
+      );
+
+  /// [move] with what Undo needs to put them back ([putBack]).
+  Future<MovedRoutines> moveForUndo(Iterable<String> ids, String? folder, {String? before}) async {
+    final moving = ids.toList();
+    final moved = snapshot(moving);
+    await move(moving, folder, before: before);
+    return moved;
+  }
+
+  /// Puts routines [moveForUndo] moved back in the folders they were in, at
+  /// their places in the list, as [restore] does a deleted folder's: those
+  /// deleted since stay gone, routines made since stay first. An ended
+  /// program's day goes back into it, at its day. The folders kept on the
+  /// way stay kept.
+  Future<void> putBack(MovedRoutines moved) async {
+    final days = {
+      for (final MapEntry(key: id, value: d) in moved.days.entries)
+        if (routines.find(id) case final r? when r.programId == null) id: d,
+    };
+    if (days.isNotEmpty) await routines.rejoinPrograms(days);
+    final back = <String?, List<String>>{};
+    for (final MapEntry(key: id, value: folder) in moved.folders.entries) {
+      if (moved.days.containsKey(id)) continue;
+      if (routines.find(id) case final r? when routines.isOwn(r) && r.folder != folder) {
+        (back[folder] ??= []).add(id);
+      }
+    }
+    for (final MapEntry(key: folder, value: ids) in back.entries) {
+      await routines.moveToFolder(ids, folder);
+    }
+    if (moved.folders.isNotEmpty) await _putBackOrder(moved.order);
   }
 
   /// Renames folder [from] to [raw] (cleaned): its routines, its collapse
@@ -122,14 +170,7 @@ class RoutineFolders {
     if (removed.kept || removed.routineIds.isEmpty) await _keep(name);
     final ids = [for (final id in removed.routineIds) if (routines.find(id) case final r? when routines.isOwn(r)) id];
     if (ids.isNotEmpty) await routines.moveToFolder(ids, name);
-    // The list as it was, with routines made since where they are now.
-    final before = {for (final (i, id) in removed.order.indexed) id: i};
-    final now = [for (final r in routines.routines) r.id];
-    if (ids.isNotEmpty && !listEquals(now, removed.order)) {
-      final back = [for (final id in removed.order) if (now.contains(id)) id];
-      final added = [for (final id in now) if (!before.containsKey(id)) id];
-      await routines.reorder([...added, ...back]);
-    }
+    if (ids.isNotEmpty) await _putBackOrder(removed.order);
     if (removed.folderOrder.isNotEmpty) {
       final order = [
         for (final f in removed.folderOrder)
@@ -157,6 +198,18 @@ class RoutineFolders {
     return (await Future.wait(work)).last as RemovedRoutines;
   }
 
+  /// The list as [order] had it, with routines made since first, where a
+  /// new routine goes (a plain reorder would send them to the end).
+  Future<void> _putBackOrder(List<String> order) async {
+    final before = {for (final (i, id) in order.indexed) id: i};
+    final now = [for (final r in routines.routines) r.id];
+    if (listEquals(now, order)) return;
+    final back = [for (final id in order) if (now.contains(id)) id];
+    final added = [for (final id in now) if (!before.containsKey(id)) id];
+    final next = [...added, ...back];
+    if (!listEquals(next, now)) await routines.reorder(next);
+  }
+
   /// Keeps each of [folders] that has no routine left once [without] are
   /// gone from it.
   Future<void> _keepIfEmptied(Set<String> folders, {required Set<String> without}) async {
@@ -177,6 +230,20 @@ class RoutineFolders {
     if (why != null) throw ArgumentError.value(raw, 'name', why);
     return FolderNames.clean(raw);
   }
+}
+
+/// Routines [RoutineFolders.moveForUndo] moved, for Undo.
+class MovedRoutines {
+  const MovedRoutines({required this.folders, this.days = const {}, required this.order});
+
+  /// Each one's folder before it moved (null: "My routines"), by id.
+  final Map<String, String?> folders;
+
+  /// The days of an ended program among them: its program, day and folder.
+  final Map<String, ({String programId, int? day, String? folder})> days;
+
+  /// The whole list of routines, in order, before they moved.
+  final List<String> order;
 }
 
 /// A folder [RoutineFolders.deleteForUndo] took away, for Undo.

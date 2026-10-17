@@ -28,7 +28,12 @@ enum Nudge {
   rating,
 
   /// "Back up your workouts" (P6), on Home.
-  backup;
+  backup,
+
+  /// "Nutrition targets", on Home after the first workout, for a lifter
+  /// onboarding didn't offer them to: its Start paths go straight to the
+  /// workout (roadmap §4.5), so only "I'll start at the gym" asks there.
+  nutrition;
 
   const Nudge({this.critical = false});
 

@@ -8,13 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/experience_level.dart';
-import '../screens/training_settings_screen.dart' show LevelChange, confirmLevelSwitch;
+import '../screens/training_settings_screen.dart' show LevelChange, confirmLevelSwitch, openTrainingSettings;
 import '../services/level_advisor.dart';
 import '../services/nudge_queue.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import 'adaptive.dart';
 import 'glass.dart';
 import 'next_time_list.dart' show summaryActionStyle;
 import '../l10n/l10n.dart';
@@ -22,8 +23,8 @@ import '../l10n/l10n.dart';
 /// "Leg Press", "Leg Press and Bench Press", "Squat, Row and Bench Press".
 String _names(List<String> names) => listAnd(names);
 
-/// "14 workouts in 7 weeks".
-String _pace(LevelReadiness r) => '${plural(r.workouts, 'workout')} in ${plural(r.weeks, 'week')}';
+/// "14 workouts in 7 weeks", a whole sentence in either language.
+String _pace(LevelReadiness r) => tr('{0} in {1}', [plural(r.workouts, 'workout'), plural(r.weeks, 'week')]);
 
 /// Why [r]'s lifter looks ready for the next level, as a sentence:
 /// "14 workouts in 7 weeks, and Leg Press and Bench Press missed their
@@ -54,8 +55,8 @@ String levelUpEvidence(LevelReadiness r, {required String Function(String exerci
 String levelReadinessLine(LevelReadiness r, {required String Function(String exerciseId) nameOf}) {
   if (r.ready) return tr('Ready for {0}: {1}', [r.to.label, levelUpEvidence(r, nameOf: nameOf)]);
   final parts = [
-    if (r.weeks < r.weeksNeeded) '${r.weeks} of ${plural(r.weeksNeeded, 'week')}',
-    if (r.workouts < r.workoutsNeeded) '${r.workouts} of ${plural(r.workoutsNeeded, 'workout')}',
+    if (r.weeks < r.weeksNeeded) tr('{0} of {1}', [r.weeks, plural(r.weeksNeeded, 'week')]),
+    if (r.workouts < r.workoutsNeeded) tr('{0} of {1}', [r.workouts, plural(r.workoutsNeeded, 'workout')]),
     if (!r.signalMet)
       r.from == ExperienceLevel.beginner
           ? tr('{0} of {1} lifts stalled', [r.stalled.length, LevelAdvisor.stalledLifts])
@@ -132,22 +133,36 @@ class _LevelUpCardState extends State<LevelUpCard> {
     // its job.
     if (_state == _LevelUpState.switched) return const SizedBox.shrink();
     if (_state == _LevelUpState.snoozed) {
+      // Training settings is one tap away, not a path to find (it sits
+      // under Settings › Workout since the 13 Oct regroup).
       return GlassPanel(
         radius: AppRadii.md,
-        child: Semantics(
-          liveRegion: true,
-          child: Row(
-            children: [
-              Icon(Icons.schedule_rounded, color: p.textSecondary),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  tr('Not now, then. Settings › Training shows how close you are to {0}.', [r.to.label]),
-                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.schedule_rounded, color: p.textSecondary),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      tr('Not now, then. Training settings shows how close you are to {0}.', [r.to.label]),
+                      style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+                    ),
+                  ),
                 ),
+              ],
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AdaptiveTextButton(
+                label: tr('Open Training settings'),
+                onPressed: () => openTrainingSettings(context),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }

@@ -127,7 +127,7 @@ void main() {
 
       // Linear on a lower-body barbell lift: +5 kg, already in the rows.
       expect(find.text('↑ 5 kg · Why?'), findsOneWidget);
-      expect(find.text('Undo'), findsOneWidget);
+      expect(find.text('Not today'), findsOneWidget);
       expect(_rows(c, e), [(5, 105.0), (5, 105.0), (5, 105.0)]);
       expect(c.draftOf(e).source, PrefillSource.suggested);
       expect(find.bySemanticsLabel(RegExp(r'^Today 105 kg × 5, 5 kg more than last time\.')), findsOneWidget);
@@ -145,7 +145,7 @@ void main() {
       }
 
       // Undo: last time's numbers, and Use offers the suggestion again.
-      await tester.tap(find.text('Undo'));
+      await tester.tap(find.text('Not today'));
       await tester.pump();
       expect(_rows(c, e), [(5, 100.0), (5, 100.0), (5, 100.0)]);
       expect(find.text('Try 105 kg × 5 (+5)'), findsOneWidget);
@@ -175,7 +175,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Increase Weight (kg)'));
       await tester.pump();
       expect(_rows(c, e).first, (5, 107.5), reason: 'set 1 by hand');
-      await tester.tap(find.text('Undo'));
+      await tester.tap(find.text('Not today'));
       await tester.pump();
       expect(_rows(c, e), [(5, 100.0), (5, 100.0), (5, 100.0)]);
     });
@@ -192,7 +192,7 @@ void main() {
         await tester.pump();
       }
       expect(e.sets.map((x) => x.actualWeight), [105, 105]);
-      await tester.tap(find.text('Undo'));
+      await tester.tap(find.text('Not today'));
       await tester.pump();
       expect(_rows(c, e).last, (5, 100.0), reason: "the sets logged at 105 don't carry it to set 3");
       expect(find.text('Try 105 kg × 5 (+5)'), findsOneWidget);
@@ -203,7 +203,7 @@ void main() {
       await tester.pump();
       s.rest.skip();
       await tester.pump();
-      expect(find.text('Undo'), findsNothing, reason: 'nothing left to do');
+      expect(find.text('Not today'), findsNothing, reason: 'nothing left to do');
       expect(find.text('↑ 5 kg · Why?'), findsOneWidget);
     });
 
@@ -233,6 +233,53 @@ void main() {
         s.rest.skip();
       });
 
+      testWidgets('an Easy tapped mid-rest, after Undo has gone, still moves the next set up (F25)', (tester) async {
+        await FakeClock().run(() async {
+          final s = await pumpSession(tester, size: _wider, prefs: _beginner, items: const [_legPress]);
+          final c = s.controller;
+          final e = c.exercises.single;
+          await tester.tap(find.text('Log set 1'));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 30));
+          expect(c.undoable, isNull);
+          await tester.tap(_effort('Easy'));
+          await tester.pump();
+          expect(e.sets.single.effort, Effort.easy, reason: 'set 1 is rated, not set 2');
+          expect(c.draftOf(e).weightKg, 45, reason: 'and calibration moved set 2');
+          s.rest.skip();
+        });
+      });
+
+      testWidgets('a dock folded by hand keeps its effort row while finding the weight (F235)', (tester) async {
+        final s = await pumpSession(tester,
+            size: _wider, prefs: {..._beginner, 'session.compactDock': true}, items: const [_legPress]);
+        expect(find.byType(EffortRow), findsOneWidget, reason: 'the picks are what move the weight');
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        await tester.tap(_effort('Easy'));
+        await tester.pump();
+        expect(find.text('Finding your weight. Next set: 45 kg.'), findsOneWidget);
+        s.rest.skip();
+      });
+
+      testWidgets("the dock's reps − to the reps done, then Hard, steps the next sets down (F228)", (tester) async {
+        final s = await pumpSession(tester, size: _wider, prefs: _beginner, items: const [_legPress]);
+        final c = s.controller;
+        final e = c.exercises.single;
+        for (var i = 0; i < 2; i++) {
+          await tester.tap(find.bySemanticsLabel('Decrease Reps'));
+          await tester.pump();
+        }
+        await tester.tap(_effort('Hard'));
+        await tester.pump();
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        expect((e.sets.single.actualReps, e.sets.single.effort), (8, Effort.hard));
+        expect(_rows(c, e).skip(1), [(10, 35.0), (10, 35.0)]);
+        expect(find.text('Finding your weight. Next set: 35 kg.'), findsOneWidget);
+        s.rest.skip();
+      });
+
       testWidgets('a barbell: "Finding your weight. Start with 100 kg."', (tester) async {
         await pumpSession(tester, size: _wider, prefs: _beginner);
         expect(find.text('Finding your weight. Start with 100 kg.'), findsOneWidget);
@@ -248,14 +295,14 @@ void main() {
         await tester.pump();
         expect(c.draftOf(e).weightKg, 45);
 
-        // The dock's + (the fine 2.5 kg step).
+        // The dock's + (one 5 kg pin on the stack).
         await tester.tap(find.bySemanticsLabel('Increase Weight (kg)'));
         await tester.pump();
-        expect(c.draftOf(e).weightKg, 47.5);
+        expect(c.draftOf(e).weightKg, 50);
         expect(find.text('Your numbers from here'), findsOneWidget);
         await tester.tap(_effort('Hard'));
         await tester.pump();
-        expect(_rows(c, e).skip(1), [(10, 47.5), (10, 45.0)], reason: 'the lifter leads; Hard moves nothing');
+        expect(_rows(c, e).skip(1), [(10, 50.0), (10, 45.0)], reason: 'the lifter leads; Hard moves nothing');
 
         // Why? says so.
         await tester.tap(find.text('Your numbers from here'));
@@ -410,7 +457,7 @@ void main() {
       await tester.pump();
       expect(_rows(c, e), [(5, 105.0), (5, 105.0), (5, 105.0)]);
       expect(find.text('↑ 5 kg · Why?'), findsOneWidget);
-      await tester.tap(find.text('Undo'));
+      await tester.tap(find.text('Not today'));
       await tester.pump();
       expect(_rows(c, e), [(5, 100.0), (5, 100.0), (5, 100.0)]);
     });
@@ -465,7 +512,7 @@ void main() {
       const hint = 'Pick a weight you could lift for 12 reps with about 2 left.';
       expect(find.text(hint), findsOneWidget);
       expect(find.text('Use'), findsNothing);
-      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Not today'), findsNothing);
       await tester.tap(find.text(hint));
       await tester.pumpAndSettle();
       expect(find.text('Your first time'), findsOneWidget);
@@ -511,7 +558,7 @@ void main() {
           items: [testRoutineItems.single, _legPress.copyWith(orderInRoutine: 1)],
           beforeStart: _squatHistory);
       await tester.pumpAndSettle();
-      expect(find.text('Undo'), findsOneWidget);
+      expect(find.text('Not today'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'^Form tip: ')), findsWidgets);
       expect(find.text("First time? See how it's done"), findsOneWidget);
       await check(tester, 'Beginner');

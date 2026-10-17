@@ -704,7 +704,7 @@ class SupersetChange {
   List<int?> _afterGroups = const [];
 
   /// "Bench Press left Superset A."
-  String get message => tr('{0} left {1}.', [exercise.exercise.name, tag.label]);
+  String get message => tr('{0} left {1}.', [exercise.exercise.displayName, tag.label]);
 
   SupersetChange _done(ActiveSessionController c) {
     _afterOrder = [...c.exercises];
@@ -926,9 +926,20 @@ class ActiveSessionController extends ChangeNotifier {
   String? _undoableId;
   DateTime? _undoableAt;
 
+  /// The entry the last Log or ✓ logged, kept until the lifter moves on
+  /// (another row, a set or warm-ups added, a switch, a hold, Undo), never
+  /// because time passed: the effort row rates it while the rest its log
+  /// started counts down ([justDone]).
+  String? _rateTargetId;
+
   /// Bumped per rating, by entry id, so a failed rating only rolls back if
   /// no newer one has replaced it.
   final Map<String, int> _ratingVersions = {};
+
+  /// Ratings the effort row copied to a single-side set's other side
+  /// ([rateSet]), by the entry rated: the side it went to and the rating
+  /// that side had before, so undoing the entry rated takes the copy back.
+  final Map<String, ({String id, double? rpe, Effort? effort})> _mirrored = {};
 
   /// The rating last known to be in the database, by entry id, for entries
   /// that have been rated. A failed rating rolls back to it, not to what was
@@ -1939,8 +1950,10 @@ class ActiveSessionController extends ChangeNotifier {
         : plan.rated(rated, rated.effort!, exercise: e.exercise, settings: _progression);
   }
 
-  /// The lifter set a value on [e]'s working row [row] by hand: their
-  /// numbers lead from now on, so calibration stops (§4.8).
+  /// The lifter set the weight of [e]'s working row [row] by hand: their
+  /// numbers lead from now on, so calibration stops (§4.8). Reps, a time or
+  /// a distance set by hand don't: logging the reps done is how a Hard set
+  /// short of them steps the weight down (F228; it was any value, p5b2).
   void _editedByHand(SessionExercise e, SetRowKey row) {
     if (!e.typeOf(row.setNumber).countsTowardTarget) return;
     final before = e.progression;
@@ -2009,6 +2022,7 @@ class ActiveSessionController extends ChangeNotifier {
     final wasFocused = identical(focus, e);
     // The lifter has moved on from the last log.
     _undoableId = null;
+    _rateTargetId = null;
     final SessionExercise x;
     if (e.sets.isEmpty) {
       final item = e.routineItem;
@@ -2358,28 +2372,74 @@ class ActiveSessionController extends ChangeNotifier {
   /// "Bench Press · Set 3 · 8 × 60 kg" (the focused row and the values it
   /// shows), or "Set 3 · 8 × 60 kg" without [withExercise]. Null when
   /// nothing is left to do.
-  String? nextUpLabel(WeightUnit unit, {bool withExercise = true}) {
+  ///
+  /// A single-side set the lock screen's Complete set logs whole
+  /// ([wholeSetPartner]) is named whole, "Set 3, both sides", with the
+  /// other side's values too when they differ; [perSide] names the side
+  /// the dock is on instead ("Set 3, right"), for the in-app rest bar,
+  /// which shows the dock that logs side by side.
+  String? nextUpLabel(WeightUnit unit, {bool withExercise = true, bool perSide = false}) {
     final f = focusedExercise;
     if (f == null || workoutComplete) return null;
     final ex = exerciseOf(f);
     final row = currentRowOf(f, exercise: ex);
     final values = rowValues(f, row, exercise: ex);
-    final name = f.nameOf(row.setNumber);
-    final side = row.side == null ? '' : ', ${row.side!.label.toLowerCase()}';
-    return '${withExercise ? '${f.exercise.name} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
-        '${draftLabel(values, ex.tracking, ex.unitOverride ?? unit)}';
+    final shownUnit = ex.unitOverride ?? unit;
+    final raw = f.nameOf(row.setNumber);
+    final name = '${raw[0].toUpperCase()}${raw.substring(1)}';
+    final partner = perSide ? null : wholeSetPartner(f, exercise: ex);
+    final set = row.side == null
+        ? name
+        : partner != null
+            ? tr('{0}, both sides', [name])
+            : '$name$listComma${row.side!.label.toLowerCase()}';
+    final amrap = isAmrap(f, row);
+    final label = draftLabel(values, ex.tracking, shownUnit, amrap: amrap);
+    final other = partner == null ? label : draftLabel(partner.values, ex.tracking, shownUnit, amrap: amrap);
+    return '${withExercise ? '${f.exercise.displayName} · ' : ''}$set · '
+        '${other == label ? label : '$label$listComma$other'}';
+  }
+
+  /// The other side of [e]'s current set when the lock screen's Complete
+  /// set logs both (`LiveWorkout`; decisions.md, P7: a single-side set is
+  /// both its sides there): the current row has a side, the other side of
+  /// its set isn't logged, and what it would log after it passes
+  /// [logRefusal]. [values] are those: the row's own edit, else the side
+  /// before it, which it copies once that is logged (PrefillPolicy rule
+  /// 8). Null otherwise, so the label never says "both sides" when one is
+  /// logged.
+  ({SetRowKey row, DraftSeed values})? wholeSetPartner(SessionExercise e, {Exercise? exercise}) {
+    final ex = exercise ?? exerciseOf(e);
+    final row = currentRowOf(e, exercise: ex);
+    final side = row.side;
+    if (side == null) return null;
+    final other = (setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left);
+    if (e.isLogged(other) || e.isLogged(row)) return null;
+    final values = e._edits.containsKey(other) ? rowValues(e, other, exercise: ex) : rowValues(e, row, exercise: ex);
+    if (logRefusal(values, tracking: ex.tracking) != null) return null;
+    return (row: other, values: values);
+  }
+
+  /// Whether [row] of [e] is its set plan's "+" set (5/3/1's "5+", P8): as
+  /// many reps as possible, its reps the fewest.
+  bool isAmrap(SessionExercise e, SetRowKey row) {
+    final slot = e.slotFor(row.setNumber, side: row.side);
+    return slot.setClass == SetClass.work && (e.target?.setPlan?.forSet(slot.ordinal)?.amrap ?? false);
   }
 
   /// A row's values as the rest bar and the lock screen name them: "8 × 60
-  /// kg", "12 reps", "+10 kg × 8", "−20 kg × 8", "0:45", "5 km · 25:00".
-  static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit) {
+  /// kg", "12 reps", "+10 kg × 8", "−20 kg × 8", "0:45", "5 km · 25:00";
+  /// an [amrap] set's reps as their fewest, "5+ × 85 kg" (F248).
+  static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit, {bool amrap = false}) {
     final weighted = v.weightKg > PrService.epsilonKg;
+    final reps = amrap ? '${v.reps}+' : '${v.reps}';
+    final repsOnly = amrap ? tr('{0}+ reps', [v.reps]) : plural(v.reps, 'rep');
     return switch (tracking) {
-      ExerciseTracking.weightReps => '${v.reps} × ${unit.format(v.weightKg)}',
+      ExerciseTracking.weightReps => '$reps × ${unit.format(v.weightKg)}',
       ExerciseTracking.bodyweight =>
-        weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+        weighted ? '+${unit.format(v.weightKg)} × $reps' : repsOnly,
       ExerciseTracking.assisted =>
-        weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+        weighted ? '−${unit.format(v.weightKg)} × $reps' : repsOnly,
       ExerciseTracking.duration =>
         weighted ? '${formatDuration(v.seconds)} · +${unit.format(v.weightKg)}' : formatDuration(v.seconds),
       ExerciseTracking.cardio => [
@@ -2394,12 +2454,16 @@ class ActiveSessionController extends ChangeNotifier {
   /// hold or a run planned by its time or distance with 0 reps (schema v6;
   /// the workout logs reps until `TimedSets` is on). The lock screen then
   /// offers no Complete set for it (`LiveWorkout`). False when nothing is
-  /// left to do.
+  /// left to do, and for a set plan's "+" set ([isAmrap], F248): it would
+  /// log its fewest reps, and the count the lifter must give is the point
+  /// of the set.
   bool get nextUpLoggable {
     final f = focusedExercise;
     if (f == null || workoutComplete) return false;
     final ex = exerciseOf(f);
-    return logRefusal(rowValues(f, currentRowOf(f, exercise: ex), exercise: ex), tracking: ex.tracking) == null;
+    final row = currentRowOf(f, exercise: ex);
+    if (isAmrap(f, row)) return false;
+    return logRefusal(rowValues(f, row, exercise: ex), tracking: ex.tracking) == null;
   }
 
   /// The most reps, kilograms and hold seconds a set logs (logging.md
@@ -2468,7 +2532,7 @@ class ActiveSessionController extends ChangeNotifier {
   String? keepAdjusted(SessionExercise e, RestDecision decision, int seconds) {
     if (!exercises.contains(e)) return null;
     final s = RestLimits.clamp(seconds);
-    final name = e.exercise.name;
+    final name = e.exercise.displayName;
     final value = _restText(s);
     switch (decision.source) {
       case RestSource.setOverride:
@@ -2497,7 +2561,7 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// "1:45", or "off".
   static String _restText(int seconds) =>
-      seconds == 0 ? 'off' : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+      seconds == 0 ? tr('off') : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
   /// The routine exercises whose rest this workout changed: offered at the
   /// finish, ticked, to save back (through [finalPlan] and the change set).
@@ -2967,6 +3031,7 @@ class ActiveSessionController extends ChangeNotifier {
         side: ex.isUnilateral ? SessionExercise.sidesInOrder(ex.weakerSide).first : null,
       );
     _undoableId = null;
+    _rateTargetId = null;
     _setFocus(e);
     _reseed(e, ex);
     _changed([e]);
@@ -2979,6 +3044,7 @@ class ActiveSessionController extends ChangeNotifier {
     if (e.isLogged(row)) return;
     // The lifter has moved on from the last log.
     _undoableId = null;
+    _rateTargetId = null;
     e._current = row;
     _setFocus(e);
     _reseed(e, exercise);
@@ -3012,8 +3078,9 @@ class ActiveSessionController extends ChangeNotifier {
       // A value typed for a row that is no longer current (the dialog was
       // open while the focus moved): it still goes to that row.
       if (e.isLogged(row)) return;
-      e._edits[row] = values(rowValues(e, row, exercise: exercise));
-      _editedByHand(e, row);
+      final shown = rowValues(e, row, exercise: exercise);
+      e._edits[row] = values(shown);
+      if (_weightMoved(weight, shown)) _editedByHand(e, row);
       _changed([e]);
       return;
     }
@@ -3022,9 +3089,10 @@ class ActiveSessionController extends ChangeNotifier {
     // isn't current: an untouched row's fallback seed is read live (the
     // level's, which can change mid-workout), so the draft filled in at the
     // last reseed may be behind what the dock shows.
-    final next = values(rowValues(e, current, exercise: exercise));
+    final shown = rowValues(e, current, exercise: exercise);
+    final next = values(shown);
     e._edits[current] = next;
-    _editedByHand(e, current);
+    if (_weightMoved(weight, shown)) _editedByHand(e, current);
     e
       ..draftReps = next.reps
       ..draftWeight = next.weightKg
@@ -3032,17 +3100,23 @@ class ActiveSessionController extends ChangeNotifier {
     _changed([e]);
   }
 
+  /// Whether [weight], set by hand, differs from the [shown] row's: what
+  /// stops calibration ([_editedByHand]).
+  static bool _weightMoved(double? weight, DraftSeed shown) =>
+      weight != null && (weight - shown.weightKg).abs() > 1e-9;
+
   /// Copies last time's set ([entry], the PREVIOUS cell) into [row] and
   /// makes it current.
   void copyToRow(SessionExercise e, SetRowKey row, SetEntry entry, {Exercise? exercise}) {
     if (e.isLogged(row)) return;
+    final moved = _weightMoved(entry.actualWeight, rowValues(e, row, exercise: exercise));
     e._edits[row] = (
       reps: entry.actualReps,
       weightKg: entry.actualWeight,
       seconds: entry.durationSeconds ?? 0,
       metres: entry.distanceM ?? 0,
     );
-    _editedByHand(e, row);
+    if (moved) _editedByHand(e, row);
     focusRow(e, row, exercise: exercise);
   }
 
@@ -3050,6 +3124,7 @@ class ActiveSessionController extends ChangeNotifier {
   void addSet(SessionExercise e, {Exercise? exercise}) {
     final ex = exercise ?? exerciseOf(e);
     _undoableId = null;
+    _rateTargetId = null;
     e
       .._padPlan()
       ..plan.add(SetType.normal)
@@ -3100,6 +3175,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     _timing.touch(now);
     _undoableId = null;
+    _rateTargetId = null;
     holds.start(e, row, rowValues(e, row, exercise: ex).seconds);
     _changed([e]);
     return row;
@@ -3138,7 +3214,10 @@ class ActiveSessionController extends ChangeNotifier {
     final tracking = ex.tracking;
     final error = logRefusal(values, tracking: tracking);
     if (error != null) return LogOutcome._(error: error, saved: Future.value(error));
-    // A hold running on this row is done: the set logs what it shows.
+    // Logged another way (Log without timer, the lock screen), a hold
+    // running on this row is dropped: the set logs the row's own time. The
+    // row's ✓ stops it first (`logSet`), as Done does, since its TIME cell
+    // shows the time held.
     if (holds.isRunning(e, row)) holds.cancel(e);
     // Before the set goes in, so it is exactly what [previewRest] showed.
     final (:decision, :rotation) = _decideWith(e, row, ex);
@@ -3168,12 +3247,13 @@ class ActiveSessionController extends ChangeNotifier {
       rpe: pending?.rpe,
       effort: pending?.effort,
     );
-    if (pending != null) e._pendingRating = null;
+    if (e._pendingRating?.row == row) e._pendingRating = null;
     final wasFocused = focusedExercise;
     if (wasFocused != null) _focusBefore[entry.id] = (wasFocused, currentRowOf(wasFocused));
     e.sets.add(entry);
     _logOrder[entry.id] = _nextLog++;
     _offerUndo(entry.id, now);
+    _rateTargetId = entry.id;
     _recomputePrs(e);
     final records = recordsOf(e, entry.id);
     final edit = e._edits.remove(row);
@@ -3212,6 +3292,7 @@ class ActiveSessionController extends ChangeNotifier {
         _logOrder.remove(entry.id);
         _focusBefore.remove(entry.id);
         if (_undoableId == entry.id) _undoableId = null;
+        if (_rateTargetId == entry.id) _rateTargetId = null;
         _recomputePrs(e);
         final back = (setNumber: failed.setNumber, side: failed.side);
         if (edit != null) e._edits[back] = edit;
@@ -3325,6 +3406,18 @@ class ActiveSessionController extends ChangeNotifier {
   /// When [undoable] runs out; null while there is nothing to undo.
   DateTime? get undoExpiresAt => undoable == null ? null : _undoableAt!.add(undoWindow);
 
+  /// The set the last Log or ✓ logged, however long ago, while it is still
+  /// the set logged last and the lifter hasn't moved on to another row
+  /// ([undoable] without its [undoWindow]). The effort row rates it while
+  /// the rest its log started counts down, so a set rated mid-rest is the
+  /// set just done, not the next one.
+  ({SessionExercise exercise, SetEntry entry})? get justDone {
+    final id = _rateTargetId;
+    if (id == null) return null;
+    final last = lastLogged;
+    return last != null && last.entry.id == id ? last : null;
+  }
+
   void _offerUndo(String entryId, DateTime at) {
     _undoableId = entryId;
     _undoableAt = at;
@@ -3345,9 +3438,16 @@ class ActiveSessionController extends ChangeNotifier {
     final last = undoable;
     if (last == null || _undoing.contains(last.exercise)) return null;
     _undoableId = null;
+    _rateTargetId = null;
     final e = last.exercise;
     final entry = last.entry;
     final row = (setNumber: entry.setNumber, side: entry.side);
+    // A rating it gave the other side of its set goes back with it.
+    final copy = _mirrored.remove(entry.id);
+    final copied = copy == null ? null : e.sets.where((s) => s.id == copy.id).firstOrNull;
+    if (copy != null && copied != null && copied.rpe == entry.rpe && copied.effort == entry.effort) {
+      unawaited(rateEntry(e, copy.id, rpe: copy.rpe, effort: copy.effort));
+    }
     final order = _logOrder.remove(entry.id);
     e.sets.removeWhere((s) => s.id == entry.id);
     _recomputePrs(e);
@@ -3417,18 +3517,78 @@ class ActiveSessionController extends ChangeNotifier {
     return UndoneLog._(exercise: e, entry: entry, saved: saved);
   }
 
-  /// The rating picked for [row] of [e] before it is logged, or null.
+  /// The rating picked for [row] of [e] before it is logged, or null. A
+  /// single-side set's second side with no pick of its own takes the
+  /// rating its first side was logged with (F242): lifters feel one effort
+  /// for the set, so "pick, Log, Log" rates both sides, as the lock
+  /// screen's Complete set logs both.
   ({double? rpe, Effort? effort})? pendingRating(SessionExercise e, SetRowKey row) {
     final r = e._pendingRating;
-    return r == null || r.row != row ? null : (rpe: r.rpe, effort: r.effort);
+    if (r != null && r.row == row) return r.rpe == null && r.effort == null ? null : (rpe: r.rpe, effort: r.effort);
+    final first = _otherSide(e, row);
+    return first == null || (first.rpe == null && first.effort == null)
+        ? null
+        : (rpe: first.rpe, effort: first.effort);
   }
 
   /// Picks the rating [row] of [e] is logged with (the effort row before
-  /// Log): [rpe], or [effort] for the simple scale; both null clears it.
+  /// Log): [rpe], or [effort] for the simple scale; both null clears it. A
+  /// second side cleared stays cleared, rather than take its first side's
+  /// rating ([pendingRating]).
   void ratePending(SessionExercise e, SetRowKey row, {double? rpe, Effort? effort}) {
     assert(rpe == null || effort == null, 'A set is rated with RPE or effort, not both');
-    e._pendingRating = rpe == null && effort == null ? null : (row: row, rpe: rpe, effort: effort);
+    final cleared = rpe == null && effort == null;
+    e._pendingRating = cleared && _otherSide(e, row) == null ? null : (row: row, rpe: rpe, effort: effort);
     _changed([e]);
+  }
+
+  /// The other side of [row]'s set, logged; null for a row with no side.
+  SetEntry? _otherSide(SessionExercise e, SetRowKey row) {
+    final side = row.side;
+    if (side == null) return null;
+    return e.entryFor((setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left));
+  }
+
+  /// The logged other side of [entry]'s set when it follows [entry]'s
+  /// rating ([rateSet]): unrated, or rated as [entry] is now.
+  SetEntry? _followerOf(SessionExercise e, SetEntry entry) {
+    final other = _otherSide(e, (setNumber: entry.setNumber, side: entry.side));
+    if (other == null) return null;
+    final unrated = other.rpe == null && other.effort == null;
+    return unrated || (other.rpe == entry.rpe && other.effort == entry.effort) ? other : null;
+  }
+
+  /// Whether the effort row's rating of [row] of [e] rates both sides of
+  /// its set (F242), so it says "set 1, both sides": a pick for a first
+  /// side, which its second side takes when logged ([pendingRating]); a
+  /// logged side whose other side follows it ([rateSet]), or is still to
+  /// do with no pick of its own.
+  bool ratesBothSides(SessionExercise e, SetRowKey row) {
+    final side = row.side;
+    if (side == null) return false;
+    final other = (setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left);
+    final entry = e.entryFor(row);
+    if (entry == null) return !e.isLogged(other);
+    if (e.isLogged(other)) return _followerOf(e, entry) != null;
+    return e._pendingRating?.row != other;
+  }
+
+  /// The effort row's rating of a logged set ([rateEntry]), which rates the
+  /// set (F242): a single-side set's other side, logged, follows while it
+  /// is unrated or still has the rating this side had, so one tap rates
+  /// both and a change or a clear moves both; a side rated on its own keeps
+  /// its rating. A second side still to do takes it when logged
+  /// ([pendingRating]). The keypad's rate sheet names one side, and rates
+  /// only it.
+  Future<String?> rateSet(SessionExercise e, String entryId, {double? rpe, Effort? effort}) async {
+    final entry = e.sets.where((s) => s.id == entryId).firstOrNull;
+    final other = entry == null ? null : _followerOf(e, entry);
+    if (other != null) _mirrored.putIfAbsent(entryId, () => (id: other.id, rpe: other.rpe, effort: other.effort));
+    final errors = await Future.wait([
+      rateEntry(e, entryId, rpe: rpe, effort: effort),
+      if (other != null) rateEntry(e, other.id, rpe: rpe, effort: effort),
+    ]);
+    return errors.nonNulls.firstOrNull;
   }
 
   /// Rates the newest entry of [e] (the set just logged) with [rpe], or
@@ -3564,6 +3724,13 @@ class ActiveSessionController extends ChangeNotifier {
     final logged = [for (final s in e.sets) if (s.setNumber == setNumber) s];
     e.plan[setNumber - 1] = type;
     e._planIsFallback = false;
+    // A warm-up made a working set keeps a weight that may have been set by
+    // hand, which calibration would then overwrite: it stops instead.
+    if (!oldPlan.countsTowardTarget && type.countsTowardTarget && logged.isEmpty) {
+      for (final row in [...e._edits.keys.where((r) => r.setNumber == setNumber)]) {
+        _editedByHand(e, row);
+      }
+    }
     for (final s in logged) {
       _replace(e, s.id, (x) => x.copyWith(setType: type));
     }

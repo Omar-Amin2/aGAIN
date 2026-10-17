@@ -83,6 +83,7 @@ class AdaptiveTextButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.isDestructiveAction = false,
+    this.semanticsLabel,
   })  : isDefaultAction = false,
         _inDialog = false;
 
@@ -92,10 +93,15 @@ class AdaptiveTextButton extends StatelessWidget {
     required this.onPressed,
     this.isDefaultAction = false,
     this.isDestructiveAction = false,
-  }) : _inDialog = true;
+  })  : semanticsLabel = null,
+        _inDialog = true;
 
   final String label;
   final VoidCallback? onPressed;
+
+  /// What a screen reader says instead of [label], when the word alone is
+  /// too short to name the action; it should contain [label] (WCAG 2.5.3).
+  final String? semanticsLabel;
 
   /// The action the dialog is for: bold.
   final bool isDefaultAction;
@@ -121,6 +127,7 @@ class AdaptiveTextButton extends StatelessWidget {
         onPressed: onPressed,
         child: Text(
           label,
+          semanticsLabel: semanticsLabel,
           style: TextStyle(
             color: isDestructiveAction ? p.dangerText : null,
             fontWeight: FontWeight.w600,
@@ -139,6 +146,7 @@ class AdaptiveTextButton extends StatelessWidget {
       onPressed: onPressed,
       child: Text(
         label,
+        semanticsLabel: semanticsLabel,
         style: TextStyle(
           color: color,
           fontWeight: _inDialog

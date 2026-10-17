@@ -55,16 +55,16 @@ class TipCard extends StatelessWidget {
       container: true,
       liveRegion: true,
       child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.md, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
         child: Row(
           children: [
-            Icon(tip.icon, size: 20, color: p.accentText),
+            Icon(tip.iconIn(Directionality.of(context)), size: 20, color: p.accentText),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Semantics(
-                label: 'Tip: ${tr(tip.text)}',
+                label: tr('Tip: {0}', [tr(tip.textIn(Directionality.of(context)))]),
                 excludeSemantics: true,
-                child: Text(tr(tip.text), style: TextStyle(color: p.textPrimary, fontSize: 14)),
+                child: Text(tr(tip.textIn(Directionality.of(context))), style: TextStyle(color: p.textPrimary, fontSize: 14)),
               ),
             ),
             TextButton(

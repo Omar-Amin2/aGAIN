@@ -52,6 +52,7 @@ import '../widgets/session_tile.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import '../l10n/l10n.dart';
+import 'settings_screen.dart' show SettingsGroup, SettingsScreen;
 
 /// The exercise detail's tabs (hevy-reference H18).
 enum ExerciseDetailTab {
@@ -94,7 +95,8 @@ Future<void> openExerciseDetail(
 ///
 /// The bar holds the ★ and, for an exercise the lifter made, its ⋮ (Edit,
 /// Merge, Hide, Delete). It opens from the library and the picker (ⓘ),
-/// Trends' records, and in a workout from the card's name (Summary) or its
+/// Trends' records, History's workout sheet (an exercise's heading, on
+/// Summary), and in a workout from the card's name (Summary) or its
 /// thumbnail (How to).
 class ExerciseDetailScreen extends StatefulWidget {
   const ExerciseDetailScreen({
@@ -755,21 +757,14 @@ class _ChartCard extends StatelessWidget {
             ),
             Text(_changeLine(), style: context.secondaryText),
             const SizedBox(height: AppSpacing.md),
-            SparkLine(
+            // The same chart as Trends' 1RM ([RangedSparkLine]).
+            RangedSparkLine(
+              dates: [for (final pt in points) pt.date],
               values: [for (final pt in points) _display(pt.value)],
-              positions: chartPositions([for (final pt in points) pt.date], from: range.start(now), now: now),
+              range: range,
+              now: now,
+              formatDate: _short,
               semanticLabel: _spoken(label),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            ExcludeSemantics(
-              child: Row(
-                children: [
-                  Text(_short(range.start(now) ?? points.first.date),
-                      style: Theme.of(context).textTheme.bodySmall),
-                  const Spacer(),
-                  Text(_short(now), style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -806,7 +801,7 @@ class _ChartCard extends StatelessWidget {
       return tr('No change since {0}', [_short(points.first.date)]);
     }
     final sign = change < 0 ? '−' : '+';
-    return '$sign${metric.format(change.abs(), unit)} since ${_short(points.first.date)}';
+    return tr('{0}{1} since {2}', [sign, metric.format(change.abs(), unit), _short(points.first.date)]);
   }
 
   /// "Heaviest weight over the last 3 months, 6 workouts: from 80 kg on
@@ -875,12 +870,18 @@ class _SetRecords extends StatelessWidget {
     final String detail;
     final String spoken;
     if (r.isEstimate) {
-      detail = 'est.';
+      detail = tr('est.');
       spoken = tr('{0}: about {1}, estimated', [reps, _load(r.loadKg)]);
     } else {
       final when = date == null ? '' : _short(date);
       detail = from != null && from > r.reps ? tr('from {0} reps · {1}', [from, when]) : when;
-      spoken = '$reps: ${_load(r.loadKg)}${from != null && from > r.reps ? ', a set of $from reps' : ''}, $when';
+      // Arabic's dual and 3–10 plural for the set's reps; no trailing comma
+      // without a day.
+      spoken = [
+        tr('{0}: {1}', [reps, _load(r.loadKg)]),
+        if (from != null && from > r.reps) tr('a set of {0}', [plural(from, 'rep')]),
+        if (when.isNotEmpty) when,
+      ].join(listComma);
     }
     final color = r.isEstimate ? p.textTertiary : p.textPrimary;
     return Semantics(
@@ -982,7 +983,7 @@ class _SessionCard extends StatelessWidget {
         child: GlassPanel(
           radius: AppRadii.md,
           padding: const EdgeInsets.all(AppSpacing.cardInset),
-          onTap: () => showSessionDetail(context, session),
+          onTap: () => showSessionDetail(context, session, fromExerciseId: exercise.id),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1559,7 +1560,7 @@ class _FormTips extends StatelessWidget {
                 children: [
                   ExcludeSemantics(
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 1, right: AppSpacing.sm),
+                      padding: const EdgeInsetsDirectional.only(top: 1, end: AppSpacing.sm),
                       child: Icon(Icons.check_rounded, size: 18, color: p.accentText),
                     ),
                   ),
@@ -1585,7 +1586,8 @@ class _SideSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1606,7 +1608,7 @@ class _SideSection extends StatelessWidget {
             Text(tr('Start with your weaker side'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
             const SizedBox(height: AppSpacing.sm),
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
               child: GlassSegmented<Side?>(
                 values: const [Side.left, Side.right, null],
                 selected: exercise.weakerSide,
@@ -1649,7 +1651,8 @@ class _VolumeSection extends StatelessWidget {
     final rule = VolumeRules.bodyweightRule(e);
     final counted = context.select<SettingsController, bool>((s) => s.bodyweightInVolume);
     return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1670,15 +1673,24 @@ class _VolumeSection extends StatelessWidget {
           if (rule != null) ...[
             if (_perDumbbell(e)) const SizedBox(height: AppSpacing.sm),
             Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm, right: AppSpacing.sm),
+              padding: const EdgeInsetsDirectional.only(top: AppSpacing.sm, end: AppSpacing.sm),
               child: Text(rule, style: TextStyle(color: p.textPrimary, fontSize: 15)),
             ),
-            if (!counted)
+            // The switch is one tap away (`counted` follows it, so the line
+            // goes once the lifter comes back with it on).
+            if (!counted) ...[
               Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xs, right: AppSpacing.sm),
-                child: Text(tr('Your body weight isn\'t counted now: Settings › Body profile.'),
-                    style: context.secondaryText),
+                padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs, end: AppSpacing.sm),
+                child: Text(tr('Your body weight isn\'t counted now.'), style: context.secondaryText),
               ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AdaptiveTextButton(
+                  label: tr('Count it in Body & health'),
+                  onPressed: () => SettingsScreen.openGroup(context, SettingsGroup.body),
+                ),
+              ),
+            ],
             if (e.isCustom) ...[
               const SizedBox(height: AppSpacing.sm),
               Semantics(

@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -28,6 +29,7 @@ import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/nudge_queue.dart';
 import 'package:workout_tracker/services/routine_change_set.dart';
+import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/state/live_workout.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
@@ -37,6 +39,7 @@ import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/glass_sheet.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
 
@@ -410,6 +413,49 @@ void main() {
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller, same(c));
       expect(find.text('Log set 1'), findsOneWidget);
     });
+
+    ScrollPosition listPosition(WidgetTester tester) => tester
+        .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)))
+        .position;
+
+    testWidgets("Resume opens where the lifter was: the fifth exercise's current row in view above the dock, "
+        'not the top of the list', (tester) async {
+      const ids = [
+        'seed-back-squat',
+        'seed-leg-press',
+        'seed-bench-press',
+        'seed-lat-pulldown',
+        'seed-overhead-press',
+        'seed-bicep-curl',
+      ];
+      final s = await pumpSession(tester, size: const Size(360, 640), items: [
+        for (final (i, id) in ids.indexed)
+          testRoutineItems.single.copyWith(id: 'item-$i', exerciseId: id, targetSets: 3, orderInRoutine: i),
+      ]);
+      final c = s.controller;
+      c.logRow(c.exercises.first, (setNumber: 1, side: null));
+      c.focusRow(c.exercises[4], (setNumber: 1, side: null));
+      await tester.pumpAndSettle();
+      await minimise(tester);
+      await resumeFromBar(tester);
+      expect(listPosition(tester).pixels, greaterThan(0));
+      final row = find.descendant(
+          of: find.byKey(GlobalObjectKey(c.exercises[4])), matching: find.bySemanticsLabel('Mark set 1 done'));
+      final rect = tester.getRect(row);
+      final list = tester.getRect(find.byType(ListView));
+      expect(rect.top, greaterThanOrEqualTo(list.top), reason: 'below the header');
+      expect(rect.bottom, lessThanOrEqualTo(tester.getTopLeft(find.byType(DockSurface)).dy), reason: 'above the dock');
+    });
+
+    testWidgets('an empty workout kept on its first exercise opens at the top, the rest-alert card in view',
+        (tester) async {
+      await pumpSession(tester, firstWorkout: true);
+      expect(find.textContaining('Hear when rest is over'), findsOneWidget);
+      await minimise(tester);
+      await resumeFromBar(tester);
+      expect(listPosition(tester).pixels, 0);
+      expect(find.textContaining('Hear when rest is over'), findsOneWidget);
+    });
   });
 
   group('the first minimise', () {
@@ -579,6 +625,36 @@ void main() {
       await discardFromList(tester);
       expect(find.byType(MainShell), findsOneWidget);
       expect(workoutBar, findsNothing);
+    });
+
+    testWidgets("the list's Discard asks as the bar's does, and has its Undo: the workout comes back on the bar, "
+        'its rest running again', (tester) async {
+      await FakeClock().run(() async {
+        final s = await pumpSession(tester);
+        final c = s.controller;
+        await logSet(tester);
+        final rest = s.rest;
+        await discardFromList(tester, confirm: false);
+        expect(find.text('Discard Legs?'), findsOneWidget);
+        await tester.tap(find.text('Discard workout').last);
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'back to the tabs');
+        expect(workoutBar, findsNothing, reason: 'never shown on its way out');
+        expect(find.text('Discarded Legs.'), findsOneWidget);
+        expect(rest.isPaused, isTrue);
+        expect(await s.app.sessions.getSession(c.session.id), isNotNull, reason: 'not yet');
+
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(workoutBar, findsOneWidget);
+        expect(rest.isRunning && !rest.isPaused, isTrue);
+        expect(live(tester).kept, same(c));
+        await waitOutUndo(tester);
+        expect(await s.app.sessions.getSession(c.session.id), isNotNull, reason: 'Undo kept it');
+        await resumeFromBar(tester);
+        expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller, same(c));
+        s.rest.skip();
+      });
     });
   });
 
@@ -757,19 +833,128 @@ void main() {
     }
   });
 
-  testWidgets('starting another workout while one is minimised still works as before: the new one opens',
-      (tester) async {
-    final s = await pumpSession(tester);
-    await logSet(tester);
-    s.rest.skip();
-    await minimise(tester);
-    unawaited(startWorkout(tester.element(find.byType(MainShell))));
-    await tester.pumpAndSettle();
-    final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
-    expect(c, isNot(same(s.controller)));
-    await minimise(tester);
-    expect(find.descendant(of: workoutBar, matching: find.text('Freeform workout')), findsOneWidget,
-        reason: 'the one minimised last');
+  group('a Start while a workout is open asks first (F174)', () {
+    Future<void> startFromShell(WidgetTester tester, {Routine? routine}) async {
+      unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: routine));
+      await tester.pumpAndSettle();
+    }
+
+    ActiveSessionController onScreen(WidgetTester tester) =>
+        tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+
+    testWidgets('Start anyway opens the new one; the open one stays in the bar, as before', (tester) async {
+      final s = await pumpSession(tester);
+      await logSet(tester);
+      s.rest.skip();
+      await minimise(tester);
+      await startFromShell(tester);
+      expect(find.byType(StillOpenSheet), findsOneWidget);
+      expect(find.text('Legs is still open'), findsOneWidget);
+      expect(find.text('1 set saved'), findsOneWidget);
+      expect(find.text('Legs stays open in the bar.'), findsOneWidget);
+      await tester.tap(find.text('Start a freeform workout anyway'));
+      await tester.pumpAndSettle();
+      expect(onScreen(tester), isNot(same(s.controller)));
+      await minimise(tester);
+      expect(find.descendant(of: workoutBar, matching: find.text('Freeform workout')), findsOneWidget,
+          reason: 'the one minimised last');
+      expect(s.app.history.inProgress.map((w) => w.id), contains(s.controller.session.id));
+    });
+
+    testWidgets('Resume gives back the same workout, its rest still running', (tester) async {
+      final s = await pumpSession(tester);
+      await logSet(tester);
+      await minimise(tester);
+      final rest = live(tester).keptRest!;
+      expect(rest.isRunning, isTrue);
+      // The same routine: a second one would be "new".
+      await startFromShell(tester, routine: testRoutine);
+      expect(find.text('Start a new Legs'), findsOneWidget);
+      await tester.tap(find.text('Resume Legs'));
+      await tester.pumpAndSettle();
+      expect(onScreen(tester), same(s.controller));
+      expect(rest.isRunning, isTrue);
+      expect(s.app.history.inProgress, hasLength(1), reason: 'no second workout');
+      rest.skip();
+    });
+
+    testWidgets('Cancel starts nothing', (tester) async {
+      final s = await pumpSession(tester);
+      s.rest.skip();
+      await minimise(tester);
+      await startFromShell(tester);
+      expect(find.text('No sets yet'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(live(tester).kept, same(s.controller));
+      expect(workoutBar, findsOneWidget);
+    });
+
+    testWidgets('Discard and start: the open one goes, with Undo, and the new one opens', (tester) async {
+      final s = await pumpSession(tester);
+      await logSet(tester);
+      s.rest.skip();
+      await minimise(tester);
+      final old = s.controller.session.id;
+      await startFromShell(tester);
+      await tester.tap(find.text('Discard Legs and start'));
+      await tester.pumpAndSettle();
+      expect(onScreen(tester), isNot(same(s.controller)));
+      expect(find.text('Discarded Legs.'), findsOneWidget);
+      await waitOutUndo(tester);
+      expect(await s.app.sessions.getSession(old), isNull);
+      expect(s.app.history.inProgress.map((w) => w.id), isNot(contains(old)));
+    });
+
+    testWidgets('a workout left open when the app closed asks too, saying when it began', (tester) async {
+      final app = await pumpApp(tester);
+      await leftOpen(app, 'old', ago: const Duration(days: 1), name: 'Push');
+      await tester.pumpAndSettle();
+      await startFromShell(tester);
+      expect(find.byType(StillOpenSheet), findsOneWidget);
+      expect(find.text('1 set saved · Started yesterday'), findsOneWidget);
+      await tester.tap(find.text('Resume Push'));
+      await tester.pumpAndSettle();
+      expect(onScreen(tester).session.id, 'old');
+    });
+
+    testWidgets("another phone's workout never stops a Start", (tester) async {
+      await pumpApp(tester, seed: (db) async {
+        final repo = SessionRepository(db);
+        await repo.insertSession(WorkoutSession(
+          id: 'elsewhere',
+          date: DateTime.now().subtract(const Duration(minutes: 20)),
+          durationSeconds: 0,
+          name: 'Legs',
+          deviceId: 'install-other',
+        ));
+        await repo.insertSet(const SetEntry(
+            id: 'elsewhere-1',
+            sessionId: 'elsewhere',
+            exerciseId: 'seed-back-squat',
+            actualReps: 5,
+            actualWeight: 100,
+            setNumber: 1));
+      });
+      expect(find.text('In progress on another phone'), findsOneWidget);
+      await startFromShell(tester);
+      expect(find.byType(StillOpenSheet), findsNothing);
+      expect(find.byType(ActiveSessionScreen), findsOneWidget);
+    });
+
+    testWidgets('the sheet fits a 360 × 640 phone at 200% text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final s = await pumpSession(tester, size: const Size(360, 640));
+      s.rest.skip();
+      await minimise(tester);
+      await startFromShell(tester);
+      expect(find.byType(StillOpenSheet), findsOneWidget);
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
   });
 }
 

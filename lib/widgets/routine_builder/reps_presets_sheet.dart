@@ -45,11 +45,18 @@ class RepsOtherRange extends RepsPick {
   const RepsOtherRange();
 }
 
+/// "Change in Training settings", under the line saying where ranges are:
+/// Training settings on Advanced targets, the builder kept underneath.
+class RepsOpenSettings extends RepsPick {
+  const RepsOpenSettings();
+}
+
 /// The routine editor's reps (owner, 12 Oct): the common counts, ranges
 /// and schemes a tap away ([repCounts], [repRanges], [repSchemes]), set by
 /// set, or a number typed. Ranges, schemes with a range and plans set by
 /// set are the editor's advanced targets: without [advanced] they are left
-/// out and a line says where they are.
+/// out, and a line says where they are with the way there, as the builder's
+/// other hidden-feature notes have it.
 Future<RepsPick?> showRepsPresetSheet(
   BuildContext context, {
   required String title,
@@ -177,8 +184,22 @@ class RepsPresetSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Text(
-                tr('Ranges, pyramids and different reps each set are in Settings › Training › Advanced targets.'),
+                tr('Ranges, pyramids and different reps each set come with Advanced targets.'),
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
+              ),
+            ),
+          if (!advanced)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                button: true,
+                label: tr('Change rep ranges in Training settings'),
+                onTap: () => pick(const RepsOpenSettings()),
+                excludeSemantics: true,
+                child: TextButton(
+                  onPressed: () => pick(const RepsOpenSettings()),
+                  child: Text(tr('Change in Training settings')),
+                ),
               ),
             ),
         ],

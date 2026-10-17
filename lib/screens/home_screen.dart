@@ -32,6 +32,7 @@ import '../widgets/program_sheets.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
 import '../widgets/sync_widgets.dart';
+import '../widgets/undo_snack.dart';
 import 'main_shell.dart';
 import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
@@ -46,7 +47,8 @@ import '../l10n/l10n.dart';
 ///
 /// By level (roadmap §4.9): a Beginner gets a weekly-goal bar for this
 /// week, freeform as a link, and a card to pick a starter plan while none
-/// is running; Intermediate and Advanced get freeform as a button. Every
+/// is running and they haven't hidden it (its ×, for a Beginner on their
+/// own routines); Intermediate and Advanced get freeform as a button. Every
 /// level has the Change sheet (owner, 13 Oct: Beginners had none, so it
 /// seemed to disappear). Each action is
 /// named as everywhere else (owner feedback, UX round 2): "Start freeform
@@ -65,39 +67,31 @@ class _HomeScreenState extends State<HomeScreen> {
   /// or starting (or ending) a program, brings the rotation back. A new
   /// program then starts on its first day, as its start said (the merge's
   /// review: a pick from before it had kept Up next on another day).
+  /// The Routines tab marks the same one ([offeredNext]).
   NextWorkout? _upNext(RoutineStore routines, HistoryStore history, Set<String> withExercises) {
     final store = context.read<SettingsController>().upNextPick;
     final pick = store.read();
-    if (pick != null) {
-      final picked = routines.find(pick.routineId);
-      if (picked != null &&
-          withExercises.contains(picked.id) &&
-          pick.programId == routines.activeProgram?.id &&
-          pick.afterSessionId == history.sessions.firstOrNull?.id) {
-        return NextWorkout(
-          routine: picked,
-          lastDone: NextWorkout.lastDoneByRoutine(history.sessions)[picked.id],
-        );
-      }
-      // Moved on (another workout, another program, the routine gone or
-      // emptied): the pick goes for good, so undoing that doesn't bring it
-      // back either.
-      store.clear();
-    }
-    return NextWorkout.resolve(
-      routines: routines.routines,
-      withExercises: withExercises,
-      sessions: history.sessions,
-      now: DateTime.now(),
-      activeProgramId: routines.activeProgram?.id,
-      programStartedAt: routines.activeProgram?.startedAt,
-    );
+    // Moved on (another workout, another program, the routine gone or
+    // emptied): the pick goes for good, so undoing that doesn't bring it
+    // back either.
+    if (pick != null && !pick.holds(routines, history, withExercises)) store.clear();
+    return offeredNext(routines, history, withExercises, pick: pick);
   }
+
+  /// What Up next is with no pick: the running program's next day, or the
+  /// routine in rotation. Nothing but the answer, so the Change sheet can
+  /// ask too.
+  NextWorkout? _suggested(RoutineStore routines, HistoryStore history, Set<String> withExercises) =>
+      offeredNext(routines, history, withExercises);
 
   Future<void> _change(Routine current, Set<String> withExercises) async {
     final routines = context.read<RoutineStore>();
     final history = context.read<HistoryStore>();
     final store = context.read<SettingsController>().upNextPick;
+    // The sheet marks what the plan or the rotation would do, so a stray
+    // pick can be taken back without remembering it.
+    final suggested = _suggested(routines, history, withExercises)?.routine;
+    final program = routines.activeProgram;
     final chosen = await showGlassSheet<Routine>(
       context,
       builder: (_) => _ChangeSheet(
@@ -107,15 +101,44 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
         current: current,
         lastDone: NextWorkout.lastDoneByRoutine(history.sessions),
+        suggestedId: suggested?.id,
+        suggestedNote: suggested == null
+            ? null
+            : program != null && suggested.programId == program.id
+                ? tr('Next in {0}', [program.name])
+                : tr('Next in order'),
       ),
     );
     if (chosen == null || !mounted) return;
-    await store.save(UpNextPick(
-      routineId: chosen.id,
-      afterSessionId: history.sessions.firstOrNull?.id,
-      programId: routines.activeProgram?.id,
-    ));
+    if (chosen.id == suggested?.id) {
+      // Back to the plan: no pick left to keep.
+      await store.clear();
+    } else {
+      await store.save(UpNextPick(
+        routineId: chosen.id,
+        afterSessionId: history.sessions.firstOrNull?.id,
+        programId: program?.id,
+      ));
+    }
     if (mounted) setState(() {});
+  }
+
+  /// The compact plan card's ×: hidden for good on this phone, with Undo
+  /// (owner, UX round 1: "there should be an undo for removing anything"),
+  /// saying where the plans still are.
+  Future<void> _hidePlanCard() async {
+    final store = context.read<SettingsController>().planCard;
+    final messenger = ScaffoldMessenger.of(context);
+    await store.hide();
+    if (mounted) setState(() {});
+    showUndoSnack(
+      messenger,
+      tr('Hidden. Starter plans stay in Routines › Create.'),
+      undo: () async {
+        await store.show();
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   @override
@@ -146,8 +169,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final noData = routines.routines.isEmpty &&
         history.sessions.isEmpty &&
         history.inProgress.isEmpty;
-    // A Beginner without a plan is offered one.
+    // A Beginner without a plan is offered one, until they hide the card
+    // (a fresh install's first card can't be: it is their way in).
     final offerPlan = beginner && routines.activeProgram == null;
+    final planCardHidden = context.read<SettingsController>().planCard.hidden;
 
     // Freeform: a button for Intermediate and Advanced, a link for
     // Beginners, whose way in is a plan. One name for it (Trends' and the
@@ -172,8 +197,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ScreenHeader(
           title: firstName.isEmpty ? tr('Hello') : tr('Hi, {0}', [firstName]),
           subtitle: DateFormat('EEEE, MMMM d').format(now),
-          // The cloud-off icon shows only after a day of failed backups.
-          actions: const [SyncTroubleButton(), SettingsButton()],
+          // The cloud-off icon shows only after a day of failed backups. A
+          // tablet's gear is the rail's alone: two on one screen read as two
+          // different settings (one home per action, UX round 2).
+          actions: [const SyncTroubleButton(), if (!context.useNavRail) const SettingsButton()],
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -245,9 +272,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       SizedBox(height: beginner ? AppSpacing.xs : AppSpacing.md),
                       freeform,
-                      if (offerPlan) ...[
+                      if (offerPlan && !planCardHidden) ...[
                         const SizedBox(height: AppSpacing.md),
-                        const _StarterPlanCard(prominent: false),
+                        _StarterPlanCard(prominent: false, onHide: _hidePlanCard),
                       ],
                       SectionLabel(tr('This week')),
                       if (beginner)
@@ -289,7 +316,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (recent.isEmpty)
                         GlassPanel(
                           child: Text(
-                            tr('No workouts logged yet. Start one above — it\'ll show up here.'),
+                            // Beside Up next on a tablet, not under it: no "above".
+                            tr('No workouts logged yet. Finished workouts show up here.'),
                             style: context.secondaryText,
                           ),
                         )
@@ -309,7 +337,12 @@ class _HomeScreenState extends State<HomeScreen> {
 /// The routine to do next: for a program day, the program and which day it
 /// is; its name; "5 exercises · about 45 min · Last done Tue"; what it
 /// works and holds; and Start. A routine with no exercises offers to add
-/// some instead.
+/// some instead. A tap anywhere else on the card opens the routine, as a
+/// routine card's on the Routines tab does; only Start starts.
+///
+/// At large text (over 130%) the name stops growing at 130% and the
+/// exercise list goes, so Start stays on screen at 200% (the facts line and
+/// what it works stay).
 class _UpNextCard extends StatelessWidget {
   const _UpNextCard({required this.next});
   final NextWorkout next;
@@ -345,9 +378,11 @@ class _UpNextCard extends StatelessWidget {
       ?estimate,
       lastDoneLabel(next.lastDone),
     ].join(' · ');
+    final large = isLargeText(context);
 
     return GlassPanel(
       padding: const EdgeInsets.all(AppSpacing.cardInset),
+      onTap: () => openRoutineBuilder(context, routine: routine),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -358,9 +393,13 @@ class _UpNextCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
+          // Held at 130%, as the summary's score is held: at 200% it was two
+          // 80 pt lines that pushed Start below the fold. Still two lines,
+          // for long names and Arabic ones.
           Text(routine.name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
+              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
               style: AppType.title(40, color: p.textPrimary)),
           const SizedBox(height: AppSpacing.sm),
           Text(facts, style: context.secondaryText),
@@ -372,7 +411,9 @@ class _UpNextCard extends StatelessWidget {
               children: [for (final g in groups) MuscleTag(g)],
             ),
           ],
-          if (exercises.isNotEmpty) ...[
+          // A secondary line, dropped at large text as the banner's hint and
+          // the header's totals are; the routine itself is a tap away.
+          if (exercises.isNotEmpty && !large) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
               exercises.map((e) => e.displayName).join(listComma),
@@ -417,12 +458,13 @@ class _WeeklyGoalBar extends StatelessWidget {
     final weekly = context.watch<GoalStore>().weekly;
     final days = context.select<TrainingProfile, int>((t) => t.daysPerWeek);
     final target = weekly == null ? days : weekly.targetValue.round().clamp(1, 14);
-    final label = '$done of ${plural(target, 'workout')}';
+    final label = tr('{0} of {1}', [done, plural(target, 'workout')]);
     final met = done >= target;
     return GlassPanel(
       padding: const EdgeInsets.all(AppSpacing.cardInset),
       child: Semantics(
-        label: tr('This week: {0}{1}', [label, met ? ', goal met' : '']),
+        // Whole sentences, so Arabic has no English fragment in it.
+        label: met ? tr('This week: {0}, goal met', [label]) : tr('This week: {0}', [label]),
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -455,18 +497,21 @@ class _WeeklyGoalBar extends StatelessWidget {
 
 /// A starter plan for a Beginner who runs none (roadmap §4.9): the picker,
 /// recommended plans first, then the plan and Start. [prominent] is a
-/// fresh install's first card; otherwise a compact one under Up next.
+/// fresh install's first card; otherwise a compact one under Up next, which
+/// a lifter on their own routines can hide with its × ([onHide]).
 class _StarterPlanCard extends StatelessWidget {
-  const _StarterPlanCard({required this.prominent});
+  const _StarterPlanCard({required this.prominent, this.onHide});
 
   final bool prominent;
+  final VoidCallback? onHide;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    const title = 'Start with a plan';
-    const message = 'Ready-made workouts for your first months, with the weights to '
-        'start at. Up next follows the plan.';
+    // Through tr() here, as literals, so the catalog test sees them.
+    final title = tr('Start with a plan');
+    final message = tr(
+        'Ready-made workouts for your first months, with the weights to start at. Up next follows the plan.');
     if (prominent) {
       return GlassPanel(
         padding: const EdgeInsets.all(AppSpacing.cardInset),
@@ -489,23 +534,31 @@ class _StarterPlanCard extends StatelessWidget {
         ),
       );
     }
+    // As the level card's: the × at the end, its text kept off that edge.
     return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.cardInset, AppSpacing.md, AppSpacing.cardInset, AppSpacing.md),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              ExcludeSemantics(child: Icon(Icons.view_list_rounded, color: p.accentText)),
+              ExcludeSemantics(child: Icon(AppIcons.starterPlan, color: p.accentText)),
               const SizedBox(width: AppSpacing.sm),
-              const Expanded(
-                child: Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              Expanded(
+                child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              ),
+              IconButton(
+                tooltip: tr('Hide'),
+                icon: Icon(Icons.close_rounded, color: p.textSecondary),
+                onPressed: onHide,
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(message, style: context.secondaryText),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
+            child: Text(message, style: context.secondaryText),
+          ),
           const SizedBox(height: AppSpacing.md),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -522,13 +575,25 @@ class _StarterPlanCard extends StatelessWidget {
 }
 
 /// "Change": pick another routine for Up next. Picking doesn't start it,
-/// so a stray tap never opens a workout.
+/// so a stray tap never opens a workout. The routine Up next would be with
+/// no pick says so ("Next in Starter Full Body", or "Next in order" for the
+/// lifter's own rotation); picking it again drops the pick.
 class _ChangeSheet extends StatelessWidget {
-  const _ChangeSheet({required this.routines, required this.current, required this.lastDone});
+  const _ChangeSheet({
+    required this.routines,
+    required this.current,
+    required this.lastDone,
+    this.suggestedId,
+    this.suggestedNote,
+  });
 
   final List<Routine> routines;
   final Routine current;
   final Map<String, DateTime> lastDone;
+
+  /// The routine Up next would be with no pick, and what its row says.
+  final String? suggestedId;
+  final String? suggestedNote;
 
   @override
   Widget build(BuildContext context) {
@@ -556,10 +621,11 @@ class _ChangeSheet extends StatelessWidget {
                       value: r.id,
                       contentPadding: EdgeInsets.zero,
                       title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(
-                        '${lastDoneLabel(lastDone[r.id])} · '
-                        '${plural(store.itemsFor(r.id).length, 'exercise')}',
-                      ),
+                      subtitle: Text([
+                        if (r.id == suggestedId) ?suggestedNote,
+                        lastDoneLabel(lastDone[r.id]),
+                        plural(store.itemsFor(r.id).length, 'exercise'),
+                      ].join(' · ')),
                     ),
                 ],
               ),

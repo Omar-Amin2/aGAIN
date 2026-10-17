@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -249,6 +250,43 @@ void main() {
       final edited = app.body.find(m.id)!;
       expect((edited.value, edited.measuredAt, edited.note),
           (82.5, DateTime(2025, 12, 20, 12), 'After the holidays'));
+    });
+  });
+
+  testWidgets('closing the sheet keeps what was typed: a correction is saved with Undo, a new entry waits',
+      (tester) async {
+    await FakeClock().run(() async {
+      final app = await pumpApp(tester);
+      await _seedWeights(app, [(83, _now.subtract(const Duration(days: 1)))]);
+      await _open(tester);
+      final m = app.body.measurements.single;
+      await _tap(tester, _row(m.id));
+      await tester.enterText(_valueField, '82.5');
+      // The dimmed area above the sheet, as a tap to hide the keyboard lands.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(MeasurementForm), findsNothing);
+      expect(app.body.find(m.id)!.value, 82.5);
+      expect(find.text('Body weight saved'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(app.body.find(m.id)!.value, 83);
+
+      // A new one is never logged by closing; it waits for the next time.
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(_valueField, '81');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(app.body.measurements, hasLength(1));
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_valueField).controller!.text, '81');
+      await _enterAndSave(tester, '81');
+      expect(app.body.measurements, hasLength(2));
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_valueField).controller!.text, '', reason: 'saved: nothing waits');
     });
   });
 
@@ -801,7 +839,7 @@ void main() {
       });
     });
 
-    testWidgets("saving the height keeps the profile's old weight and logs no weigh-in",
+    testWidgets("the height saves as the page is left, keeping the profile's old weight and logging no weigh-in",
         (tester) async {
       final app = await pumpApp(tester,
           seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 175, weightKg: 80).toMap()));
@@ -809,10 +847,14 @@ void main() {
       await tester.ensureVisible(find.text('Body weight'));
       await tester.pumpAndSettle();
       expect(find.text('80 kg · from your profile'), findsOneWidget);
+      expect(find.text('Save profile'), findsNothing, reason: 'nothing to forget to tap');
       final height = find.widgetWithText(TextFormField, 'Height (cm)');
+      await tester.enterText(height, '400');
+      await tester.pump();
+      expect(find.text('Too large'), findsOneWidget, reason: 'the error shows in place');
       await tester.enterText(height, '176');
-      await _tap(tester, find.text('Save profile'));
-      expect(find.text('Body profile saved.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       final row = (await app.db.db.query('user_profile')).single;
       expect((row['height_cm'], row['weight_kg']), (176.0, 80.0));
       expect(app.body.isEmpty, isTrue);
@@ -839,8 +881,49 @@ void main() {
       await tester.pumpAndSettle();
       await _tap(tester, find.widgetWithText(TextButton, 'Measures'));
       expect(find.byType(BodyScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Log beside it: the next weigh-in straight from Trends, on Body weight.
+      expect(find.bySemanticsLabel('Log body weight'), findsOneWidget, reason: 'not a bare "Log" among the cards');
+      await _tap(tester, find.widgetWithText(TextButton, 'Log'));
+      expect(find.byType(MeasurementForm), findsOneWidget);
+      expect(find.text('Body weight (kg)'), findsOneWidget);
+      // The iOS bar over the number pad saves the form, as Android's done
+      // key does, while the value has focus.
+      expect(KeyboardDismissScope.doneAction.value?.label, 'Save');
+      await tester.enterText(_valueField, '80.6');
+      KeyboardDismissScope.doneAction.value!.run();
+      await tester.pumpAndSettle();
+      expect(find.byType(MeasurementForm), findsNothing);
+      expect(find.text('Body weight logged'), findsOneWidget);
+      expect(app.body.history(MeasurementKind.weight), hasLength(4));
+      expect(KeyboardDismissScope.doneAction.value, isNull);
     });
   });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets("Trends' Body weight card at 200% on a 360 dp ${platform.name} phone: Log under the weigh-in",
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final app = await pumpApp(tester, size: const Size(360, 640));
+        await app.body.add(kind: MeasurementKind.weight, value: 81.2, measuredAt: DateTime.now());
+        await tester.tap(find.text('Trends').last);
+        await tester.pumpAndSettle();
+        final value = find.text('81.2 kg');
+        await tester.scrollUntilVisible(value, 300,
+            scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'no overflow');
+        expect(tester.getTopLeft(find.text('Log')).dy, greaterThan(tester.getBottomLeft(value).dy));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 
   // The change says the day it is from unless that is about 30 days back.
   for (final (name, weights, line) in [

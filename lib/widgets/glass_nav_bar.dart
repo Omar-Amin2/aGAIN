@@ -31,11 +31,16 @@ class GlassNavBar extends StatefulWidget {
     required this.items,
     required this.index,
     required this.onChanged,
+    this.onReselect,
   });
 
   final List<NavItem> items;
   final int index;
   final ValueChanged<int> onChanged;
+
+  /// A tap on the tab already shown (never a drag of the lens that settles
+  /// back on it): the shell scrolls that tab to its top.
+  final VoidCallback? onReselect;
 
   /// Height of the capsule (without outer margins).
   static const barHeight = 64.0;
@@ -102,6 +107,13 @@ class _GlassNavBarState extends State<GlassNavBar>
     _glideTo(index, velocity: velocity);
   }
 
+  /// A tap, by touch or a screen reader: on the tab shown, [GlassNavBar
+  /// .onReselect] too.
+  void _tap(int index) {
+    if (index == widget.index) widget.onReselect?.call();
+    _select(index);
+  }
+
   /// Right to left (Arabic) the tabs' row runs the other way: slot 0 is
   /// the last tab.
   bool get _rtl => Directionality.of(context) == TextDirection.rtl;
@@ -164,7 +176,7 @@ class _GlassNavBarState extends State<GlassNavBar>
                     // land on the first tab. Each tab handles its own instead.
                     excludeFromSemantics: true,
                     onTapUp: (d) =>
-                        _select(_indexAt(d.localPosition.dx).round()),
+                        _tap(_indexAt(d.localPosition.dx).round()),
                     onHorizontalDragStart: _onDragStart,
                     onHorizontalDragUpdate: _onDragUpdate,
                     onHorizontalDragEnd: _onDragEnd,
@@ -249,7 +261,7 @@ class _GlassNavBarState extends State<GlassNavBar>
                     item: widget.items[i],
                     selected: i == widget.index,
                     nearness: (1 - (pos - i).abs()).clamp(0.0, 1.0),
-                    onTap: () => _select(i),
+                    onTap: () => _tap(i),
                   ),
                 ),
             ],

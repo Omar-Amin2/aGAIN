@@ -107,6 +107,12 @@ class ImportController extends ChangeNotifier {
   ImportReport? _report;
   ImportReport? get report => _report;
 
+  /// The matcher's guesses ([MatchStatus.check]) the last import took
+  /// unlooked-at, each with the exercise it went to: the report lists them
+  /// while Undo is a tap away.
+  List<(ImportItem, Exercise?)> _guessed = const [];
+  List<(ImportItem, Exercise?)> get guessed => _guessed;
+
   /// Whether the report's import has been undone.
   bool _undone = false;
   bool get undone => _undone;
@@ -166,7 +172,12 @@ class ImportController extends ChangeNotifier {
       _filter = ImportFilter.all;
       _stage = ImportStage.review;
     } on WorkoutCsvException catch (e) {
-      _error = e.message;
+      // Worded here, in the app's language: the parser ran in an isolate.
+      _error = switch (e.kind) {
+        WorkoutCsvError.empty => tr('The file is empty.'),
+        WorkoutCsvError.notAnExport => tr('This doesn\'t look like a Strong or Hevy export. In Strong or Hevy, export your workouts as a CSV file, then choose that file.'),
+        WorkoutCsvError.badDate => tr('Couldn\'t read the date "{0}". Export the file again in English, then try again.', [e.badDate]),
+      };
       _datesNotEnglish = e.datesNotEnglish;
       _stage = ImportStage.start;
     } catch (e) {
@@ -197,6 +208,10 @@ class ImportController extends ChangeNotifier {
 
   /// Whether the lifter changed what the matcher proposed.
   bool isChosen(ImportItem item) => _choices.containsKey(item.key);
+
+  /// How many of the review's items the lifter picked a match for: what
+  /// leaving the review would throw away.
+  int get changedCount => _preview?.items.where(isChosen).length ?? 0;
 
   /// What the list shows for [item]: a choice the lifter made counts as
   /// matched.
@@ -230,6 +245,17 @@ class ImportController extends ChangeNotifier {
 
   void setWeightUnit(WeightUnit unit) {
     _weightUnit = unit;
+    _unitPicked = true;
+    _changed();
+  }
+
+  bool _unitPicked = false;
+
+  /// The phone's unit, read once the screen is open (before onboarding
+  /// chose one): it replaces the default unless the lifter picked one.
+  void suggestWeightUnit(WeightUnit unit) {
+    if (_unitPicked || unit == _weightUnit) return;
+    _weightUnit = unit;
     _changed();
   }
 
@@ -243,6 +269,10 @@ class ImportController extends ChangeNotifier {
   Future<void> startImport() async {
     final preview = _preview;
     if (preview == null || _stage != ImportStage.review) return;
+    _guessed = [
+      for (final i in preview.items)
+        if (statusOf(i) == MatchStatus.check) (i, targetOf(i)),
+    ];
     _stage = ImportStage.importing;
     _done = 0;
     _total = preview.newWorkouts.length;

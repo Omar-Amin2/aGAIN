@@ -33,9 +33,17 @@ import '../../l10n/l10n.dart';
 /// A set that breaks a headline record gets a heavy haptic, the PR toast
 /// (H6) and an announcement; its SET cell shows the medal. Logging while
 /// paused resumes the workout, which a screen reader is told.
+///
+/// With the keypad up, what it holds typed is saved first, so the set is
+/// what the keypad shows; out of range, it keeps its message and nothing is
+/// logged. A keypad on the row logged then closes (F24).
 Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}) async {
+  if (!SetKeypad.commitTyped()) return;
   final c = context.read<ActiveSessionController>();
   final rest = context.read<RestTimerController>();
+  // A row's ✓ on the hold it is timing is the dock's Done: its TIME cell
+  // shows the time held, so that is what it logs.
+  if (row != null && c.holds.isRunning(item, row)) c.stopHold(item);
   // Null while the previous set is still saving, or for a row already
   // logged: a double tap logs once.
   final outcome = logWithRest(c, rest, item, row: row, unit: context.read<SettingsController>().unit);
@@ -43,10 +51,11 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
   final entry = outcome.entry;
   final records = outcome.records;
   if (entry != null) {
+    SetKeypad.closeOn(item, (setNumber: entry.setNumber, side: entry.side));
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
     } else {
-      _celebrate(context, item, records);
+      _celebrate(context, item, records, side: entry.side);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -57,16 +66,18 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 /// A personal record: the heavy haptic, the toast and the announcement
 /// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
 /// room from the set table.
-void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records) {
+void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, {Side? side}) {
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
-  context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit);
-  _announce(context, tr('Personal record, {0}: {1}', [item.exercise.displayName, spokenRecord(records.first, unit)]));
+  context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit, side: side);
+  // A single-side set's record names its side, as the toast does.
+  final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);
+  _announce(context, tr('Personal record, {0}: {1}', [what, spokenRecord(records.first, unit)]));
 }
 
 void _announce(BuildContext context, String message) {
   final view = View.maybeOf(context);
-  if (view != null) SemanticsService.sendAnnouncement(view, message, TextDirection.ltr);
+  if (view != null) SemanticsService.sendAnnouncement(view, message, Directionality.of(context));
 }
 
 /// The header's ⏱: a rest started by hand, which no undo stops. It is
@@ -130,7 +141,8 @@ Future<void> undoLastLog(BuildContext context) async {
   final view = View.maybeOf(context);
   if (view != null && name != null) {
     SemanticsService.sendAnnouncement(
-        view, tr('Undone. {0} of {1} is to do again', [capitalized(name), undone.exercise.exercise.displayName]), TextDirection.ltr);
+        view, tr('Undone. {0} of {1} is to do again', [capitalized(name), undone.exercise.exercise.displayName]),
+        Directionality.of(context));
   }
   final error = await undone.saved;
   if (error != null && context.mounted) showSnack(context, error);
@@ -146,7 +158,7 @@ void removeSetWithUndo(BuildContext context, SessionExercise item, int setNumber
   if (removed == null) return;
   showUndoSnack(
     messenger,
-    removed.wasLogged ? '$name deleted' : '$name removed',
+    removed.wasLogged ? tr('{0} deleted', [name]) : tr('{0} removed', [name]),
     undo: () async {
       final error = await c.restoreSet(removed);
       if (error != null) _say(messenger, error);
@@ -209,7 +221,7 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
     context,
     title: own == null ? tr('Superset {0} with…', [item.exercise.displayName]) : tr('Add to {0}', [own.label]),
     message: own != null
-        ? tr('Done in turn with {0}, a set of each, then rest.', [[item.exercise.displayName, ...others].join(' and ')])
+        ? tr('Done in turn with {0}, a set of each, then rest.', [listAnd([item.exercise.displayName, ...others])])
         : candidates.any((x) => x.supersetGroup != null)
             ? tr('Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.')
             : tr('Done in turn, a set of each, then rest.'),
@@ -226,7 +238,7 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
   HapticFeedback.selectionClick();
   final tag = c.supersetOf(item);
   if (tag == null) return;
-  _announce(context, '${c.membersOf(item).map((x) => x.exercise.displayName).join(' and ')} are ${tag.label}');
+  _announce(context, tr('{0} are {1}', [listAnd([for (final x in c.membersOf(item)) x.exercise.displayName]), tag.label]));
 }
 
 /// The ⋮ menu's "Remove from superset": [item] leaves its group at once
@@ -273,15 +285,34 @@ Future<void> editRowValue(
 /// This exercise's weights in the other unit (the KG header, the ⋮ menu;
 /// hevy-reference §2.3): its own unit, or back to Settings' ([settings])
 /// when that is the one picked. Weights stay stored in kg.
-Future<void> toggleExerciseUnit(BuildContext context, Exercise exercise, WeightUnit settings) async {
+///
+/// From the header ([offerUndo]), a small target a stray tap can reach, it
+/// says so with Undo, which puts the exercise's unit back as it was; the
+/// menu's labelled row, a screen reader's way, is only announced.
+Future<void> toggleExerciseUnit(BuildContext context, Exercise exercise, WeightUnit settings,
+    {bool offerUndo = false}) async {
   final now = exercise.unitOverride ?? settings;
   final next = now == WeightUnit.kg ? WeightUnit.lb : WeightUnit.kg;
+  final messenger = ScaffoldMessenger.of(context);
+  final store = context.read<LibraryStore>();
+  final previous = exercise.unitOverride;
+  final name = exercise.displayName;
   HapticFeedback.selectionClick();
   try {
-    await context.read<LibraryStore>().setUnitOverride(exercise.id, next == settings ? null : next);
+    await store.setUnitOverride(exercise.id, next == settings ? null : next);
   } catch (_) {
     if (context.mounted) showSnack(context, tr('Couldn\'t change the unit. Please try again.'));
     return;
   }
-  if (context.mounted) _announce(context, '${exercise.displayName} in ${next == WeightUnit.kg ? 'kilograms' : 'pounds'}');
+  if (offerUndo) {
+    showUndoSnack(
+      messenger,
+      next == WeightUnit.kg ? tr('{0} now in kg', [name]) : tr('{0} now in lb', [name]),
+      undo: () => store.setUnitOverride(exercise.id, previous),
+    );
+    return;
+  }
+  if (context.mounted) {
+    _announce(context, next == WeightUnit.kg ? tr('{0} in kilograms', [name]) : tr('{0} in pounds', [name]));
+  }
 }

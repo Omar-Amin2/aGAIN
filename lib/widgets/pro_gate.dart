@@ -296,7 +296,7 @@ class _ProTrendsTileState extends State<ProTrendsTile> {
     final p = context.palette;
     const feature = ProFeature.insightsPlus;
     return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
         AppSpacing.lg,
         AppSpacing.sm,
         AppSpacing.xs,

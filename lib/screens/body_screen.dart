@@ -459,7 +459,7 @@ class _HistoryRow extends StatelessWidget {
       // focuses (on a wrapper it reached only an unlabelled node).
       child: GlassPanel(
         radius: AppRadii.md,
-        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
         onTap: onTap,
         customSemanticsActions: {CustomSemanticsAction(label: tr('Delete entry')): onDelete},
         child: ConstrainedBox(

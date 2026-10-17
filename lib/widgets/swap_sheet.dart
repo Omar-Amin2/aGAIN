@@ -27,6 +27,11 @@ import '../l10n/l10n.dart';
 /// exercises: shown in the list, not pickable. [routineExercise] adds the
 /// line about the routine (the finish asks).
 ///
+/// [inBuilder] is the routine builder's own Replace (its card's ⋮): the
+/// card's sets, rest and targets carry over, the greyed rows are "In this
+/// routine", and there is no finish to ask; [inWorkout] then holds the
+/// routine's exercises.
+///
 /// Completes with the exercise picked, or null.
 Future<Exercise?> showSwapSheet(
   BuildContext context, {
@@ -34,6 +39,7 @@ Future<Exercise?> showSwapSheet(
   required SwitchPreview preview,
   required Set<String> inWorkout,
   bool routineExercise = true,
+  bool inBuilder = false,
 }) async {
   final choice = await showGlassSheet<_SwapChoice>(
     context,
@@ -42,6 +48,7 @@ Future<Exercise?> showSwapSheet(
       preview: preview,
       inWorkout: inWorkout,
       routineExercise: routineExercise,
+      inBuilder: inBuilder,
     ),
   );
   if (choice == null || !context.mounted) return null;
@@ -49,7 +56,7 @@ Future<Exercise?> showSwapSheet(
   final picked = await pickExercises(
     context,
     alreadyAdded: inWorkout,
-    holder: ExerciseHolder.workout,
+    holder: inBuilder ? ExerciseHolder.routineBuilder : ExerciseHolder.workout,
     single: true,
     title: tr('Replace {0}', [exercise.displayName]),
     action: tr('Replace with'),
@@ -70,17 +77,19 @@ class _SwapSheet extends StatelessWidget {
     required this.preview,
     required this.inWorkout,
     required this.routineExercise,
+    required this.inBuilder,
   });
 
   final Exercise exercise;
   final SwitchPreview preview;
   final Set<String> inWorkout;
   final bool routineExercise;
+  final bool inBuilder;
 
   /// What happens to the sets, in a sentence.
   String get _what {
     if (preview.inPlace) {
-      return routineExercise
+      return routineExercise || inBuilder
           ? tr('Its sets, rest and targets carry over to the new exercise.')
           : tr('Its sets and rest carry over to the new exercise.');
     }
@@ -128,7 +137,7 @@ class _SwapSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
-          for (final o in options) _OptionRow(exercise: o, inWorkout: inWorkout.contains(o.id)),
+          for (final o in options) _OptionRow(exercise: o, inWorkout: inWorkout.contains(o.id), inBuilder: inBuilder),
           if (options.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
@@ -146,7 +155,7 @@ class _SwapSheet extends StatelessWidget {
             expand: true,
             onPressed: () => Navigator.pop(context, const _SwapChoice.searchAll()),
           ),
-          if (routineExercise) ...[
+          if (routineExercise && !inBuilder) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
               tr('When you finish, you choose whether the routine keeps the new exercise.'),
@@ -160,11 +169,13 @@ class _SwapSheet extends StatelessWidget {
 }
 
 /// One exercise to switch to: its picture, name and equipment, a 56 dp
-/// row. One already in the workout shows, greyed, and can't be picked.
+/// row. One already in the workout (the routine, [inBuilder]) shows,
+/// greyed, and can't be picked.
 class _OptionRow extends StatelessWidget {
-  const _OptionRow({required this.exercise, required this.inWorkout});
+  const _OptionRow({required this.exercise, required this.inWorkout, required this.inBuilder});
   final Exercise exercise;
   final bool inWorkout;
+  final bool inBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +196,7 @@ class _OptionRow extends StatelessWidget {
             style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
           ),
           subtitle: Text(
-            inWorkout ? tr('In this workout') : '${exercise.displayEquipment} · ${exercise.displayMuscle}',
+            inWorkout ? (inBuilder ? tr('In this routine') : tr('In this workout')) : '${exercise.displayEquipment} · ${exercise.displayMuscle}',
             style: TextStyle(color: p.textSecondary, fontSize: 13),
           ),
           trailing: inWorkout ? null : Icon(Icons.chevron_right_rounded, color: p.textSecondary),

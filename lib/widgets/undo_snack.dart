@@ -8,7 +8,8 @@ const kUndoDuration = Duration(seconds: 5);
 
 /// Says what was just removed, with Undo (owner feedback, UX round 1: "there
 /// should be an undo for removing anything"). The one way the app offers an
-/// Undo after a removal, so every screen's reads and behaves the same:
+/// Undo after a removal, or a move (a routine filed in another folder), so
+/// every screen's reads and behaves the same:
 ///
 /// - it replaces whatever snackbar shows, on [messenger] (taken before the
 ///   caller's route pops, so it shows on the screen underneath);

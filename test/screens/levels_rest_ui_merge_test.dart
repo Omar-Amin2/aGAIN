@@ -41,7 +41,7 @@ void main() {
 
   /// A fresh install through onboarding as a Beginner (I'm new, 3 days, a
   /// full gym), then Start Full Body A: the 7-tap path's screens. [buzz]
-  /// false turns "Buzz me when rest is over" off on the plan page.
+  /// false turns "Alert when rest ends" off on the plan page.
   /// [beforeStart] sets up the phone first.
   Future<AppHarness> onboardBeginner(WidgetTester tester,
       {void Function(AppHarness app)? beforeStart,
@@ -54,7 +54,7 @@ void main() {
       "I'm new",
       '3',
       'Full gym',
-      if (!buzz) 'Buzz me when rest is over',
+      if (!buzz) 'Alert when rest ends',
       'Start Full Body A',
     ]) {
       final target = find.text(label);
@@ -332,6 +332,42 @@ void main() {
       expect(find.descendant(of: builderCard('Leg Press'), matching: find.text('45')), findsNWidgets(3));
       expect(inCard('Leg Press', 'Reps or a rep range for Leg Press'), findsOneWidget);
       expect(inCard('Leg Press', 'About the rep range for Leg Press'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets("a Beginner's reps sheet links to Advanced targets, and opens again with ranges", (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, prefs: {'training.level': 'beginner'}, size: const Size(390, 3200));
+      final routine = Routine(id: 'push', name: 'Push', createdAt: DateTime(2026));
+      await app.routines.save(routine, const [
+        RoutineExercise(id: 'b', routineId: 'push', exerciseId: 'seed-bench-press', targetSets: 3, targetReps: 10,
+            targetWeight: 40, orderInRoutine: 0),
+      ]);
+      await openBuilder(tester, routine);
+      await setWeight(tester, 'Barbell Bench Press', '45');
+
+      await tapInCard(tester, 'Barbell Bench Press', 'Set 1 reps');
+      expect(find.textContaining('Advanced targets'), findsOneWidget, reason: 'the line stays');
+      await tester.tap(find.bySemanticsLabel('Change rep ranges in Training settings'));
+      await tester.pumpAndSettle();
+      final screen = find.byType(TrainingSettingsScreen);
+      expect(screen, findsOneWidget);
+      expect(ModalRoute.of(tester.element(screen))!.settings.arguments, {'focus': Feature.builderAdvanced});
+      final tile = find.widgetWithText(SwitchListTile, Feature.builderAdvanced.title);
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      await backOrLeaveSettings(tester);
+
+      // Where it started, now with ranges, and the builder's edit kept.
+      expect(find.text('Rep range'), findsOneWidget);
+      expect(find.textContaining('Advanced targets'), findsNothing);
+      await tester.tap(find.text('8–12'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+      expect(find.descendant(of: builderCard('Barbell Bench Press'), matching: find.text('45')), findsNWidgets(3));
+      expect(find.descendant(of: builderCard('Barbell Bench Press'), matching: find.text('8–12')), findsWidgets);
       semantics.dispose();
     });
 

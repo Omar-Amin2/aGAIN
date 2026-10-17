@@ -138,6 +138,30 @@ void main() {
       expect(next.status, AccountStatus.needsReauth);
     });
 
+    test("the account's email and ways in are kept for it, a way linked later too", () async {
+      auth.addAccount(email: 'sam@work.com', password: 'secret123');
+      final c = await started();
+      expect(await c.signInWithEmail(email: 'sam@work.com', password: 'secret123'), isTrue);
+      expect(c.accountEmail, 'sam@work.com');
+      expect(c.accountProviders, {SignInProvider.password});
+      // Google linked to it later: the same uid, a new way in.
+      auth.accountFor('sam@work.com')!.providers.add(SignInProvider.google);
+      expect(await c.refreshUser(), isTrue);
+      expect(c.accountProviders, {SignInProvider.password, SignInProvider.google});
+      auth.expireSession();
+      await pumpEventQueue();
+
+      final next = await started();
+      expect(next.status, AccountStatus.needsReauth);
+      expect(next.accountEmail, 'sam@work.com');
+      expect(next.accountProviders, {SignInProvider.password, SignInProvider.google});
+      await next.forgetAccount();
+      expect(next.accountEmail, isNull);
+      expect(next.accountProviders, isEmpty);
+      expect(prefs.getString(AccountController.kAccountEmail), isNull);
+      expect(prefs.getString(AccountController.kAccountProviders), isNull);
+    });
+
     test('a sync refused for access checks the sign-in; offline changes nothing', () async {
       final c = await signedIn();
       auth.failNext(AuthErrorCode.network);

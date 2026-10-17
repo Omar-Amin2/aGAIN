@@ -6,6 +6,7 @@ import '../db/repositories/routine_repository.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
+import '../l10n/l10n.dart';
 
 /// The lifter's routines with their items, and the programs whose days some
 /// of them are. One store for both, since a program's days are routines: a
@@ -278,6 +279,10 @@ class RoutineStore extends ChangeNotifier {
   /// its folder says; `RoutineSection.group`).
   bool isOwn(Routine r) => r.programId == null || findProgram(r.programId) == null;
 
+  /// Whether [r] is a day of a program that ended: its ⋯ › Move to folder
+  /// files it, which takes it out of the program ([moveToFolder]).
+  bool isEndedDay(Routine r) => r.programId != null && findProgram(r.programId)?.isActive == false;
+
   /// The folders the lifter's own routines are filed in (not those only a
   /// program day names), as stored.
   Set<String> get folderNames => {
@@ -291,28 +296,52 @@ class RoutineStore extends ChangeNotifier {
       [for (final r in _routines) if (isOwn(r) && r.folder == folder) r];
 
   /// Files the lifter's own routines [ids] in [folder] (null: "My
-  /// routines"); program days among them are left alone. They go before
-  /// routine [before] when it is in that folder, else after the folder's
-  /// last routine (where they are already, for an empty one). The list
-  /// changes at once, as in [reorder]; if saving fails, it returns to what
-  /// was saved and the error is rethrown.
+  /// routines"); days of a running program among them are left alone, and
+  /// a day of an ended program leaves it to be filed ([isEndedDay], its ⋯
+  /// › Move to folder). They go before routine [before] when it is in that
+  /// folder, else after the folder's last routine (where they are already,
+  /// for an empty one). The list changes at once, as in [reorder]; if
+  /// saving fails, it returns to what was saved and the error is rethrown.
   Future<void> moveToFolder(Iterable<String> ids, String? folder, {String? before}) async {
     final moving = {
       for (final id in ids)
-        if (find(id) case final r? when isOwn(r)) id,
+        if (find(id) case final r? when isOwn(r) || isEndedDay(r)) id,
     };
     if (moving.isEmpty) return;
+    final leaving = {for (final id in moving) if (isEndedDay(find(id)!)) id};
     final order = orderAfterMove(_routines, moving,
         inTarget: (r) => isOwn(r) && r.folder == folder, before: before);
     final byId = {for (final r in _routines) r.id: r};
     final moved = [
       for (final id in order ?? [for (final r in _routines) r.id])
-        if (byId[id] case final r?) moving.contains(id) ? r.copyWith(folder: () => folder) : r,
+        if (byId[id] case final r?)
+          !moving.contains(id)
+              ? r
+              : leaving.contains(id)
+                  ? r.copyWith(folder: () => folder, programId: () => null, programDay: () => null)
+                  : r.copyWith(folder: () => folder),
     ];
     _routines = moved;
     notifyListeners();
     try {
-      await _repo.setFolder(moving, folder, order: order);
+      await _repo.setFolder(moving, folder, order: order, leaving: leaving);
+    } finally {
+      await load();
+    }
+  }
+
+  /// Puts days [moveToFolder] took out of an ended program back in it, at
+  /// their days and in their folders, with the list in [order] (Move to
+  /// folder's Undo). Those whose program is gone are left alone.
+  Future<void> rejoinPrograms(Map<String, ({String programId, int? day, String? folder})> days,
+      {List<String>? order}) async {
+    final known = {
+      for (final MapEntry(key: id, value: d) in days.entries)
+        if (find(id) != null && findProgram(d.programId) != null) id: d,
+    };
+    if (known.isEmpty) return;
+    try {
+      await _repo.rejoinPrograms(known, order: order);
     } finally {
       await load();
     }
@@ -343,14 +372,15 @@ class RoutineStore extends ChangeNotifier {
   }
 
   /// Saves a copy of [routine], with its exercises and targets, right
-  /// after it in the list, named "[routine] (copy)", in the same folder.
+  /// after it in the list, named "[routine] (copy)" (in the lifter's
+  /// language), in the same folder.
   /// The copy is the lifter's own even when [routine] is a program day (and
   /// then in no folder). Returns the copy.
   Future<Routine> duplicate(Routine routine, {DateTime? now}) async {
     const uuid = Uuid();
     final copy = Routine(
       id: uuid.v4(),
-      name: '${routine.name} (copy)',
+      name: tr('{0} (copy)', [routine.name]),
       createdAt: now ?? DateTime.now(),
       folder: routine.programId == null ? routine.folder : null,
     );

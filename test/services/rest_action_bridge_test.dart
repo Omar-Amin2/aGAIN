@@ -314,6 +314,18 @@ void main() {
       });
     });
 
+    test('+15 on a rest started by hand with the timer off moves the alarm and the countdown, as the app would',
+        () async {
+      await FakeClock(at).run(() async {
+        await withRest();
+        await (await SharedPreferences.getInstance()).setBool(RestStore.timersEnabledKey, false);
+        await fallback(tap(RestActionKind.plus15));
+        final later = end.add(const Duration(seconds: 15));
+        expect(os.pending[RestAlertService.endId], later);
+        expect(os.ongoing[RestAlertService.ongoingId]!.endsAt, later);
+      });
+    });
+
     test('+15 stops at the longest rest, and does nothing once the rest is over', () async {
       await FakeClock(at).run(() async {
         // Nearly the longest rest left already: only 5 s more.

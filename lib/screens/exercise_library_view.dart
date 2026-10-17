@@ -25,6 +25,7 @@ import '../widgets/custom_exercise_actions.dart';
 import '../widgets/favorite_button.dart';
 import '../widgets/glass.dart';
 import '../widgets/muscle_grid.dart';
+import '../widgets/undo_snack.dart';
 import 'exercise_detail_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -129,6 +130,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   bool get _filtered =>
       _muscle != null || _equipment != null || _favoritesOnly || _customOnly || _hiddenOnly;
   bool get _browsing => _query.isEmpty && !_filtered;
+
+  /// Back to the top of the list: a re-tap of the Routines tab on this page.
+  void scrollToTop() => scrollListToTop(context, _scroll);
 
   /// Changes what is listed, from the top.
   void _update(VoidCallback change) {
@@ -392,7 +396,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   /// "378 beginner-friendly · Show all 876" while the chip filters: how many
   /// it shows of the [total] the other filters and the search leave.
   Widget _beginnerLine(int shown, int total) => Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.xs, 0, 0),
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.cardInset, AppSpacing.xs, 0, 0),
         child: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -404,6 +408,14 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
           ],
         ),
       );
+
+  Future<void> _clearRecent() async {
+    final settings = context.read<SettingsController>();
+    final messenger = ScaffoldMessenger.of(context);
+    final before = settings.recentExercisesClearedAt;
+    await settings.clearRecentExercises();
+    showUndoSnack(messenger, tr('Recent cleared'), undo: () => settings.restoreRecentExercisesCleared(before));
+  }
 
   /// No search, no filter: Recent, the grid, then everything (the
   /// beginner-friendly exercises while that chip is on).
@@ -462,10 +474,11 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         SliverToBoxAdapter(
           child: SectionLabel(
             tr('Recent'),
-            trailing: AdaptiveTextButton(
-              label: tr('Clear'),
-              onPressed: () => context.read<SettingsController>().clearRecentExercises(),
-            ),
+            // Clear offers Undo (owner, UX round 1: "an undo for removing
+            // anything"). Not in the picker: there it sits right above the
+            // rows a thumb reaches for, and the snackbar would cover the
+            // pinned Add button.
+            trailing: widget.pickMode ? null : AdaptiveTextButton(label: tr('Clear'), onPressed: _clearRecent),
           ),
         ),
         _rows(recent, width),
@@ -519,13 +532,26 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   Widget _noMatch(LibraryStore store, FavoritesStore favorites, {int beginnerHidden = 0}) {
     final p = context.palette;
     final String message;
-    Widget? action;
+    final Widget action;
+    // What the search finds with no filter on.
+    var elsewhere = 0;
     if (beginnerHidden > 0) {
       message = tr('No beginner-friendly exercises match.');
       action = GlassButton(
         label: tr('Show all {0}', [beginnerHidden]),
         icon: Icons.filter_alt_off_rounded,
         onPressed: () => _update(() => _beginnerChoice = false),
+      );
+    } else if (_query.isNotEmpty && _filtered && (elsewhere = store.search(query: _query).length) > 0) {
+      // A filter left on (Chest, then "squat"): the beginner escape's "Show
+      // all N", not Create, which would make a second Back Squat. The app
+      // bar's New exercise still creates one. With a search typed nothing
+      // turns Beginner-friendly back on, so N is what the list then shows.
+      message = tr('No exercises match these filters.');
+      action = GlassButton(
+        label: tr('Show all {0}', [elsewhere]),
+        icon: Icons.filter_alt_off_rounded,
+        onPressed: _clearFilters,
       );
     } else if (_query.isNotEmpty) {
       message = tr('No exercises match.');
@@ -535,7 +561,13 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
       action = GlassButton(
           label: tr('Clear filters'), icon: Icons.filter_alt_off_rounded, onPressed: _clearFilters);
     } else if (_favoritesOnly && favorites.length == 0) {
-      message = tr('No favorites yet. Tap ☆ on an exercise to keep it here.');
+      // The picker's rows have no ☆ (only ⓘ and a checkbox): its star is on
+      // the exercise's page.
+      message = widget.pickMode
+          ? tr('No favorites yet. Open an exercise with ⓘ and tap its ☆ to keep it here.')
+          : tr('No favorites yet. Tap ☆ on an exercise to keep it here.');
+      action = GlassButton(
+          label: tr('Clear filters'), icon: Icons.filter_alt_off_rounded, onPressed: _clearFilters);
     } else if (_customOnly && _muscle == null && _equipment == null && !_favoritesOnly) {
       message = tr('You haven\'t made any exercises yet.');
       action = GlassButton(label: tr('New exercise'), icon: Icons.add_rounded, onPressed: createCustom);
@@ -549,7 +581,8 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
       child: Column(
         children: [
           Text(message, textAlign: TextAlign.center, style: TextStyle(color: p.textSecondary)),
-          if (action != null) ...[const SizedBox(height: AppSpacing.md), action],
+          const SizedBox(height: AppSpacing.md),
+          action,
         ],
       ),
     );
@@ -906,7 +939,7 @@ class _ExerciseRow extends StatelessWidget {
       child: GlassPanel(
         radius: AppRadii.md,
         strong: selected,
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpacing.md, AppSpacing.sm, AppSpacing.xs, AppSpacing.sm),
         onTap: onTap,
         checked: pickMode && !added ? selected : null,

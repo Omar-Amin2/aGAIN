@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/experience_level.dart';
 import '../../services/prefill_policy.dart';
+import '../../services/rest_permission_flow.dart' show kRestAlertsTitle;
 import '../../state/active_session_controller.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
@@ -96,7 +97,7 @@ class _WorkoutSettings extends StatelessWidget {
             },
           ),
           const SizedBox(height: AppSpacing.md),
-          toggle(tr('Alert when rest ends'), tr('Even with the phone locked'), settings.restAlerts,
+          toggle(tr(kRestAlertsTitle), tr('Even with the phone locked'), settings.restAlerts,
               settings.setRestAlerts),
           toggle(tr('Draw the plates on the bar'), tr('On barbell lifts; off shows them as one line'),
               settings.platesExpanded, settings.setPlatesExpanded),

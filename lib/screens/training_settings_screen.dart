@@ -28,12 +28,16 @@ import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/effort_picker.dart' show showEffortGuide;
 import '../widgets/pro_gate.dart';
+import '../widgets/program_sheets.dart' show startPlan;
 import '../widgets/rename_sheet.dart';
+import '../widgets/undo_snack.dart';
 import '../widgets/glass.dart';
 import '../widgets/level_up_card.dart';
 import '../l10n/l10n.dart';
 import 'pro_screen.dart';
+import 'trends_screen.dart' show showGoalForm;
 import '../config/pro_features.dart';
 
 /// Opens Training settings (`'/settings/training'`), scrolled to [focus]'s
@@ -57,6 +61,12 @@ Future<bool> confirmLevelSwitch(BuildContext context, ExperienceLevel to) async 
   final settings = context.read<SettingsController>();
   final from = training.effectiveLevel;
   if (to == from) return false;
+  // Taken now: the summary's level-up card can be gone by the time an
+  // install fails.
+  final messenger = ScaffoldMessenger.of(context);
+  final nav = Navigator.of(context);
+  // A screen reader's snackbar with an action waits for it (undo_snack).
+  final reader = MediaQuery.accessibleNavigationOf(context);
   final change = LevelChange.between(from, to,
       overrides: training.overrides,
       effortPicked: settings.effortScalePicked,
@@ -89,8 +99,24 @@ Future<bool> confirmLevelSwitch(BuildContext context, ExperienceLevel to) async 
     showSnack(context, tr('You\'re on {0} now, with {1} in your routines.', [to.label, program.name]));
   } catch (e) {
     debugPrint('${program.id} not started: $e');
-    if (!context.mounted) return true;
-    showSnack(context, tr('You\'re on {0} now. {1} couldn\'t be set up; try again from Settings › Training.', [to.label, program.name]));
+    // Training can't offer it again: the level is already this one, so the
+    // switch sheet (the only offer) won't open. Try again is that plan's own
+    // preview and install (startPlan), which says how it went.
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('You\'re on {0} now. {1} couldn\'t be set up. Or add it from Routines › Create › Starter plan.',
+            [to.label, program.name])),
+        duration: const Duration(seconds: 10),
+        persist: reader,
+        action: SnackBarAction(
+          label: tr('Try again'),
+          onPressed: () {
+            final at = context.mounted ? context : nav.context;
+            if (at.mounted) unawaited(startPlan(at, program));
+          },
+        ),
+      ));
   }
   return true;
 }
@@ -339,7 +365,11 @@ class _TrainingBodyState extends State<_TrainingBody> {
     final ok = await confirmDialog(
       context,
       title: tr('Reset to {0} defaults?', [level.label]),
-      message: tr('{0} back to what {1} shows. Routines and history don\'t change.', [count == 1 ? 'Your 1 custom setting goes' : 'Your $count custom settings go', level.label]),
+      // Whole sentences for 1 and n, as [LevelChange.keptLine]: a count
+      // phrase passed in as {0} stays English in Arabic.
+      message: count == 1
+          ? tr('Your 1 custom setting goes back to what {0} shows. Routines and history don\'t change.', [level.label])
+          : tr('Your {0} custom settings go back to what {1} shows. Routines and history don\'t change.', [count, level.label]),
       confirmLabel: tr('Reset'),
       destructive: false,
     );
@@ -439,9 +469,11 @@ class _TrainingBodyState extends State<_TrainingBody> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset),
             child: Text(
-              custom == 0
-                  ? tr('Everything follows {0}.', [level.label])
-                  : tr('{0}: they stay when you switch level.', [custom == 1 ? '1 custom setting' : '$custom custom settings']),
+              switch (custom) {
+                0 => tr('Everything follows {0}.', [level.label]),
+                1 => tr('1 custom setting: it stays when you switch level.'),
+                final n => tr('{0} custom settings: they stay when you switch level.', [n]),
+              },
               style: context.secondaryText,
             ),
           ),
@@ -451,7 +483,7 @@ class _TrainingBodyState extends State<_TrainingBody> {
   }
 }
 
-/// Days a week, equipment, the gym's weight steps and how sets are rated.
+/// How sets are rated, days a week, equipment and the gym's weight steps.
 class _HowYouTrain extends StatelessWidget {
   const _HowYouTrain();
 
@@ -481,10 +513,48 @@ class _HowYouTrain extends StatelessWidget {
     final caption = TextStyle(color: p.textTertiary, fontSize: 13);
     String daysLabel(int d) => tr('{0} a week', [plural(d, 'day')]);
     final ownGoal = goal != null && goal.targetValue.round() != days;
+    final scale = settings.effortScale;
     return GlassPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // How sets are rated comes first: its default is the level's, and
+          // it is what a new lifter most often comes to change. The scales
+          // are explained here, as in the workout's sheet, with the guide to
+          // the one picked (Help's), so "RPE | RIR | Feel" isn't left bare.
+          Text(tr('Rate each set'), style: heading),
+          Text(tr('RPE 6–10, reps in reserve, or Easy / Good / Hard.'), style: caption),
+          Text(
+            settings.effortScalePicked
+                ? tr('Your pick. {0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)])
+                : tr('{0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)]),
+            style: caption,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<EffortScale>(
+            values: const [EffortScale.rpe, EffortScale.rir, EffortScale.simple, EffortScale.off],
+            selected: scale,
+            labelOf: effortScaleLabel,
+            onChanged: settings.setEffortScale,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            scale == EffortScale.off ? tr('Sets aren\'t rated.') : '${tr('Rate sets {0}', [effortScaleWords(scale)])}.',
+            style: context.secondaryText,
+          ),
+          if (scale != EffortScale.off)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AdaptiveTextButton(
+                label: switch (scale) {
+                  EffortScale.rir => tr('RIR guide'),
+                  EffortScale.simple => tr('Effort guide'),
+                  _ => tr('RPE guide'),
+                },
+                onPressed: () => showEffortGuide(context, scale),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.lg),
           // The slider below says both to a screen reader.
           ExcludeSemantics(
             child: Row(
@@ -497,10 +567,20 @@ class _HowYouTrain extends StatelessWidget {
           ),
           Text(
             ownGoal
-                ? tr('For the plans that fit. Your weekly goal of {0} is your own: change it in Trends.', [plural(goal.targetValue.round(), 'workout')])
+                ? tr('For the plans that fit. Your weekly goal of {0} is your own.', [plural(goal.targetValue.round(), 'workout')])
                 : tr('For your weekly goal and the plans that fit it.'),
             style: caption,
           ),
+          // Trends' own goal form, here: a link to the Trends tab can't
+          // switch tabs from a pushed page.
+          if (ownGoal)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AdaptiveTextButton(
+                label: tr('Edit weekly goal'),
+                onPressed: () => showGoalForm(context, goal: goal),
+              ),
+            ),
           // One node: "Days a week, 4 days a week". The values are given
           // here because CupertinoSlider (iOS) ignores the label and
           // semanticFormatterCallback and reads a percentage; a value set
@@ -532,20 +612,47 @@ class _HowYouTrain extends StatelessWidget {
           ],
           Text(tr('Equipment'), style: heading),
           Text(tr('Picks the plans and swaps that fit what you train with.'), style: caption),
+          // With gyms, what follows is the gym in use's: a switch above
+          // changes it, so the rows say whose they are.
+          if (training.gyms.where((g) => g.id == training.activeGymId).firstOrNull case final gym?)
+            Text(tr('{0}\'s equipment and steps.', [gym.name]), style: caption),
           const SizedBox(height: AppSpacing.sm),
-          GlassSegmented<EquipmentAccess>(
-            values: EquipmentAccess.values,
-            selected: training.equipment,
-            labelOf: (e) => switch (e) {
-              EquipmentAccess.gym => tr('Gym'),
-              EquipmentAccess.dumbbells => tr('Dumbbells'),
-              EquipmentAccess.none => tr('None'),
-            },
-            onChanged: training.setEquipment,
-          ),
+          // The starter plans' names for them ("Full gym", not "Gym" beside
+          // the gyms above). Three segments when the longest fits; chips
+          // that wrap when it doesn't (a small phone, large text, Arabic),
+          // so none is cut to "No equipm…".
+          LayoutBuilder(builder: (context, c) {
+            final style = DefaultTextStyle.of(context).style.copyWith(fontWeight: FontWeight.w600);
+            var widest = 0.0;
+            for (final e in EquipmentAccess.values) {
+              final label = TextPainter(
+                text: TextSpan(text: e.label, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                maxLines: 1,
+              )..layout();
+              widest = math.max(widest, label.width);
+              label.dispose();
+            }
+            if (widest + AppSpacing.md <= (c.maxWidth - 8) / EquipmentAccess.values.length) {
+              return GlassSegmented<EquipmentAccess>(
+                values: EquipmentAccess.values,
+                selected: training.equipment,
+                labelOf: (e) => e.label,
+                onChanged: training.setEquipment,
+              );
+            }
+            return Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                for (final e in EquipmentAccess.values)
+                  GlassChip(label: e.label, selected: e == training.equipment, onTap: () => training.setEquipment(e)),
+              ],
+            );
+          }),
           const SizedBox(height: AppSpacing.lg),
           Text(tr('Weight steps'), style: heading),
-          Text(tr('How far a suggested weight moves.'), style: caption),
+          Text(tr('How far a suggested weight moves, and the workout\'s − and +.'), style: caption),
           const SizedBox(height: AppSpacing.sm),
           if (unit == WeightUnit.kg) ...[
             _StepRow(
@@ -562,8 +669,11 @@ class _HowYouTrain extends StatelessWidget {
               onChanged: training.setMachineStepKg,
             ),
           ] else
+            // Fixed in pounds, as §4.4's lb column has no choice (P5 p5a1);
+            // switching the whole app to kilograms for a step is advice
+            // nobody takes.
             Text(
-              tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb. Switch Settings to kilograms to change them.'),
+              tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb.'),
               style: context.secondaryText,
             ),
           // Beginners always get suggestions; for the other levels a
@@ -589,21 +699,6 @@ class _HowYouTrain extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.lg),
-          Text(tr('Rate each set'), style: heading),
-          Text(
-            settings.effortScalePicked
-                ? tr('Your pick. {0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)])
-                : tr('{0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)]),
-            style: caption,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          GlassSegmented<EffortScale>(
-            values: const [EffortScale.rpe, EffortScale.rir, EffortScale.simple, EffortScale.off],
-            selected: settings.effortScale,
-            labelOf: effortScaleLabel,
-            onChanged: settings.setEffortScale,
-          ),
         ],
       ),
     );
@@ -821,7 +916,10 @@ class _LevelSwitchSheetState extends State<LevelSwitchSheet> {
 }
 
 /// Settings' entry to Training settings: "Training", with the level and how
-/// many settings the lifter changed ("Intermediate · 2 custom").
+/// many settings the lifter changed ("Intermediate · 2 custom"), then how
+/// sets are rated ("Sets rated in RPE"). "Rate each set" lives only in
+/// Training (UX round 2), so the entry says so where it can be seen, not
+/// only in a screen reader's hint.
 class TrainingSettingsEntry extends StatelessWidget {
   const TrainingSettingsEntry({super.key});
 
@@ -831,13 +929,20 @@ class TrainingSettingsEntry extends StatelessWidget {
     final level = context.select<TrainingProfile, ExperienceLevel>((t) => t.effectiveLevel);
     final flags = context.select<TrainingProfile, int>((t) => t.overrides.length);
     final picked = context.select<SettingsController, bool>((s) => s.effortScalePicked);
+    final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final custom = flags + (picked ? 1 : 0);
     final value = custom == 0 ? level.label : tr('{0} · {1} custom', [level.label, custom]);
+    final rating = switch (scale) {
+      EffortScale.rpe => tr('Sets rated in RPE'),
+      EffortScale.rir => tr('Sets rated in reps in reserve'),
+      EffortScale.simple => tr('Sets rated Easy / Good / Hard'),
+      EffortScale.off => tr('Sets not rated'),
+    };
     return GlassPanel(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
       onTap: () => openTrainingSettings(context),
       child: Semantics(
-        label: tr('Training, {0}', [value]),
+        label: tr('Training, {0}, {1}', [value, rating]),
         hint: tr('Your level, how you rate each set and what it shows'),
         excludeSemantics: true,
         child: ConstrainedBox(
@@ -853,6 +958,7 @@ class TrainingSettingsEntry extends StatelessWidget {
                   children: [
                     Text(tr('Training'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                     Text(value, style: context.secondaryText),
+                    Text(rating, style: context.secondaryText),
                   ],
                 ),
               ),
@@ -866,10 +972,11 @@ class TrainingSettingsEntry extends StatelessWidget {
 }
 
 /// Settings › Training › Gyms (Pro's gym profiles): one chip per gym, the
-/// one in use selected. Another gym's chip switches to it; the selected
-/// one renames it or forgets another; "Add a gym" keeps one more. Without
-/// Pro, all but the one in use open Pro. Today's equipment and steps belong
-/// to the gym in use.
+/// one in use selected. Another gym's chip switches to it in one tap
+/// (roadmap §5.1); "Manage gyms" (and the selected chip) renames or
+/// forgets any of them; "Add a gym" keeps one more. Without Pro, all but
+/// the one in use open Pro. Today's equipment and steps belong to the gym
+/// in use, and the Equipment caption says whose they are.
 class _GymsRow extends StatelessWidget {
   const _GymsRow();
 
@@ -901,20 +1008,43 @@ class _GymsRow extends StatelessWidget {
     );
   }
 
-  Future<void> _edit(BuildContext context, GymProfile gym, List<GymProfile> all) async {
+  /// "Manage gyms": every gym, the one in use marked, then what to do with
+  /// the one picked (rename it, or forget it unless it is in use). Its
+  /// menu acts on the gym it opened from, not on others from the selected
+  /// chip. Each chooser closes before anything acts, so Forget's Undo
+  /// shows on this screen. Not Pro's: gyms stay readable after Pro ends
+  /// (money.md §1.2).
+  Future<void> _manage(BuildContext context) async {
     final training = context.read<TrainingProfile>();
-    final choice = await showAdaptiveChooser<String>(
+    final messenger = ScaffoldMessenger.of(context);
+    final all = training.gyms;
+    final active = training.activeGymId;
+    final id = await showAdaptiveChooser<String>(
+      context,
+      title: tr('Gyms'),
+      options: [
+        for (final g in all)
+          ChooserOption(
+            value: g.id,
+            label: g.name,
+            icon: Icons.fitness_center_rounded,
+            detail: g.id == active ? tr('In use') : null,
+          ),
+      ],
+    );
+    if (id == null || !context.mounted) return;
+    final gym = all.firstWhere((g) => g.id == id);
+    final action = await showAdaptiveChooser<String>(
       context,
       title: gym.name,
       options: [
-        ChooserOption(value: '', label: tr('Rename'), icon: Icons.edit_outlined),
-        for (final g in all)
-          if (g.id != gym.id)
-            ChooserOption(value: g.id, label: tr('Forget {0}', [g.name]), icon: Icons.delete_outline_rounded),
+        ChooserOption(value: 'rename', label: tr('Rename {0}', [gym.name]), icon: Icons.edit_outlined),
+        if (id != active)
+          ChooserOption(value: 'forget', label: tr('Forget {0}', [gym.name]), icon: Icons.delete_outline_rounded),
       ],
     );
-    if (choice == null || !context.mounted) return;
-    if (choice.isEmpty) {
+    if (action == null || !context.mounted) return;
+    if (action == 'rename') {
       await showRenameSheet(
         context,
         title: tr('Rename gym'),
@@ -924,9 +1054,13 @@ class _GymsRow extends StatelessWidget {
         problem: (raw) => _problem(raw, all, except: gym.id),
         save: (name) => training.renameGym(gym.id, name),
       );
-    } else {
-      await training.removeGym(choice);
+      return;
     }
+    // Undo, not a confirm (owner, UX round 1: "an undo for removing
+    // anything"), and it puts back exactly what went: the whole list in
+    // its order and the gym in use.
+    await training.removeGym(id);
+    showUndoSnack(messenger, tr('Deleted "{0}".', [gym.name]), undo: () => training.restoreGyms(all, active));
   }
 
   @override
@@ -961,13 +1095,14 @@ class _GymsRow extends StatelessWidget {
                   label: g.name,
                   selected: g.id == active,
                   onTap: g.id == active
-                      ? () => _edit(context, g, gyms)
+                      ? () => _manage(context)
                       : isPro
                           ? () => training.switchGym(g.id)
                           : () => ProScreen.push(context, feature: ProFeature.gymProfiles),
                 ),
             if (gyms.length < GymProfile.max)
               GlassChip.action(label: tr('Add a gym'), onTap: () => _add(context)),
+            if (gyms.isNotEmpty) GlassChip.action(label: tr('Manage gyms'), onTap: () => _manage(context)),
           ],
         ),
       ],

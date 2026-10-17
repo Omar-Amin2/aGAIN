@@ -5,17 +5,22 @@
 // Firebase.
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/sync_widgets.dart';
 
 import '../support/harness.dart';
@@ -156,6 +161,91 @@ void main() {
     expect(await app.syncEngine.boundAccount(), isNull);
   });
 
+  testWidgets('signing out says a subscription stays with the account', (tester) async {
+    final app = await pumpApp(tester);
+    await signIn(tester, app);
+    app.billing.grantSubscription(endsAt: clock.now().add(const Duration(days: 30)));
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    expect(app.pro.source, ProSource.subscription);
+    await openAccount(tester);
+    await tapVisible(tester, find.widgetWithText(GlassButton, 'Sign out'));
+    expect(find.textContaining('Your Pro subscription stays with your account'), findsOneWidget);
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Signed out. Your workouts are still on this phone. Sign in again to get Pro back.'),
+        findsOneWidget);
+    expect(app.pro.isPro, isFalse, reason: 'it went with the account (money.md §2.5)');
+  });
+
+  testWidgets('a lifetime purchase stays on the phone, so signing out says nothing of Pro', (tester) async {
+    final app = await pumpApp(tester);
+    await signIn(tester, app);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    await openAccount(tester);
+    await tapVisible(tester, find.widgetWithText(GlassButton, 'Sign out'));
+    expect(find.textContaining('Your Pro subscription'), findsNothing);
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Signed out. Your workouts are still on this phone.'), findsOneWidget);
+  });
+
+  /// This phone made "Push", the account already has the same one: joining
+  /// leaves it twice.
+  Future<AppHarness> joinWithATwin(WidgetTester tester) async {
+    final app = await pumpApp(tester);
+    final other = await SyncPhone.open('B', remote: app.remote);
+    try {
+      await other.signIn(tester);
+      await other.saveRoutine('Push', id: 'push-b');
+      await drive(tester, other.sync.syncNow());
+      await SyncPhone.settle(tester);
+    } finally {
+      await other.close();
+    }
+    await tester.pump(const Duration(minutes: 1));
+    await app.routines.save(Routine(id: 'push-a', name: 'Push', createdAt: clock.now()), const [
+      RoutineExercise(
+        id: 'push-a-item-0',
+        routineId: 'push-a',
+        exerciseId: 'seed-bench-press',
+        targetSets: 3,
+        targetReps: 8,
+        targetWeight: 60,
+        orderInRoutine: 0,
+      ),
+    ]);
+    await signIn(tester, app);
+    expect(find.text('A routine is here twice after joining your account. Remove the copy?'), findsOneWidget);
+    // The next snackbar anywhere replaces that one: the offer stays on Routines.
+    ScaffoldMessenger.of(tester.element(find.byType(GlassNavBar))).hideCurrentSnackBar();
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+    await tester.pumpAndSettle();
+    expect(find.text('A routine is here twice after joining your account.'), findsOneWidget);
+    return app;
+  }
+
+  testWidgets('a routine twice after joining: Routines offers to remove the copy, with Undo', (tester) async {
+    final app = await joinWithATwin(tester);
+    await tapVisible(tester, find.text('Remove copies'));
+    expect(find.text('Removed 1 duplicate routine. Their workouts are kept.'), findsOneWidget);
+    expect(find.text('A routine is here twice after joining your account.'), findsNothing);
+    expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(1));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(2));
+  });
+
+  testWidgets('a routine twice after joining: "Keep them" closes the offer for good', (tester) async {
+    final app = await joinWithATwin(tester);
+    await tapVisible(tester, find.text('Keep them'));
+    expect(find.text('A routine is here twice after joining your account.'), findsNothing);
+    expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(2));
+    expect(app.prefs.getBool(SyncController.kDuplicatesOffered), isNull);
+  });
+
   group("a phone holding another account's workouts", () {
     testWidgets('asks first, and merges them into this account', (tester) async {
       final app = await pumpApp(tester, seed: _seedFinished);
@@ -291,5 +381,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.textContaining('changes waiting, will back up when online'), findsOneWidget);
+  });
+
+  testWidgets("a lost sign-in: Settings' hub says so at once, Home's icon after a day", (tester) async {
+    final app = await pumpApp(tester, seed: _seedFinished);
+    await signIn(tester, app);
+    app.auth.expireSession();
+    await tester.pumpAndSettle();
+    expect(app.sync.status, BackupStatus.needsSignIn);
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing, reason: 'not on Home at once');
+
+    // The hub's Account row, without opening the group.
+    await openSettings(tester);
+    expect(find.text('Sign in again to resume backup'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+    await leaveSettings(tester);
+
+    await tester.pump(const Duration(hours: 23));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+    await tester.pump(const Duration(hours: 1, minutes: 15));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Backup paused: sign in again'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.cloud_off_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountScreen), findsOneWidget);
+    expect(find.text('Sign in again to resume backup'), findsOneWidget);
+  });
+
+  testWidgets('"Not now" on the merge-or-erase choice: the hub says backup is paused, Home after a day',
+      (tester) async {
+    final app = await pumpApp(tester, seed: _seedFinished);
+    await app.syncEngine.attach('someone-else');
+    await signIn(tester, app);
+    await openAccount(tester);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing, reason: 'the lifter chose to wait');
+
+    const paused = "Backup paused: choose what happens to this phone's workouts";
+    await openSettings(tester);
+    expect(find.text(paused), findsOneWidget);
+    await leaveSettings(tester);
+    await tester.pump(const Duration(hours: 24, minutes: 15));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(paused), findsOneWidget);
+
+    // Merging ends it everywhere.
+    await tester.tap(find.byIcon(Icons.cloud_off_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Merge them into $syncEmail'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+    await openSettings(tester);
+    expect(find.text(paused), findsNothing);
   });
 }

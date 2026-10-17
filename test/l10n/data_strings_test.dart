@@ -18,6 +18,7 @@ void main() {
         for (final a in (q['answers']! as List).cast<Map<String, Object>>())
           if (q['kind'] != 'chips') ...[a['label']! as String, ?a['detail'] as String?],
       ],
+      kBeginnerRotationNote,
     ],
     'effort guide': [
       for (final r in rpeGuide) r['meaning']! as String,

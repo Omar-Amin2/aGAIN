@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -243,10 +245,12 @@ void main() {
         prefs: {'training.level': 'beginner'},
         items: [eightSquats, twoExercises.last],
         beforeStart: squatHistory);
-    expect(find.text('↑ 5 kg · Why?'), findsOneWidget, reason: 'the whole chip, "Why?" too');
+    // Beside "Not today", wider than "Undo" was (F233), it takes its two
+    // lines: the whole chip, "Why?" too.
+    expect(find.text('↑ 5 kg\nWhy?'), findsOneWidget, reason: 'the whole chip, "Why?" too');
     expectOnScreen(tester, find.text('Brace, sit down between your heels, then drive up.'), 'the cue');
     expect(rowsInView(tester), greaterThanOrEqualTo(5), reason: 'idle');
-    expectOnScreen(tester, find.text('Undo'), 'Undo');
+    expectOnScreen(tester, find.text('Not today'), 'Not today');
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
     expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'resting');
@@ -292,6 +296,153 @@ void main() {
     expect(find.text('Log set 1'), findsOneWidget);
     expect(find.text('Leg Press'), findsNWidgets(2), reason: 'the card and the dock');
     expectOnScreen(tester, find.bySemanticsLabel('Mark set 1 done').last, "Leg Press's first row");
+  });
+
+  /// Back Squat single side, right first, with [sets] sets (two lines each),
+  /// then Leg Press.
+  Future<SessionHarness> singleSideSquat(WidgetTester tester, {int sets = 5}) async {
+    phoneInsets(tester);
+    final s = await pumpSession(tester, size: small, items: [
+      testRoutineItems.single.copyWith(targetSets: sets),
+      twoExercises.last,
+    ]);
+    await s.app.library.setDetails('seed-back-squat', isUnilateral: true, weakerSide: Side.right);
+    await tester.pump();
+    return s;
+  }
+
+  ScrollPosition listPosition(WidgetTester tester) => tester
+      .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)))
+      .position;
+
+  /// The dock's Log, and the list's scroll to the next row run out (a rest
+  /// may be counting down, so nothing settles).
+  Future<void> logByDock(WidgetTester tester) async {
+    await tester.tap(find.byType(LogSetButton));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  testWidgets('360×640 with real insets: logging line after line of a single-side exercise, the list follows, '
+      'the current row above the dock, resting or not', (tester) async {
+    await singleSideSquat(tester);
+    var moved = false;
+    for (var set = 1; set <= 5; set++) {
+      for (final side in ['right', 'left']) {
+        expectOnScreen(tester, find.bySemanticsLabel('Mark set $set, $side side done').first, 'set $set, $side');
+        final before = listPosition(tester).pixels;
+        await logByDock(tester);
+        moved |= listPosition(tester).pixels != before;
+      }
+    }
+    expect(moved, isTrue, reason: 'ten lines and the note do not fit above the dock');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the list follows only a row gone under the dock: one above the view, or the list being dragged, '
+      'stays where it is', (tester) async {
+    final s = await singleSideSquat(tester);
+    final position = listPosition(tester);
+    // A finger on the list: set 2 goes under the dock as the rest starts.
+    await logByDock(tester);
+    final drag = await tester.startGesture(tester.getCenter(find.byType(ListView)));
+    for (var i = 0; i < 4; i++) {
+      await drag.moveBy(const Offset(0, -15));
+      await tester.pump();
+    }
+    final dragged = position.pixels;
+    expect(dragged, greaterThan(0));
+    await logByDock(tester);
+    expect(position.pixels, dragged, reason: 'the lifter is scrolling: left to them');
+    await drag.up();
+    await tester.pump(const Duration(seconds: 1));
+    s.rest.skip();
+
+    // The lifter looks at the leg press: the squat's rows are above the view.
+    for (var i = 0; i < 4; i++) {
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+    }
+    final scrolled = position.pixels;
+    await logByDock(tester);
+    await logByDock(tester);
+    expect(position.pixels, scrolled, reason: 'set 2 is above the view: left alone');
+    s.rest.skip();
+  });
+
+  testWidgets('with reduced motion it jumps, and a quick second tap on the ✓ that moved under the finger logs '
+      'nothing', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final s = await singleSideSquat(tester);
+    final squat = s.controller.exercises.first;
+    final position = listPosition(tester);
+    // Log by the dock until a line goes under it and the list jumps.
+    var logged = 0;
+    while (logged < 9) {
+      final before = position.pixels;
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      await tester.pump();
+      logged++;
+      if (position.pixels != before) break;
+    }
+    expect(logged, lessThan(9), reason: 'the list jumped');
+    expect(squat.sets, hasLength(logged));
+    final row = s.controller.currentRowOf(squat);
+    final tick = find.bySemanticsLabel(RegExp('^Mark set ${row.setNumber}, (left|right) side done\$')).first;
+    expectOnScreen(tester, tick, 'the current row, at once');
+    await tester.tap(tick, warnIfMissed: false);
+    await tester.pump();
+    expect(squat.sets, hasLength(logged), reason: 'the tap held a moment after the jump');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(tick);
+    await tester.pump();
+    expect(squat.sets, hasLength(logged + 1), reason: 'then a tap logs again');
+    s.rest.skip();
+  });
+
+  testWidgets('a tablet turned mid-workout keeps the exercise at the top of the view there, both ways; the keyboard '
+      'moves nothing', (tester) async {
+    const ids = [
+      'seed-back-squat',
+      'seed-leg-press',
+      'seed-bench-press',
+      'seed-lat-pulldown',
+      'seed-overhead-press',
+      'seed-bicep-curl',
+      'seed-seated-cable-row',
+      'seed-tricep-pushdown',
+    ];
+    final s = await pumpSession(tester, size: const Size(800, 1280), items: [
+      for (final (i, id) in ids.indexed)
+        testRoutineItems.single.copyWith(id: 'item-$i', exerciseId: id, targetSets: 3 + i % 3, orderInRoutine: i),
+    ]);
+    final press = find.byKey(GlobalObjectKey(s.controller.exercises[4]));
+    final position = listPosition(tester);
+    unawaited(Scrollable.ensureVisible(tester.element(press)));
+    await tester.pumpAndSettle();
+    void expectAtTop(String when) {
+      final top = tester.getTopLeft(press).dy - tester.getTopLeft(find.byType(ListView)).dy;
+      expect(top.abs(), lessThan(2), reason: 'Overhead Press at $top, $when');
+    }
+
+    expectAtTop('in portrait');
+    tester.view.physicalSize = const Size(1280, 800) * 3;
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byKey(GlobalObjectKey(s.controller.exercises[5]))).dy,
+        tester.getTopLeft(press).dy, reason: 'two columns now');
+    expectAtTop('turned to landscape');
+    tester.view.physicalSize = const Size(800, 1280) * 3;
+    await tester.pumpAndSettle();
+    expectAtTop('and back');
+
+    final before = position.pixels;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(position.pixels, before, reason: 'the width is the same: nothing anchored');
   });
 
   /// The session screen at [scale] text, over the app's own clamp.
@@ -346,7 +497,7 @@ void main() {
     expect(find.byKey(RestTimerBar.runningKey), findsNothing, reason: 'the other side comes straight after');
     await tester.tap(find.text('Log failure set, left side'));
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('RPE for failure set, left side: 8'));
+    await tester.tap(find.bySemanticsLabel('RPE for failure set, both sides: 8'));
     await tester.pump();
     expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(tester.getRect(find.byType(LogSetButton)).bottom, lessThanOrEqualTo(small.height));
@@ -390,7 +541,7 @@ void main() {
           ))
           .ignore();
       await tester.pumpAndSettle();
-      expect(find.text(level == ExperienceLevel.beginner ? 'Undo' : 'Use'), findsOneWidget);
+      expect(find.text(level == ExperienceLevel.beginner ? 'Not today' : 'Use'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'^Form tip: ')), findsWidgets);
       final list = tester.state<ScrollableState>(
           find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)));

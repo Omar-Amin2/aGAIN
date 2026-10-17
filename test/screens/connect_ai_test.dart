@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/data_settings.dart';
 import 'package:workout_tracker/services/cloud/mcp_pairing.dart';
 import 'package:workout_tracker/widgets/connect_ai_sheet.dart';
@@ -87,13 +88,38 @@ void main() {
     expect(calls.single.headers['authorization'], 'Bearer fake-id-token-${app.account.user!.uid}');
   });
 
-  testWidgets('with backup off it says so and offers no code', (tester) async {
+  testWidgets('with backup off it says why, offers no code, and turns backup on from the sheet', (tester) async {
     McpConnect.enabled = true;
-    await pumpApp(tester);
+    final app = await pumpApp(tester);
     showConnectAi(tester.element(find.byType(GlassNavBar)), pairing: McpPairing(client: MockClient((_) async => fail('no call')))).ignore();
     await tester.pumpAndSettle();
-    expect(find.textContaining('Turn on backup first'), findsOneWidget);
+    expect(find.textContaining('so backup has to be on'), findsOneWidget);
     expect(find.text('Get a code'), findsNothing);
+
+    // Back up & sync opens above the sheet; back from it, the steps show.
+    await tester.tap(find.text('Turn on backup'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountScreen), findsOneWidget);
+    await app.account.recordConsent(bodyData: false);
+    app.auth.addAccount(email: 'omar@example.com', password: 'secret123');
+    app.auth.signInAs('omar@example.com');
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountScreen), findsNothing);
+    expect(find.text(McpConnect.serverUrl), findsOneWidget);
+    expect(find.text('Get a code'), findsOneWidget);
+  });
+
+  testWidgets('after a lost sign-in the button signs in again', (tester) async {
+    McpConnect.enabled = true;
+    final app = await signedInWithBackup(tester);
+    app.auth.expireSession();
+    await tester.pumpAndSettle();
+    showConnectAi(tester.element(find.byType(GlassNavBar)), pairing: McpPairing(client: MockClient((_) async => fail('no call')))).ignore();
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in again'), findsOneWidget);
+    expect(find.text('Turn on backup'), findsNothing);
   });
 
   testWidgets("the server's refusals read as what to do", (tester) async {
@@ -106,16 +132,23 @@ void main() {
     }));
     showConnectAi(tester.element(find.byType(GlassNavBar)), pairing: pairing).ignore();
     await tester.pumpAndSettle();
-    for (final (code, said) in [
-      (403, 'Your backup is off. Turn it on in Settings › Backup, then try again.'),
-      (401, 'Sign in again in Settings › Backup, then try again.'),
-      (0, "Couldn't reach the server. Check your connection and try again."),
-      (500, "Couldn't get a code. Try again."),
+    for (final (code, said, opensBackup) in [
+      (403, "Your backup hasn't reached the server yet. Open Back up & sync, back up now, then try again.", true),
+      (401, 'Your sign-in has expired. Sign in again, then get a code.', true),
+      (0, "Couldn't reach the server. Check your connection and try again.", false),
+      (500, "Couldn't get a code. Try again.", false),
     ]) {
       status = code;
       await tester.tap(find.text('Get a code'));
       await tester.pumpAndSettle();
       expect(find.text(said), findsOneWidget, reason: '$code');
+      expect(find.text('Open Back up & sync'), opensBackup ? findsOneWidget : findsNothing, reason: '$code');
     }
+    status = 403;
+    await tester.tap(find.text('Get a code'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Back up & sync'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountScreen), findsOneWidget);
   });
 }

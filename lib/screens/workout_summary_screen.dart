@@ -340,9 +340,23 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
         setState(() => _targets = TargetsLineState.failed);
         return;
       }
-      // Those moved before stay moved, with their Undo.
+      // Those moved before stay moved, with their Undo. The line has no
+      // retry in this state, so the snackbar has it: a retry from here
+      // merges both batches (before = what moved), and Undo covers both.
       setState(() => _targets = TargetsLineState.updated);
-      showSnack(context, tr('Couldn\'t update the other targets. Please try again later.'));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(tr('Couldn\'t update the other targets.')),
+          duration: const Duration(seconds: 10),
+          persist: MediaQuery.accessibleNavigationOf(context),
+          action: SnackBarAction(
+            label: tr('Try again'),
+            onPressed: () {
+              if (mounted && _targets == TargetsLineState.updated) unawaited(_applyTargets(updates));
+            },
+          ),
+        ));
     }
   }
 
@@ -359,7 +373,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       if (!mounted) return;
       setState(() => _targets = TargetsLineState.undone);
       if (view != null) {
-        unawaited(SemanticsService.sendAnnouncement(view, tr('Targets back as they were'), TextDirection.ltr));
+        unawaited(SemanticsService.sendAnnouncement(view, tr('Targets back as they were'), Directionality.of(context)));
       }
     } catch (e) {
       debugPrint('Targets of ${routine.id} not put back: $e');
@@ -765,7 +779,7 @@ class _Records extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
             child: Semantics(
               label:
-                  tr('Personal record, {0}: {1}{2}', [library.find(r.exerciseId)?.displayName ?? 'Exercise', spokenRecord(r.hit, unit), r.others > 0 ? ', and ${plural(r.others, 'more record')}' : '']),
+                  tr('Personal record, {0}: {1}{2}', [library.find(r.exerciseId)?.displayName ?? tr('Exercise'), spokenRecord(r.hit, unit), r.others > 0 ? tr(', and {0}', [plural(r.others, 'more record')]) : '']),
               excludeSemantics: true,
               child: Row(
                 children: [
@@ -780,7 +794,7 @@ class _Records extends StatelessWidget {
                           style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          '${prRecordText(r.hit, unit)}${r.others > 0 ? ' · +${r.others} more' : ''}',
+                          '${prRecordText(r.hit, unit)}${r.others > 0 ? tr(' · +{0} more', [r.others]) : ''}',
                           style: TextStyle(
                             color: p.recordText,
                             fontWeight: FontWeight.w600,
@@ -874,8 +888,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       final next = p.nextSeconds;
       return [
         rest(p.defaultSeconds),
-        if (custom > 0) '$custom custom',
-        if (next != null) 'then ${rest(next)}',
+        if (custom > 0) tr('{0} custom', [custom]),
+        if (next != null) tr('then {0}', [rest(next)]),
       ].join(' · ');
     }
 
@@ -889,8 +903,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     String list(List<List<String>> groups) => groups.map((g) => g.map(name).join(' + ')).join('; ');
     final to = c.toSupersets ?? const [];
     final from = c.fromSupersets ?? const [];
-    final now = to.isEmpty ? tr('No supersets') : 'Supersets: ${list(to)}';
-    return tr('{0} (was {1})', [now, from.isEmpty ? 'none' : list(from)]);
+    final now = to.isEmpty ? tr('No supersets') : tr('Supersets: {0}', [list(to)]);
+    return tr('{0} (was {1})', [now, from.isEmpty ? tr('none') : list(from)]);
   }
 
   /// "Back Squat: 4 sets (was 3)". Words, not an arrow: the app's font
@@ -898,7 +912,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
   String _describe(RoutineChange c, String Function(String) name, WeightUnit unit) {
     final ex = name(c.exerciseId);
     String load(int reps, double kg) => '$reps × ${unit.format(kg)}';
-    String rest(int s) => s == 0 ? 'off' : formatDuration(s);
+    String rest(int s) => s == 0 ? tr('off') : formatDuration(s);
     return switch (c.kind) {
       RoutineChangeKind.added => () {
         final a = c.added!;
@@ -913,10 +927,11 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       RoutineChangeKind.superset => _describeSupersets(c, name),
       // A hold or a run planned by its time and distance (schema v6, once
       // the workout logs time): "5 km in 25:30", in the lifter's unit.
-      RoutineChangeKind.replace => tr('Replace {0} with {1}: {2}', [ex, name(c.replacedBy!), c.toReps == 0 && (c.toDurationSeconds != null || c.toDistanceM != null) ? [
-              if (c.toDistanceM case final m?) formatDistance(m, unit),
-              if (c.toDurationSeconds case final t?) formatDuration(t),
-            ].join(' in ') : load(c.toReps!, c.toWeightKg!)]),
+      RoutineChangeKind.replace => tr('Replace {0} with {1}: {2}', [ex, name(c.replacedBy!), c.toReps == 0 && (c.toDurationSeconds != null || c.toDistanceM != null) ? switch ((c.toDistanceM, c.toDurationSeconds)) {
+              (final m?, final t?) => tr('{0} in {1}', [formatDistance(m, unit), formatDuration(t)]),
+              (final m?, null) => formatDistance(m, unit),
+              (null, final t) => formatDuration(t!),
+            } : load(c.toReps!, c.toWeightKg!)]),
     };
   }
 
@@ -1086,27 +1101,12 @@ class _SaveAsRoutineCardState extends State<_SaveAsRoutineCard> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final saved = _saved;
     return GlassPanel(
       radius: AppRadii.md,
       child: saved == null
           ? SaveAsRoutineForm(session: widget.session, onSaved: (r) => setState(() => _saved = r))
-          : Semantics(
-              liveRegion: true,
-              child: Row(
-                children: [
-                  Icon(Icons.check_circle_rounded, color: p.successText),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text(
-                      tr('Saved as routine “{0}”', [saved.name]),
-                      style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          : SavedAsRoutineLine(routine: saved),
     );
   }
 }

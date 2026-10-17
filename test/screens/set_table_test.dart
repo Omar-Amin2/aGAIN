@@ -10,6 +10,7 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/barbell.dart';
 import 'package:workout_tracker/widgets/glass.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
@@ -355,7 +356,7 @@ void main() {
 
     await tester.longPress(find.text('62.5 × 8 @8'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Best: 70 × 8 (1 Sep)'), findsOneWidget);
+    expect(find.text('Best: 70 × 8 (Sep 1)'), findsOneWidget);
     s.rest.skip();
   });
 
@@ -375,6 +376,15 @@ void main() {
     await tester.pump();
     expect(find.text('20 + 2×25 + 2×15 + 2×1.25'), findsOneWidget);
     expect(s.app.settings.platesExpanded, isTrue);
+  });
+
+  testWidgets("the bar is drawn in the exercise's own unit, as the plates line reads (F35)", (tester) async {
+    final s = await pumpSession(tester); // a kg app
+    await s.app.library.setUnitOverride('seed-back-squat', WeightUnit.lb);
+    await s.app.settings.setPlatesExpanded(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(BarbellLoadout), findsOneWidget);
+    expect(find.textContaining('lb a side on a 45 lb bar'), findsOneWidget, reason: 'lb plates on a 45 lb bar');
   });
 
   testWidgets('Undo in the dock takes back the last set and its rest; Log stays put',
@@ -427,8 +437,8 @@ void main() {
     expect(find.bySemanticsLabel('Undo set 1'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     expect(find.bySemanticsLabel('Undo set 1'), findsNothing, reason: 'the window has closed');
-    expect(find.text('Effort · set 2'), findsOneWidget,
-        reason: 'past the Undo window the effort row moves on to the next set (owner, 12 Oct)');
+    expect(find.text('Effort · set 1'), findsOneWidget,
+        reason: 'past the Undo window the effort row stays on the set just done while its rest runs (F25)');
 
     await tester.tap(find.text('Log set 2'));
     await tester.pump();

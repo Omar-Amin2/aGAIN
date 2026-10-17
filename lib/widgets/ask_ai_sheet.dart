@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../services/ai_routine_prompt.dart';
+import '../services/routine_share.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
@@ -59,13 +60,26 @@ class _AskAiSheetState extends State<_AskAiSheet> {
   }
 
   /// Closes this sheet with the answer, which [showAskAi] opens Add a
-  /// shared routine on.
+  /// shared routine on. An answer with no plan in it stays here, with the
+  /// steps on screen: the AI's first replies are usually its questions
+  /// (the prompt asks it to ask first).
   Future<void> _paste() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (!mounted) return;
     final text = data?.text ?? '';
     if (text.trim().isEmpty) {
       setState(() => _error = tr('Nothing to paste. Copy the AI\'s whole answer first.'));
+      return;
+    }
+    try {
+      // Only reading it: Add a shared routine reads it again to add it.
+      SharedRoutine.decodeAll(text);
+    } on RoutineShareException catch (e) {
+      setState(() => _error = e.noRoutine
+          ? tr('That\'s not the plan yet. Answer the AI\'s questions there. When it writes your routines in a code box, copy that whole answer.')
+          : e.tooNew
+              ? tr(e.message)
+              : tr('The AI\'s plan has a mistake the app can\'t read. Ask it to write the code again, as the prompt shows.'));
       return;
     }
     Navigator.pop(context, text);
@@ -112,7 +126,8 @@ class _AskAiSheetState extends State<_AskAiSheet> {
             const SizedBox(height: AppSpacing.lg),
             step(1, tr('Copy the prompt'), tr('It tells the AI how to write routines this app reads, and which exercises you have.')),
             step(2, tr('Paste it into your AI chat'), tr('Say what you want: your goal, days a week, equipment. It asks about anything missing.')),
-            step(3, tr('Copy its whole answer'), tr('Come back and paste it. You see every routine before anything is added.')),
+            step(3, tr('When it writes the plan, copy its whole answer'),
+                tr('Its first replies are usually questions. Come back with the one that has the routines; you see every routine before anything is added.')),
             GlassButton(
               label: _copied ? tr('Copy the prompt again') : tr('Copy the prompt'),
               icon: _copied ? Icons.check_rounded : Icons.copy_rounded,

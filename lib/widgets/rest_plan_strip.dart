@@ -23,7 +23,7 @@ String restText(int seconds) => seconds <= RestLimits.off ? tr('Off') : formatDu
 
 /// [restText] as a screen reader says it: "3 minutes", "1 minute 30
 /// seconds", "off".
-String spokenRest(int seconds) => seconds <= RestLimits.off ? 'off' : spokenDuration(seconds);
+String spokenRest(int seconds) => seconds <= RestLimits.off ? tr('off') : spokenDuration(seconds);
 
 /// The quick picks next to a rest stepper: Off, then [RestLimits.presets]
 /// (Off / 1:00 / 1:30 / 2:00 / 3:00 / 5:00).
@@ -33,8 +33,10 @@ const restPresets = [RestLimits.off, ...RestLimits.presets];
 /// "Rest 2:00 · 2 custom" or "Rest off" (roadmap §3.8, hevy-reference H9).
 /// [short] leaves "Rest" out, for large text: "2:00 · 2 custom".
 String restSummary(RestPlan plan, int sets, {bool short = false}) {
-  final value = plan.defaultSeconds <= RestLimits.off ? (short ? tr('Off') : 'off') : formatDuration(plan.defaultSeconds);
-  final base = short ? value : tr('Rest {0}', [value]);
+  final off = plan.defaultSeconds <= RestLimits.off;
+  final value = off ? tr('Off') : formatDuration(plan.defaultSeconds);
+  // "Rest off" whole, so Arabic can word it (بدون راحة).
+  final base = short ? value : (off ? tr('Rest off') : tr('Rest {0}', [value]));
   final custom = plan.customCount(sets);
   return custom == 0 ? base : tr('{0} · {1} custom', [base, custom]);
 }
@@ -361,7 +363,7 @@ class RestPlanStrip extends StatelessWidget {
               label: switch (k) {
                 null => tr('Next'),
                 1 when sets <= 1 => tr('Every set'),
-                _ => 'after $k',
+                _ => tr('after {0}', [k]),
               },
               labelIcon: k == null ? Icons.arrow_forward_rounded : null,
               seconds: seconds,
@@ -431,8 +433,10 @@ class RestPick {
 /// The glass sheet a [RestBox] opens (roadmap §3.8): a stepper (Off below
 /// 0:15 when [allowOff]) and Done, the quick picks (one tap picks and
 /// closes), and, given [resetLabel] ("Same as set 1 (2:00)", "Use app
-/// setting"), a way back to what the box falls back to. Null when closed
-/// without a pick.
+/// setting"), a way back to what the box falls back to. Closed any other
+/// way (the X, a tap outside, a swipe, back), it keeps what the stepper
+/// shows, as the sheets it opens from apply their own stepper as it moves;
+/// null when the stepper ended where it started, so nothing is written.
 Future<RestPick?> showRestPicker(
   BuildContext context, {
   required String title,
@@ -440,17 +444,22 @@ Future<RestPick?> showRestPicker(
   String? subtitle,
   bool allowOff = true,
   String? resetLabel,
-}) {
-  return showGlassSheet<RestPick>(
+}) async {
+  final start = allowOff ? RestLimits.clamp(seconds) : seconds;
+  var stepped = start;
+  final pick = await showGlassSheet<RestPick>(
     context,
     builder: (ctx) => _RestPicker(
       title: title,
       subtitle: subtitle,
-      initial: seconds,
+      initial: start,
       allowOff: allowOff,
       resetLabel: resetLabel,
+      onStep: (v) => stepped = v,
     ),
   );
+  if (pick != null) return pick;
+  return stepped == start ? null : RestPick.seconds(stepped);
 }
 
 class _RestPicker extends StatefulWidget {
@@ -460,6 +469,7 @@ class _RestPicker extends StatefulWidget {
     required this.initial,
     required this.allowOff,
     required this.resetLabel,
+    required this.onStep,
   });
 
   final String title;
@@ -468,12 +478,15 @@ class _RestPicker extends StatefulWidget {
   final bool allowOff;
   final String? resetLabel;
 
+  /// The stepper moved: what closing without a pick keeps.
+  final ValueChanged<int> onStep;
+
   @override
   State<_RestPicker> createState() => _RestPickerState();
 }
 
 class _RestPickerState extends State<_RestPicker> {
-  late int _seconds = widget.allowOff ? RestLimits.clamp(widget.initial) : widget.initial;
+  late int _seconds = widget.initial;
 
   @override
   Widget build(BuildContext context) {
@@ -494,7 +507,10 @@ class _RestPickerState extends State<_RestPicker> {
               seconds: _seconds,
               size: 40,
               allowOff: widget.allowOff,
-              onChanged: (v) => setState(() => _seconds = v),
+              onChanged: (v) {
+                setState(() => _seconds = v);
+                widget.onStep(v);
+              },
             ),
           ),
           const SizedBox(height: AppSpacing.md),

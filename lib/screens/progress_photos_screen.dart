@@ -238,7 +238,7 @@ class _PhotoGrid extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const EdgeInsetsDirectional.fromSTEB(
                 AppSpacing.cardInset + AppSpacing.xs, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
             child: switch (headerAction) {
               null => Text(header, style: context.secondaryText),
@@ -607,16 +607,16 @@ class _PhotoViewer extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, 0),
+                padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, 0),
                 child: _DateRow(photo: photo, onChange: store.canSave ? () => _changeDate(context, photo) : null),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const EdgeInsetsDirectional.fromSTEB(
                     AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, AppSpacing.xs),
                 child: PhotoWeighInLine(photo: photo),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const EdgeInsetsDirectional.fromSTEB(
                     AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, AppSpacing.lg),
                 child: Row(
                   children: [
