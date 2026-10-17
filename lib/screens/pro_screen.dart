@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../config/legal_links.dart';
 import '../config/pricing.dart';
 import '../config/pro_features.dart';
 import '../services/billing/billing.dart';
@@ -17,6 +18,7 @@ import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/legal_link.dart';
 import '../widgets/pro_gate.dart';
 import 'free_promise_screen.dart';
 import '../l10n/l10n.dart';
@@ -37,7 +39,7 @@ class ProScreen extends StatefulWidget {
 
   static const routeName = '/pro';
 
-  /// Opens the store's subscription page; tests pass a fake.
+  /// Opens the store's subscription page and the legal pages; tests pass a fake.
   final Future<bool> Function(Uri url)? openUrl;
 
   static Route<void> route({ProFeature? feature}) => MaterialPageRoute<void>(
@@ -331,10 +333,11 @@ class _ProScreenState extends State<ProScreen> {
             _ErrorText(_messageFor(error, testStore: pro.isTestStore)),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            _finePrint(selected.plan),
+            _finePrint(selected),
             textAlign: TextAlign.center,
             style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
           ),
+          _legal(),
         ],
       ],
     );
@@ -382,6 +385,23 @@ class _ProScreenState extends State<ProScreen> {
     );
   }
 
+  /// The terms (with the EULA) and the privacy policy, right under the buy
+  /// button and its fine print: App Store guideline 3.1.2 and Play's
+  /// subscriptions policy want both a tap away from the purchase (a missing
+  /// EULA link got Masareefy's 1.0(6) rejected).
+  Widget _legal() {
+    final style = TextButton.styleFrom(minimumSize: const Size(48, 48));
+    Widget link(String label, Uri url) => TextButton(
+      style: style,
+      onPressed: () => openLegalPage(context, url, open: widget.openUrl),
+      child: Text(label),
+    );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [link(tr('Terms of use'), LegalLinks.terms), link(tr('Privacy policy'), LegalLinks.privacyPolicy)],
+    );
+  }
+
   static String _buyLabel(ProPlan plan) => switch (plan) {
     ProPlan.yearly => tr('Subscribe yearly'),
     ProPlan.monthly => tr('Subscribe monthly'),
@@ -389,7 +409,11 @@ class _ProScreenState extends State<ProScreen> {
     ProPlan.lifetime => tr('Buy lifetime'),
   };
 
-  String _finePrint(ProPlan plan) => switch (plan) {
+  String _finePrint(PlanOffer offer) => switch (offer.plan) {
+    // A day's margin covers the App Store, which wants a cancellation 24
+    // hours before the trial ends; Play takes one up to the end.
+    ProPlan.yearly || ProPlan.monthly when offer.freeTrialDays != null =>
+      tr('The first {0} days are free: cancel in {1} at least a day before they end and you pay nothing. After that it renews automatically until you cancel.', ['${offer.freeTrialDays}', _store]),
     ProPlan.yearly || ProPlan.monthly =>
       tr('Paid through {0}. It renews automatically until you cancel, and you can cancel anytime in {1}.', [_store, _store]),
     ProPlan.yearlyPrepaid =>
@@ -672,15 +696,26 @@ class _PlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // A store trial says what it costs after it (guideline 3.1.2, Play's
+    // free-trial rules): the price the card shows, from its first charge.
+    final trial = offer.freeTrialDays;
     final (String name, String per, String detail) = switch (offer.plan) {
       ProPlan.yearly => (
         tr('Yearly'),
         tr('/ year'),
-        offer.pricePerMonthString != null
+        trial != null
+            ? tr('{0} days free, then {1} a year. Cancel anytime.', ['$trial', offer.priceString])
+            : offer.pricePerMonthString != null
             ? tr('About {0} a month. Renews every year.', [offer.pricePerMonthString])
             : tr('Renews every year. Cancel anytime.'),
       ),
-      ProPlan.monthly => (tr('Monthly'), tr('/ month'), tr('Renews every month. Cancel anytime.')),
+      ProPlan.monthly => (
+        tr('Monthly'),
+        tr('/ month'),
+        trial != null
+            ? tr('{0} days free, then {1} a month. Cancel anytime.', ['$trial', offer.priceString])
+            : tr('Renews every month. Cancel anytime.'),
+      ),
       ProPlan.yearlyPrepaid => (tr('12 months, paid once'), '', tr('No auto-renew. Top up when it ends.')),
       ProPlan.lifetime => (
         tr('Lifetime'),

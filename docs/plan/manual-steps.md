@@ -159,62 +159,25 @@ exactly, and the prices must match `lib/config/pricing.dart`.
 - [ ] **Ship at least two Pro features first** (roadmap §5.3 item 4). Add them to
   `ProFeature.shipped` in `lib/config/pro_features.dart`. Until then a real store build
   sells nothing and offers no preview.
-- [ ] **Google Play Console** (needs the P7 Play account, final `applicationId` and
-  Play App Signing):
-  - subscription `pro` with base plans `monthly` (auto-renewing, 1 month), `yearly`
-    (auto-renewing, 1 year) and `yearly-prepaid` (prepaid, 1 year, available in Egypt and
-    India only);
-  - one-time product `pro_lifetime`, never consumed;
-  - set every price by hand per country from `pricing.dart`, never the auto-converted
-    defaults;
-  - turn on the grace period and account hold;
-  - add license testers;
-  - enrol in the 15% service-fee tier where it applies (money.md §1.5).
-- [ ] **App Store Connect** (needs the Apple Developer Program, roadmap §7 decision 8):
-  - subscription group "Pro" with `pro_monthly` and `pro_yearly`;
-  - non-consumable `pro_lifetime`;
-  - prices by hand;
-  - Billing Grace Period on;
-  - sandbox testers;
-  - the In-App Purchase capability on the Runner target in Xcode;
-  - the Small Business Program.
-- [ ] **RevenueCat project** (free up to $2.5K monthly tracked revenue):
-  - add the Android app (`com.againgym.app`) with a Play service-account JSON
-    that has the financial permissions;
-  - add the iOS app with an App Store Connect in-app purchase key;
-  - entitlement `pro`, attached to every product above;
-  - offering `default` with packages `$rc_monthly`, `$rc_annual` and `$rc_lifetime`;
-  - offering `prepaid_markets` with the same three plus a custom package `yearly_prepaid`,
-    shown in EG and IN through country targeting (check that targeting is in the free
-    plan);
-  - set restore behaviour to *Transfer to new App User ID* (money.md §2.5);
-  - list RevenueCat (a US processor) in the privacy policy and the Play Data safety form.
-- [ ] **API keys.** Use only the RevenueCat *public SDK* keys (`goog_…`, `appl_…`), never
-  the secret REST key. Pass them at build time and keep them out of git (CI secrets):
-  `flutter build appbundle --dart-define=REVENUECAT_ANDROID_KEY=goog_…` and
-  `flutter build ipa --dart-define=REVENUECAT_IOS_KEY=appl_…`.
-  Without a key the build quietly uses the test store, so check the Pro screen of a
-  release candidate: it must not say "Test store".
-- [ ] **Billing QA before charging** (roadmap §5.3 item 5). With Play license testers and
-  the App Store sandbox, try:
-  - every plan, and restore;
-  - Manage subscription;
-  - lifetime on a second device after restore;
-  - lifetime bought while a subscription renews (the app asks the user to cancel the
-    subscription);
-  - the grace period (payment-problem line) and account hold;
-  - a prepaid top-up;
-  - a pending purchase (carrier billing);
-  - a refund (Pro ends, no data is touched);
-  - airplane mode for a week with lifetime and with a subscription (Pro stays; the plans
-    say "Connect to the internet to see prices").
+- [ ] **The stores and RevenueCat: follow `docs/plan/store-setup.md`** (17 Oct). It replaces
+  the Play Console, App Store Connect, RevenueCat, API-key and billing-QA steps that were here,
+  written as a runbook for a browser-driving Claude session with the owner present: agreements,
+  products and ids, the yearly 7-day trial, prices from `pricing.dart`, grace periods, server
+  notifications, the public SDK keys in `config/billing.json` (kept out of git, passed with
+  `--dart-define-from-file`), the device QA list, and the Firebase deploys.
+- [ ] **List RevenueCat** (a US processor) in the Play Data safety form, and in the privacy
+  policy say it receives the account id when signed in (a random id otherwise), not "an
+  anonymous app user id".
+- [ ] **Check every release candidate's Pro screen:** without a key the build quietly uses
+  the test store, so it must not say "Test store" or "Pro isn't on sale yet".
 - [ ] **Terms and listing.**
   - Publish the free promise (`FreePromise` in `pro_features.dart`) on the store listing
     and in the terms, word for word.
-  - Add the lifetime clause ("every Pro feature that runs on your phone, now and later",
-    with an allowance for anything charged per use) and the shutdown clause (a final
-    update unlocks Pro offline).
-  - Get a lawyer to review both.
+  - The terms are drafted in `docs/legal/terms.md` (built to `docs/site/terms.html`, linked
+    by the Pro screen as `LegalLinks.terms`): the free promise, renewing and cancelling, the
+    preview, the lifetime clause (with an allowance for anything charged per use) and the
+    shutdown clause. Get a lawyer to review them, remove the draft line, rebuild
+    (`python3 tool/legal/build_pages.py`) and deploy hosting before Pro goes to review.
 - [ ] **Write down the lifetime fallback** (money.md §2.6): if RevenueCat is ever dropped,
   `in_app_purchase` restore can confirm `pro_lifetime` straight from the store, with no
   server.

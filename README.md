@@ -23,8 +23,10 @@ tests never start it: the harness uses fakes for the account and the store.
 - Pro billing: without a RevenueCat key the build uses a test store that charges nothing
   (and sells nothing in release builds). Real keys are public SDK keys passed at build
   time, never committed: `--dart-define=REVENUECAT_ANDROID_KEY=goog_…` /
-  `REVENUECAT_IOS_KEY=appl_…`. `--dart-define=BILLING_TEST_COUNTRY=EG` shows the
-  test store's Egyptian prices.
+  `REVENUECAT_IOS_KEY=appl_…`, or both at once from the git-ignored `config/billing.json`
+  (copy `config/billing.example.json`) with `--dart-define-from-file=config/billing.json`.
+  `docs/plan/store-setup.md` sets up the stores and RevenueCat.
+  `--dart-define=BILLING_TEST_COUNTRY=EG` shows the test store's Egyptian prices.
 - Security-rule tests (Firestore emulator; needs the Firebase CLI, Node 20+ and Java 21+):
   `npm --prefix tool/firestore_rules_test ci`, then
   `npm --prefix tool/firestore_rules_test run test:emulator`.

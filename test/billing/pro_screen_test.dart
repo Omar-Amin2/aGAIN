@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/config/legal_links.dart';
 import 'package:workout_tracker/config/pricing.dart';
 import 'package:workout_tracker/config/pro_features.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
@@ -27,22 +28,26 @@ class _Store extends FakeBilling {
   _Store({super.clock, this.real = false, super.purchasesEnabled}) : super(countryCode: 'EG');
   final bool real;
 
+  /// The store's free trial on the yearly plan for this customer.
+  int? yearlyTrialDays;
+
   @override
   bool get isTestStore => !real;
 
   @override
   Future<List<PlanOffer>> offerings() async {
     await super.offerings(); // keeps the offline and failure behaviour
-    return const [
+    return [
       PlanOffer(
         id: r'$rc_annual',
         plan: ProPlan.yearly,
         priceString: 'E£299.99',
         pricePerMonthString: 'E£25.00',
+        freeTrialDays: yearlyTrialDays,
       ),
-      PlanOffer(id: r'$rc_monthly', plan: ProPlan.monthly, priceString: 'E£39.99'),
-      PlanOffer(id: r'$rc_lifetime', plan: ProPlan.lifetime, priceString: 'E£2,999.99'),
-      PlanOffer(id: 'yearly_prepaid', plan: ProPlan.yearlyPrepaid, priceString: 'E£299.99'),
+      const PlanOffer(id: r'$rc_monthly', plan: ProPlan.monthly, priceString: 'E£39.99'),
+      const PlanOffer(id: r'$rc_lifetime', plan: ProPlan.lifetime, priceString: 'E£2,999.99'),
+      const PlanOffer(id: 'yearly_prepaid', plan: ProPlan.yearlyPrepaid, priceString: 'E£299.99'),
     ];
   }
 }
@@ -239,6 +244,43 @@ void main() {
     expect(restore, greaterThan(top(find.widgetWithText(PrimaryButton, 'Subscribe yearly'))));
     expect(restore, lessThan(top(find.text('Try Pro free for 14 days'))));
     expect(restore, lessThan(top(find.text(FreePromise.headline))));
+  });
+
+  // App Store guideline 3.1.2 and Play's subscriptions policy: each plan's
+  // length, price and renewal terms, and the terms and privacy policy a tap
+  // away from the purchase.
+  testWidgets('the plans show length, price and renewal, with the terms and privacy policy under the button', (tester) async {
+    await open(tester);
+    expect(find.text('/ year'), findsOneWidget);
+    expect(find.text('/ month'), findsOneWidget);
+    expect(find.textContaining('It renews automatically until you cancel'), findsOneWidget);
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    // Right under the buy button and its fine print, above Restore.
+    final terms = top(find.text('Terms of use'));
+    expect(terms, greaterThan(top(find.textContaining('It renews automatically until you cancel'))));
+    expect(terms, lessThan(top(find.text('Restore purchases'))));
+    expect(top(find.text('Privacy policy')), lessThan(top(find.text('Restore purchases'))));
+    await tapVisible(tester, find.text('Terms of use'));
+    await tapVisible(tester, find.text('Privacy policy'));
+    expect(opened, [LegalLinks.terms, LegalLinks.privacyPolicy]);
+    expect(LegalLinks.terms.toString(), 'https://againgym.web.app/terms');
+  });
+
+  // The owner's 7-day trial on the yearly plan (17 Oct), when the store
+  // gives it to this customer: the price after it, and how to pay nothing.
+  testWidgets("a store trial on Yearly says what it costs after, and how to cancel in time", (tester) async {
+    store.yearlyTrialDays = 7;
+    await open(tester);
+    expect(find.text('7 days free, then E£299.99 a year. Cancel anytime.'), findsOneWidget);
+    expect(find.textContaining('About E£25.00 a month'), findsNothing);
+    expect(
+      find.text('The first 7 days are free: cancel in Google Play at least a day before they end and you pay '
+          'nothing. After that it renews automatically until you cancel.'),
+      findsOneWidget,
+    );
+    expect(find.text('Renews every month. Cancel anytime.'), findsOneWidget, reason: 'no trial on Monthly');
+    await tapVisible(tester, find.text('Monthly'));
+    expect(find.textContaining('It renews automatically until you cancel, and you can cancel anytime'), findsOneWidget);
   });
 
   testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {

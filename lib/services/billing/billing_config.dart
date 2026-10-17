@@ -5,10 +5,13 @@ import '../../l10n/l10n.dart';
 
 /// Store and RevenueCat setup (money.md §2.2). The identifiers must match
 /// Play Console, App Store Connect and the RevenueCat dashboard exactly;
-/// `docs/plan/manual-steps.md` lists them.
+/// `docs/plan/store-setup.md` lists them.
 abstract final class BillingConfig {
   /// RevenueCat public SDK keys, passed at build time:
-  /// `flutter build appbundle --dart-define=REVENUECAT_ANDROID_KEY=goog_…`.
+  /// `flutter build appbundle --dart-define=REVENUECAT_ANDROID_KEY=goog_…`, or
+  /// from the git-ignored `config/billing.json` with
+  /// `--dart-define-from-file=config/billing.json` (shape in
+  /// `config/billing.example.json`; `docs/plan/store-setup.md`).
   /// Empty means no real store: the app uses the test store instead.
   static const androidKey = String.fromEnvironment('REVENUECAT_ANDROID_KEY');
   static const iosKey = String.fromEnvironment('REVENUECAT_IOS_KEY');

@@ -15,8 +15,11 @@ import 'package:intl/intl.dart';
 ///   [lifetimeNeverCheaperMonths] months, so there is no Founding lifetime
 ///   offer.
 /// - Revisit the regional tiers after 90 days of conversion data.
-/// - The Pro preview is free and needs no card; there is no store trial at
-///   launch (see `Entitlements.previewLength`).
+/// - The Pro preview is free and needs no card (see
+///   `Entitlements.previewLength`). The yearly plan also carries the
+///   stores' 7-day free trial for new subscribers (owner, 17 Oct; set in
+///   the stores, `docs/plan/store-setup.md`), shown only when the store
+///   says it applies (`PlanOffer.freeTrialDays`).
 enum ProPlan {
   monthly,
   yearly,

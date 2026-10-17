@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -84,6 +85,37 @@ void main() {
       expect(BillingConfig.iosKey, isEmpty);
       expect(BillingConfig.apiKeyFor(TargetPlatform.android), isNull);
       expect(BillingConfig.apiKeyFor(TargetPlatform.iOS), isNull);
+    });
+
+    // `--dart-define-from-file=config/billing.json` (store-setup.md): the
+    // example names every billing define, empty so a build from it is the
+    // test store, and the real file stays out of git.
+    test('the keys file: the example has every define, empty; the real one is git-ignored', () {
+      final example = jsonDecode(File('config/billing.example.json').readAsStringSync()) as Map;
+      expect(example, {'REVENUECAT_ANDROID_KEY': '', 'REVENUECAT_IOS_KEY': '', 'FOUNDERS_OPENS': ''});
+      expect(File('.gitignore').readAsLinesSync(), contains('/config/billing.json'));
+    });
+
+    test("the simulator's StoreKit file sells the App Store products at the US list prices", () {
+      final sk = jsonDecode(File('ios/Runner/Products.storekit').readAsStringSync()) as Map;
+      final group = (sk['subscriptionGroups'] as List).single as Map;
+      final prices = {
+        for (final p in [...sk['products'] as List, ...group['subscriptions'] as List])
+          (p as Map)['productID']: p['displayPrice'],
+      };
+      String usd(ProPlan plan) => Pricing.tierAPrices[plan]!.amount.toStringAsFixed(2);
+      expect(prices, {
+        BillingConfig.appStoreMonthly: usd(ProPlan.monthly),
+        BillingConfig.appStoreYearly: usd(ProPlan.yearly),
+        BillingConfig.appStoreLifetime: usd(ProPlan.lifetime),
+      });
+      expect(group['name'], 'Pro');
+      // The 7-day free trial on the yearly plan only (owner, 17 Oct).
+      final trials = {
+        for (final s in group['subscriptions'] as List)
+          (s as Map)['productID']: [for (final o in s['introductoryOffers'] as List) '${o['paymentMode']} ${o['subscriptionPeriod']}'],
+      };
+      expect(trials, {BillingConfig.appStoreYearly: ['free P1W'], BillingConfig.appStoreMonthly: <String>[]});
     });
 
     test('the Play package name matches the Android application id', () {

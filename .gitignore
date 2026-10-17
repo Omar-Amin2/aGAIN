@@ -56,3 +56,7 @@ ui-debug.log
 
 # Frames tool/demos/bundle_demos.py downloaded (the WebP it makes is in assets/demos/)
 /tool/demos/.cache/
+
+# RevenueCat's public SDK keys, for --dart-define-from-file=config/billing.json
+# (docs/plan/store-setup.md); config/billing.example.json shows its shape.
+/config/billing.json
