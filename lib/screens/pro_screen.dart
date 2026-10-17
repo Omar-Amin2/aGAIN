@@ -219,7 +219,7 @@ class _ProScreenState extends State<ProScreen> {
                 // Restore right under the plans, where "You already own
                 // this. Tap Restore purchases." points; a lifetime owner has
                 // nothing to buy, and finds it at the end.
-                if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro), _restore(pro), _legal()],
+                if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro), _restore(pro)],
                 if (!pro.hasPurchase) _previewSection(pro),
                 SectionLabel(tr(FreePromise.headline)),
                 const FreePromisePanel(),
@@ -337,6 +337,7 @@ class _ProScreenState extends State<ProScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
           ),
+          _legal(),
         ],
       ],
     );
@@ -384,9 +385,10 @@ class _ProScreenState extends State<ProScreen> {
     );
   }
 
-  /// The terms (with the EULA) and the privacy policy, by the plans: App
-  /// Store guideline 3.1.2 and Play's subscriptions policy want both a tap
-  /// away from the purchase.
+  /// The terms (with the EULA) and the privacy policy, right under the buy
+  /// button and its fine print: App Store guideline 3.1.2 and Play's
+  /// subscriptions policy want both a tap away from the purchase (a missing
+  /// EULA link got Masareefy's 1.0(6) rejected).
   Widget _legal() {
     final style = TextButton.styleFrom(minimumSize: const Size(48, 48));
     Widget link(String label, Uri url) => TextButton(

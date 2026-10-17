@@ -249,13 +249,17 @@ void main() {
   // App Store guideline 3.1.2 and Play's subscriptions policy: each plan's
   // length, price and renewal terms, and the terms and privacy policy a tap
   // away from the purchase.
-  testWidgets('the plans show length, price and renewal, with the terms and privacy policy', (tester) async {
+  testWidgets('the plans show length, price and renewal, with the terms and privacy policy under the button', (tester) async {
     await open(tester);
     expect(find.text('/ year'), findsOneWidget);
     expect(find.text('/ month'), findsOneWidget);
     expect(find.textContaining('It renews automatically until you cancel'), findsOneWidget);
     double top(Finder f) => tester.getTopLeft(f).dy;
-    expect(top(find.text('Terms of use')), lessThan(top(find.text(FreePromise.headline))));
+    // Right under the buy button and its fine print, above Restore.
+    final terms = top(find.text('Terms of use'));
+    expect(terms, greaterThan(top(find.textContaining('It renews automatically until you cancel'))));
+    expect(terms, lessThan(top(find.text('Restore purchases'))));
+    expect(top(find.text('Privacy policy')), lessThan(top(find.text('Restore purchases'))));
     await tapVisible(tester, find.text('Terms of use'));
     await tapVisible(tester, find.text('Privacy policy'));
     expect(opened, [LegalLinks.terms, LegalLinks.privacyPolicy]);
