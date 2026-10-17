@@ -471,12 +471,13 @@ class _SlowPlans extends SessionRepository {
 
   @override
   Future<Map<String, List<SetEntry>>> recentSetsFor(Set<String> exerciseIds,
-      {int maxSessions = 6, String? routineId}) async {
+      {int maxSessions = 6, String? routineId, Set<String> skipRoutines = const {}}) async {
     if (exerciseIds.length == 1 && exerciseIds.single == 'seed-back-squat') {
       held = true;
       await _gate;
       held = false;
     }
-    return super.recentSetsFor(exerciseIds, maxSessions: maxSessions, routineId: routineId);
+    return super.recentSetsFor(exerciseIds,
+        maxSessions: maxSessions, routineId: routineId, skipRoutines: skipRoutines);
   }
 }

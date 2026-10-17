@@ -9,6 +9,7 @@ import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
+import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -17,6 +18,8 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/services/progression_service.dart';
+import 'package:workout_tracker/services/session_planner.dart';
 import 'package:workout_tracker/services/training_max_raise.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/utils/units.dart';
@@ -111,6 +114,44 @@ void main() {
           }
         }
       }
+    });
+
+    test("after the deload, a W1 accessory goes on from W3, not from the deload's 2 sets", () async {
+      final db = await openTestDatabase(library: bundledLibrary);
+      final library = {for (final e in await ExerciseRepository(db.db).getAll()) e.id: e};
+      final store = RoutineStore(RoutineRepository(db.db), programs: ProgramRepository(db.db));
+      await store.load();
+      final installed = await ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {})
+          .install(ppl, WeightUnit.kg, trainingMaxes: {for (final id in ppl.trainingMaxLifts) id: 100});
+      Routine day(String name) => installed.days.singleWhere((r) => r.name == name);
+      final repo = SessionRepository(db.db);
+      const press = 'fedb-Incline_Dumbbell_Press';
+      final now = DateTime(2026, 10, 1, 18);
+      // [sets] × 12 at 30 kg: W3's top of the 8–12 range, then the deload's planned 2.
+      Future<void> did(String id, Routine routine, int daysAgo, int sets) async {
+        final date = now.subtract(Duration(days: daysAgo));
+        await repo.insertSession(WorkoutSession(id: id, date: date, durationSeconds: 3600, routineId: routine.id));
+        for (var n = 1; n <= sets; n++) {
+          await repo.insertSet(SetEntry(
+              id: '$id-$n', sessionId: id, exerciseId: press, actualReps: 12, actualWeight: 30, setNumber: n,
+              loggedAt: date.add(Duration(minutes: n))));
+        }
+        await repo.finishSession(id, 3600, date.add(const Duration(hours: 1)));
+      }
+
+      await did('w3', day('PPL W3 Push A'), 8, 3);
+      await did('deload', day('PPL Deload Push A'), 2, 2);
+      final deloadDays = SessionPlanner.deloadDaysIn(store);
+      expect(deloadDays, {for (final d in installed.days.skip(18)) d.id});
+      final w1 = store.itemsFor(day('PPL W1 Push A').id).singleWhere((i) => i.exerciseId == press);
+      final settings = ProgressionSettings.preset(ExperienceLevel.advanced);
+      final s = (await SessionPlanner.load(repo,
+              items: [w1], library: library, settings: settings, deloadDays: deloadDays, now: now))[w1.id]!
+          .suggestion;
+      expect(s.basis.first.sessionId, 'w3');
+      expect((s.action, s.reason.runtimeType, s.weightKg), (ProgressionAction.increase, TopOfRangeReason, 32.5));
+      final read = await SessionPlanner.load(repo, items: [w1], library: library, settings: settings, now: now);
+      expect(read[w1.id]!.suggestion.reason, isA<IncompleteReason>(), reason: 'what the deload read as before');
     });
   });
 

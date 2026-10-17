@@ -21,11 +21,13 @@ import '../models/feature.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
 import '../models/set_type.dart';
+import '../state/routine_store.dart';
 import '../state/training_profile.dart';
 import '../utils/units.dart';
 import 'prefill_policy.dart';
 import 'previous_performance.dart';
 import 'progression_service.dart';
+import 'training_max_raise.dart';
 
 /// A first workout finding its weight (§4.8): after each working set logged
 /// the next sets start at [weightKg]. A value the lifter sets by hand doesn't
@@ -193,25 +195,47 @@ abstract final class SessionPlanner {
   /// [plan] with the history read from [repo]: each exercise's last
   /// [ProgressionService.historySessions] finished workouts. Also what the
   /// summary's "Next time" list runs once the workout is saved.
+  ///
+  /// The workouts of [deloadDays] ([deloadDaysIn]) are no history for an
+  /// item on another day: a deload's fewer sets would read as a workout
+  /// left short, so after Hypertrophy PPL's deload each W1 accessory would
+  /// hold at "2 of 3 sets" instead of going on from W3. An item on a deload
+  /// day reads them all.
   static Future<Map<String, ExercisePlan>> load(
     SessionRepository repo, {
     required List<RoutineExercise> items,
     required Map<String, Exercise> library,
     required ProgressionSettings settings,
+    Set<String> deloadDays = const {},
     DateTime? now,
   }) async {
-    final ids = {for (final i in items) i.exerciseId};
-    final history = ids.isEmpty
-        ? const <String, List<SetEntry>>{}
-        : await repo.recentSetsFor(ids, maxSessions: ProgressionService.historySessions);
-    return plan(
-      items: items,
-      library: library,
-      history: history,
-      settings: settings,
-      now: now ?? clock.now(),
-    );
+    final at = now ?? clock.now();
+    Future<Map<String, ExercisePlan>> planned(List<RoutineExercise> items, Set<String> skip) async {
+      final ids = {for (final i in items) i.exerciseId};
+      final history = ids.isEmpty
+          ? const <String, List<SetEntry>>{}
+          : await repo.recentSetsFor(ids, maxSessions: ProgressionService.historySessions, skipRoutines: skip);
+      return plan(
+        items: items,
+        library: library,
+        history: history,
+        settings: settings,
+        now: at,
+      );
+    }
+
+    // Split by routine, so each routine's items are planned together.
+    final onDeload = [for (final i in items) if (deloadDays.contains(i.routineId)) i];
+    return {
+      ...await planned([for (final i in items) if (!deloadDays.contains(i.routineId)) i], deloadDays),
+      if (onDeload.isNotEmpty) ...await planned(onDeload, const {}),
+    };
   }
+
+  /// [load]'s `deloadDays`: every routine of [store] that is a deload day
+  /// ([TrainingMaxRaise.deloadDays]).
+  static Set<String> deloadDaysIn(RoutineStore store) =>
+      {for (final r in TrainingMaxRaise.deloadDays(store.routines, store.itemsFor)) r.id};
 
   /// `PrefillPolicy.seedFor`, with [plan]:
   /// - **Calibrating**, after a rating: every working set not logged nor

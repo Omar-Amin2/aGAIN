@@ -383,22 +383,29 @@ class SessionRepository {
 
   /// The sets of each exercise in [exerciseIds] from the [maxSessions] most
   /// recent finished, non-deleted workouts that include it: "last time"
-  /// for prefill. With [routineId], only workouts of that routine count.
-  /// Each list is newest workout first, and within a workout in the order
-  /// the sets were logged. Exercises with no such history are left out.
+  /// for prefill. With [routineId], only workouts of that routine count;
+  /// without it, none of [skipRoutines]' (a program's deload days,
+  /// `SessionPlanner.load`). Each list is newest workout first, and within
+  /// a workout in the order the sets were logged. Exercises with no such
+  /// history are left out.
   ///
   /// Reads only those workouts' rows of the exercise, through
   /// `idx_set_entries_exercise_logged`, so the cost doesn't grow with the
   /// length of the history.
   Future<Map<String, List<SetEntry>>> recentSetsFor(Set<String> exerciseIds,
-      {int maxSessions = 6, String? routineId}) async {
+      {int maxSessions = 6, String? routineId, Set<String> skipRoutines = const {}}) async {
     final result = <String, List<SetEntry>>{};
     if (maxSessions <= 0) return result;
+    final skip = routineId == null ? [...skipRoutines] : const <String>[];
     for (final exerciseId in exerciseIds) {
       final recent = [
         for (final r in await _db.rawQuery(
-          routineId == null ? recentSessionsSql : recentRoutineSessionsSql,
-          [exerciseId, ?routineId, maxSessions],
+          routineId != null
+              ? recentRoutineSessionsSql
+              : skip.isEmpty
+                  ? recentSessionsSql
+                  : recentSessionsSkippingSql(skip.length),
+          [exerciseId, ?routineId, ...skip, maxSessions],
         ))
           r['id'] as String,
       ];
@@ -428,6 +435,15 @@ class SessionRepository {
       'WHERE finished_at IS NOT NULL AND deleted_at IS NULL '
       'AND id IN (SELECT session_id FROM $sets WHERE exercise_id = ?) '
       'AND routine_id = ? '
+      'ORDER BY date DESC, id LIMIT ?';
+
+  /// [recentSessionsSql] without the workouts of [skipCount] routines.
+  /// Arguments: the exercise id, the routine ids, then the limit.
+  @visibleForTesting
+  static String recentSessionsSkippingSql(int skipCount) => 'SELECT id FROM $sessions '
+      'WHERE finished_at IS NOT NULL AND deleted_at IS NULL '
+      'AND id IN (SELECT session_id FROM $sets WHERE exercise_id = ?) '
+      'AND (routine_id IS NULL OR routine_id NOT IN (${List.filled(skipCount, '?').join(', ')})) '
       'ORDER BY date DESC, id LIMIT ?';
 
   /// [recentSetsFor]'s read of one exercise's sets in [sessionCount]
