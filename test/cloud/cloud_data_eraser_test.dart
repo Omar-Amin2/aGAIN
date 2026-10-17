@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage, ListResult, Reference;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/services/cloud/auth_service.dart';
 import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
+import 'package:workout_tracker/services/cloud/photo_storage.dart';
 
 /// An account's documents in memory, with the failures Firestore has.
 class _Docs implements AccountDocuments {
@@ -132,6 +134,25 @@ void main() {
     expect(await codeFor(FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied')), AuthErrorCode.unknown);
     expect(await codeFor(StateError('bug')), AuthErrorCode.unknown);
   });
+
+  test('no photos bucket yet, or no folder: the account is still erased; a refusal still fails', () async {
+    // store-setup.md §8.1: an account that never backed up a photo may have no bucket to list.
+    for (final code in ['bucket-not-found', 'object-not-found']) {
+      final docs = _Docs({'sessions': 2});
+      final files = FirebasePhotoStorage(storage: _Storage(code));
+      await FirestoreDataEraser(documents: docs, photoFiles: files).eraseUserData('u');
+      expect(docs.left, 0, reason: code);
+      expect(docs.head, isFalse, reason: code);
+    }
+    // Refused is not "nothing there": the erase stops before any document goes.
+    final docs = _Docs({'sessions': 2});
+    await expectLater(
+      FirestoreDataEraser(documents: docs, photoFiles: FirebasePhotoStorage(storage: _Storage('unauthorized')))
+          .eraseUserData('u'),
+      throwsA(isA<AuthFailure>()),
+    );
+    expect(docs.left, 2);
+  });
 }
 
 /// Fails the second delete batch with "unavailable".
@@ -154,4 +175,28 @@ class _FailSecondDelete implements AccountDocuments {
 
   @override
   Future<void> setHeadConsent(String uid, Map<String, Object?> consent) => inner.setHeadConsent(uid, consent);
+}
+
+/// Cloud Storage whose every listing fails with [code] (no bucket, or rules
+/// that refuse).
+class _Storage implements FirebaseStorage {
+  _Storage(this.code);
+  final String code;
+
+  @override
+  Reference ref([String? path]) => _Folder(code);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Folder implements Reference {
+  _Folder(this.code);
+  final String code;
+
+  @override
+  Future<ListResult> listAll() async => throw FirebaseException(plugin: 'firebase_storage', code: code);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
