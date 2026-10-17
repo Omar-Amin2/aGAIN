@@ -152,13 +152,13 @@ exactly, and the prices must match `lib/config/pricing.dart`.
 - [x] **Egypt lifetime** is the founders price EGP 2,999.99 (owner, 12 Oct; in `pricing.dart`
   13 Oct). After the 3-month founders window: about $69.99 and EGP 3,999.99. The other Tier C
   markets keep a lifetime of about $19.99, and Tier B about $29.99, until decided.
-- [ ] **When both stores sell Pro, start the founders window:** build with
-  `--dart-define=FOUNDERS_OPENS=<that day, yyyy-mm-dd>` (the Pro screen then shows "Founders price
-  until …", and a lifetime bought inside it shows "Founder"). Three months later, raise the
-  lifetime price by hand in both stores (Play and App Store), never back down.
-- [ ] **Ship at least two Pro features first** (roadmap §5.3 item 4). Add them to
-  `ProFeature.shipped` in `lib/config/pro_features.dart`. Until then a real store build
-  sells nothing and offers no preview.
+- [ ] **Pick the founders date before the first build that sells** (store-setup.md §5):
+  `FOUNDERS_OPENS=<yyyy-mm-dd>` in `config/billing.json`. A release build sells only with it,
+  and the Pro screen then shows "Founders price until …". Pick the day Pro really goes on sale on
+  both stores (a day from 1 to 28). Three months later, raise the lifetime price by hand in both
+  stores (Play and App Store), never back down.
+- [x] **Ship at least two Pro features first** (roadmap §5.3 item 4): all of `ProFeature` is
+  shipped (13 Oct), and the 14-day preview was replaced by the yearly store trial (17 Oct).
 - [ ] **The stores and RevenueCat: follow `docs/plan/store-setup.md`** (17 Oct). It replaces
   the Play Console, App Store Connect, RevenueCat, API-key and billing-QA steps that were here,
   written as a runbook for a browser-driving Claude session with the owner present: agreements,
@@ -168,8 +168,10 @@ exactly, and the prices must match `lib/config/pricing.dart`.
 - [ ] **List RevenueCat** (a US processor) in the Play Data safety form, and in the privacy
   policy say it receives the account id when signed in (a random id otherwise), not "an
   anonymous app user id".
-- [ ] **Check every release candidate's Pro screen:** without a key the build quietly uses
-  the test store, so it must not say "Test store" or "Pro isn't on sale yet".
+- [ ] **Check every release candidate's Pro screen:** a release build that sells must not say
+  "Test store", "Pro isn't on sale yet" or "This build can't sell Pro: it was built without …".
+  (A release build with neither the keys and `FOUNDERS_OPENS` nor `PRO_SALES=off` no longer
+  compiles; the screen shows what a compile can't see.)
 - [ ] **Terms and listing.**
   - Publish the free promise (`FreePromise` in `pro_features.dart`) on the store listing
     and in the terms, word for word.
@@ -512,7 +514,10 @@ catch the ones marked (test); the rest need doing by hand.
   light, dark and tinted. Start a rest, lock an Android phone: the status
   bar should show the white stopwatch, not a white square, and the shade
   the plate-red accent. Check it in a release build too
-  (`flutter build apk --release`), where resource shrinking runs.
+  (`flutter build apk --release --dart-define=PRO_SALES=off`), where resource shrinking runs.
+  Every release build needs that define until Pro sells: one with neither it nor the store
+  keys and `FOUNDERS_OPENS` (`--dart-define-from-file=config/billing.json`,
+  `docs/plan/store-setup.md` section 5) refuses to compile.
 - **Check Trends on an iPad.** Rotate an iPad simulator on Trends: upright,
   the 1RM chart pairs with Goals and Personal records spans the width.
   Sideways, the chart pairs with the records and Goals spans the width.
@@ -693,7 +698,8 @@ fresh workout with a barbell lift.
   (`@drawable/ic_stat_rest`) with the plate-red accent. On an Android 13+ phone, start a
   2-minute rest, lock the phone, and check the status bar and the shade: a stopwatch, not
   a white square, on the countdown and on the alert when it arrives. Repeat with the app
-  in front (the in-app channel). Use a release build once (`flutter build apk`), so
+  in front (the in-app channel). Use a release build once
+  (`flutter build apk --dart-define=PRO_SALES=off`), so
   resource shrinking is in play (`res/raw/keep.xml` keeps the icon).
 - [ ] **Erase or restore after a kill mid-rest.** Start a 2-minute rest, then
   `adb shell am kill com.csen1114.workout_tracker` and open the app again without opening
@@ -1126,8 +1132,8 @@ account, a real key or a phone.
   ```
   `storeFile` is the absolute path to the `.jks`. Keep the keystore and both passwords in a
   password manager and one offline copy: losing the upload key means asking Google for a
-  reset, which takes days. Check: `flutter build appbundle` no longer prints "WARNING:
-  android/key.properties is missing or incomplete".
+  reset, which takes days. Check: `flutter build appbundle --dart-define=PRO_SALES=off` no
+  longer prints "WARNING: android/key.properties is missing or incomplete".
 - [ ] **Play App Signing.** Create the app in Play Console, then upload the first
   `build/app/outputs/bundle/release/app-release.aab` to a testing track; Play App Signing
   is on by default for new apps (Google keeps the app signing key, we keep the upload key).
@@ -1148,7 +1154,7 @@ account, a real key or a phone.
   has no feedback entry of its own yet (deferred in decisions.md, P7 rest part 1 review
   fixes). Note the start date here.
 
-### On an Android phone (release build: `flutter build apk --release`)
+### On an Android phone (release build: `flutter build apk --release --dart-define=PRO_SALES=off`)
 
 - [ ] **The three buttons, app alive.** Log a set in a routine workout, lock the phone: the
   countdown shows Complete set, +15 and Skip. +15 moves the countdown and the alarm 15 s
@@ -1364,9 +1370,11 @@ chunk p7c"). These need real apps and phones:
 
 - [ ] **The feedback form.** Make the closed test's form (manual step above, "Closed test: 12
   testers for 14 days") and build the closed-track release with its link:
-  `flutter build appbundle --dart-define=FEEDBACK_URL=https://forms.gle/…` (an `https` page
-  or a `mailto:` address). The drawer's "Send feedback" shows only in a build given one;
-  check it opens the form in the browser. Keep the same flag for every closed-track upload.
+  `flutter build appbundle --dart-define=FEEDBACK_URL=https://forms.gle/… --dart-define=PRO_SALES=off`
+  (an `https` page or a `mailto:` address). The drawer's "Send feedback" shows only in a build
+  given one; check it opens the form in the browser. Keep the same flags for every
+  closed-track upload (`PRO_SALES=off` until Pro sells; then the config file of
+  `docs/plan/store-setup.md` section 5 instead).
 - [ ] **Android, a routine from each app** (release build): share a routine "As a file" from
   phone A into WhatsApp, Telegram, Gmail and Drive. On phone B, tap the received file in each
   app with Workout Tracker closed, then again with it open in the background, then with a
@@ -2379,8 +2387,11 @@ backstop):
 - [x] Firebase → Project settings → General: display name and public-facing name "aGAIN" (13 Oct).
 - [ ] **Shorebird (over-the-air updates), postponed by Omar on 13 Oct.** Installed at ~/.shorebird.
   To turn on: `~/.shorebird/bin/shorebird login`, then `shorebird init`, then build store releases
-  with `shorebird release android` / `shorebird release ios` instead of `flutter build`. Only builds
-  made that way can be patched; anything shipped before needs a store update first.
+  with `shorebird release android -- --dart-define=PRO_SALES=off` or
+  `shorebird release ios -- --dart-define=PRO_SALES=off` instead of `flutter build` (the flags
+  after `--` go to Flutter, `shorebird patch` takes the same ones, and the config file of
+  `docs/plan/store-setup.md` section 5 replaces `PRO_SALES=off` once Pro sells). Only builds made
+  that way can be patched; anything shipped before needs a store update first.
 - [ ] Play → App content → Content ratings (accepts IARC's terms).
 - [ ] App Store Connect → App Privacy → Publish (filled 13 Oct; the button attests the answers).
 - [x] App Review contact (Omar Amin, +201026944889, omaricoo2004@gmail.com, as Masareefy), notes, copyright "2026 Omar Amin" (13 Oct).

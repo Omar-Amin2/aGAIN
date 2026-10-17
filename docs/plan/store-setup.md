@@ -15,16 +15,19 @@ Work top to bottom: the sections are in the order things depend on each other. T
 
 ### When to run what
 
-The app's Pro code is still being finished on branch `claude/cool-wright-v47o0m`: the store
-trial replaces the no-card preview, and progress-photo backup and the one-phone sync rule are
-being built. So:
+The app's Pro code is on branch `claude/cool-wright-v47o0m`: the store trial and its reminder,
+progress-photo backup and the one-backed-up-phone sync rule have all landed there (17 Oct). A
+release build of it refuses to compile unless it carries the store keys and the founders date,
+or says it sells nothing (section 5). So:
 
-- **Now:** sections 1–4 (App Store Connect, Play Console, RevenueCat; for 3.3 any build of the
-  branch will do), 8.1 (turn on Cloud Storage) and 8.4 (hosting, for the terms page).
-- **After the owner says the Pro build is merged:** run `git pull` on the branch first, then
-  sections 5–7 (builds, submitting, device testing) and 8.2, 8.3 and 8.5 (Firestore rules,
-  Storage rules, functions). Deploying rules from an older checkout would leave out the rules
-  the photo backup and the device registry need.
+- **Now:** sections 1–4 (App Store Connect, Play Console, RevenueCat; for 3.3 a build made with
+  `--dart-define=PRO_SALES=off`), 8.1 (turn on Cloud Storage) and 8.4 (hosting, for the terms
+  page).
+- **After the owner says the branch is the build to ship:** run `git pull` on the branch first,
+  then sections 5–7 (the owner picks the founders date at the start of 5; then builds,
+  submitting, device testing) and 8.2, 8.3 and 8.5 (Firestore rules, Storage rules,
+  functions). Deploying rules from an older checkout would leave out the rules the photo
+  backup and the device registry need.
 
 ### Accounts and ids
 
@@ -86,7 +89,11 @@ the owner's "yes".
   (`config/billing.example.json` shows the shape).
 - `ios/Runner/Products.storekit`: the three App Store products (with the yearly free week) for
   the simulator before App Store Connect is ready (section 7.1).
-- Without a key, a build uses the test store, which sells nothing in release builds.
+- A release build must say what it is (`BillingConfig.releaseSetupChecked`): built with
+  `--dart-define-from-file=config/billing.json` (a store key and `FOUNDERS_OPENS`) it sells;
+  built with `--dart-define=PRO_SALES=off` and none of those it sells nothing; anything else
+  fails to compile. Debug and profile builds need neither: without a key they use the test
+  store, which simulates sales.
 
 ### Only the owner can do (and roughly how long)
 
@@ -159,9 +166,10 @@ The Arabic follows the app's own terms (`tool/l10n/ar/extra.json`: Pro، شهر�
 - On the App Store, if the Egypt storefront prices in USD rather than EGP, pick the USD price
   point nearest the EGP amount at today's rate and tell the owner (≈ not verified which currency
   Apple uses for Egypt today).
-- The lifetime in Egypt is the founders price. Three months after both stores sell Pro, the owner
-  raises lifetime to about $69.99 (Tier A) and EGP 3,999.99, by hand, never back down
-  (`Founders` in `pricing.dart`; the build then passes `FOUNDERS_OPENS`, section 5).
+- The lifetime in Egypt is the founders price. Three months after the founders date, the owner
+  raises lifetime to about $69.99 (Tier A) and EGP 3,999.99, by hand, never back down. The
+  date is `FOUNDERS_OPENS`, which every release build carries and the owner picks at the
+  start of section 5 (`Founders` in `pricing.dart`).
 
 ## 2. App Store Connect
 
@@ -361,10 +369,16 @@ Play only offers in-app products once an app bundle with the billing permission 
 track (✓ [Getting ready](https://developer.android.com/google/play/billing/getting-ready)). The
 app's bundle has it (it comes with `purchases_flutter`).
 
-- [ ] If no bundle is uploaded yet: the owner builds one (section 5) and the agent uploads it in
+- [ ] If no bundle is uploaded yet: the owner builds one with
+  `flutter build appbundle --release --dart-define=PRO_SALES=off` and the agent uploads it in
   **Test and release → Testing → Internal testing → Create new release** → upload the `.aab` →
   release name as suggested → **Save**. Rolling it out to internal testers is **STOP** (owner
   confirms). Spend limits apply to purchases in internal-test apps.
+- Why `PRO_SALES=off` and not section 5: the keys don't exist until section 4, and a release
+  build with neither keys nor `PRO_SALES=off` refuses to compile. This bundle sells nothing (its
+  Pro screen says "Pro isn't on sale yet"), so it only unlocks the product pages. Testers who
+  must buy need a section 5 bundle on the internal track later, with a higher `--build-number`
+  (Play refuses a version code it already has).
 - Check: **Monetize with Play → Products → Subscriptions** shows **Create subscription** instead
   of a note about the billing permission.
 
@@ -428,7 +442,7 @@ and third-party guides; Google's own offer page couldn't be opened.
 
 - [ ] **Settings → License testing** (developer account level) → add the owner's test Google
   accounts → **Save**. Add the same accounts as testers of the internal test (3.3) and send them
-  the opt-in link.
+  the opt-in link. They can buy only in a section 5 build, not in the 3.3 one.
 - Check: on a tester's phone, the Play sheet shows test cards ("Test card, always approves",
   "Slow test card, approves after a few minutes", …). Test subscriptions renew fast: 1 month in
   5 minutes, 1 year in 30 minutes, at most six renewals.
@@ -576,22 +590,66 @@ Wait until the Play credentials work (up to 36 hours after 3.8).
     "FOUNDERS_OPENS": ""
   }
   ```
+  `FOUNDERS_OPENS` stays empty until the owner picks the date at the start of section 5; a
+  release build with an empty one refuses to compile.
 - Check: `git check-ignore config/billing.json` prints the path.
 
 ## 5. Builds with the keys
 
+A release build (`flutter build apk|appbundle|ipa --release`, `flutter run --release`,
+`shorebird release`) refuses to compile unless it says what it is
+(`BillingConfig.releaseSetupChecked`):
+
+- **It sells:** at least one RevenueCat key **and** `FOUNDERS_OPENS`, from
+  `--dart-define-from-file=config/billing.json`. An empty value counts as missing.
+- **It sells nothing:** `--dart-define=PRO_SALES=off`, with no key and no `FOUNDERS_OPENS`
+  (3.3's bundle). Combined with a key or the date it fails too.
+
+Anything else stops the compile with "This release build has no Pro store setup. Build it with
+--dart-define-from-file=config/billing.json (REVENUECAT_ANDROID_KEY, REVENUECAT_IOS_KEY and
+FOUNDERS_OPENS; …), or with --dart-define=PRO_SALES=off and none of them for a build that sells
+nothing." Debug and profile builds aren't checked. What a compile can't see shows on the Pro
+screen instead, and nothing is sold: a build lacking this platform's own key, or with a date
+that doesn't parse, says "This build can't sell Pro: it was built without
+REVENUECAT_IOS_KEY, FOUNDERS_OPENS." (the names it lacks).
+
+- [ ] **STOP: the owner picks the founders date (`yyyy-mm-dd`) before the first build below.**
+  Read the owner what follows, then wait for a date.
+  - Every build that has to sell is a release build: App Review's, TestFlight's, the internal
+    and closed Play tracks', and the store releases. A release build opens sales only when it
+    carries `FOUNDERS_OPENS` (`ProController.salesOpen`), so the date is needed before the
+    first of them, and every later build carries the same one.
+  - It is not a switch. A build whose date is still ahead sells at once: the code checks that
+    a date is set, not that it has come. What holds customers back until the owner is ready is
+    releasing the version, so release both stores on the date (App Store Connect's
+    **Manually release this version** ≈, and Play's production release the same day).
+  - From the date, the Lifetime row says "Founders price until <last day>" and a lifetime
+    bought on or after it is a Founder ("Pro for life · Founder" on the Pro screen and the
+    profile). The window is three calendar months: 2026-11-01 ends after 31 Jan 2027. Pick a
+    day from 1 to 28 (a later day can roll past the end of a short month). The owner then
+    raises lifetime in both stores by hand (section 1).
+  - A lifetime bought **before** the date is still sold at the store's lifetime price, which
+    is the founders price, but gets no Founder label, which founders were promised
+    (`decisions.md`, "Founders lifetime"). A sandbox buy doesn't matter; a real customer's does.
+  - So too late costs real buyers their label, and too early only shortens the window (it ends
+    three months after the date, whenever the stores really open). If unsure, pick the earlier
+    day.
+  - The date is baked into the build: moving it means new builds on both stores. To see the
+    Founder label while testing, the date has to be today or earlier, so use a throwaway build
+    with today's date and don't ship it.
+- [ ] Put the date in `config/billing.json` (`"FOUNDERS_OPENS": "<that day>"`, next to the two
+  keys from 4.8) and keep it in every build.
 - [ ] Android: `flutter build appbundle --release --dart-define-from-file=config/billing.json`
   (and `flutter build apk --release --dart-define-from-file=config/billing.json` for sideloading
   to a license tester).
 - [ ] iOS: `flutter build ipa --release --dart-define-from-file=config/billing.json`. A build
-  started from Xcode uses the defines of the last `flutter build ios` or `flutter run`, so run one
-  of those with the file first.
-- [ ] When both stores sell Pro, the founders window starts: set `"FOUNDERS_OPENS": "<that day,
-  yyyy-mm-dd>"` in `config/billing.json` and keep it in every later build.
+  started from Xcode (an Archive is a release build) uses the defines of the last `flutter build
+  ios` or `flutter run`, so run one of those with the file first.
 - [ ] Xcode, once: **Runner** target → **Signing & Capabilities** → **+ Capability** → **In-App
   Purchase** (needs the owner's Mac with Xcode).
-- Check: the Pro screen of a release build never says "Test store" or "Pro isn't on sale yet";
-  without a key, a build quietly falls back to the test store.
+- Check: a build that sells passes the compile; its Pro screen never says "Test store", "Pro
+  isn't on sale yet" or "This build can't sell Pro: it was built without …", and from the
+  founders date the Lifetime row says "Founders price until …".
 
 ## 6. Submitting (**STOP**, owner only)
 
@@ -600,7 +658,9 @@ Wait until the Play credentials work (up to 36 hours after 3.8).
   `pro_yearly`, `pro_monthly` and `pro_lifetime`, then **Add for Review** and **Submit for
   Review**. Later products can go on their own.
 - [ ] Before submitting: the terms page is live and final (section 8, lawyer-reviewed, the draft
-  line removed), the description has the Legal block (2.3), and the build has the keys (5).
+  line removed), the description has the Legal block (2.3), and the build attached is a section 5
+  build (keys and founders date). App Review buys in that build; a `PRO_SALES=off` one would show
+  "Pro isn't on sale yet" and the products couldn't be tried.
 - [ ] Play: the products are active (3.4 to 3.6); the release goes out through the usual testing
   tracks.
 
@@ -621,14 +681,14 @@ Wait until the Play credentials work (up to 36 hours after 3.8).
 
 ### 7.2 Sandbox (iPhone) and license testers (Android)
 
-- iPhone: Developer Mode on, a development or TestFlight build, and the sandbox account from 2.11
-  signed in under **Settings → Developer → Sandbox Apple Account** (≈; older iOS: Settings → App
-  Store → Sandbox Account). Sandbox renewals are fast (about 5 minutes for a month, an hour for a
-  year; ≈).
-- Android: a license tester (3.7) with the internal-test build, or a sideloaded release APK with
-  the same package name.
+- iPhone: Developer Mode on, a development or TestFlight build made as in section 5, and the
+  sandbox account from 2.11 signed in under **Settings → Developer → Sandbox Apple Account**
+  (≈; older iOS: Settings → App Store → Sandbox Account). Sandbox renewals are fast (about 5
+  minutes for a month, an hour for a year; ≈).
+- Android: a license tester (3.7) with a section 5 build on the internal track (the 3.3 build
+  can't buy), or a sideloaded release APK from section 5 with the same package name.
 
-### 7.3 QA list (from `manual-steps.md`, plus the new trial and grace checks)
+### 7.3 QA list (from `manual-steps.md`, plus the new trial, grace, one-phone, photo and reminder checks)
 
 - [ ] Every plan: monthly, yearly, lifetime; in Egypt (Play) the prepaid plan too.
 - [ ] The yearly trial: a new test account sees "7 days free, then <price> a year" and the
@@ -655,6 +715,56 @@ Wait until the Play credentials work (up to 36 hours after 3.8).
 - [ ] Terms of use and Privacy policy links under the buy button open the pages.
 - [ ] Airplane mode for a week with lifetime and with a subscription: Pro stays; the plans say
   "Connect to the internet to see prices".
+- [ ] One backed-up phone, on two phones signed in to one test account. Both need a section 5
+  build: where sales aren't open (a `PRO_SALES=off` build) every phone syncs live and none of
+  this shows. The second phone is a fresh install (a phone that never synced is the one that is
+  asked).
+  - Free: the first phone signs in with Back up & sync on and has a workout. The second phone
+    signs in and asks once "Back up this phone?" ("Your free account backs up one phone. Right
+    now that's <the first phone>."). «Not now» leaves it unbacked up, with "Back up this phone"
+    in Back up & sync to ask again. «Back up this phone» says "This phone backs up now. Your
+    workouts are downloading." and the workouts arrive.
+  - The first phone, at its next sync (open the app): "Backup moved to <the second phone>.
+    Everything stays on this phone.", all its workouts still there, and Back up & sync says the
+    backup moved. Moving it back from there ("Back up this phone again?") works the same way.
+  - Pro: buy Pro on the account on one phone (sandbox). Both phones then sync live (Back up &
+    sync says "Phones syncing live: 2") and a workout logged on one shows on the other.
+- [ ] Progress-photo backup, watched in the Firebase console (**Build → Storage → Files →
+  `users` → `<uid>` → `photos`**; the uid is under **Authentication → Users**). It needs Pro and
+  Back up & sync on; without Pro the switch reads "Back up progress photos · Pro" and opens Pro.
+  - Off by default: a new account's switch is off, saying "Off. Body photos stay on this phone
+    unless you turn this on.", and Storage holds nothing for the uid.
+  - On: the confirmation, then a new photo appears in Storage as `users/<uid>/photos/<photo
+    id>` and the line reads "On. Kept in your account in the EU; only you can see them."
+  - Airplane mode, add a photo: "On. 1 photo waiting for the network."; network back: it
+    uploads and the object appears.
+  - Delete a photo and tap Undo before the snackbar closes: its object stays. Delete another
+    and let the snackbar close: its object goes at the next backup pass.
+  - A second phone on the same account (Pro): the photos appear and their images download ("On.
+    Downloading N photos from your account.").
+  - Switch off («Turn off and delete»): the folder empties, and the photos stay on both phones.
+  - Switch on again, then delete the account in the app (Back up & sync → Delete account): the
+    folder is empty. (`deleteUserData`, 8.5, does the same for a user deleted from the console's
+    Authentication tab.)
+- [ ] The trial reminder (`lib/services/billing/trial_reminder.dart`): one local notification,
+  "Your Pro free trial ends on <weekday>", two days before a trial that will renew ends,
+  between 10:00 and 21:59 on the phone's clock, only if notifications are allowed (the app asks
+  for nothing for it).
+  - A sandbox trial can't show it, so don't wait for it. Sandbox time runs fast: Play's test
+    free trial is 3 minutes (✓ [Test Google Play Billing](https://developer.android.com/google/play/billing/test)),
+    Apple's week about 3 (≈), so "two days before the end" is already past when the app learns
+    of the trial, and the app by design sets nothing for a moment that has passed. In the
+    sandbox, check the quiet case: with notifications allowed, start the yearly trial. No
+    reminder arrives, the Pro screen shows the trial, and at its end the first payment goes
+    through.
+  - The timing is the tests' job: `flutter test test/billing/trial_reminder_test.dart` passes
+    (two days before, in the daytime window, taken down when the trial is cancelled, moved with
+    the end date).
+  - The notification itself needs a trial that really lasts 7 days: the owner's first real
+    trial after launch, on their own phone with notifications allowed. Note the end date the
+    store shows; the reminder arrives two days before it, from 10:00. Cancel in the store
+    after it arrives (no charge) and not before: opening the app after a cancellation takes
+    the reminder down.
 - [ ] RevenueCat's customer page shows each test purchase, and Apple and Google notifications
   arrive (4.6, 4.7).
 
@@ -718,15 +828,17 @@ CLI if `firebase --version` fails (`npm install -g firebase-tools`), then `fireb
 ### 8.5 Functions
 
 - [ ] `npm --prefix functions ci`, then `npm --prefix functions run build`.
-- [ ] `firebase deploy --only functions -P workout-tracker-csen1114`. If it asks to **delete**
-  functions that aren't in the source: **STOP**.
-- Check: `firebase functions:list -P workout-tracker-csen1114` lists `deleteUserData`, `mcp` and
-  any new device-registry function; `curl -i -X POST https://againgym.web.app/mcp` answers `401`.
+- [ ] `firebase deploy --only functions -P workout-tracker-csen1114`. `deleteUserData` must be
+  redeployed: it now also deletes the account's photo files, `users/{uid}/` in the bucket. If
+  the deploy asks to **delete** functions that aren't in the source: **STOP**.
+- Check: `firebase functions:list -P workout-tracker-csen1114` lists `deleteUserData` and `mcp`
+  (the device registry needs no function, only the Firestore rules of 8.2);
+  `curl -i -X POST https://againgym.web.app/mcp` answers `401`.
 
 ## 9. What the agent hands back
 
-- `config/billing.json` filled with the two **public** SDK keys, on the owner's computer only
-  (never committed; never a secret key).
+- `config/billing.json` filled with the two **public** SDK keys and the founders date the owner
+  chose (5), on the owner's computer only (never committed; never a secret key).
 - A short report: each section's boxes, done or skipped and why; every id and price as saved
   (a table per store); the RevenueCat project name; UI labels that differed from this page; what
   is waiting on Apple or Google (agreement processing, the 36-hour credential delay, offer
@@ -753,8 +865,10 @@ changes:
   owner before choosing the setting.
 - **3.1:** Masareefy couldn't set up Play subscriptions early in its closed test. Create the
   payments profile and the products as soon as Play allows.
-- **5:** A build without the keys silently became the test store. Check every release
-  candidate's Pro screen.
+- **5:** A build without the keys silently became the test store. The code now refuses to
+  compile a release build with neither the keys and the date nor `PRO_SALES=off`; still check
+  every release candidate's Pro screen, for what a compile can't see (this platform's own key,
+  a date that doesn't parse).
 - TODO (owner): more lessons.
 
 ## Sources
