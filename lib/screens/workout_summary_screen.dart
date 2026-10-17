@@ -101,6 +101,11 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   List<SetEntry> _builtFrom = const [];
   HistoryStore? _history;
 
+  /// The routine has a finished workout dated after this one (a past
+  /// workout logged after a later one, F58): its change set would rewrite
+  /// the routine from an older session, so it isn't offered.
+  bool _superseded = false;
+
   /// "Next time", once worked out; null until then, or when it couldn't be.
   List<NextTimeEntry>? _nextTime;
 
@@ -175,6 +180,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     _autoTargets = training.isOn(Feature.autoApplyProgression);
     if (routine != null) {
       _routine = routine;
+      _superseded = history.sessions
+          .any((s) => s.routineId == routine.id && s.id != session.id && s.date.isAfter(session.date));
       _changes = _changeSetOf(sets);
       _askOwnRoutines = _shouldAskOwnRoutines(training, sets);
       if (_askOwnRoutines) {
@@ -219,7 +226,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   /// The routine's change set from [sets]; null when nothing changed.
   RoutineChangeSet? _changeSetOf(List<SetEntry> sets) {
     final routine = _routine;
-    if (routine == null) return null;
+    if (routine == null || _superseded) return null;
     final training = context.read<TrainingProfile>();
     final library = context.read<LibraryStore>();
     var changes = RoutineChangeSet.compute(

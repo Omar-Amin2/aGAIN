@@ -127,7 +127,7 @@ class _Shown {
     if (c != null) return workoutTitle(c);
     final s = stored!;
     final day = context.read<SettingsController>().sessionLayouts.load(s.id)?.loggedFor;
-    return workoutTitleFor(sessionTitle(context, s), loggedFor: day);
+    return workoutTitleFor(sessionTitle(context, s), loggedFor: day, routine: s.routineId != null);
   }
 
   /// Every set saved, warm-ups too: what a resume brings back.

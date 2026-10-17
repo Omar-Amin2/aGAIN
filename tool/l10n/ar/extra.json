@@ -854,5 +854,8 @@
   "Set {0} of {1} added": "أُضيفت المجموعة {0} إلى {1}",
   "Couldn't add the set. Try again.": "تعذّرت إضافة المجموعة. حاول مجددًا.",
   "Set {0} (both sides)": "المجموعة {0} (الجانبان)",
-  "from the exercise library": "من مكتبة التمارين"
+  "from the exercise library": "من مكتبة التمارين",
+  "Which workout was it?": "أيّ تمرين كان؟",
+  "Earlier today": "في وقت سابق اليوم",
+  "{0} · earlier today": "{0} · في وقت سابق اليوم"
 }

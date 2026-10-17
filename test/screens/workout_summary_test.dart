@@ -110,6 +110,21 @@ void main() {
     expect(find.byType(MainShell), findsOneWidget);
   });
 
+  testWidgets("a past workout logged after a later one of its routine offers no change set (F58)", (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, testRoutineItems);
+    await finished(app, 'later', [for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5)], daysAgo: 1);
+    await finished(app, 'backfill', [
+      for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5),
+      ('seed-bicep-curl', 12.5, 12),
+    ], daysAgo: 4);
+    await openSummary(tester, 'backfill');
+    expect(find.text('Update Legs?'), findsNothing, reason: 'it would rewrite Legs from an older workout');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'nothing to ask');
+  });
+
   group('See all sets (F52)', () {
     testWidgets('a typo is fixed from the summary, whose volume and records follow', (tester) async {
       final app = await pumpApp(tester);

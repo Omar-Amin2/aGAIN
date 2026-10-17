@@ -519,6 +519,9 @@ Future<void> _pass(String mode) async {
     await _waitFor(find.text(DateFormat.MMMMEEEEd().format(day)));
     await _shot('${mode}_12_past_day_sheet');
     await _tapInPlace(find.text('Log a past workout').last);
+    // Which workout it was (F58): the demo has routines; this one is freeform.
+    await _waitFor(find.text('Which workout was it?'));
+    await _tapInPlace(find.text('Freeform workout').last);
     await _waitFor(find.byType(ActiveSessionScreen));
     await _settle(const Duration(seconds: 1));
     final c = _session;
