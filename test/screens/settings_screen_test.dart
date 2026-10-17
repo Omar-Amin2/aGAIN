@@ -2,10 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/trends_screen.dart';
+import 'package:workout_tracker/screens/welcome_screen.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
@@ -152,8 +156,9 @@ void main() {
   // writes must start at a real group (settingsPath builds them).
   test("every 'Settings › …' in the app's copy names a Settings group", () {
     final groups = {for (final g in SettingsGroup.values) g.title};
-    // The phone's own Settings, in the rest alert's help.
-    const phone = {'Apps', 'Battery', 'Notifications'};
+    // The phone's own Settings, in the rest alert's help and the import's
+    // (Hevy's own language, F136).
+    const phone = {'Apps', 'Battery', 'Notifications', 'Hevy'};
     final path = RegExp(r"Settings › ([^'\n]*)");
     final stale = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
@@ -182,5 +187,44 @@ void main() {
     await pumpApp(tester, onboarded: false);
     final button = tester.getRect(find.text('Start training'));
     expect(button.bottom, lessThanOrEqualTo(phoneSize.height));
+  });
+
+  // F225: the questions, and the plan's routine names, come in the language
+  // of that moment, so Welcome offers the other one.
+  testWidgets("Welcome switches to Arabic and back; back to the phone's own is System", (tester) async {
+    await L10n.init();
+    addTearDown(L10n.reset);
+    final app = await pumpApp(tester, onboarded: false);
+    await tester.tap(find.text('العربية'));
+    await tester.pumpAndSettle();
+    expect(L10n.isArabic, isTrue);
+    expect(app.prefs.getString(SettingsController.languageKey), 'arabic');
+    expect(find.text(tr('Start training')), findsOneWidget);
+    expect(find.text('Start training'), findsNothing);
+    expect(Directionality.of(tester.element(find.byType(WelcomeScreen))), TextDirection.rtl);
+    final button = tester.getRect(find.text(tr('Start training')));
+    expect(button.bottom, lessThanOrEqualTo(phoneSize.height), reason: 'on the first screen in Arabic too');
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(L10n.isArabic, isFalse);
+    expect(app.prefs.getString(SettingsController.languageKey), 'system', reason: 'an English phone: it follows it again');
+    expect(find.text('Start training'), findsOneWidget);
+  });
+
+  testWidgets('a language switch after backing out of the questions opens no question by itself', (tester) async {
+    await L10n.init();
+    addTearDown(L10n.reset);
+    final app = await pumpApp(tester, onboarded: false);
+    await tester.tap(find.text('Start training'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingQuestionPage), findsOneWidget);
+    expect(app.training.onboardingStarted, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingQuestionPage), findsNothing);
+    await tester.tap(find.text('العربية'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(find.byType(OnboardingQuestionPage), findsNothing);
   });
 }

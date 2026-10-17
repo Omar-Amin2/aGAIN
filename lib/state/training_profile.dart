@@ -206,6 +206,13 @@ class TrainingProfile extends ChangeNotifier {
   /// (and has data by then) for a legacy install (roadmap §4.11).
   bool get onboardingStarted => _bool(_kOnboardingStarted) ?? false;
 
+  /// Whether AppGate looked, this run, for a launch mid-onboarding (§4.11).
+  /// Only the first one does: a language switch builds the app again under
+  /// this profile (a new AppGate), and that isn't a launch, so question 1
+  /// doesn't open by itself over Welcome (F225). Not saved: each launch
+  /// looks again.
+  bool resumeChecked = false;
+
   /// Welcome's "Start training", as the first question opens.
   Future<void> markOnboardingStarted() async {
     if (onboardingStarted) return;

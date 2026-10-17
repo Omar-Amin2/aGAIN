@@ -92,6 +92,9 @@ class _AppGateState extends State<AppGate> {
   void initState() {
     super.initState();
     final training = context.read<TrainingProfile>();
+    // Once a run: a language switch rebuilds this gate (F225).
+    if (training.resumeChecked) return;
+    training.resumeChecked = true;
     if (training.isOnboarded || !training.onboardingStarted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || context.read<TrainingProfile>().isOnboarded) return;

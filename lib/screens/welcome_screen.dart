@@ -1,6 +1,10 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
+import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/barbell.dart';
@@ -16,6 +20,10 @@ import '../l10n/l10n.dart';
 /// goes straight to the app. "Coming from Strong or Hevy?" opens the import
 /// first, and "Restore from a backup" the backup screen (P7): a restore
 /// finishes onboarding, so the app opens on the tabs after it.
+///
+/// The other language is a link at the top (F225): the questions, and the
+/// names the plan's routines are saved under, come in the language of that
+/// moment, and Settings › Appearance is past them.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
@@ -33,6 +41,9 @@ class WelcomeScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Top end, over the space above the hero, so it never
+                  // sits between the features and Start training.
+                  const Align(alignment: AlignmentDirectional.centerEnd, child: _LanguageLink()),
                   const Spacer(),
                   const BarbellHero(height: 96),
                   const SizedBox(height: AppSpacing.xl),
@@ -89,6 +100,34 @@ class WelcomeScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "العربية" in English, "English" in Arabic: the other language, in its
+/// own words so it can be found from either. Settings › Appearance has
+/// the same switch.
+class _LanguageLink extends StatelessWidget {
+  const _LanguageLink();
+
+  @override
+  Widget build(BuildContext context) {
+    final toArabic = !L10n.isArabic;
+    return TextButton.icon(
+      icon: const Icon(Icons.language_rounded),
+      // Read out in Arabic on an English phone too (the span's locale).
+      label: Text.rich(TextSpan(
+          text: toArabic ? 'العربية' : 'English', locale: toArabic ? const Locale('ar') : const Locale('en'))),
+      onPressed: () {
+        // Back to the phone's own language is "System", so a lifter who
+        // tries the other one and comes back still follows the phone.
+        final phoneArabic = PlatformDispatcher.instance.locale.languageCode == 'ar';
+        context.read<SettingsController>().setLanguage(toArabic == phoneArabic
+            ? AppLanguage.system
+            : toArabic
+                ? AppLanguage.arabic
+                : AppLanguage.english);
+      },
     );
   }
 }
