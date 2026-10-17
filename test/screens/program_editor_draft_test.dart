@@ -98,7 +98,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Discard changes?'), findsOneWidget);
-    await tester.tap(find.text('Discard').last);
+    await tester.tap(find.text('Discard changes').last);
     await tester.pumpAndSettle();
     expect(app.settings.programDraft.draft, isNull, reason: 'discarded: nothing left to offer');
     expect(app.routines.routinesIn(app.routines.activeProgram!.id), hasLength(3));
