@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/trends_screen.dart';
 
 import '../support/harness.dart';
@@ -24,15 +25,13 @@ void main() {
     expect(s.app.history.sessions, hasLength(1));
     await leaveSummary(tester);
 
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
+    await openProgress(tester, ProgressSegment.history);
     expect(find.byType(HistoryScreen), findsOneWidget);
     expect(find.descendant(of: find.byType(HistoryScreen), matching: find.text('Legs')),
         findsOneWidget);
     expect(find.text('2 sets'), findsOneWidget);
 
-    await tester.tap(find.text('Trends'));
-    await tester.pumpAndSettle();
+    await openProgress(tester, ProgressSegment.trends);
     expect(find.byType(TrendsScreen), findsOneWidget);
     expect(find.text('Trends need a workout'), findsNothing);
     expect(find.text('Workouts'), findsOneWidget);

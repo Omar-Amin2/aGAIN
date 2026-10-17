@@ -20,6 +20,7 @@ import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/glass_nav_bar.dart';
 import '../widgets/measurement_sheet.dart';
 import 'nutrition_screen.dart';
 import 'pro_screen.dart';
@@ -48,8 +49,19 @@ Future<void> openBodyScreen(BuildContext context, {MeasurementKind? kind}) =>
 /// nutrition targets ([NutritionTargetsCard]), which follow the latest
 /// weigh-in: below the chart most visits are for, and one short row while
 /// they aren't set up.
+///
+/// It is also the Progress tab's Measures page ([BodyScreen.tab], owner,
+/// 17 Oct): the same content without a screen of its own; the tab's header
+/// has the photos and iOS's "+", the shell Android's floating button, and
+/// both log through [BodyScreenState.log]. This screen stays for Settings'
+/// body weight row, whose Back comes back to Settings.
 class BodyScreen extends StatefulWidget {
-  const BodyScreen({super.key, this.initialKind = MeasurementKind.weight});
+  const BodyScreen({super.key, this.initialKind = MeasurementKind.weight}) : inTab = false;
+
+  /// The Progress tab's page: the content alone, on body weight.
+  const BodyScreen.tab({super.key})
+      : initialKind = MeasurementKind.weight,
+        inTab = true;
 
   /// The route's arguments: `{'kind': MeasurementKind?}`.
   factory BodyScreen.fromArguments(Map<Object?, Object?> args) =>
@@ -57,16 +69,25 @@ class BodyScreen extends StatefulWidget {
 
   final MeasurementKind initialKind;
 
+  /// The Progress tab's page, not a screen of its own.
+  final bool inTab;
+
   @override
-  State<BodyScreen> createState() => _BodyScreenState();
+  State<BodyScreen> createState() => BodyScreenState();
 }
 
-class _BodyScreenState extends State<BodyScreen> {
+class BodyScreenState extends State<BodyScreen> {
   late MeasurementKind _kind = widget.initialKind;
   ChartRange _range = ChartRange.threeMonths;
 
-  Future<void> _log() async =>
+  /// "Log measurement": the sheet, on the kind charted.
+  Future<void> log() async =>
       _after(await showMeasurementSheet(context, kind: _kind, allowAnother: true), edited: false);
+
+  /// Charts [kind] (Trends' Body weight card opening the tab's page).
+  void showKind(MeasurementKind kind) {
+    if (kind != _kind) setState(() => _kind = kind);
+  }
 
   Future<void> _edit(BodyMeasurement m) async =>
       _after(await showMeasurementSheet(context, editing: m), edited: true);
@@ -91,6 +112,38 @@ class _BodyScreenState extends State<BodyScreen> {
     final locked = !context.select<ProController, bool>((p) => p.earlyAccessUsable);
     final onSale = context.select<ProController, bool>((p) => p.salesOpen);
     final ios = AppPlatform.isIOS;
+    // In the tab the list ends clear of the bar and the shell's floating
+    // button (Android); its own screen clears its button.
+    final end = !widget.inTab ? 96.0 : navClearance(context) + (ios ? AppSpacing.lg : 56 + AppSpacing.lg);
+    final content = !body.isLoaded
+        ? const SizedBox.shrink()
+        : body.isEmpty
+            ? ListView(
+                padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, widget.inTab ? end : AppSpacing.lg),
+                children: [
+                  EmptyState(
+                    icon: AppIcons.measures,
+                    title: tr('No measurements yet'),
+                    message: !onSale
+                        ? tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Body weight and waist are free; the rest are Pro, free for now.')
+                        : locked
+                            ? tr('Log your body weight to chart it here, and your waist when you measure it. Body fat, chest, arms and more are Pro.')
+                            : tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them.'),
+                    // The bar's + is small on iOS; Android has the button.
+                    actionLabel: ios ? tr('Log measurement') : null,
+                    onAction: ios ? log : null,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  const NutritionTargetsCard(),
+                ],
+              )
+            // The history follows the photo box too: a photo linked or
+            // deleted elsewhere adds or drops its button.
+            : ValueListenableBuilder(
+                valueListenable: photos.listenable(),
+                builder: (context, _, _) => _content(context, body, photos, unit, locked: locked, end: end),
+              );
+    if (widget.inTab) return content;
     return GlassScaffold(
       appBar: AppBar(
         title: Text(tr('Measures')),
@@ -104,50 +157,23 @@ class _BodyScreenState extends State<BodyScreen> {
               onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
             ),
           if (ios)
-            IconButton(icon: Icon(AppIcons.add), tooltip: tr('Log measurement'), onPressed: _log),
+            IconButton(icon: Icon(AppIcons.add), tooltip: tr('Log measurement'), onPressed: log),
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
       floatingActionButton: ios
           ? null
           : FloatingActionButton.extended(
-              onPressed: _log,
+              onPressed: log,
               icon: Icon(AppIcons.add),
               label: Text(tr('Log measurement')),
             ),
-      body: !body.isLoaded
-          ? const SizedBox.shrink()
-          : body.isEmpty
-              ? ListView(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  children: [
-                    EmptyState(
-                      icon: AppIcons.measures,
-                      title: tr('No measurements yet'),
-                      message: !onSale
-                          ? tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Body weight and waist are free; the rest are Pro, free for now.')
-                          : locked
-                              ? tr('Log your body weight to chart it here, and your waist when you measure it. Body fat, chest, arms and more are Pro.')
-                              : tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them.'),
-                      // The bar's + is small on iOS; Android has the button.
-                      actionLabel: ios ? tr('Log measurement') : null,
-                      onAction: ios ? _log : null,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const NutritionTargetsCard(),
-                  ],
-                )
-              // The history follows the photo box too: a photo linked or
-              // deleted elsewhere adds or drops its button.
-              : ValueListenableBuilder(
-                  valueListenable: photos.listenable(),
-                  builder: (context, _, _) => _content(context, body, photos, unit, locked: locked),
-                ),
+      body: content,
     );
   }
 
   Widget _content(BuildContext context, BodyStore body, ProgressPhotoStore photos, WeightUnit unit,
-      {required bool locked}) {
+      {required bool locked, required double end}) {
     final history = body.history(_kind);
     // Each linked measurement's photo whose file is there, read once (the
     // newest, as `photoForMeasurement` picks).
@@ -169,7 +195,7 @@ class _BodyScreenState extends State<BodyScreen> {
               unit: unit,
               range: _range,
               onRange: (r) => setState(() => _range = r),
-              onLog: _log,
+              onLog: log,
               locked: locked && EarlyAccess.isProMeasurement(_kind),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -199,7 +225,7 @@ class _BodyScreenState extends State<BodyScreen> {
         ),
         SliverPadding(
           // Clear of the floating button at the end.
-          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, 96),
+          padding: EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, end),
           sliver: SliverList.separated(
             itemCount: history.length,
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),

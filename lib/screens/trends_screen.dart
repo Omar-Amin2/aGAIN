@@ -52,6 +52,7 @@ import '../widgets/volume_context.dart';
 import 'body_screen.dart';
 import 'exercise_detail_screen.dart';
 import 'insights_plus_screen.dart';
+import 'progress_screen.dart';
 import 'training_settings_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
@@ -160,7 +161,8 @@ enum HardSetPeriod {
 /// Wider windows keep the dashboard, with its cards paired in rows of equal
 /// height. Lifts (the 1RM chart and the records) sits side by side when
 /// Trends is wider than it is tall, where height is short, and stacked
-/// otherwise.
+/// otherwise. It is the Progress tab's second page (owner, 17 Oct), under
+/// that tab's header; its body card's Measures is that tab's third.
 class TrendsScreen extends StatefulWidget {
   const TrendsScreen({super.key, this.controller});
 
@@ -727,7 +729,7 @@ class _Parts {
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                AdaptiveTextButton(label: tr('Measures'), onPressed: () => openBodyScreen(context)),
+                AdaptiveTextButton(label: tr('Measures'), onPressed: () => openMeasures(context)),
                 AdaptiveTextButton(
                   label: tr('Photos'),
                   onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
@@ -1046,21 +1048,6 @@ Future<void> _explain(BuildContext context, _Explainer explain) => showGlassShee
       },
     );
 
-/// The screen's title, read as one heading ("Trends, All-time progress"):
-/// above the tab bar its two lines would otherwise be separate nodes, and
-/// "Trends" a second match for the tab bar's own button.
-class _Header extends StatelessWidget {
-  const _Header();
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-        child: Semantics(
-          header: true,
-          child: ScreenHeader(title: tr('Trends'), subtitle: tr('All-time progress')),
-        ),
-      );
-}
-
 /// Two cards side by side: their titles on one line (a title with a text
 /// button beside it sits a little lower, and the other follows it), and
 /// the cards as tall as the taller one, so no gap opens under the shorter.
@@ -1129,7 +1116,6 @@ class _Tabs extends StatelessWidget {
         values: TrendsSection.values,
         child: Column(
           children: [
-            const _Header(),
             // Only in the last two days of a Pro preview the lifter started.
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -1200,7 +1186,8 @@ class _Dashboard extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.only(bottom: navClearance(context)),
       children: [
-        at(const [TrendsSection.overview], const _Header()),
+        // The page's top (the Progress tab's header is above it).
+        at(const [TrendsSection.overview], const SizedBox(height: AppSpacing.sm)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Column(
@@ -1289,7 +1276,7 @@ class _BodySummary extends StatelessWidget {
         hint: tr('Opens Measures'),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.sm),
-          onTap: () => openBodyScreen(context),
+          onTap: () => openMeasures(context),
           child: Row(
             children: [
               Expanded(

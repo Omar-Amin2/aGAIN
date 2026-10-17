@@ -335,8 +335,7 @@ void main() {
     expect(fab, findsNothing);
     await openRoutinesTab(tester);
     expect(fab, findsOneWidget);
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
+    await openProgress(tester, ProgressSegment.history);
     expect(fab, findsNothing);
   });
 

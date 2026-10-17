@@ -20,6 +20,7 @@ import 'nutrition_profile.dart';
 import 'up_next_pick.dart';
 import 'plan_card.dart';
 import 'lift_chart_store.dart';
+import 'progress_segment_store.dart';
 import '../l10n/l10n.dart';
 
 /// Local app preferences: theme preset, light or dark, backdrop, weight
@@ -392,6 +393,9 @@ class SettingsController extends ChangeNotifier {
   /// The lift the charts follow, and how Insights+'s custom chart was
   /// left. It reads prefs on each call.
   late final LiftChartStore liftCharts = LiftChartStore(_prefs);
+
+  /// The Progress tab's page last shown. It reads prefs on each call.
+  late final ProgressSegmentStore progressSegment = ProgressSegmentStore(_prefs);
 
   /// What the nutrition targets ask beyond the body profile (owner,
   /// 13 Oct). It reads prefs on each call; [reload] tells its listeners.

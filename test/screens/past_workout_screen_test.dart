@@ -28,9 +28,9 @@ void main() {
   DateTime today() => DateUtils.dateOnly(DateTime.now());
 
   Future<void> openCalendar(WidgetTester tester) async {
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.history);
+        ProgressSegment.history);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();
@@ -180,9 +180,9 @@ void main() {
   testWidgets("with nothing logged yet, History's empty state offers Log a past workout, for a day picked",
       (tester) async {
     final app = await pumpApp(tester);
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.history);
+        ProgressSegment.history);
     await tester.pumpAndSettle();
     expect(find.text('No workouts yet'), findsOneWidget);
     await tester.tap(find.text('Log a past workout'));
@@ -225,9 +225,9 @@ void main() {
     final app = await pumpApp(tester);
     await app.routines.save(testRoutine, testRoutineItems);
     await logFinished(app, null, ago: const Duration(days: 3));
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.history);
+        ProgressSegment.history);
     await tester.pumpAndSettle();
     expect(find.byType(HistoryCalendar), findsNothing, reason: 'the Week view');
 

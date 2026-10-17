@@ -324,7 +324,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? null
                             : AdaptiveTextButton(
                                 label: tr('See all'),
-                                onPressed: () => MainShell.goTo(context, AppTab.history),
+                                onPressed: () => MainShell.openProgress(context, ProgressSegment.history),
                               ),
                       ),
                       if (recent.isEmpty)

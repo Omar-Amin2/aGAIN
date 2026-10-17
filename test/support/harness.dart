@@ -1202,3 +1202,12 @@ Future<void> discardFromList(WidgetTester tester, {bool confirm = true}) async {
   await tester.pump(kUndoDuration);
   await tester.pumpAndSettle();
 }
+
+/// The Progress tab on [segment] (History, Trends or Measures), as the
+/// app's own links open it (owner, 17 Oct: History and Trends are pages of
+/// the Progress tab now, and Measures is its third).
+Future<void> openProgress(WidgetTester tester, ProgressSegment segment) async {
+  MainShell.openProgress(
+      tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first), segment);
+  await tester.pumpAndSettle();
+}

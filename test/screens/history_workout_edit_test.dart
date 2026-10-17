@@ -40,9 +40,9 @@ Future<void> _log(AppHarness app, List<String> exercises,
 const _squats = ['seed-back-squat', 'seed-back-squat', 'seed-back-squat'];
 
 Future<void> _openHistory(WidgetTester tester) async {
-  MainShell.goTo(
+  MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-      AppTab.history);
+      ProgressSegment.history);
   await tester.pumpAndSettle();
 }
 

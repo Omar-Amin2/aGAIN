@@ -63,6 +63,8 @@ class PreferencePolicy {
   ///   was hidden (`home.planCardHidden`, `PlanCardStore`);
   /// - `charts.*`: the lift this phone's charts follow and how Insights+'s
   ///   custom chart was left (`LiftChartStore`);
+  /// - `progress.*`: the Progress tab's page this phone showed last
+  ///   (`progress.segment`, `ProgressSegmentStore`);
   /// - `nudge.*`: which nudge this phone showed today, the ones waiting
   ///   for a screen, and whether the workout bar's first-time line has shown
   ///   (`NudgeQueue`);

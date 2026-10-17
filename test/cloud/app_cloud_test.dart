@@ -150,22 +150,29 @@ void main() {
       expect(app.billing.storeMessagesShown, 1);
     });
 
-    testWidgets('on History: the refresh runs but no store message shows', (tester) async {
-      final app = await pumpApp(tester);
-      await tester.tap(find.text('History').last);
-      await tester.pumpAndSettle();
-      app.billing.grantLifetime();
+    // Progress's pages keep the places they had (owner, 17 Oct): History a
+    // never-place, Measures none, as the screen over the tabs it was.
+    for (final page in [ProgressSegment.history, ProgressSegment.measures]) {
+      testWidgets('on ${page.label}: the refresh runs but no store message shows', (tester) async {
+        final app = await pumpApp(tester);
+        await openProgress(tester, page);
+        app.billing.grantLifetime();
 
-      await leaveAndReturn(tester);
-      expect(app.pro.isPro, isTrue);
-      expect(app.billing.storeMessagesShown, 0, reason: 'History is a never-place');
-    });
+        await leaveAndReturn(tester);
+        expect(app.pro.isPro, isTrue);
+        expect(app.billing.storeMessagesShown, 0, reason: '${page.label} shows none');
+      });
+    }
 
     testWidgets('on Routines and Trends: the refresh and a store message', (tester) async {
       final app = await pumpApp(tester);
       for (final (tab, shown) in [('Routines', 1), ('Trends', 2)]) {
-        await tester.tap(find.text(tab).last);
-        await tester.pumpAndSettle();
+        if (tab == 'Trends') {
+          await openProgress(tester, ProgressSegment.trends);
+        } else {
+          await tester.tap(find.text(tab).last);
+          await tester.pumpAndSettle();
+        }
         app.billing.grantLifetime();
         await leaveAndReturn(tester);
         expect(app.pro.isPro, isTrue, reason: tab);
@@ -254,8 +261,7 @@ void main() {
         ..refreshGate = Completer<void>();
 
       await leaveAndReturn(tester);
-      await tester.tap(find.text('History').last);
-      await tester.pumpAndSettle();
+      await openProgress(tester, ProgressSegment.history);
       app.billing.refreshGate!.complete();
       await tester.pumpAndSettle();
       expect(app.pro.isPro, isTrue);
@@ -265,8 +271,7 @@ void main() {
 
   group('Trends', () {
     Future<void> openTrends(WidgetTester tester) async {
-      await tester.tap(find.text('Trends').last);
-      await tester.pumpAndSettle();
+      await openProgress(tester, ProgressSegment.trends);
     }
 
     testWidgets('says when the Pro preview ends, in its last two days', (tester) async {

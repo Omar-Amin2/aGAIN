@@ -19,8 +19,7 @@ import '../support/workouts.dart';
 
 /// Opens Trends › Goals.
 Future<void> _openGoals(WidgetTester tester) async {
-  await tester.tap(find.text('Trends'));
-  await tester.pumpAndSettle();
+  await openProgress(tester, ProgressSegment.trends);
   await tester.tap(find.widgetWithText(Tab, 'Goals'));
   await tester.pumpAndSettle();
 }
@@ -482,9 +481,9 @@ void main() {
   testWidgets("the 1RM chart's Set a goal fills in its lift; saved, the snackbar leads to Goals", (tester) async {
     final app = await pumpApp(tester);
     await logExercises(app, ['seed-back-squat', 'seed-bench-press'], ago: const Duration(days: 1));
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.trends);
+        ProgressSegment.trends);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();

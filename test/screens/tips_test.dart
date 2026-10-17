@@ -87,9 +87,9 @@ void main() {
     await app.sessions.insertSet(const SetEntry(
         id: 'w-1', sessionId: 'w', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1));
     await app.history.load();
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.history);
+        ProgressSegment.history);
     await tester.pumpAndSettle();
     expect(find.text(Tip.pastDay.text), findsNothing, reason: 'only on the calendar');
     await tester.tap(find.text('Calendar'));

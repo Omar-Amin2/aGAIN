@@ -144,9 +144,9 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester, prefs: {..._arabic, 'settings.weekStart': first});
       await logFinished(app, null, ago: const Duration(days: 2));
-      MainShell.goTo(
+      MainShell.openProgress(
           tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-          AppTab.history);
+          ProgressSegment.history);
       await tester.pumpAndSettle();
       await tester.tap(find.text('التقويم'));
       await tester.pumpAndSettle();

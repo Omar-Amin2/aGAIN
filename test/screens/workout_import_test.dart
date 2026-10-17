@@ -14,6 +14,7 @@ import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/screens/import/import_mapping_sheet.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
@@ -216,8 +217,7 @@ void main() {
     await _tap(tester, find.text('Done'));
     // Out of Settings (its header has scrolled away).
     await leaveSettings(tester);
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
+    await openProgress(tester, ProgressSegment.history);
     expect(find.descendant(of: find.byType(SessionTile), matching: find.text('Upper')),
         findsOneWidget);
     expect(find.descendant(of: find.byType(SessionTile), matching: find.text('Legs')),
@@ -237,8 +237,7 @@ void main() {
     expect(find.textContaining('Left out'), findsOneWidget, reason: 'the empty plank row');
     await _tap(tester, find.text('Done'));
     await leaveSettings(tester);
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
+    await openProgress(tester, ProgressSegment.history);
     await _tap(tester, find.descendant(of: find.byType(SessionTile), matching: find.text('Legs')));
 
     expect(find.text('Notes'), findsOneWidget);
@@ -263,8 +262,7 @@ void main() {
     expect(app.history.sessions.single.durationSeconds, 0);
     await _tap(tester, find.text('Done'));
     await leaveSettings(tester);
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
+    await openProgress(tester, ProgressSegment.history);
     final tile = find.byType(SessionTile);
     expect(find.descendant(of: tile, matching: find.textContaining('· —')), findsOneWidget);
     expect(find.descendant(of: tile, matching: find.textContaining('0 min')), findsNothing);

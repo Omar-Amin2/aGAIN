@@ -36,9 +36,9 @@ Future<AppHarness> _pumpArabic(WidgetTester tester,
     });
 
 Future<void> _openTrends(WidgetTester tester) async {
-  MainShell.goTo(
+  MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-      AppTab.trends);
+      ProgressSegment.trends);
   await tester.pumpAndSettle();
 }
 

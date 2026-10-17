@@ -1615,6 +1615,7 @@ const arCatalog = <String, String>{
   'Program details': 'تفاصيل البرنامج',
   'Program name': 'اسم البرنامج',
   'Programs': 'البرامج',
+  'Progress': 'التقدم',
   'Progress photo': 'صورة تقدم',
   'Progress photo images': 'ملفات صور التقدم',
   'Progress photo, {0}': 'صورة تقدم، {0}',

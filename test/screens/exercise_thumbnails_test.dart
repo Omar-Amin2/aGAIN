@@ -114,9 +114,9 @@ void main() {
   testWidgets('Trends\' records lead with the exercise\'s thumbnail', (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary);
     await logExercises(app, ['seed-back-squat', 'seed-bench-press'], ago: const Duration(days: 1));
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.trends);
+        ProgressSegment.trends);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();

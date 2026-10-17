@@ -39,9 +39,9 @@ Future<AppHarness> _openTrends(WidgetTester tester,
     {Size size = phoneSize, String mode = 'dark', bool fill = true}) async {
   final app = await pumpApp(tester, size: size, prefs: {'settings.themeMode': mode});
   if (fill) await _fill(app);
-  MainShell.goTo(
+  MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-      AppTab.trends);
+      ProgressSegment.trends);
   await tester.pumpAndSettle();
   return app;
 }
@@ -222,9 +222,9 @@ void main() {
     // The app opened again: the same lift.
     final again = await pumpApp(tester, prefs: {LiftChartStore.liftKey: 'seed-lat-pulldown'});
     await _fill(again);
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.trends);
+        ProgressSegment.trends);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
@@ -236,9 +236,9 @@ void main() {
       (tester) async {
     final app = await pumpApp(tester, prefs: {LiftChartStore.liftKey: 'seed-overhead-press'});
     await _fill(app);
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.trends);
+        ProgressSegment.trends);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
@@ -327,9 +327,9 @@ void main() {
 
     await pullUps(daysAgo: 3);
     await pullUps(daysAgo: 1);
-    MainShell.goTo(
+    MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        AppTab.trends);
+        ProgressSegment.trends);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
@@ -435,6 +435,11 @@ void main() {
     expect(at('Weight lifted per week'), lessThan(at('Weight lifted per week, last 8 weeks')));
     expect(at('Weight lifted per week, last 8 weeks'), lessThan(at('Hard sets per muscle')));
     expect(at('Hard sets per muscle'), lessThan(at('Muscle map of hard sets')));
+    // The next row, brought into view under the Progress tab's header.
+    await tester.ensureVisible(find.text('Estimated 1RM progression'));
+    await tester.pumpAndSettle();
+    labels.clear();
+    visit(tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
     expect(at('Estimated 1RM progression'), lessThan(at('Estimated one-rep max for')));
     expect(at('Estimated one-rep max for'), lessThan(at('Goals')));
     semantics.dispose();

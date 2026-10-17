@@ -47,9 +47,34 @@ enum HistoryView {
 
 /// Screen 8: past sessions grouped by day / week / month, or on a calendar
 /// with the week streak. An unfinished workout is the workout bar's, above
-/// the tab bar (UX round 2).
+/// the tab bar (UX round 2). The Progress tab's first page (owner, 17 Oct):
+/// its header is the tab's, with History's line and buttons
+/// ([subtitleOf], [actionsOf]) while History shows.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
+
+  /// How many workouts are logged, under the Progress tab's title.
+  static String? subtitleOf(HistoryStore history) => history.sessions.isEmpty
+      ? null
+      : tr('{0} workout{1} logged', [history.sessions.length, history.sessions.length == 1 ? '' : 's']);
+
+  /// History's buttons, on the Progress tab's header.
+  static List<Widget> actionsOf(BuildContext context, HistoryStore history) => [
+        // Not only in Calendar view (F58): a workout done without the
+        // phone is logged from any view. The empty state has its own.
+        if (history.sessions.isNotEmpty)
+          GlassIconButton(
+            icon: Icons.edit_calendar_rounded,
+            tooltip: tr('Log a past workout'),
+            onPressed: () => pickPastWorkoutDay(context),
+          ),
+        if (history.recentlyDeleted.isNotEmpty)
+          GlassIconButton(
+            icon: Icons.restore_from_trash_outlined,
+            tooltip: tr('Recently deleted'),
+            onPressed: () => openRecentlyDeleted(context),
+          ),
+      ];
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -71,30 +96,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
         : groupSessions(history.sessions, period, firstWeekday: weekStart);
 
     return ListView(
-      padding: EdgeInsets.only(bottom: navClearance(context)),
+      padding: EdgeInsets.only(top: AppSpacing.sm, bottom: navClearance(context)),
       children: [
-        ScreenHeader(
-          title: tr('History'),
-          subtitle: history.sessions.isEmpty
-              ? null
-              : tr('{0} workout{1} logged', [history.sessions.length, history.sessions.length == 1 ? '' : 's']),
-          actions: [
-            // Not only in Calendar view (F58): a workout done without the
-            // phone is logged from any view. The empty state has its own.
-            if (history.sessions.isNotEmpty)
-              GlassIconButton(
-                icon: Icons.edit_calendar_rounded,
-                tooltip: tr('Log a past workout'),
-                onPressed: () => pickPastWorkoutDay(context),
-              ),
-            if (history.recentlyDeleted.isNotEmpty)
-              GlassIconButton(
-                icon: Icons.restore_from_trash_outlined,
-                tooltip: tr('Recently deleted'),
-                onPressed: () => openRecentlyDeleted(context),
-              ),
-          ],
-        ),
         if (history.sessions.isEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
