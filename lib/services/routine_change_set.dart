@@ -35,6 +35,7 @@ class PlannedExercise {
     this.choice,
     this.supersetGroup,
     this.calibrated = false,
+    this.plannedAtStart = false,
   });
 
   final String exerciseId;
@@ -88,6 +89,11 @@ class PlannedExercise {
   /// plan again.
   final bool calibrated;
 
+  /// A Repeat workout's card, its rows planned from the start
+  /// (`SessionExercise.plannedAtStart`, F164). Kept as `start` only when
+  /// set; older builds ignore it.
+  final bool plannedAtStart;
+
   /// Rows that count toward the target ([SetType.countsTowardTarget]).
   int get workingRows => rows.where((t) => t.countsTowardTarget).length;
   int get warmupRows => rows.where((t) => t == SetType.warmup).length;
@@ -105,6 +111,7 @@ class PlannedExercise {
         if (choice case final c?) 'plan': c.toJson(),
         // Only in a superset; older builds ignore it.
         'ss': ?supersetGroup,
+        if (plannedAtStart) 'start': true,
       };
 
   /// Null when [json] isn't one (a newer build's format).
@@ -138,6 +145,7 @@ class PlannedExercise {
         final int g when g >= 0 => g,
         _ => null,
       },
+      plannedAtStart: json['start'] == true,
     );
   }
 }

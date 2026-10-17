@@ -122,6 +122,13 @@ class SessionExercise {
   /// [target] until the card is switched.
   final RoutineExercise? routineItem;
 
+  /// A Repeat workout's card (F164): its rows are the repeated workout's,
+  /// a plan known from the start, so its working rows done count toward
+  /// [ActiveSessionController.workoutComplete] as a routine item's do.
+  /// Kept in the tables ([PlannedExercise.plannedAtStart]), so a workout
+  /// reopened keeps it. False for an exercise added mid-workout.
+  bool plannedAtStart = false;
+
   /// The routine item this exercise took over after sets were logged on
   /// the item's own card (its id): it came in right below that card with
   /// the sets left. Null otherwise.
@@ -1045,6 +1052,7 @@ class ActiveSessionController extends ChangeNotifier {
             choice: _choiceOf(e),
             supersetGroup: e.supersetGroup,
             calibrated: e.progression?.calibration != null,
+            plannedAtStart: e.plannedAtStart,
           ),
       ]);
 
@@ -1185,7 +1193,7 @@ class ActiveSessionController extends ChangeNotifier {
         records: records.forExercise(id),
         recordsReady: records.available,
         supersetGroup: group == null ? null : group + shift,
-      ));
+      )..plannedAtStart = true);
     }
     final day = loggedFor == null ? null : DateTime(loggedFor.year, loggedFor.month, loggedFor.day);
     final c = ActiveSessionController._(
@@ -1214,8 +1222,8 @@ class ActiveSessionController extends ChangeNotifier {
     c._focused = c._firstWithPendingRow() ?? exercises.firstOrNull;
     // Kept from the start: each routine item's card (its occurrence), so
     // its sets stay its own if the routine is edited while the workout is
-    // open; and the past day it is logged for.
-    if (items.isNotEmpty || day != null) c._saveLayout();
+    // open; the past day it is logged for; and a Repeat's cards, planned.
+    if (items.isNotEmpty || day != null || freeExercises.isNotEmpty) c._saveLayout();
     return c;
   }
 
@@ -1533,7 +1541,8 @@ class ActiveSessionController extends ChangeNotifier {
         .._planIsFallback = false
         ..rest = e.rest.withSet(1, p.restSeconds)
         .._keptChoice = p.choice
-        ..supersetGroup = p.supersetGroup;
+        ..supersetGroup = p.supersetGroup
+        ..plannedAtStart = p.plannedAtStart;
       out.add(e);
     }
     // Sets the tables don't know of (the tables were saved before them).
@@ -2219,7 +2228,7 @@ class ActiveSessionController extends ChangeNotifier {
         // With nothing to read them from, it has none.
         recordsReady: _lookupRecords == null,
         previousReady: _lookup == null,
-      );
+      )..plannedAtStart = e.plannedAtStart;
 
   /// Whether [to] goes in "Replace exercise"'s like-for-like list
   /// (`SwapGroups.swapsFor`): while the workout logs reps only
@@ -2387,33 +2396,46 @@ class ActiveSessionController extends ChangeNotifier {
     );
   }
 
-  /// Whether [e] (a routine exercise) has no working row left to do,
-  /// leaving out set [except] (about to be logged).
+  /// Whether [e] has a plan to be done with: a routine item's card, or a
+  /// Repeat workout's ([SessionExercise.plannedAtStart]).
+  static bool _planned(SessionExercise e) => e.target != null || e.plannedAtStart;
+
+  /// Whether [e] (a [_planned] exercise) has no working row left to do,
+  /// leaving out set [except] (about to be logged): a warm-up row skipped
+  /// doesn't hold it up.
   bool _targetDone(SessionExercise e, {int? except}) {
     final ex = exerciseOf(e);
     return !e.hasPendingWorkingRow(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide, except: except);
   }
 
-  /// "All sets done · Finish": every routine exercise has its working sets
-  /// done, and nothing added is still to do (an exercise added after
-  /// everything else was done makes it false again). Never for a freeform
-  /// workout.
+  /// "All sets done · Finish": every [_planned] exercise (a routine's, or
+  /// a Repeat workout's, F164) has its working sets done, and nothing added
+  /// is still to do (an exercise added after everything else was done makes
+  /// it false again). Never for a freeform workout built as it goes: its
+  /// next exercise is usually not added yet ([allRowsLogged] there).
   bool get workoutComplete {
-    if (!exercises.any((e) => e.target != null)) return false;
+    if (!exercises.any(_planned)) return false;
     for (final e in exercises) {
-      if (e.target == null ? _hasPending(e) : !_targetDone(e)) return false;
+      if (_planned(e) ? !_targetDone(e) : _hasPending(e)) return false;
     }
     return true;
   }
 
-  /// Whether logging set [setNumber] of [e] (a routine exercise) finishes
-  /// the workout.
+  /// Every row of every exercise is logged, in a workout that isn't
+  /// [workoutComplete] (one built as it goes): the dock's Finish takes
+  /// Log's place there too, with the set after the last a tap above it
+  /// (F164). The rest and the lock screen go on as before: the next
+  /// exercise is usually still to be added.
+  bool get allRowsLogged => exercises.isNotEmpty && !exercises.any((e) => _hasPending(e));
+
+  /// Whether logging set [setNumber] of [e] (a [_planned] exercise)
+  /// finishes the workout.
   bool _completesWorkout(SessionExercise e, int setNumber) {
-    if (e.target == null) return false;
+    if (!_planned(e)) return false;
     for (final x in exercises) {
       if (identical(x, e)) {
         if (!_targetDone(x, except: setNumber)) return false;
-      } else if (x.target == null ? _hasPending(x) : !_targetDone(x)) {
+      } else if (_planned(x) ? !_targetDone(x) : _hasPending(x)) {
         return false;
       }
     }
