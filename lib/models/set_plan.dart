@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../l10n/l10n.dart';
+
 /// One working set of a [SetPlan]: its reps and its load.
 ///
 /// 5/3/1's week one is `65% × 5, 75% × 5, 85% × 5+`: three sets with a
@@ -82,7 +84,8 @@ class PlannedSet {
 ///
 /// Set k of the plan is working set k (warm-ups and drop sets aren't
 /// counted, as for per-set rest); working sets past the plan use the
-/// item's own targets. Stored as `routine_exercises.set_plan`, a JSON list
+/// item's own targets, or today's set before them when a training-max item
+/// has no weight of its own (F256). Stored as `routine_exercises.set_plan`, a JSON list
 /// of [PlannedSet.toJson] ([encode]); null when the item has no plan.
 ///
 /// The data model and its codec only: the builder, the set table and the
@@ -113,6 +116,11 @@ class SetPlan {
 
   /// "5 · 5 · 5+".
   String get repsSummary => sets.map((s) => s.repsLabel).join(' · ');
+
+  /// [repsSummary] as a line of the app shows it: in Arabic each "5+" is
+  /// kept left to right ([ltrIsolate]), not drawn "+5", while the sets keep
+  /// their right-to-left order (F257). Data and tests read [repsSummary].
+  String get shownRepsSummary => sets.map((s) => s.amrap ? ltrIsolate(s.repsLabel) : s.repsLabel).join(' · ');
 
   List<Map<String, Object?>> toJson() => [for (final s in sets) s.toJson()];
 

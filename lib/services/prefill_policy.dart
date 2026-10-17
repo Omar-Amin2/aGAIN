@@ -146,12 +146,17 @@ class PrefillPolicy {
   ///    ramp for a warm-up). A working set of a target with a set plan
   ///    (P8's 5/3/1 and GZCLP) takes its plan's reps and load this way
   ///    whichever [prefillFrom]: the plan says each set, and last time was
-  ///    another week of it.
+  ///    another week of it. With routine targets, a working set past a
+  ///    training-max plan (a joker or back-off set after 5/3/1's three) on
+  ///    an item with no weight of its own skips to rule 4, today's set
+  ///    before it, rather than 0 kg (F256).
   /// 3. The same slot last time ([previous]), plus Δ: today's change on the
   ///    set before it (same kind and side) against last time's. Δ is 0
   ///    when either is missing; a moved weight is snapped to [unit]'s step.
   /// 4. Today's earlier set of the same kind and side. (Not for warm-ups:
-  ///    the next ramp step beats repeating the last warm-up.)
+  ///    the next ramp step beats repeating the last warm-up.) After a plan's
+  ///    AMRAP set, its reps at most the plan's: a "5+" done for 12 was a
+  ///    one-off, not the next set's target (F256).
   /// 5. The [target]; warm-ups take the 40–80% ramp of the first working
   ///    set, never below [floorKg] (the empty bar).
   /// 6. [lastAnywhere]: the newest working set of the exercise anywhere.
@@ -244,13 +249,20 @@ class PrefillPolicy {
         source: byRules.source,
       );
     }
-    if (prefillFrom == PrefillFrom.routineTarget && target != null) {
+    // Past a training-max plan, an item without its own weight has no
+    // target to give; still not history, as the lifter asked (F256).
+    final noTarget = prefillFrom == PrefillFrom.routineTarget &&
+        slot.setClass == SetClass.work &&
+        target != null &&
+        target.targetWeight == 0 &&
+        (target.setPlan?.usesTrainingMax ?? false);
+    if (prefillFrom == PrefillFrom.routineTarget && target != null && !noTarget) {
       if (warmup) return ramp();
       if (slot.setClass == SetClass.work) return _target(target, slot, unit);
     }
 
     // 3. Last time's set, moved by today's change.
-    final prev = previous?.slot(slot.setClass, slot.ordinal, side: slot.side);
+    final prev = noTarget ? null : previous?.slot(slot.setClass, slot.ordinal, side: slot.side);
     if (prev != null) {
       final todayBefore = at(slot.setClass, slot.ordinal - 1, slot.side);
       final prevBefore = previous!.slot(slot.setClass, slot.ordinal - 1, side: slot.side);
@@ -267,9 +279,22 @@ class PrefillPolicy {
       );
     }
 
-    // 4. More sets than last time: carry on from today's.
+    // 4. More sets than last time: carry on from today's, at no more than
+    // the reps an AMRAP set asked for (F256).
     if (!warmup) {
       final earlier = _earlierToday(today, slot);
+      final asked = earlier == null || target == null || slot.setClass != SetClass.work
+          ? null
+          : plannedFor(target, _ordinalOf(today, earlier), unit);
+      if (earlier != null && asked != null && asked.amrap) {
+        return DraftSeed(
+          reps: math.min(earlier.actualReps, asked.reps),
+          weightKg: earlier.actualWeight,
+          seconds: earlier.durationSeconds ?? 0,
+          metres: earlier.distanceM ?? 0,
+          source: PrefillSource.today,
+        );
+      }
       if (earlier != null) return _copy(earlier, PrefillSource.today);
     }
 
@@ -339,6 +364,13 @@ class PrefillPolicy {
     final sameSide = earlier.where((s) => s.side == slot.side);
     return sameSide.isNotEmpty ? sameSide.last : earlier.last;
   }
+
+  /// [e]'s place among [today]'s sets of its kind, as [entryAt] counts
+  /// them: the two sides of a set count once.
+  static int _ordinalOf(List<SetEntry> today, SetEntry e) => {
+        for (final s in today)
+          if (s.setType.setClass == e.setType.setClass && s.setNumber <= e.setNumber) s.setNumber,
+      }.length;
 
   static DraftSeed _copy(SetEntry e, PrefillSource source) => DraftSeed(
         reps: e.actualReps,

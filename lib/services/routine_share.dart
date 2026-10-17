@@ -128,7 +128,9 @@ class SharedExercise {
           ? weight
           : say(' at {0}%{1}',
               [formatNumber(top), tm == null ? '' : say(' of {0} {1}', [formatNumber(unit.fromKg(tm)), unit.label])]);
-      return say('{0}{1} of {2}{3}, {4}', [warmup, count(plan.length, 'set'), plan.repsSummary, load, rest]);
+      // In Arabic, "5+" stays "5+" (F257); the message has no marks.
+      final shown = english ? plan.repsSummary : plan.shownRepsSummary;
+      return say('{0}{1} of {2}{3}, {4}', [warmup, count(plan.length, 'set'), shown, load, rest]);
     }
     final distance = switch (distanceM) {
       final m? => '${formatNumber(unit == WeightUnit.kg ? m / 1000 : m / 1609.344)} '

@@ -34,8 +34,10 @@ import '../../l10n/l10n.dart';
 /// lifter is lifting again.
 ///
 /// A set that breaks a headline record gets a heavy haptic, the PR toast
-/// (H6) and an announcement; its SET cell shows the medal. Logging while
-/// paused resumes the workout, which a screen reader is told.
+/// (H6) and an announcement; its SET cell shows the medal. A set plan's
+/// "+" set says what it did against last time, in the toast and aloud
+/// (F252). Logging while paused resumes the workout, which a screen reader
+/// is told.
 ///
 /// With the keypad up, what it holds typed is saved first, so the set is
 /// what the keypad shows; out of range, it keeps its message and nothing is
@@ -55,10 +57,12 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
   final records = outcome.records;
   if (entry != null) {
     SetKeypad.closeOn(item, (setNumber: entry.setNumber, side: entry.side));
+    final plus = PlusSetResult.of(item.target, item.slotFor(entry.setNumber, side: entry.side), entry, item.previous);
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
+      if (plus != null) _plusSet(context, item, entry, plus);
     } else {
-      _celebrate(context, item, records, entry);
+      _celebrate(context, item, records, entry, plus: plus);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -69,8 +73,10 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 /// A personal record: the heavy haptic, the toast and the announcement
 /// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
 /// room from the set table. The toast goes once [entry] is no record any
-/// more (Undo, a swipe, a failed save).
-void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, SetEntry entry) {
+/// more (Undo, a swipe, a failed save). [plus] is what a "+" set did, said
+/// under the record (F252).
+void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, SetEntry entry,
+    {PlusSetResult? plus}) {
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
   // A Beginner's lead with what was on the bar, the estimate last (F262).
@@ -81,11 +87,29 @@ void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records,
       unit: unit,
       side: entry.side,
       entryId: entry.id,
-      session: context.read<ActiveSessionController>());
+      session: context.read<ActiveSessionController>(),
+      note: plus == null ? null : plusSetText(plus, unit));
   // A single-side set's record names its side, as the toast does.
   final side = entry.side;
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);
-  _announce(context, tr('Personal record, {0}: {1}', [what, spokenRecord(named.first, unit)]));
+  final record = tr('Personal record, {0}: {1}', [what, spokenRecord(named.first, unit)]);
+  _announce(context, plus == null ? record : '$record. ${spokenPlusSet(plus, unit)}');
+}
+
+/// A "+" set that broke no record (F252): what it did, in the toast's
+/// lighter pill, which takes no room from the table, and aloud. A miss
+/// reads as one there, not as a set done.
+void _plusSet(BuildContext context, SessionExercise item, SetEntry entry, PlusSetResult plus) {
+  final unit = context.read<SettingsController>().unit;
+  context.read<PrToaster?>()?.show(context,
+      exercise: item.exercise,
+      records: const [],
+      unit: unit,
+      side: entry.side,
+      entryId: entry.id,
+      session: context.read<ActiveSessionController>(),
+      note: plusSetText(plus, unit));
+  _announce(context, tr('{0}: {1}', [item.exercise.displayName, spokenPlusSet(plus, unit)]));
 }
 
 void _announce(BuildContext context, String message) {

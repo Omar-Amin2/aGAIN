@@ -10,6 +10,7 @@ import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -126,6 +127,40 @@ void main() {
           reason: "no history: the item's own weight");
     });
 
+    // F256: a joker or back-off set after the "+" set.
+    test("a set added after the + set: its weight, at no more than the plan's reps, under Routine targets too", () {
+      final t = _item(plan: _week1, tm: 100);
+      final today = [
+        _set(1, 65, 5, session: 'today'),
+        _set(2, 75, 5, session: 'today'),
+        _set(3, 85, 12, session: 'today'),
+      ];
+      final joker = _seed(t, 4, today: today);
+      expect((joker.reps, joker.weightKg, joker.source), (5, 85.0, PrefillSource.today), reason: 'not 85 × 12');
+      final short = _seed(t, 4, today: [...today.take(2), _set(3, 85, 3, session: 'today')]);
+      expect((short.reps, short.weightKg), (3, 85.0), reason: 'a 5+ done for 3: 3, not an optimistic 5');
+      final sixth = _seed(t, 5, today: [...today, _set(4, 85, 8, session: 'today')]);
+      expect((sixth.reps, sixth.weightKg), (8, 85.0), reason: 'after a set that is no plan set, its reps');
+
+      // A warm-up at the top moves the set numbers, not the working sets.
+      final warmedUp = [
+        _set(1, 40, 5, session: 'today', type: SetType.warmup),
+        for (final s in today) s.copyWith(setNumber: s.setNumber + 1),
+      ];
+      final afterWarmup = _seed(t, 5, ordinal: 4, today: warmedUp);
+      expect((afterWarmup.reps, afterWarmup.weightKg), (5, 85.0));
+
+      // Routine targets: past the plan an item with no weight of its own has
+      // no target, so today's set before it, not 0 kg × 5, and not last time.
+      final last = PreviousSession(sessionId: 'last', sets: [for (var n = 1; n <= 4; n++) _set(n, 90, 8)]);
+      final targets = _seed(t, 4, today: today, previous: last, from: PrefillFrom.routineTarget);
+      expect((targets.reps, targets.weightKg, targets.source), (5, 85.0, PrefillSource.today));
+      final none = _seed(t, 4, previous: last, from: PrefillFrom.routineTarget);
+      expect((none.reps, none.weightKg, none.source), (5, 0.0, PrefillSource.target), reason: 'nothing today yet');
+      final own = _seed(_item(plan: _week1, tm: 100, kg: 60), 4, today: today, from: PrefillFrom.routineTarget);
+      expect((own.reps, own.weightKg, own.source), (5, 60.0, PrefillSource.target), reason: 'its own target stands');
+    });
+
     test('plannedFor names the AMRAP set and a load from the max', () {
       final t = _item(plan: _week1, tm: 100);
       final third = PrefillPolicy.plannedFor(t, 3, WeightUnit.kg)!;
@@ -181,7 +216,7 @@ void main() {
       final squat = planned.first.items.first;
       expect((squat.exercise.id, squat.trainingMaxKg), ('seed-back-squat', null));
       expect(squat.targetLabel, '5 · 5 · 5+');
-      expect(squat.weightLabel(WeightUnit.kg), 'Up to 85% of your max');
+      expect(squat.weightLabel(WeightUnit.kg), 'Up to 85% of your training max');
       final bench = planned[1].items.first;
       expect(bench.weightLabel(WeightUnit.kg), 'Up to 67.5 kg', reason: '85% of 80');
 
@@ -191,6 +226,22 @@ void main() {
       expect(day.first.setPlan!.repsSummary, '3 · 3 · 3 · 3 · 3+');
       expect(day.first.targetSets, 5);
       expect(day.every((i) => i.trainingMaxKg == null), isTrue);
+    });
+
+    // F257: in Arabic each "+" set is isolated left to right, not drawn "+5";
+    // the sets keep their order, and the plan's own summary stays plain.
+    test('in Arabic a plan\'s "5+" is kept left to right, set by set; the training max is named', () {
+      L10n.apply(AppLanguage.arabic);
+      addTearDown(L10n.reset);
+      final plan = SetPlan(_week1);
+      expect(plan.shownRepsSummary, '5 · 5 · \u20665+\u2069');
+      expect(plan.repsSummary, '5 · 5 · 5+');
+      expect(withoutBidiMarks(plan.shownRepsSummary), plan.repsSummary);
+      expect(targetLabelOf(sets: 3, reps: '5', setPlan: plan), plan.shownRepsSummary);
+      expect(trainingMaxTopLabel(plan, null, WeightUnit.kg), 'حتى 85% من الحد التدريبي');
+      expect(tr('TM {0}', ['100 kg']), 'الحد التدريبي 100 kg');
+      L10n.reset();
+      expect(plan.shownRepsSummary, '5 · 5 · 5+', reason: 'unchanged in English');
     });
 
     test("a suggested training max is 90% of the best estimated 1RM, floored to the plates", () {

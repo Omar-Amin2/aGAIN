@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/tips.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
@@ -61,6 +62,37 @@ void main() {
         of: table, matching: find.byWidgetPredicate((w) => w is ColoredBox && w.color == p.selectionEdge));
     final row = tester.getRect(find.descendant(of: table, matching: find.byType(Stack)).first);
     expect(tester.getRect(bar.first).right, closeTo(row.right, 0.5));
+  });
+
+  // F257: 5/3/1's "5+" stays "5+", not "+5", and its training max is
+  // named in Arabic. On a tablet, so the whole target line fits with the
+  // test's square glyphs (set_plan_screen_test has a phone's line).
+  testWidgets('a 5/3/1 day: "5+" reads left to right, set by set, and "TM" is الحد التدريبي', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpSession(tester, size: const Size(800, 1280), prefs: arabic, items: [
+      item('seed-back-squat', 0, reps: 5).copyWith(
+        restSeconds: 180,
+        setPlan: () => SetPlan(const [
+          PlannedSet(reps: 5, percent: 65),
+          PlannedSet(reps: 5, percent: 75),
+          PlannedSet(reps: 5, percent: 85, amrap: true),
+        ]),
+        trainingMaxKg: () => 100,
+      ),
+    ]);
+    final line = find.textContaining('الحد التدريبي');
+    expect(line, findsOneWidget, reason: "the card's target line");
+    expect(tester.widget<Text>(line).data, startsWith('5 · 5 · \u20665+\u2069 · '),
+        reason: 'the "+" set kept left to right, the sets in their order');
+    final caption = tester.widget<Text>(find.text('5+'));
+    expect(caption.textDirection, TextDirection.ltr, reason: "set 3's reps caption");
+    expect(englishOnScreen(tester, alsoKept: {'Back', 'Squat'}), isEmpty, reason: 'no "TM"');
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is Semantics && (w.properties.value ?? '').endsWith(tr(', as many as possible'))),
+        findsOneWidget,
+        reason: 'the "+" set is heard as one, from its flag, not its text');
+    semantics.dispose();
   });
 
   testWidgets('a screen reader hears no English in an Arabic workout (F219)', (tester) async {

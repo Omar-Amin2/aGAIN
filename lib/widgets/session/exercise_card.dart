@@ -117,6 +117,7 @@ class SessionExerciseCard extends StatelessWidget {
                   ? t.targetRepsLabel
                   : null)
           : null,
+      amrapReps: planned != null && planned.amrap ? planned.reps : null,
       weightNote: note?.$1,
       weightNoteSpoken: note?.$2,
     );
@@ -373,14 +374,12 @@ class SessionExerciseCard extends StatelessWidget {
   static String targetLine(SessionExercise item, RoutineExercise t, Exercise ex, WeightUnit unit) {
     final sets = item.plannedSets ?? t.targetSets;
     // A set plan (P8's 5/3/1 and GZCLP): its reps set by set, and what its
-    // percentages are of.
+    // percentages are of. In Arabic, "5+" stays "5+" (F257).
     if (t.setPlan case final plan?) {
-      final tm = t.trainingMaxKg;
       return [
-        plan.repsSummary,
-        if (plan.usesTrainingMax && tm != null) tr('TM {0}', [unit.format(tm)])
-        else if (t.targetWeight > PrService.epsilonKg) unit.format(t.targetWeight),
-      ].join(' · ');
+        plan.shownRepsSummary,
+        trainingMaxLine(t, unit) ?? (t.targetWeight > PrService.epsilonKg ? unit.format(t.targetWeight) : null),
+      ].nonNulls.join(' · ');
     }
     final weighted = t.targetWeight > PrService.epsilonKg;
     if (!ex.tracking.usesReps || t.targetReps == 0) {

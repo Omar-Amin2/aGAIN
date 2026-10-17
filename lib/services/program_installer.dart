@@ -73,17 +73,21 @@ class PlannedItem {
 }
 
 /// A target as the plan sheets write it, planned or installed: "3 × 8–12"
-/// ([sets] × [reps]), or a set plan's own sets, "5 · 3 · 1+".
+/// ([sets] × [reps]), or a set plan's own sets, "5 · 3 · 1+" (its "1+"
+/// left to right in Arabic, F257).
 String targetLabelOf({required int sets, required String reps, SetPlan? setPlan}) =>
-    setPlan?.repsSummary ?? '$sets × $reps';
+    setPlan?.shownRepsSummary ?? '$sets × $reps';
 
 /// A training-max plan's heaviest set in [unit]: "Up to 85 kg" from
-/// [trainingMaxKg], or "Up to 95% of your max" before the lifter gave one.
+/// [trainingMaxKg], or "Up to 95% of your training max" before the lifter
+/// gave one: of the training max, not the lifter's max (F257).
 /// It is what tells a 5/3/1 week from the next.
 String trainingMaxTopLabel(SetPlan plan, double? trainingMaxKg, WeightUnit unit) {
   final top = plan.sets.fold(0.0, (m, s) => (s.percent ?? 0) > m ? s.percent! : m);
   final tm = trainingMaxKg;
-  return tm == null ? tr('Up to {0}% of your max', [formatNumber(top)]) : tr('Up to {0}', [unit.format(PrefillPolicy.snap(tm * top / 100, unit))]);
+  return tm == null
+      ? tr('Up to {0}% of your training max', [formatNumber(top)])
+      : tr('Up to {0}', [unit.format(PrefillPolicy.snap(tm * top / 100, unit))]);
 }
 
 /// An installed [item]'s target, as the preview showed it before the plan

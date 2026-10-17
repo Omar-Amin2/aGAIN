@@ -2,13 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/services/previous_performance.dart';
 import 'package:workout_tracker/services/pr_service.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/session/pr_toast.dart';
 
 /// Personal records (roadmap P3 item 5): the kinds, the baseline, sides,
 /// ε, set types, and the rep-max table the PREVIOUS cell's "Best" reads.
@@ -292,6 +297,74 @@ void main() {
         },
       );
       expect(prs.prEvents, 2, reason: 'the left side beat its own best; 11 pull-ups beat 10');
+    });
+  });
+
+  // F252: what a 5/3/1 "+" set did, against the routine's last workout.
+  group('the "+" set', () {
+    final item = RoutineExercise(
+      id: 'i',
+      routineId: 'r',
+      exerciseId: 'squat',
+      targetSets: 3,
+      targetReps: 5,
+      targetWeight: 0,
+      orderInRoutine: 0,
+      setPlan: SetPlan(const [
+        PlannedSet(reps: 5, percent: 65),
+        PlannedSet(reps: 5, percent: 75),
+        PlannedSet(reps: 5, percent: 85, amrap: true),
+      ]),
+      trainingMaxKg: 100,
+    );
+    SetEntry set(int n, double kg, int reps, {String session = 'today', SetType type = SetType.normal}) => SetEntry(
+        id: '$session-$n', sessionId: session, exerciseId: 'squat', actualReps: reps, actualWeight: kg,
+        setNumber: n, setType: type);
+    SetSlot slot(int n, int ordinal) => SetSlot(setNumber: n, type: SetType.normal, ordinal: ordinal);
+    PreviousSession last(int reps, {double kg = 85, bool fromRoutine = true}) => PreviousSession(
+        sessionId: 'last',
+        sets: [set(1, 65, 5, session: 'last'), set(2, 75, 5, session: 'last'), set(3, kg, reps, session: 'last')],
+        fromRoutine: fromRoutine);
+    String text(PlusSetResult? r) => plusSetText(r!, WeightUnit.kg);
+
+    test('only a plan\'s "+" set, found by working set; last time only from the routine', () {
+      expect(PlusSetResult.of(item, slot(2, 2), set(2, 75, 8), last(9)), isNull, reason: 'not the "+" set');
+      expect(PlusSetResult.of(item.copyWith(setPlan: () => null), slot(3, 3), set(3, 85, 8), last(9)), isNull);
+      final afterWarmup = PlusSetResult.of(item, slot(4, 3), set(4, 85, 10), last(9))!;
+      expect((afterWarmup.planned, afterWarmup.last?.actualReps, afterWarmup.trainingMax), (5, 9, true));
+      expect(PlusSetResult.of(item, slot(3, 3), set(3, 85, 10), last(9, fromRoutine: false))!.last, isNull,
+          reason: "another routine's set is another plan's");
+    });
+
+    test('a miss says to keep the training max; a beaten set compares like with like', () {
+      expect(text(PlusSetResult.of(item, slot(3, 3), set(3, 85, 3), last(9))),
+          'Short of 5+: keep this training max next cycle');
+      expect(text(PlusSetResult.of(item, slot(3, 3), set(3, 85, 10), null)), '10 reps on the 5+ set');
+      expect(text(PlusSetResult.of(item, slot(3, 3), set(3, 85, 10), last(9))),
+          '10 reps on the 5+ set, 1 rep more than last time');
+      expect(text(PlusSetResult.of(item, slot(3, 3), set(3, 85, 7), last(9))),
+          '7 reps on the 5+ set, 2 reps fewer than last time');
+      expect(text(PlusSetResult.of(item, slot(3, 3), set(3, 85, 9), last(9))), '9 reps on the 5+ set, as last time');
+      final heavier = PlusSetResult.of(item, slot(3, 3), set(3, 87.5, 10), last(9))!;
+      expect(text(heavier), '10 × 87.5 kg · last time 9 × 85 kg', reason: 'not "1 more" at another weight');
+      expect(spokenPlusSet(heavier, WeightUnit.kg), '87.5 kilograms for 10 reps, last time 85 kilograms for 9 reps');
+      final gzclp = PlusSetResult(exerciseId: 'squat', planned: 3, done: set(5, 100, 2));
+      expect(plusSetText(gzclp, WeightUnit.kg), '2 reps, short of 3+', reason: 'no training max to keep');
+    });
+
+    test('in Arabic "5+" is kept left to right, and a screen reader gets no marks', () {
+      L10n.apply(AppLanguage.arabic);
+      addTearDown(L10n.reset);
+      final r = PlusSetResult.of(item, slot(3, 3), set(3, 85, 3), last(9))!;
+      expect(plusSetText(r, WeightUnit.kg), contains('\u20665+\u2069'));
+      expect(spokenPlusSet(r, WeightUnit.kg), isNot(contains('\u2066')));
+    });
+
+    test("a workout's \"+\" sets, each against the routine's last workout", () {
+      final today = [set(1, 40, 5, type: SetType.warmup), set(2, 65, 5), set(3, 75, 5), set(4, 85, 3)];
+      final plus = PlusSetResult.ofWorkout([item], today, last(9).sets);
+      expect([for (final r in plus) (r.done.actualReps, r.last?.actualReps, r.short)], [(3, 9, true)]);
+      expect(PlusSetResult.ofWorkout([item], today.take(3).toList(), const []), isEmpty, reason: 'not logged');
     });
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/exercise.dart';
+import '../../models/set_entry.dart';
 import '../../services/pr_service.dart';
 import '../../state/active_session_controller.dart';
 import '../../theme/app_palette.dart';
@@ -47,6 +48,42 @@ String prValueText(PrHit hit, WeightUnit unit, {bool previous = false}) {
     PrKind.duration => formatClock(v.round()),
     _ => unit.format(v),
   };
+}
+
+/// What a "+" set did ([PlusSetResult], F252), as the toast and the summary
+/// say it. Short of its reps: "Short of 5+: keep this training max next
+/// cycle". Else "10 reps on the 5+ set", with last time at the same weight
+/// ", 1 rep more than last time", and at another weight both sets, "10 ×
+/// 87.5 kg · last time 9 × 85 kg": a rep more at another weight says
+/// nothing.
+String plusSetText(PlusSetResult r, WeightUnit unit) {
+  final plus = ltrIsolate('${r.planned}+');
+  final reps = r.done.actualReps;
+  if (r.short) {
+    return r.trainingMax
+        ? tr('Short of {0}: keep this training max next cycle', [plus])
+        : tr('{0}, short of {1}', [plural(reps, 'rep'), plus]);
+  }
+  final onSet = tr('{0} on the {1} set', [plural(reps, 'rep'), plus]);
+  final last = r.last;
+  if (last == null) return onSet;
+  if (r.sameWeight) {
+    final more = reps - last.actualReps;
+    if (more > 0) return tr('{0}, {1} more than last time', [onSet, plural(more, 'rep')]);
+    if (more < 0) return tr('{0}, {1} fewer than last time', [onSet, plural(-more, 'rep')]);
+    return tr('{0}, as last time', [onSet]);
+  }
+  return tr('{0} × {1} · last time {2} × {3}',
+      [reps, unit.format(r.done.actualWeight), last.actualReps, unit.format(last.actualWeight)]);
+}
+
+/// [plusSetText] as a screen reader says it: the weights in words.
+String spokenPlusSet(PlusSetResult r, WeightUnit unit) {
+  final last = r.last;
+  if (r.short || last == null || r.sameWeight) return withoutBidiMarks(plusSetText(r, unit));
+  String load(SetEntry s) => tr('{0} for {1}',
+      [spokenWeight(unit.format(s.actualWeight, withUnit: false), unit), plural(s.actualReps, 'rep')]);
+  return tr('{0}, last time {1}', [load(r.done), load(last)]);
 }
 
 /// [prRecordText] as a screen reader says it: "best estimated one-rep max,
@@ -98,7 +135,9 @@ class PrToaster {
   /// [exercise] in the overlay above [context]; [side] is the set's. With
   /// [entryId] of [session], it goes as soon as that set is no record any
   /// more: undone, deleted, corrected, or its save failed, on screen or
-  /// while it waits. Nothing for no records.
+  /// while it waits; [note] alone, as soon as that set is gone. [note] is
+  /// what a "+" set did ([plusSetText], F252): under the record, or with no
+  /// records a lighter pill of its own. Nothing for neither.
   void show(
     BuildContext context, {
     required Exercise exercise,
@@ -107,13 +146,14 @@ class PrToaster {
     Side? side,
     String? entryId,
     ActiveSessionController? session,
+    String? note,
   }) {
-    if (_disposed || records.isEmpty) return;
+    if (_disposed || (records.isEmpty && note == null)) return;
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
     final followed = entryId != null && session != null;
     final toast = _Toast(exercise, records, unit, side,
-        entryIds: followed ? {entryId} : null, session: followed ? session : null);
+        entryIds: followed ? {entryId} : null, session: followed ? session : null, note: note);
     final showing = _showing;
     if (showing == null) return _insert(overlay, toast);
     if (showing.exercise.id == exercise.id) {
@@ -148,6 +188,7 @@ class PrToaster {
         // Named by its side, unless it has both sides' records.
         side: toast.bothSides ? null : toast.side,
         bothSides: toast.bothSides,
+        note: toast.note,
         entering: entering,
         hurry: hurry,
         top: top,
@@ -217,7 +258,7 @@ class PrToaster {
 /// One exercise's records waiting for, or on, the toast.
 class _Toast {
   const _Toast(this.exercise, this.records, this.unit, this.side,
-      {this.entryIds, this.session, this.bothSides = false});
+      {this.entryIds, this.session, this.bothSides = false, this.note});
 
   final Exercise exercise;
   final List<PrHit> records;
@@ -228,12 +269,15 @@ class _Toast {
   final Set<String>? entryIds;
   final ActiveSessionController? session;
   final bool bothSides;
+  final String? note;
 
-  /// Whether one of its sets is still a record (always, following none).
+  /// Whether one of its sets is still a record (always, following none);
+  /// a "+" set's [note] alone, whether its set is still logged.
   bool get stillRecord {
     final ids = entryIds;
     final s = session;
     if (ids == null || s == null) return true;
+    if (records.isEmpty) return s.exercises.any((x) => x.sets.any((e) => ids.contains(e.id)));
     return s.exercises.any((x) => x.prEntryIds.any(ids.contains));
   }
 
@@ -251,15 +295,16 @@ class _Toast {
     return _Toast(exercise, [...best.values], unit, other.side,
         entryIds: a == null || b == null ? null : {...a, ...b},
         session: session ?? other.session,
-        bothSides: bothSides || sides);
+        bothSides: bothSides || sides,
+        note: other.note ?? note);
   }
 }
 
-/// A personal record (H6): a glass pill that slides down under the
-/// workout's header ([top]) for [hold], then back up. It takes no layout
-/// space, so nothing on the screen moves. A tap or a swipe up sends it
-/// away at once, and nothing under it gets the tap. Screen readers hear the
-/// record from `logSet`'s announcement instead.
+/// A personal record (H6), or what a "+" set did ([note], F252): a glass
+/// pill that slides down under the workout's header ([top]) for [hold],
+/// then back up. It takes no layout space, so nothing on the screen moves.
+/// A tap or a swipe up sends it away at once, and nothing under it gets the
+/// tap. Screen readers hear the record from `logSet`'s announcement instead.
 class PrToast extends StatefulWidget {
   const PrToast({
     super.key,
@@ -272,6 +317,7 @@ class PrToast extends StatefulWidget {
     this.entering = true,
     this.hurry,
     this.top,
+    this.note,
   });
 
   final Exercise exercise;
@@ -280,8 +326,13 @@ class PrToast extends StatefulWidget {
   /// exercise, as both sides' lines are in view.
   final Side? side;
 
-  /// Headline records, the one to name first first.
+  /// Headline records, the one to name first first; none for a [note]
+  /// alone.
   final List<PrHit> records;
+
+  /// What a "+" set did (F252): under the record, or alone in a lighter
+  /// pill, with no medal.
+  final String? note;
   final WeightUnit unit;
 
   /// The records of both sides of a single-side set: "Left and right".
@@ -387,11 +438,13 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final top = widget.records.first;
+    final top = widget.records.firstOrNull;
     final more = widget.records.length - 1;
+    final note = widget.note;
     final still = MediaQuery.disableAnimationsOf(context);
     final picture = MediaQuery.textScalerOf(context).scale(1) <= PrToast.pictureUpTo;
     final recordStyle = TextStyle(color: p.recordText, fontWeight: FontWeight.w700, fontSize: 13.5);
+    final quietStyle = TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600, fontSize: 13.5);
     final pill = ClipRRect(
       borderRadius: BorderRadius.circular(AppRadii.pill),
       child: BackdropFilter(
@@ -400,7 +453,7 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
           decoration: BoxDecoration(
             color: p.cardSurface.withValues(alpha: 0.95),
             borderRadius: BorderRadius.circular(AppRadii.pill),
-            border: Border.all(color: p.recordText.withValues(alpha: 0.7)),
+            border: Border.all(color: top == null ? p.glassBorder : p.recordText.withValues(alpha: 0.7)),
           ),
           child: Padding(
             // Its picture at the start, in either direction.
@@ -429,28 +482,33 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
                       // What the record is, then its number, never cut
                       // (F265): "+2 more" wraps under the number rather
                       // than into it, and in RTL "+2" is no "kg +2".
-                      Text(
-                        widget.bothSides ? tr('{0}, left and right', [prKindText(top)]) : prKindText(top),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: recordStyle,
-                      ),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(prValueText(top, widget.unit),
-                              style: recordStyle.copyWith(fontWeight: FontWeight.w800, fontSize: 15)),
-                          if (more > 0)
-                            Text(tr('+{0} more', [more]),
-                                style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600, fontSize: 13.5)),
-                        ],
-                      ),
+                      if (top != null) ...[
+                        Text(
+                          widget.bothSides ? tr('{0}, left and right', [prKindText(top)]) : prKindText(top),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: recordStyle,
+                        ),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(prValueText(top, widget.unit),
+                                style: recordStyle.copyWith(fontWeight: FontWeight.w800, fontSize: 15)),
+                            if (more > 0)
+                              Text(tr('+{0} more', [more]), style: quietStyle),
+                          ],
+                        ),
+                      ],
+                      if (note != null)
+                        Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: quietStyle),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Icon(Icons.military_tech_rounded, color: p.recordText, size: 26),
+                if (top != null) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.military_tech_rounded, color: p.recordText, size: 26),
+                ],
               ],
             ),
           ),
