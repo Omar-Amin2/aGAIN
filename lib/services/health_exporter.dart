@@ -324,7 +324,7 @@ class HealthExport {
   Future<bool> send(HealthWorkout workout) async {
     if (!enabled || _sent.contains(workout.id)) return false;
     await later(workout);
-    return _save(workout);
+    return _saveInTurn(workout);
   }
 
   /// Keeps [workout] to send at the next [retry], without trying now: a
@@ -371,7 +371,8 @@ class HealthExport {
           }
         }
         if (s == null || !s.isFinished) continue;
-        if (!await _save(HealthWorkout.of(s, title: w.title, sets: w.sets, volumeKg: w.volumeKg))) break;
+        final saved = await _saveInTurn(HealthWorkout.of(s, title: w.title, sets: w.sets, volumeKg: w.volumeKg));
+        if (!saved && !_sent.contains(w.id)) break;
       }
     } finally {
       _retrying = false;
@@ -403,7 +404,7 @@ class HealthExport {
   Future<int> backfill(List<HealthWorkout> workouts, {void Function(int done)? onEach}) async {
     var done = 0;
     for (final w in workouts) {
-      if (!enabled || !await _save(w)) break;
+      if (!enabled || (!await _saveInTurn(w) && !_sent.contains(w.id))) break;
       onEach?.call(++done);
     }
     if (done == workouts.length) await _prefs.setBool(backfilledKey, true);
@@ -427,6 +428,16 @@ class HealthExport {
   Future<void> _setPending(List<HealthWorkout> pending) => pending.isEmpty
       ? _prefs.remove(pendingKey)
       : _prefs.setStringList(pendingKey, [for (final w in pending) jsonEncode(w.toMap())]);
+
+  /// [_save] in [workout]'s turn with its other saves, removals, restores
+  /// and moves ([_serial]): the finish's send and a retry saving at once
+  /// would each find no copy in the store and add one, and a delete right
+  /// after the finish could run before the copy is in. False, saving
+  /// nothing, once it is sent by then or the switch is off.
+  Future<bool> _saveInTurn(HealthWorkout workout) => _serial(workout.id, () async {
+        if (!enabled || _sent.contains(workout.id)) return false;
+        return _save(workout);
+      });
 
   /// Saves [workout]: on success marks it sent and stops it waiting; on a
   /// failure keeps why for the summary.
@@ -456,9 +467,10 @@ class HealthExport {
     if (unsent.value.containsKey(id)) unsent.value = {...unsent.value}..remove(id);
   }
 
-  /// Each workout's removals, restores and moves, one at a time: a delete
-  /// and its Undo straight after would race, a delete still on its way
-  /// could take out the copy just put back, and two quick moves would race.
+  /// Each workout's saves ([_saveInTurn]), removals, restores and moves,
+  /// one at a time: a delete and its Undo straight after would race, a
+  /// delete still on its way could take out the copy just put back, and two
+  /// quick moves would race.
   final _queue = <String, Future<void>>{};
 
   Future<bool> _serial(String id, Future<bool> Function() run) {

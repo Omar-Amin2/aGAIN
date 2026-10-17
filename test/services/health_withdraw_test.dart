@@ -90,6 +90,34 @@ void main() {
       expect(await restoring, isTrue, reason: 'after the removal, not before it');
       expect(exporter.saved.map((w) => w.id), ['w1']);
     });
+
+    test("a finish's send, a retry and a delete of one workout run one after the other: one copy, then none",
+        () async {
+      final slow = _SlowHealthExporter();
+      final health = HealthExport(prefs, slow);
+      final session = WorkoutSession(id: 'w1', date: workout.start, durationSeconds: 3600, finishedAt: workout.end);
+      final gate = slow.gate = Completer<void>();
+      final sending = health.send(workout);
+      await Future<void>.delayed(Duration.zero);
+      // Back in the app while the finish's save is on its way.
+      final retrying = health.retry([session]);
+      await Future<void>.delayed(Duration.zero);
+      gate.complete();
+      expect(await sending, isTrue);
+      await retrying;
+      expect(slow.calls, ['w1'], reason: 'two saves at once would each find no copy and add one');
+
+      // Deleted while its save is on its way: the removal waits for it.
+      slow.gate = Completer<void>();
+      final again = HealthWorkout(id: 'w2', title: 'Legs', start: workout.start, end: workout.end);
+      final saving = health.send(again);
+      await Future<void>.delayed(Duration.zero);
+      final removing = health.remove('w2');
+      slow.gate!.complete();
+      await saving;
+      expect(await removing, isTrue);
+      expect(slow.saved.map((w) => w.id), ['w1']);
+    });
   });
 
   testWidgets("History's delete takes the workout out of Health; Undo and Restore put it back", (tester) async {
@@ -124,4 +152,17 @@ void main() {
     await tester.pump();
     expect(exporter.saved.single.id, 'w');
   });
+}
+
+/// Saves only once [gate] opens, and counts each save asked for.
+class _SlowHealthExporter extends FakeHealthExporter {
+  final calls = <String>[];
+  Completer<void>? gate;
+
+  @override
+  Future<bool> save(HealthWorkout workout) async {
+    calls.add(workout.id);
+    await gate?.future;
+    return super.save(workout);
+  }
 }
