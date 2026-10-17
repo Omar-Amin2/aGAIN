@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -84,6 +85,15 @@ void main() {
       expect(BillingConfig.iosKey, isEmpty);
       expect(BillingConfig.apiKeyFor(TargetPlatform.android), isNull);
       expect(BillingConfig.apiKeyFor(TargetPlatform.iOS), isNull);
+    });
+
+    // `--dart-define-from-file=config/billing.json` (store-setup.md): the
+    // example names every billing define, empty so a build from it is the
+    // test store, and the real file stays out of git.
+    test('the keys file: the example has every define, empty; the real one is git-ignored', () {
+      final example = jsonDecode(File('config/billing.example.json').readAsStringSync()) as Map;
+      expect(example, {'REVENUECAT_ANDROID_KEY': '', 'REVENUECAT_IOS_KEY': '', 'FOUNDERS_OPENS': ''});
+      expect(File('.gitignore').readAsLinesSync(), contains('/config/billing.json'));
     });
 
     test('the Play package name matches the Android application id', () {
