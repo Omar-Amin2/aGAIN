@@ -13352,3 +13352,58 @@ summary's optional Length row (F59); F267's typo thresholds; F98's "N to go" rea
 10–20 band as a target; F106 showing Insights+ targets on the free card; F7's routines-first
 plan page for a Beginner with imports; the free one-sheet training max editor (F253); the
 Arabic "Set" button reading as the noun (needs its own key).
+
+## The audit's leftovers, the owner's answers, and three tabs (owner, 17 Oct)
+
+**The owner's answers to "Left for the owner"**: Measures keeps the slim nutrition row (F117); the
+typo thresholds stay (F267); "N to go" stays (F98); a Pro lifter's set targets show on Trends
+(F106); a Beginner who imported routines gets the routines-first plan page (F7); the plan page's
+Start buttons stay pinned (F5). The summary's record sheet keeps "what it beat" (F261) and gains
+"See all sets" (F52).
+
+**Rules this round changes**
+- **An exercise's first workout is its baseline** (replaces :3517-3520 and the F266 calibration
+  gate above): none of its sets is a record in the workout, the summary, History's tile or medals,
+  or Trends' and Insights+' counts; its values are still the bests the next workout must beat.
+- **The summary's Duration opens History's "Date and time" editor** (amends p3d :3686-3687); no
+  new row.
+- **Use suggestions automatically is offered once** on the summary, to an Intermediate or Advanced
+  lifter with it off, after 3 workouts in a row where every suggestion offered was taken.
+- **History's today** offers "Log a past workout" with today's wording (amends P7a :10954-10955).
+- **Arabic buttons**: number dialogs say Save (حفظ) and an unset training max says Add (إضافة), not
+  the noun "Set"; a confirm dialog's destructive button names what it discards ("Discard changes",
+  "Discard program", "Discard matches") so it never reads like Cancel's إلغاء.
+- **5/3/1 without Pro**: the program's ⋯ › Training maxes changes all four in one sheet; Home's Up
+  next says "Cycle done: raise your training maxes" on the first-week days until a max changes
+  (alongside p8d :12380-12382). Cycles count one after another, so the summary's Cycle done line is
+  on the deload day that ends a cycle (replaces :13164-13166).
+- **Undo after a synced delete** (amends :1119 and money.md's "deletes are final"): a delete undone
+  before it leaves the phone is forgotten; one already in the account stays final, and Undo writes
+  the routine, program or goal back under new ids.
+- **Drafts and names**: the program editor keeps a draft like the builder; a shared or pasted
+  routine's name matched by hand is remembered (`exercise_aliases`, source `routine_share`).
+- **The duplicates offer after joining an account covers goals** (money.md §3.8).
+
+**Three tabs: Home · Routines · Progress** (replaces ux.md :159 "Tabs stay 4", :56, :174-177, :199;
+decisions :12039, :11861, :9102-9103, :13188). Progress holds History | Trends | Measures under one
+header, remembering the page (`progress.segment`, this phone only; History the first time). "Progress",
+not "Profile": the app is guest-first and has no profile. Store messages follow the page: History
+never, Measures none, Trends as before (:1490-1491). A re-tap or the status bar scrolls the page
+shown, and Back from any page goes Home (F18, F19). Settings' body-weight row still pushes Measures,
+so Back returns to Settings. A stacked segmented control reads top to bottom in Arabic.
+
+**Pro goes on sale through RevenueCat** (the store runbook is `docs/plan/store-setup.md`)
+- **A 7-day store free trial on Yearly replaces the 14-day no-card preview** (owner, 17 Oct;
+  replaces roadmap :1155, :1294 and money.md §1.4's preview). Shown only when the store says it
+  applies, with one reminder two days before it charges.
+- **Terms of use and the privacy policy sit under the buy button**; our terms page names Apple's
+  standard EULA, which App Store Connect keeps.
+- **Grace periods on**: Apple 16 days, Play 14 days plus account hold; Pro stays during grace
+  (Masareefy lost a subscriber's Pro to a declined card with grace off).
+- **Pro needs no sign-in to buy** (App Review rejects a required account for non-account
+  purchases); signing in is offered after buying, to use Pro on other phones.
+- **Built for Pro**: progress-photo backup (opt-in), live sync on several phones (free accounts back
+  up one phone), the `top_set` rule, Insights+'s custom chart for any metric, the left/right balance
+  trend (Strong and Hevy can't log sides; logging each side stays free), a PPL hypertrophy block,
+  the Founder badge on the account screen. **Not built**: alternative app icons (owner: drop them),
+  the AI coach, Strava/Garmin.
