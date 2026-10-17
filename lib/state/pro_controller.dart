@@ -34,6 +34,12 @@ enum ProNotice {
   /// nothing yet: said calmly, not as an error.
   ownedElsewhere,
 
+  /// "Already owned" while a guest buys: nothing restored yet. The store
+  /// account's Pro may be an aGAIN account's, and a restore moves it to this
+  /// guest (money.md §2.5, store-setup.md 4.2), so the screen asks first, as
+  /// its Restore purchases does.
+  ownedAsGuest,
+
   /// Paid with a method that confirms later.
   pending,
 }
@@ -362,7 +368,14 @@ class ProController extends ChangeNotifier {
     } on BillingFailure catch (f) {
       debugPrint('Purchase failed: $f');
       _report(BillingProblem('purchase', f.code));
-      if (f.code == BillingErrorCode.alreadyOwned) return await _restoreOwned();
+      if (f.code == BillingErrorCode.alreadyOwned) {
+        // A guest is never restored without asking (money.md §2.5).
+        if (_userKnown && _uid == null) {
+          _notice = ProNotice.ownedAsGuest;
+          return false;
+        }
+        return await _restoreOwned();
+      }
       _error = f.code;
       _errorPlan = offer.plan;
       return false;
@@ -374,7 +387,8 @@ class ProController extends ChangeNotifier {
   /// "Already owned" while buying: App Review's sandbox account bought it in
   /// an earlier build, and the red error it got Masareefy rejected (Apple
   /// 2.1(b)). The lifter asked for Pro, so restore it and say so; a restore
-  /// that finds nothing says it calmly.
+  /// that finds nothing says it calmly. A guest gets [ProNotice.ownedAsGuest]
+  /// instead: the restore could move an account's Pro to them.
   Future<bool> _restoreOwned() async {
     try {
       await _applyAnswer(await _billing.restore());

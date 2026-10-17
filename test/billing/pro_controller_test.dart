@@ -278,6 +278,25 @@ void main() {
       expect(pro.error, isNull);
     });
 
+    // A guest's restore can move an account's Pro to them (money.md §2.5),
+    // so the screen asks first (pro_screen_test).
+    test('"already owned" while a guest buys restores nothing by itself', () async {
+      await pro.setUser('uid-1');
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+      now = now.add(const Duration(minutes: 1));
+      await pro.setUser(null);
+      expect(pro.isPro, isFalse);
+
+      store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
+      expect(pro.notice, ProNotice.ownedAsGuest);
+      expect(pro.error, isNull);
+      expect(pro.isPro, isFalse);
+      now = now.add(const Duration(minutes: 1));
+      await pro.setUser('uid-1');
+      expect(pro.isPro, isTrue, reason: 'the account kept its Pro');
+    });
+
     test("never buys or restores on the wrong customer: one more logIn, then a refusal", () async {
       store.logInFails = true;
       await pro.setUser('uid-1'); // the logIn failed: the store is still anonymous

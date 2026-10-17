@@ -569,6 +569,32 @@ void main() {
     expect(find.textContaining('already'), findsNothing);
   });
 
+  // A guest's "already owned" (the store account bought Pro for an aGAIN
+  // account): Restore's question first, never a silent move (money.md §2.5).
+  testWidgets('"already owned" on Subscribe as a guest asks before restoring', (tester) async {
+    await store.identify('uid-1');
+    store.grantSubscription(endsAt: now.add(const Duration(days: 300)));
+    final pro = await open(tester, account: await guest(tester));
+    await pro.setUser(null);
+    await tester.pumpAndSettle();
+    expect(pro.isPro, isFalse);
+
+    store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
+    expect(find.text('Restore as a guest?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(pro.isPro, isFalse, reason: 'nothing moved off the account');
+
+    store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
+    await tester.tap(find.text('Restore here'));
+    await tester.pumpAndSettle();
+    expect(find.text('Purchases restored.'), findsOneWidget);
+    expect(pro.isPro, isTrue);
+    expect(pro.error, isNull);
+  });
+
   testWidgets("a lifetime owner finds it at the end; offline, its failure shows by it", (tester) async {
     store.grantLifetime();
     final pro = await open(tester);

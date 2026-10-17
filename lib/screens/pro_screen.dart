@@ -178,6 +178,11 @@ class _ProScreenState extends State<ProScreen> {
       if (manage && mounted) await _openManage();
       return;
     }
+    if (notice == ProNotice.ownedAsGuest) {
+      // A guest's "already owned": Restore's own question, then the restore.
+      await _restorePurchases();
+      return;
+    }
     if (!mounted) return;
     final text = switch (notice) {
       ProNotice.purchased => tr('Welcome to Pro. Thank you!'),
@@ -188,7 +193,7 @@ class _ProScreenState extends State<ProScreen> {
       ProNotice.pending => tr('Payment pending. Pro unlocks when {0} confirms it.', [_store]),
       ProNotice.ownedElsewhere =>
         tr('{0} says you already have this, but nothing came back to restore yet. Try Restore purchases in a moment.', [_store]),
-      ProNotice.cancelOldSubscription => '',
+      ProNotice.cancelOldSubscription || ProNotice.ownedAsGuest => '',
     };
     _snack(ScaffoldMessenger.of(context), text);
   }
