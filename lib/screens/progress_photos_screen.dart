@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
 import '../models/progress_photo.dart';
+import '../services/live_activity_service.dart';
 import '../services/photo_service.dart';
 import '../state/progress_photo_store.dart';
 import '../theme/app_palette.dart';
@@ -27,10 +28,10 @@ import '../l10n/l10n.dart';
 /// library with one date for the batch. They are copied into the app and
 /// never added to the phone's gallery.
 ///
-/// Compare (H21): the bar's compare button turns the grid into a pick of
-/// two, and "Compare" shows them side by side or as a before/after slider,
-/// each with its date and the nearest weigh-in
-/// ([ProgressPhotoCompareScreen]).
+/// Compare (H21): the bar's compare button, or Compare beside the header,
+/// turns the grid into a pick of two, and "Compare" shows them side by side
+/// or as a before/after slider, each with its date and the nearest weigh-in
+/// ([ProgressPhotoCompareScreen]). A photo's viewer compares it too.
 class ProgressPhotosScreen extends StatefulWidget {
   const ProgressPhotosScreen({super.key});
 
@@ -124,6 +125,9 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
         photos: photos,
         store: store,
         header: tr('{0} · kept in the app, not in your gallery', [plural(photos.length, 'photo')]),
+        // Said in words, beside the bar's icon: comparing is what the
+        // photos are for.
+        headerAction: photos.length >= 2 ? AdaptiveTextButton(label: tr('Compare'), onPressed: _startPicking) : null,
         onTap: (photo) => openProgressPhoto(context, photo.id),
       );
     }
@@ -204,11 +208,15 @@ class _PhotoGrid extends StatelessWidget {
     required this.header,
     required this.onTap,
     this.picked,
+    this.headerAction,
   });
 
   final List<ProgressPhoto> photos;
   final ProgressPhotoStore store;
   final String header;
+
+  /// At the header's end (under it at large text).
+  final Widget? headerAction;
   final ValueChanged<ProgressPhoto> onTap;
 
   /// While picking two to compare: the ones picked.
@@ -232,7 +240,14 @@ class _PhotoGrid extends StatelessWidget {
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
                 AppSpacing.cardInset + AppSpacing.xs, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
-            child: Text(header, style: context.secondaryText),
+            child: switch (headerAction) {
+              null => Text(header, style: context.secondaryText),
+              final action when isLargeText(context) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(header, style: context.secondaryText), action],
+                ),
+              final action => Row(children: [Expanded(child: Text(header, style: context.secondaryText)), action]),
+            },
           ),
           Expanded(
             child: GridView.builder(
@@ -375,7 +390,7 @@ Future<void> addProgressPhotos(BuildContext context) async {
       showSnack(context, added.capped ? tr('{0}, the most at once', [what]) : what);
     }
   } on PhotoException catch (e) {
-    if (context.mounted) await _explain(context, e.failure);
+    if (context.mounted) await explainPhotoFailure(context, e.failure);
   } catch (e) {
     debugPrint('Progress photos: adding failed: $e');
     if (context.mounted) showSnack(context, tr('Couldn\'t add the photo. Try again.'));
@@ -418,7 +433,14 @@ Future<_Added> _fromLibrary(
   return (count: added.length, capped: chosen.length > limit);
 }
 
-Future<void> _explain(BuildContext context, PhotoFailure failure) {
+/// Why the camera or the library didn't open, in a dialog (adding progress
+/// photos here, and one from Measures' sheet). A camera denied on iOS
+/// offers Open settings, the app's page with its Camera switch; Android has
+/// no camera permission to turn on, so it says OK only.
+Future<void> explainPhotoFailure(BuildContext context, PhotoFailure failure) {
+  final settings = failure == PhotoFailure.cameraDenied && AppPlatform.isIOS
+      ? context.read<LiveActivityService?>()
+      : null;
   final (title, body) = switch (failure) {
     PhotoFailure.cameraDenied => (
         tr('Camera access is off'),
@@ -432,6 +454,10 @@ Future<void> _explain(BuildContext context, PhotoFailure failure) {
         tr('No camera available'),
         tr('This device has no usable camera. Choose photos from your library instead.')
       ),
+    PhotoFailure.cameraRestricted => (
+        tr('Camera blocked on this phone'),
+        tr('Screen Time or a device profile blocks the camera. You can still choose photos from your library.')
+      ),
     PhotoFailure.unknown => (
         tr('Couldn\'t open photos'),
         tr('Something went wrong opening the picker. Please try again.')
@@ -443,11 +469,22 @@ Future<void> _explain(BuildContext context, PhotoFailure failure) {
       title: Text(title),
       content: Text(body),
       actions: [
-        AdaptiveTextButton.dialogAction(
-          label: tr('OK'),
-          isDefaultAction: true,
-          onPressed: () => Navigator.pop(ctx),
-        ),
+        if (settings != null) ...[
+          AdaptiveTextButton.dialogAction(label: tr('Not now'), onPressed: () => Navigator.pop(ctx)),
+          AdaptiveTextButton.dialogAction(
+            label: tr('Open settings'),
+            isDefaultAction: true,
+            onPressed: () {
+              Navigator.pop(ctx);
+              settings.openSettings();
+            },
+          ),
+        ] else
+          AdaptiveTextButton.dialogAction(
+            label: tr('OK'),
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+          ),
       ],
     ),
   );
@@ -496,12 +533,30 @@ class _PhotoViewer extends StatelessWidget {
     }
   }
 
+  /// Compare from the photo on screen (Hevy's photo tap offers it): the
+  /// other one picked in a sheet, then the two side by side. The same from
+  /// the grid and from a measurement's photo, with no grid under it.
+  Future<void> _compare(BuildContext context, ProgressPhoto photo) async {
+    final store = context.read<ProgressPhotoStore>();
+    final other = await showGlassSheet<String>(
+      context,
+      builder: (_) => ProgressPhotoPicker(
+        photos: [for (final p in store.photos) if (p.id != photo.id) p],
+        title: tr('Compare with'),
+        day: photo.takenAt,
+      ),
+    );
+    if (other == null || !context.mounted) return;
+    await openPhotoCompare(context, photo.id, other);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final store = context.read<ProgressPhotoStore>();
     return ValueListenableBuilder(
-      valueListenable: store.listenable(keys: [id]),
+      // Every photo, not just this one: Compare needs a second.
+      valueListenable: store.listenable(),
       builder: (context, _, _) {
         final photo = store.find(id);
         // Deleted: the page is on its way out.
@@ -513,6 +568,12 @@ class _PhotoViewer extends StatelessWidget {
           appBar: AppBar(
             title: Text(date),
             actions: [
+              if (store.length >= 2)
+                IconButton(
+                  icon: Icon(AppIcons.compare),
+                  tooltip: tr('Compare with another photo'),
+                  onPressed: () => _compare(context, photo),
+                ),
               IconButton(
                 icon: Icon(AppIcons.delete),
                 tooltip: tr('Delete photo'),

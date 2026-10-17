@@ -16,6 +16,7 @@ import '../models/feature.dart';
 import '../models/muscle.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
+import '../services/live_activity_service.dart';
 import '../services/next_time.dart';
 import '../services/photo_service.dart';
 import '../services/pr_service.dart';
@@ -1351,18 +1352,40 @@ class _HowToTabState extends State<_HowToTab> {
           tr('No camera available'),
           tr('This device has no usable camera. Choose a photo from your library instead.')
         ),
+      PhotoFailure.cameraRestricted => (
+          tr('Camera blocked on this phone'),
+          tr('Screen Time or a device profile blocks the camera. You can still choose a photo from your library.')
+        ),
       PhotoFailure.unknown => (
           tr('Couldn\'t open photos'),
           tr('Something went wrong opening the picker. Please try again.')
         ),
     };
+    // A camera denied on iOS opens the app's page in Settings (Android has
+    // no camera permission to turn on), as progress photos do.
+    final settings = f == PhotoFailure.cameraDenied && AppPlatform.isIOS ? context.read<LiveActivityService?>() : null;
     return showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AlertDialog.adaptive(
         title: Text(title),
         content: Text(body),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK'))),
+          if (settings != null) ...[
+            AdaptiveTextButton.dialogAction(label: tr('Not now'), onPressed: () => Navigator.pop(ctx)),
+            AdaptiveTextButton.dialogAction(
+              label: tr('Open settings'),
+              isDefaultAction: true,
+              onPressed: () {
+                Navigator.pop(ctx);
+                settings.openSettings();
+              },
+            ),
+          ] else
+            AdaptiveTextButton.dialogAction(
+              label: tr('OK'),
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(ctx),
+            ),
         ],
       ),
     );

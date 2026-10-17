@@ -21,6 +21,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/height_field.dart';
 import '../widgets/undo_snack.dart';
 import '../l10n/l10n.dart';
 
@@ -46,7 +47,7 @@ double? recentBodyFat(BodyStore body) {
 /// ([NutritionCalculator]).
 ///
 /// Asks sex, birth year, height and weight (filled in from the profile and
-/// the latest weigh-in), how active the lifter is and their goal; the
+/// the latest weigh-in; both in Settings' unit, so feet and inches with lb), how active the lifter is and their goal; the
 /// targets above the form follow every answer. "Set my own" takes calories
 /// and protein by hand. A weight that differs from the latest weigh-in is
 /// logged as a new one, so Measures and the targets agree. Says it is an
@@ -67,7 +68,7 @@ class NutritionScreen extends StatefulWidget {
 class _NutritionScreenState extends State<NutritionScreen> {
   final _form = GlobalKey<FormState>();
   final _birthYear = TextEditingController();
-  final _height = TextEditingController();
+  final _height = HeightController();
   final _weight = TextEditingController();
   final _calories = TextEditingController();
   final _protein = TextEditingController();
@@ -119,7 +120,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
   Future<void> _load() async {
     _profile = await context.read<ProfileRepository>().get();
     if (!mounted) return;
-    if (_profile.heightCm != null) _height.text = formatNumber(_profile.heightCm!);
+    _height.fill(_profile.heightCm);
     setState(() => _loaded = true);
   }
 
@@ -140,7 +141,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
   NutritionTargets? _preview(WeightUnit unit) {
     final sex = _sex;
     final year = _int(_birthYear);
-    final height = Validators.parseDouble(_height.text);
+    final height = _height.read(unit).cm;
     final shown = Validators.parseDouble(_weight.text);
     if (sex == null || year == null || height == null || shown == null) return null;
     final age = clock.now().year - year;
@@ -178,8 +179,16 @@ class _NutritionScreenState extends State<NutritionScreen> {
     return null;
   }
 
-  String? _heightError(String? v) =>
-      _rangeError(v, NutritionCalculator.minHeightCm, NutritionCalculator.maxHeightCm);
+  String? _heightError(WeightUnit unit) {
+    final (:cm, :error) = _height.read(unit);
+    if (error != null) return error;
+    if (cm == null) return tr('Enter a number');
+    const min = NutritionCalculator.minHeightCm, max = NutritionCalculator.maxHeightCm;
+    if (cm < min || cm > max) {
+      return tr('From {0} to {1}', [HeightController.limit(min, unit, up: true), HeightController.limit(max, unit, up: false)]);
+    }
+    return null;
+  }
 
   String? _weightError(String? v, WeightUnit unit) => _rangeError(
         v,
@@ -209,8 +218,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
     if (_ageError(_birthYear.text) != null) {
       return (_yearKey, _birthYear.text.trim().isEmpty ? tr('Add your birth year.') : tr('Check your birth year.'));
     }
-    if (_heightError(_height.text) != null) {
-      return (_heightKey, _height.text.trim().isEmpty ? tr('Add your height.') : tr('Check your height.'));
+    if (_heightError(unit) != null) {
+      return (_heightKey, _height.isEmpty(unit) ? tr('Add your height.') : tr('Check your height.'));
     }
     if (_weightError(_weight.text, unit) != null) {
       return (_weightKey, _weight.text.trim().isEmpty ? tr('Add your weight.') : tr('Check your weight.'));
@@ -252,7 +261,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final nutrition = context.read<NutritionProfile>();
     final body = context.read<BodyStore>();
     final profiles = context.read<ProfileRepository>();
-    final height = Validators.parseDouble(_height.text)!;
+    // Untouched, the stored height exactly: not drifted through feet and inches.
+    final height = _height.read(unit).cm!;
     final kg = unit.toKg(Validators.parseDouble(_weight.text)!);
     try {
       if (height != _profile.heightCm) {
@@ -421,14 +431,12 @@ class _NutritionScreenState extends State<NutritionScreen> {
                         validator: _ageError,
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      TextFormField(
+                      HeightField(
                         key: _heightKey,
                         controller: _height,
+                        unit: unit,
                         enabled: _loaded,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: decimal,
-                        decoration: InputDecoration(labelText: tr('Height (cm)')),
-                        validator: _heightError,
+                        validator: () => _heightError(unit),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       TextFormField(

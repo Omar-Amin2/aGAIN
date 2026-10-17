@@ -99,6 +99,10 @@ void main() {
         find.text("Notifications are off, so rest alerts won't sound, in the app or with the phone locked. "
             'Settings › Workout › Rest timer can turn them on.'),
         findsOneWidget);
+    // And the way to turn them back on.
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(s.alerts.settingsOpened, 1);
   });
 
   testWidgets('Android 12+ with exact alarms off: Allow, then "Exact timing", once', (tester) async {

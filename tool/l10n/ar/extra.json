@@ -1000,5 +1000,13 @@
   "1 hard set": "مجموعة صعبة واحدة",
   "{0} hard sets": "{0} مجموعات صعبة",
   "assistance": "المساعدة",
-  "distance": "المسافة"
+  "distance": "المسافة",
+  "Compare with": "قارن مع",
+  "Compare with another photo": "قارن مع صورة أخرى",
+  "Camera blocked on this phone": "الكاميرا محظورة على هذا الهاتف",
+  "Screen Time or a device profile blocks the camera. You can still choose photos from your library.": "وقت الشاشة أو ملف تعريف على الجهاز يحظر الكاميرا. لا يزال بإمكانك اختيار صور من مكتبتك.",
+  "Screen Time or a device profile blocks the camera. You can still choose a photo from your library.": "وقت الشاشة أو ملف تعريف على الجهاز يحظر الكاميرا. لا يزال بإمكانك اختيار صورة من مكتبتك.",
+  "Height": "الطول",
+  "Inches": "البوصات",
+  "Under 12 inches": "أقل من 12 بوصة"
 }

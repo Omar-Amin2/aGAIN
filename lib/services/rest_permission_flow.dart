@@ -55,6 +55,10 @@ class RestPermissionFlow {
 
   final RestStore _store;
   final RestAlerts _alerts;
+
+  /// Opens the phone's notification settings for the app, where a denied
+  /// permission is turned back on.
+  Future<bool> openSettings() => _alerts.openNotificationSettings();
   final bool Function() _alertsEnabled;
   final NudgeQueue? _nudges;
 

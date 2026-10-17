@@ -104,8 +104,19 @@ class _RestPermissionCardState extends State<RestPermissionCard> {
         if (!mounted) return;
         if (outcome == RestPermissionOutcome.denied) {
           setState(() => _step = _Step.none);
-          // Both platforms' in-app sound is a notification too (H22).
-          showSnack(context, tr('Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Workout › Rest timer can turn them on.'));
+          // Both platforms' in-app sound is a notification too (H22). The
+          // way back in: Open settings goes straight to the phone's page.
+          // Not persisted (an action's default) unless a screen reader is
+          // on: the messenger is the app's, and this would follow the
+          // lifter off.
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+              content: Text(tr('Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Workout › Rest timer can turn them on.')),
+              duration: const Duration(seconds: 8),
+              persist: MediaQuery.maybeAccessibleNavigationOf(context) ?? false,
+              action: SnackBarAction(label: tr('Open settings'), onPressed: flow.openSettings),
+            ));
           return;
         }
         if (outcome == RestPermissionOutcome.granted) {
