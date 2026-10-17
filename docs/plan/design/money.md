@@ -156,7 +156,7 @@ Recommendation: RevenueCat, kept behind our own interface so it can be swapped o
 - **Google Play:**
   - subscription `pro` with base plans `monthly` (auto-renew, P1M), `yearly` (auto-renew, P1Y) and `yearly-prepaid` (prepaid, P1Y, in EG and IN only);
   - one-time product `pro_lifetime`, which RevenueCat acknowledges for us (Play refunds unacknowledged purchases).
-- **App Store:** subscription group "Pro" with `pro_monthly` and `pro_yearly`, plus the non-consumable `pro_lifetime`.
+- **App Store:** subscription group "Pro" with `again_pro_monthly` (`pro_monthly` is taken elsewhere in the developer account) and `pro_yearly`, plus the non-consumable `pro_lifetime`.
 - **RevenueCat offerings:**
   - `default`: `$rc_monthly`, `$rc_annual`, `$rc_lifetime`;
   - `prepaid_markets` (EG, IN): the same three plus the custom package `yearly_prepaid`, chosen by RevenueCat country targeting [check that targeting is included in the free plan; the pricing page says "all features"].

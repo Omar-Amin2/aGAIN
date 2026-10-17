@@ -73,7 +73,7 @@ void main() {
       expect(BillingConfig.planForProduct('pro', basePlan: 'monthly'), ProPlan.monthly);
       expect(BillingConfig.planForProduct('pro:yearly-prepaid'), ProPlan.yearlyPrepaid);
       expect(BillingConfig.planForProduct('pro_yearly'), ProPlan.yearly);
-      expect(BillingConfig.planForProduct('pro_monthly'), ProPlan.monthly);
+      expect(BillingConfig.planForProduct('again_pro_monthly'), ProPlan.monthly);
       expect(BillingConfig.planForProduct('something_else'), isNull);
       expect(BillingConfig.planForProduct(null), isNull);
     });

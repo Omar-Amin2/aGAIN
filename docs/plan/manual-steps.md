@@ -156,39 +156,67 @@ exactly, and the prices must match `lib/config/pricing.dart`.
   `--dart-define=FOUNDERS_OPENS=<that day, yyyy-mm-dd>` (the Pro screen then shows "Founders price
   until …", and a lifetime bought inside it shows "Founder"). Three months later, raise the
   lifetime price by hand in both stores (Play and App Store), never back down.
-- [ ] **Ship at least two Pro features first** (roadmap §5.3 item 4). Add them to
-  `ProFeature.shipped` in `lib/config/pro_features.dart`. Until then a real store build
-  sells nothing and offers no preview.
-- [ ] **Google Play Console** (needs the P7 Play account, final `applicationId` and
-  Play App Signing):
-  - subscription `pro` with base plans `monthly` (auto-renewing, 1 month), `yearly`
-    (auto-renewing, 1 year) and `yearly-prepaid` (prepaid, 1 year, available in Egypt and
-    India only);
-  - one-time product `pro_lifetime`, never consumed;
-  - set every price by hand per country from `pricing.dart`, never the auto-converted
-    defaults;
-  - turn on the grace period and account hold;
-  - add license testers;
-  - enrol in the 15% service-fee tier where it applies (money.md §1.5).
-- [ ] **App Store Connect** (needs the Apple Developer Program, roadmap §7 decision 8):
-  - subscription group "Pro" with `pro_monthly` and `pro_yearly`;
-  - non-consumable `pro_lifetime`;
-  - prices by hand;
-  - Billing Grace Period on;
-  - sandbox testers;
-  - the In-App Purchase capability on the Runner target in Xcode;
-  - the Small Business Program.
-- [ ] **RevenueCat project** (free up to $2.5K monthly tracked revenue):
-  - add the Android app (`com.againgym.app`) with a Play service-account JSON
-    that has the financial permissions;
-  - add the iOS app with an App Store Connect in-app purchase key;
-  - entitlement `pro`, attached to every product above;
-  - offering `default` with packages `$rc_monthly`, `$rc_annual` and `$rc_lifetime`;
-  - offering `prepaid_markets` with the same three plus a custom package `yearly_prepaid`,
-    shown in EG and IN through country targeting (check that targeting is in the free
-    plan);
-  - set restore behaviour to *Transfer to new App User ID* (money.md §2.5);
-  - list RevenueCat (a US processor) in the privacy policy and the Play Data safety form.
+- [x] **Ship at least two Pro features first** (roadmap §5.3 item 4): all four are in
+  `ProFeature.shipped` (13 Oct). A real store build still sells nothing without a store key.
+- [ ] **Google Play Console.** Products saved 17 Oct (Claude), all still **drafts**, nothing
+  activated:
+  - [x] subscription `pro` ("aGAIN Pro") with base plans `monthly` (auto-renewing, 1 month,
+    backwards compatible), `yearly` (auto-renewing, 1 year) and `yearly-prepaid` (prepaid,
+    1 year, Egypt and India only);
+  - [x] one-time product `pro_lifetime` (purchase option `lifetime`, backwards compatible);
+    "never consumed" is the app's side (RevenueCat non-consumable);
+  - [x] prices: every country set from USD in bulk (Tier A $2.99 / $19.99 / $49.99, which Play
+    turns into local, tax-inclusive prices), then Tier B (TR, BR, MX, ZA, MA, JO) at
+    $1.49 / $11.99 / $29.99, Tier C (IN, PK, NG, BD) at $0.79 / $5.99 / $19.99, and Egypt by
+    hand at EGP 39.99 / 299.99 / 2,999.99 (prepaid EGP 299.99, India INR 690). Play adds VAT
+    on top of a bulk price, so Egypt was typed in the tax-inclusive editor;
+  - [x] grace period on (7 days monthly, 14 yearly) with automatic account hold;
+  - [ ] *Omar*: activate the base plans and `pro_lifetime` when sales open;
+  - [ ] *Omar*: license testers (Setup › License testing; needs their emails);
+  - [x] the 15% service-fee tier (money.md §1.5): enrolled (Omar, confirmed 17 Oct).
+- [ ] **App Store Connect.** Products saved 17 Oct (Claude), all "Prepare for Submission",
+  nothing submitted:
+  - [x] subscription group "Pro" (display name "aGAIN Pro") with `again_pro_monthly` and
+    `pro_yearly`. `pro_monthly` was refused: App Store product IDs are unique across the
+    developer account and another app already has it, so `BillingConfig.appStoreMonthly` is
+    now `again_pro_monthly`;
+  - [x] non-consumable `pro_lifetime`;
+  - [x] prices by hand: US base $2.99 / $19.99 / $49.99 with Apple's equalised prices for
+    Tier A, and overrides for TR, BR, MX, ZA, MA, JO, IN, PK, NG and Egypt
+    (EGP 39.99 / 299.99 / 2,999.99). Bangladesh has no App Store storefront;
+  - [x] English display names and descriptions on all three and on the group;
+  - [x] Billing Grace Period on: 3 days, all renewals, production and sandbox (Omar's go-ahead,
+    17 Oct);
+  - [ ] each product needs a review screenshot of the Pro screen, and Arabic names if wanted;
+  - [ ] the first subscription and first in-app purchase must be submitted **with a new app
+    version** (1.0.1), never 1.0.0;
+  - [ ] *Omar*: sandbox testers; a newer Paid Apps agreement is waiting in Business;
+  - [ ] the In-App Purchase capability on the Runner target in Xcode;
+  - [ ] *Omar*: the Small Business Program.
+- [ ] **RevenueCat project** "aGAIN" (`a1a48ed9`), set up 17 Oct (Claude):
+  - [x] iOS app "aGAIN (App Store)" (`com.againgym.app`) with the account's existing in-app
+    purchase key `W999DQ9DH3` and App Store Connect API key `TRZRHGCQA4` (the same keys
+    Masareefy uses; Apple keys are team-wide), products imported from App Store Connect;
+  - [x] Android app "aGAIN (Play Store)" (`com.againgym.app`) with products entered by hand
+    (`pro:monthly`, `pro:yearly`, `pro:yearly-prepaid`, `pro_lifetime`);
+  - [x] Play service account: reuses Masareefy's `revenuecat-service-account@masareefy-499000`
+    (key file in `~/Documents/Recovery`), given the same 4 permissions on aGAIN in Play
+    Console; RevenueCat shows "Valid credentials" (17 Oct);
+  - [x] Google developer notifications connected in RevenueCat to the new topic
+    `projects/masareefy-499000/topics/Play-Store-Notifications`;
+  - [x] Play real-time developer notifications saved (subscriptions, voided purchases and all
+    one-time products); Google Play has Pub/Sub Publisher on the topic, and RevenueCat
+    received the test notification (Omar and Claude, 17 Oct);
+  - [x] entitlement `pro`, attached to all seven products;
+  - [x] offering `default` (the default) with `$rc_monthly`, `$rc_annual` and `$rc_lifetime`;
+  - [x] offering `prepaid_markets` with the same three plus custom `yearly_prepaid`
+    (`pro:yearly-prepaid`, Play only), shown in Egypt and India by a live targeting rule.
+    Targeting works on the free plan;
+  - [x] restore behaviour *Transfer to new App User ID* (the default);
+  - [x] RevenueCat is in the privacy policy (`docs/legal/privacy.md`, `docs/site/privacy.html`);
+  - [ ] Play Data safety and the App Store privacy label: add purchase history (RevenueCat)
+    in the update that ships the store key. The free plan's $2.5K MTR limit counts across the
+    whole account, Masareefy included.
 - [ ] **API keys.** Use only the RevenueCat *public SDK* keys (`goog_…`, `appl_…`), never
   the secret REST key. Pass them at build time and keep them out of git (CI secrets):
   `flutter build appbundle --dart-define=REVENUECAT_ANDROID_KEY=goog_…` and

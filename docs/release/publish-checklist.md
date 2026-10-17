@@ -99,8 +99,35 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
 ## Not needed for 1.0.0
 
 - RevenueCat, products and purchase QA: nothing is for sale. Pro features are labelled
-  "free for now" until sales open (`docs/plan/manual-steps.md`, Billing and Pro).
+  "free for now" until sales open. The setup for 1.0.1 is below.
 - Arabic for the other 781 library exercises (core 95 done): later, per Omar.
+
+## Billing for 1.0.1 (products saved 17 Oct, nothing on sale)
+
+Play and App Store products, prices and the RevenueCat project are set up and inactive; details
+and IDs are in `docs/plan/manual-steps.md` (Billing and Pro). Build 6 is untouched: no new
+binary, no RevenueCat key. What is left, and who does it:
+
+- [ ] *Omar*: add Play license testers. Service account, real-time notifications (test
+  received 17 Oct) and the 15% tier are done.
+- [ ] *Omar*: sandbox testers, the newer Paid Apps agreement in Business, and the Small
+  Business Program. (App Store grace period on, 3 days, 17 Oct.)
+- [x] *Omar* (17 Oct): the "Free for now, then Pro" gates (decisions.md, 13 Oct) go live in
+  1.0.1 as planned: advanced programs, extra measurements and new progress photos become Pro
+  once sales open. What a lifter already has stays (a started program keeps running, logged
+  measurements and taken photos stay visible).
+- [ ] *Claude* (code): progress-photo backup and one-phone sync for free lifters (decisions.md,
+  13 Oct). Both must exist before the Pro screen promises them, or the lines come off it.
+- [ ] *Claude* (code): In-App Purchase capability on the Runner target; a review screenshot of
+  the Pro screen for each App Store product; Arabic store names if wanted.
+- [ ] *Claude* drafts, *Omar* submits: Play Data safety and App Store privacy label gain
+  "purchase history" (RevenueCat). The privacy policy already lists RevenueCat.
+- [ ] *Claude* runs, *Omar* signs in as tester: billing QA from manual-steps (every plan,
+  restore, grace period, prepaid, pending, refund, offline), on a build with the public SDK
+  keys from RevenueCat › API keys passed as `--dart-define` (never committed).
+- [ ] *Omar*: Add for Review the subscription group, both subscriptions and `pro_lifetime`
+  **with** version 1.0.1 (Apple requires the first ones to ride on a new version); activate
+  the Play base plans and `pro_lifetime`. Then build with `FOUNDERS_OPENS=<that day>`.
 
 ## Ideas for 1.0.1: say what the name means (15 Oct, waiting on Omar's pick)
 
