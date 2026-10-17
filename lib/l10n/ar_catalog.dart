@@ -2985,7 +2985,7 @@ const arCatalog = <String, String>{
   '{0}, and you turned on {1} yourself.': '{0}، وفعّلت {1} بنفسك.',
   '{0}, and {1} missed their reps {2} workouts in a row.': '{0}، و{1} لم تحقق تكراراتها {2} تمارين متتالية.',
   '{0}, as last time': '{0}، مثل المرة السابقة',
-  '{0}, at least {0}, as many as possible': '{0}، {0} على الأقل، أقصى تكرارات ممكنة',
+  '{0}, at least {1}, as many as possible': '{0}، {1} على الأقل، أقصى تكرارات ممكنة',
   '{0}, both sides': '{0}، الجانبان',
   '{0}, change': '{0}، تغيير',
   '{0}, end position': '{0}، وضع النهاية',

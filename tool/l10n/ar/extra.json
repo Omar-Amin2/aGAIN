@@ -782,7 +782,6 @@
   "Start or edit them here; Start again picks up where you left off. To file one in a folder, use its ⋯ › Move to folder, which takes it out of the program.": "ابدأها أو عدّلها من هنا؛ \"ابدأ من جديد\" يكمل من حيث توقفت. لوضع أحدها في مجلد، استخدم ⋯ › نقل إلى مجلد، وهذا يُخرجه من البرنامج.",
   "It leaves {0}. Start again won't include it.": "سيخرج من {0}. ولن يشمله \"ابدأ من جديد\".",
   "{0}+ reps": "{0}+ تكرارات",
-  "{0}, at least {0}, as many as possible": "{0}، {0} على الأقل، أقصى تكرارات ممكنة",
   "At least the set's reps, then as many as you can with good form": "تكرارات المجموعة على الأقل، ثم أكبر عدد ممكن بأداء سليم",
   "{0}+: {1}": "{0}+: {1}",
   "A + set fell short of its reps, so it stays.": "لم تبلغ إحدى مجموعات + تكراراتها، لذا يبقى كما هو.",
@@ -1114,5 +1113,6 @@
   "Goal reached: {0} est. 1RM": "تحقق الهدف: {0} أقصى تكرار تقديري",
   "Set next target": "حدّد الهدف التالي",
   "Weekly goal met: {0} of {1}": "تحقق الهدف الأسبوعي: {0} من {1}",
-  "Goal met for the week of {0}": "تحقق الهدف لأسبوع {0}"
+  "Goal met for the week of {0}": "تحقق الهدف لأسبوع {0}",
+  "{0}, at least {1}, as many as possible": "{0}، {1} على الأقل، أقصى تكرارات ممكنة"
 }

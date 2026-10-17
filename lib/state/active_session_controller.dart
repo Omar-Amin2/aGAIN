@@ -2609,10 +2609,10 @@ class ActiveSessionController extends ChangeNotifier {
     final ex = exerciseOf(f);
     final row = currentRowOf(f, exercise: ex);
     final shownUnit = ex.unitOverride ?? unit;
-    final amrap = isAmrap(f, row);
-    final label = draftLabel(rowValues(f, row, exercise: ex), ex.tracking, shownUnit, amrap: amrap);
+    final plus = amrapRepsOf(f, row);
+    final label = draftLabel(rowValues(f, row, exercise: ex), ex.tracking, shownUnit, amrapReps: plus);
     final partner = perSide ? null : wholeSetPartner(f, exercise: ex);
-    final other = partner == null ? label : draftLabel(partner.values, ex.tracking, shownUnit, amrap: amrap);
+    final other = partner == null ? label : draftLabel(partner.values, ex.tracking, shownUnit, amrapReps: plus);
     return other == label ? label : '$label$listComma$other';
   }
 
@@ -2638,19 +2638,28 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Whether [row] of [e] is its set plan's "+" set (5/3/1's "5+", P8): as
   /// many reps as possible, its reps the fewest.
-  bool isAmrap(SessionExercise e, SetRowKey row) {
+  bool isAmrap(SessionExercise e, SetRowKey row) => amrapRepsOf(e, row) != null;
+
+  /// The reps [row] of [e]'s set plan asks for when it is the "+" set
+  /// ([isAmrap]), the fewest: what its "+" names wherever it is shown, as
+  /// the table's "3/5+" does, while the row's own reps are what was done
+  /// once typed. Null for any other row.
+  int? amrapRepsOf(SessionExercise e, SetRowKey row) {
     final slot = e.slotFor(row.setNumber, side: row.side);
-    return slot.setClass == SetClass.work && (e.target?.setPlan?.forSet(slot.ordinal)?.amrap ?? false);
+    if (slot.setClass != SetClass.work) return null;
+    final planned = e.target?.setPlan?.forSet(slot.ordinal);
+    return planned != null && planned.amrap ? planned.reps : null;
   }
 
   /// A row's values as the rest bar and the lock screen name them: "8 × 60
   /// kg", "12 reps", "+10 kg × 8", "−20 kg × 8", "0:45", "5 km · 25:00";
-  /// an [amrap] set's reps as their fewest, "5+ × 85 kg" (F248). Reps
-  /// alone are counted in the app's language ([plural]).
-  static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit, {bool amrap = false}) {
+  /// a set plan's "+" set by the reps it asks for ([amrapReps]), "5+ × 85
+  /// kg" (F248), whatever [v] holds. Reps alone are counted in the app's
+  /// language ([plural]).
+  static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit, {int? amrapReps}) {
     final weighted = v.weightKg > PrService.epsilonKg;
-    final reps = amrap ? '${v.reps}+' : '${v.reps}';
-    final repsOnly = amrap ? tr('{0}+ reps', [v.reps]) : plural(v.reps, 'rep');
+    final reps = amrapReps != null ? '$amrapReps+' : '${v.reps}';
+    final repsOnly = amrapReps != null ? tr('{0}+ reps', [amrapReps]) : plural(v.reps, 'rep');
     return switch (tracking) {
       ExerciseTracking.weightReps => '$reps × ${unit.format(v.weightKg)}',
       ExerciseTracking.bodyweight =>

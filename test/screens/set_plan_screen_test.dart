@@ -18,6 +18,7 @@ import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 import 'package:workout_tracker/widgets/session/pr_toast.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -203,6 +204,29 @@ void main() {
     await tester.tap(find.text('As many as possible'));
     await tester.pumpAndSettle();
     expect(find.text('As many as possible'), findsOneWidget, reason: 'not a switch here');
+  });
+
+  testWidgets('the "+" set\'s label keeps its planned reps once the reps done are typed (F248, F252)', (tester) async {
+    final s = await pumpSession(tester, items: [_wendler]);
+    final c = s.controller;
+    for (final n in [1, 2]) {
+      await tester.tap(find.text('Log set $n'));
+      await tester.pump();
+    }
+    s.rest.skip();
+    await tester.pump();
+    c.updateDraft(c.exercises.single, reps: 3);
+    await tester.pump();
+    expect(find.text('5+ reps'), findsOneWidget, reason: 'what the set asks for, not "3+ reps"');
+    expect(tester.getSemantics(find.bySemanticsLabel('Reps')).value, '3, at least 5, as many as possible');
+    expect(c.nextUpLabel(WeightUnit.kg), 'Back Squat · Set 3 · 5+ × 85 kg');
+    expect(c.rowValues(c.exercises.single, (setNumber: 3, side: null)).reps, 3,
+        reason: 'the row keeps what was typed');
+
+    await s.app.settings.setCompactDock(true);
+    await tester.pump();
+    final folded = find.descendant(of: find.byType(LogSetButton), matching: find.text('85 kg × 5+ · Back Squat'));
+    expect(folded, findsOneWidget, reason: 'the folded dock names it so too');
   });
 
   testWidgets('starting 5/3/1 asks for its training maxes, suggested from history', (tester) async {

@@ -169,14 +169,15 @@ class SetDock extends StatelessWidget {
     }
 
     // A set plan's "+" set: its reps are the fewest, as many as possible
-    // (F248).
-    final amrap = c.isAmrap(e, row);
+    // (F248). Its "+" names the reps planned, as the table's "3/5+" does;
+    // the reps typed are what was done.
+    final plus = c.amrapRepsOf(e, row);
     Widget repsStepper() => DockStepper(
           label: tr('Reps'),
-          unitLabel: amrap ? tr('{0}+ reps', [r]) : tr('reps'),
+          unitLabel: plus != null ? tr('{0}+ reps', [plus]) : tr('reps'),
           value: '$r',
           semanticLabel: tr('Reps'),
-          semanticValue: amrap ? tr('{0}, at least {0}, as many as possible', [r]) : '$r',
+          semanticValue: plus != null ? tr('{0}, at least {1}, as many as possible', [r, plus]) : '$r',
           increasedValue: '${r + 1}',
           decreasedValue: r > 1 ? '${r - 1}' : null,
           onTapValue: () => editRowValue(context, e, data, SetField.reps),
@@ -265,7 +266,7 @@ class SetDock extends StatelessWidget {
               id: '',
               sessionId: '',
               exerciseId: ex.id,
-              actualReps: tracking.usesReps ? r : 0,
+              actualReps: tracking.usesReps ? plus ?? r : 0,
               actualWeight: w,
               setNumber: row.setNumber,
               durationSeconds: tracking.usesDuration ? values.seconds : null,
@@ -274,7 +275,13 @@ class SetDock extends StatelessWidget {
             ex,
             unit)
         : null;
-    final shownSummary = summary != null && amrap && tracking == ExerciseTracking.weightReps ? '$summary+' : summary;
+    // A "+" set's reps planned, with their "+": "85 kg × 5+", or "5+ reps"
+    // where only reps are named (an unweighted bodyweight or assisted set).
+    final shownSummary = summary == null || plus == null || !tracking.usesReps
+        ? summary
+        : tracking == ExerciseTracking.weightReps || w > 0
+            ? '$summary+'
+            : tr('{0}+ reps', [plus]);
 
     final finish = onFinish;
     final done = c.workoutComplete;
