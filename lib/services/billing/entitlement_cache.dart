@@ -14,7 +14,23 @@ class EntitlementCache {
 
   static const kStore = 'pro.cache';
 
+  /// The account the cache follows: the last uid `ProController.setUser`
+  /// was given, none for a guest. Kept across launches: a launch whose
+  /// sign-in was lost never names the account, and its cache is still that
+  /// account's when the phone goes on as a guest.
+  static const kUser = 'pro.cache.user';
+
   final SharedPreferences _prefs;
+
+  String? readUser() => _prefs.getString(kUser);
+
+  Future<void> writeUser(String? uid) async {
+    if (uid == null) {
+      await _prefs.remove(kUser);
+    } else {
+      await _prefs.setString(kUser, uid);
+    }
+  }
 
   Entitlements read() => Entitlements(store: _readStore());
 

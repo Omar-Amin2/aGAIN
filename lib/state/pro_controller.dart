@@ -286,7 +286,10 @@ class ProController extends ChangeNotifier {
   /// it would otherwise stay that account and keep its subscription here.
   Future<void> setUser(String? uid) async {
     if (_userKnown && uid == _uid) return;
-    final signingOut = uid == null && _uid != null;
+    // A guest's first word after an account this launch never heard of (a
+    // lost sign-in let go of) is that account's sign-out too: its `logOut`
+    // may fail offline, and the cache is still the account's.
+    final signingOut = uid == null && (_uid != null || (!_userKnown && _cache.readUser() != null));
     _userKnown = true;
     _uid = uid;
     if (signingOut) {
@@ -294,6 +297,7 @@ class ProController extends ChangeNotifier {
       // with this phone's store account.
       await _set(_ent.signedOut());
     }
+    await _cache.writeUser(uid);
     if (!_billingReady) return;
     await _identify(uid);
   }

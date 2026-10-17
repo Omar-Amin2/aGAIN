@@ -419,6 +419,38 @@ void main() {
       expect(s3.isAnonymous, isTrue);
     });
 
+    // Offline, that logOut fails: the account's subscription goes all the
+    // same, as at a sign-out (money.md §2.5); a guest's own purchase stays.
+    test("offline, a guest's first word still clears the account's subscription, never a guest's own", () async {
+      store = FakeBilling(countryCode: 'EG', clock: () => now, prefs: prefs);
+      var pro = make();
+      await pro.start();
+      await pro.setUser('uid-1');
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+
+      // Next launch: the account's sign-in was lost, and the phone is offline.
+      store = FakeBilling(countryCode: 'EG', clock: () => now, prefs: prefs)..online = false;
+      pro = make();
+      await pro.start();
+      expect(pro.isPro, isTrue, reason: 'a subscriber stays Pro meanwhile');
+      await pro.setUser(null);
+      expect(pro.isPro, isFalse);
+      expect(pro.store, isNull);
+
+      store = FakeBilling(countryCode: 'EG', clock: () => now);
+      pro = make();
+      await pro.start();
+      await pro.setUser(null);
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+      store.online = false;
+      pro = relaunch(pro);
+      await pro.start();
+      await pro.setUser(null);
+      expect(pro.isPro, isTrue);
+    });
+
     test('a guest who stays a guest keeps their customer', () async {
       final pro = make();
       await pro.start();
