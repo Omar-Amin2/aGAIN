@@ -162,4 +162,154 @@ void main() {
     expect(app.library.all.map((e) => e.name), contains('Landmine Press'));
     expect(find.text('Add 1 exercise'), findsOneWidget);
   });
+
+  // logging.md §13.1's name rules, as Edit has them: another of the
+  // lifter's names is refused, a library name asks, and 80 characters.
+  group('the new exercise\'s name', () {
+    Future<void> openForm(WidgetTester tester) async {
+      unawaited(_openPicker(tester));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('one of the lifter\'s own names is refused; a library name asks first', (tester) async {
+      final app = await pumpApp(tester);
+      await app.library.addCustom(name: 'Meadows Row', muscleGroup: 'Back', equipmentType: 'Barbell');
+      await openForm(tester);
+      await tester.enterText(_nameField, 'meadows row');
+      await _tapVisible(tester, find.text('Create exercise'));
+      expect(find.text('You already have an exercise called Meadows Row.'), findsOneWidget);
+      expect(app.library.all.where((e) => e.isCustom), hasLength(1));
+
+      await tester.enterText(_nameField, 'Back Squat');
+      await _tapVisible(tester, find.text('Create exercise'));
+      expect(find.text('The library has a Back Squat'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('New exercise'), findsOneWidget, reason: 'back to the form');
+      await _tapVisible(tester, find.text('Create exercise'));
+      await tester.tap(find.text('Use it'));
+      await tester.pumpAndSettle();
+      expect(app.library.all.where((e) => e.isCustom && e.name == 'Back Squat'), hasLength(1));
+    });
+
+    testWidgets('a name is cut at 80 characters', (tester) async {
+      await pumpApp(tester);
+      await openForm(tester);
+      await tester.enterText(_nameField, 'x' * 90);
+      expect(tester.widget<TextFormField>(_nameField).controller!.text, hasLength(80));
+    });
+
+    testWidgets('a hidden exercise of the name is shown again, not made twice', (tester) async {
+      final app = await pumpApp(tester);
+      final row = await app.library.addCustom(name: 'Meadows Row', muscleGroup: 'Back', equipmentType: 'Barbell');
+      await app.library.setHidden(row.id, true);
+      unawaited(_openPicker(tester));
+      await tester.pumpAndSettle();
+
+      // The search says so before Create (the picker has no Hidden chip).
+      await tester.enterText(find.byType(TextField).first, 'meadows');
+      await tester.pumpAndSettle();
+      expect(find.text('You hid Meadows Row.'), findsOneWidget);
+      expect(find.text('Create "meadows"'), findsNothing);
+
+      // So does the form, whose Show it again brings it back, picked.
+      await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(_nameField, 'Meadows Row');
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      await _tapVisible(tester, find.text('Create exercise'));
+      expect(find.descendant(of: _nameField, matching: find.text('You hid Meadows Row.')), findsOneWidget);
+      await _tapVisible(tester, find.text('Show it again'));
+      expect(app.library.find(row.id)!.isArchived, isFalse);
+      expect(app.library.all.where((e) => e.isCustom), hasLength(1));
+      expect(find.text('Add 1 exercise'), findsOneWidget);
+    });
+  });
+
+  // A new exercise without a filter isn't a Chest · Barbell one: the name
+  // says what it can, and a group nothing says is the lifter's to pick.
+  group('the new exercise\'s setup, from its name', () {
+    Future<void> seedPlank(db) =>
+        db.insert('exercises', {
+          'id': 'plank', 'name': 'Plank', 'muscle_group': 'Core', 'equipment_type': 'Bodyweight',
+          'tracking': 'duration',
+        });
+
+    Future<void> name(WidgetTester tester, String text) async {
+      await tester.enterText(_nameField, text);
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    }
+
+    String? dropdown(WidgetTester tester, String label) => tester
+        .widget<DropdownButtonFormField<String>>(find.widgetWithText(DropdownButtonFormField<String>, label))
+        .initialValue;
+
+    testWidgets('Copenhagen Plank: Core from its words, and one tap sets it up like Plank', (tester) async {
+      final app = await pumpApp(tester, seed: seedPlank);
+      unawaited(_openPicker(tester));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'copenhagen plank');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create "copenhagen plank"'));
+      await tester.pumpAndSettle();
+      // Prefilled from the search, so guessed at once.
+      expect(dropdown(tester, 'Muscle group'), 'Core');
+      expect(dropdown(tester, 'Equipment'), 'Other');
+      expect(find.text('Guessed from the name'), findsOneWidget);
+      await _tapVisible(tester, find.text('Set up like Plank (Core · Bodyweight · Time)'));
+      expect(dropdown(tester, 'Equipment'), 'Bodyweight');
+      expect(find.text('Time'), findsOneWidget);
+      expect(find.text('Guessed from the name'), findsNothing);
+      await _tapVisible(tester, find.text('Create exercise'));
+      final made = app.library.all.singleWhere((e) => e.name == 'Copenhagen Plank');
+      expect((made.muscleGroup, made.equipmentType, made.tracking.name), ('Core', 'Bodyweight', 'duration'));
+    });
+
+    testWidgets('what the lifter picked stays as they type; a filter beats the name', (tester) async {
+      await pumpApp(tester);
+      unawaited(_openPicker(tester));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
+      await tester.pumpAndSettle();
+      await name(tester, 'Kettlebell Plank');
+      expect((dropdown(tester, 'Muscle group'), dropdown(tester, 'Equipment')), ('Core', 'Kettlebell'));
+      await _tapVisible(tester, find.widgetWithText(DropdownButtonFormField<String>, 'Muscle group'));
+      await tester.tap(find.text('Arms').last);
+      await tester.pumpAndSettle();
+      await name(tester, 'Kettlebell Plank Curl');
+      expect(dropdown(tester, 'Muscle group'), 'Arms', reason: 'picked, not guessed again');
+      Navigator.of(tester.element(_nameField)).pop();
+      await tester.pumpAndSettle();
+
+      // A muscle filter is the lifter's pick too (the form starts from it).
+      await tester.tap(find.text('Legs').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
+      await tester.pumpAndSettle();
+      await name(tester, 'Plank Walkout');
+      expect(dropdown(tester, 'Muscle group'), 'Legs');
+    });
+
+    testWidgets('a name that says nothing waits for a muscle group to be picked', (tester) async {
+      final app = await pumpApp(tester);
+      unawaited(_openPicker(tester));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
+      await tester.pumpAndSettle();
+      await name(tester, 'Zercher Carry');
+      expect(dropdown(tester, 'Muscle group'), isNull);
+      expect(find.text('Pick a muscle group'), findsOneWidget, reason: 'the hint');
+      await _tapVisible(tester, find.text('Create exercise'));
+      expect(find.text('Pick a muscle group'), findsNWidgets(2), reason: 'and the field\'s error');
+      expect(app.library.all.where((e) => e.isCustom), isEmpty);
+
+      await _tapVisible(tester, find.widgetWithText(DropdownButtonFormField<String>, 'Muscle group'));
+      await tester.tap(find.text('Core').last);
+      await tester.pumpAndSettle();
+      await _tapVisible(tester, find.text('Create exercise'));
+      expect(app.library.all.singleWhere((e) => e.isCustom).muscleGroup, 'Core');
+    });
+  });
 }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -180,6 +181,14 @@ void main() {
       await tester.tap(add);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(TextFormField, 'Name'), findsOneWidget, reason: 'the new-exercise sheet');
+      // Made, it opens on its How to, as on Android.
+      await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Copenhagen Plank');
+      await tester.ensureVisible(find.text('Create exercise'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create exercise'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExerciseDetailScreen), findsOneWidget);
+      expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, ExerciseDetailTab.howTo.index);
     }, variant: ios);
 
     testWidgets('Android: a floating Create and nothing in the header; Create is the same sheet',

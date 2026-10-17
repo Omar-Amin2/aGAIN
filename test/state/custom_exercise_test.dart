@@ -149,6 +149,33 @@ void main() {
     expect(library.find('seed-back-squat')!.name, 'Back Squat');
   });
 
+  test('addCustom keeps updateCustom\'s rules: blank, overlong and another custom name refused', () async {
+    final row = await custom('Meadows Row');
+    expect(() => library.addCustom(name: '  ', muscleGroup: 'Back', equipmentType: 'Barbell'), throwsArgumentError);
+    expect(() => library.addCustom(name: 'x' * (LibraryStore.maxNameLength + 1), muscleGroup: 'Back',
+        equipmentType: 'Barbell'), throwsArgumentError);
+    // Counted as the name field counts: 80 emoji are 80 characters.
+    await library.addCustom(name: '💪' * LibraryStore.maxNameLength, muscleGroup: 'Back', equipmentType: 'Barbell');
+    await library.setHidden(row.id, true);
+    await expectLater(library.addCustom(name: ' MEADOWS row', muscleGroup: 'Back', equipmentType: 'Barbell'),
+        throwsA(isA<DuplicateExerciseNameException>().having((x) => x.existing.id, 'existing', row.id)),
+        reason: 'a hidden one counts');
+  });
+
+  test('a name it already has stays: an import\'s long name, or a duplicate made before', () async {
+    final long = 'x' * (LibraryStore.maxNameLength + 10);
+    for (final (id, name) in [('long', long), ('a', 'Cable Fly'), ('b', 'Cable Fly')]) {
+      await db.insert('exercises',
+          {'id': id, 'name': name, 'muscle_group': 'Chest', 'equipment_type': 'Cable', 'is_custom': 1});
+    }
+    await library.load();
+    await library.updateCustom('long', name: long, muscleGroup: 'Back');
+    expect(library.find('long')!.muscleGroup, 'Back');
+    await library.updateCustom('b', name: 'Cable Fly', equipmentType: 'Machine');
+    expect(library.find('b')!.equipmentType, 'Machine');
+    expect(() => library.updateCustom('long', name: '${long}y'), throwsArgumentError);
+  });
+
   test('another custom exercise\'s name is blocked; a library name only warns', () async {
     final row = await custom('Meadows Row');
     final other = await custom('Seal Row');

@@ -74,7 +74,7 @@ void main() {
     await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Hollow Hold');
-    expect(find.text('Weight and reps'), findsOneWidget, reason: 'the default for barbell work');
+    expect(find.text('Weight and reps'), findsOneWidget, reason: 'the default when the name names no equipment');
 
     final field = find.byType(TrackingField);
     await tester.ensureVisible(field);

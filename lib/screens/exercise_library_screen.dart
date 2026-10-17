@@ -190,6 +190,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   }
 
   Widget _screen(BuildContext context) {
+    // The keyboard up (a search being typed): no disabled "Select
+    // exercises" riding above it, so the results get its 74 dp, as the
+    // app's other bottom bars hide while typing. A pick brings the button
+    // back, with less room around it.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return GlassScaffold(
       appBar: AppBar(
         title: Text(widget.pickMode ? widget.title ?? tr('Add exercises') : tr('Exercises')),
@@ -222,18 +227,21 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         added: widget.added,
         selected: {for (final e in _selected) e.id},
         onToggle: _toggle,
-        // A new exercise in pick mode is picked, ready to add.
+        // A new exercise in pick mode is picked, ready to add; one shown
+        // again from hidden is too, unless it can't be picked.
         onCreated: widget.pickMode
             ? (e) => setState(() {
+                  if (widget.alreadyAdded.contains(e.id) || _selected.any((x) => x.id == e.id)) return;
                   if (widget.single) _selected.clear();
                   _selected.add(e);
                 })
             : null,
       ),
-      bottom: widget.pickMode
+      bottom: widget.pickMode && !(typing && _selected.isEmpty)
           ? Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
+              padding: typing
+                  ? const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, AppSpacing.xs)
+                  : const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
               child: PrimaryButton(
                 label: _pickLabel,
                 icon: Icons.check_rounded,

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/exercise.dart';
@@ -8,6 +11,7 @@ import '../models/muscle.dart';
 import '../models/routine.dart';
 import '../models/workout_session.dart';
 import '../services/exercise_search.dart';
+import '../services/import/exercise_matcher.dart';
 import '../state/favorites_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -24,6 +28,7 @@ import '../widgets/common.dart';
 import '../widgets/custom_exercise_actions.dart';
 import '../widgets/favorite_button.dart';
 import '../widgets/glass.dart';
+import '../widgets/keyboard_dismiss.dart';
 import '../widgets/muscle_grid.dart';
 import '../widgets/undo_snack.dart';
 import 'exercise_detail_screen.dart';
@@ -52,7 +57,8 @@ import '../l10n/l10n.dart';
 /// [pickMode] a tap toggles the exercise ([onToggle]), the ⓘ previews it;
 /// the caller keeps the selection and passes it back as [selected]. "New
 /// exercise" is [ExerciseLibraryViewState.createCustom], which the
-/// caller's own button calls through a `GlobalKey`.
+/// caller's own button calls through a `GlobalKey`: picking, it reports
+/// what it created to [onCreated]; browsing, it opens its How to.
 class ExerciseLibraryView extends StatefulWidget {
   const ExerciseLibraryView({
     super.key,
@@ -101,6 +107,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   bool _favoritesOnly = false;
   bool _customOnly = false;
 
+  /// One of [_muscle]'s muscles ("Legs · Hamstrings", [_partChips]).
+  Muscle? _part;
+
   /// "Beginner-friendly" as the lifter set it; null follows the level
   /// ([_beginnerOn]).
   bool? _beginnerChoice;
@@ -146,6 +155,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         _favoritesOnly = false;
         _customOnly = false;
         _hiddenOnly = false;
+        _part = null;
         _beginnerChoice = null;
       });
 
@@ -163,7 +173,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
           !_hiddenOnly);
 
   /// Opens the "New exercise" sheet, prefilled from the search and the
-  /// filters, and reports what it created to [ExerciseLibraryView.onCreated].
+  /// filters, and reports what it created to [ExerciseLibraryView.onCreated];
+  /// browsing, it opens the exercise's How to, which says it was made and
+  /// is where single side, notes and a machine photo are set.
   Future<void> createCustom() async {
     final created = await showGlassSheet<Exercise>(
       context,
@@ -171,9 +183,15 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         initialName: _nameFromQuery(_search.text),
         initialGroup: _muscle,
         initialEquipment: _equipment,
+        initialMain: _part,
       ),
     );
-    if (created != null) widget.onCreated?.call(created);
+    if (created == null || !mounted) return;
+    if (widget.onCreated case final onCreated?) {
+      onCreated(created);
+    } else {
+      unawaited(openExerciseDetail(context, created, tab: ExerciseDetailTab.howTo));
+    }
   }
 
   /// What was searched for, as a name: "cable fly" becomes "Cable Fly".
@@ -231,11 +249,19 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         art: true,
       ),
     );
-    if (chosen != null) _update(() => _muscle = chosen.isEmpty ? null : chosen);
+    if (chosen != null) {
+      _update(() {
+        final group = chosen.isEmpty ? null : chosen;
+        if (group != _muscle) _part = null;
+        _muscle = group;
+      });
+    }
   }
 
   Future<void> _chooseEquipment(List<Exercise> visible) async {
-    final counts = _countBy(visible.where((e) => _muscle == null || e.muscleGroup == _muscle),
+    final counts = _countBy(
+        visible.where((e) =>
+            _part != null ? e.primaryMuscleList.contains(_part) : _muscle == null || e.muscleGroup == _muscle),
         (e) => e.equipmentType);
     final chosen = await showGlassSheet<String>(
       context,
@@ -314,11 +340,18 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
               // it; for the others it comes last.
               if (beginner) ...[beginnerChip, const SizedBox(width: AppSpacing.sm)],
               _FacetChip(
-                label: _muscle != null ? trMuscle(_muscle!) : tr('All muscles'),
+                label: _muscle == null
+                    ? tr('All muscles')
+                    : _part == null
+                        ? trMuscle(_muscle!)
+                        : '${trMuscle(_muscle!)} · ${_part!.label}',
                 chosen: _muscle != null,
                 clearTooltip: tr('Clear muscle filter'),
                 onOpen: () => _chooseMuscle(pool),
-                onClear: () => _update(() => _muscle = null),
+                onClear: () => _update(() {
+                  _muscle = null;
+                  _part = null;
+                }),
               ),
               const SizedBox(width: AppSpacing.sm),
               _FacetChip(
@@ -376,7 +409,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
                       slivers: _browsing
                           ? _browse(store, visible, usage, favorites, c.maxWidth,
                               beginner: beginner)
-                          : _results(store, usage, favorites, c.maxWidth, beginner: beginner),
+                          : _results(store, usage, favorites, c.maxWidth, beginner: beginner, pool: pool),
                     ),
                   ),
                 ],
@@ -497,11 +530,15 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   /// (`LibraryStore.search`'s `beginnerFirst`).
   List<Widget> _results(LibraryStore store, Map<String, ExerciseUsage> usage,
       FavoritesStore favorites, double width,
-      {required bool beginner}) {
+      {required bool beginner, required List<Exercise> pool}) {
     final beginnerOn = _beginnerOn(beginner);
+    final parts = _partChips(pool);
     List<Exercise> find({required bool beginnerOnly}) => store.search(
           query: _query,
-          muscleGroup: _muscle,
+          // A muscle wherever it is filed (the one triceps exercise under
+          // Shoulders is a triceps one), as its chip counted it.
+          muscleGroup: _part == null ? _muscle : null,
+          primaryMuscle: _part,
           equipment: _equipment,
           ids: _favoritesOnly ? favorites.ids : null,
           customOnly: _customOnly,
@@ -515,16 +552,60 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     final total = beginnerOn ? find(beginnerOnly: false).length : results.length;
     if (results.isEmpty) {
       return [
+        ?parts,
         SliverToBoxAdapter(
             child: _noMatch(store, favorites, beginnerHidden: beginnerOn ? total : 0)),
       ];
     }
+    // The keyboard up: the count on a short line, so the results get what
+    // the keyboard leaves (on a small phone, under one row otherwise); the
+    // beginner line, when it shows, already counts them. The window's
+    // inset: a Scaffold above takes the keyboard out of the body's
+    // MediaQuery, and resizes the body, which rebuilds this list.
+    final typing = View.of(context).viewInsets.bottom > 0;
     return [
+      ?parts,
       if (beginnerOn) SliverToBoxAdapter(child: _beginnerLine(results.length, total)),
-      SliverToBoxAdapter(
-          child: _ListHeader(plural(results.length, 'exercise'), sort: _sortButton)),
+      if (!typing || !beginnerOn)
+        SliverToBoxAdapter(
+            child: _ListHeader(plural(results.length, 'exercise'), sort: _sortButton, compact: typing)),
       _rows(results, width),
     ];
+  }
+
+  /// Back, Arms or Legs chosen, with nothing typed: its muscles as chips
+  /// ("All 296 · Quads 146 · Hamstrings 79"), so a lifter told hamstrings
+  /// are low this week gets a hamstring list. Its muscles are the ones
+  /// Trends counts the group's hard sets in (neck with Back), wherever an
+  /// exercise is filed, counted in [pool] within the equipment filter as
+  /// the sheets count; one without muscle data shows under All only. They
+  /// scroll away with the results, costing the picker no fixed height.
+  Widget? _partChips(List<Exercise> pool) {
+    final group = _muscle;
+    if (group == null || _query.isNotEmpty) return null;
+    final inEquipment = [for (final e in pool) if (_equipment == null || e.equipmentType == _equipment) e];
+    final counts = {
+      for (final m in Muscle.values)
+        if (m.bucket.muscleGroup == group) m: inEquipment.where((e) => e.primaryMuscleList.contains(m)).length,
+    }..removeWhere((m, n) => n == 0 && m != _part);
+    if (counts.length < 2 && _part == null) return null;
+    final all = inEquipment.where((e) => e.muscleGroup == group).length;
+    Widget chip(String label, bool selected, VoidCallback onTap) =>
+        ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onTap());
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.sm),
+        child: Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            chip(tr('All {0}', [all]), _part == null, () => _update(() => _part = null)),
+            for (final MapEntry(key: m, value: n) in counts.entries)
+              chip('${m.label} $n', _part == m, () => _update(() => _part = m)),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Why nothing matches. [beginnerHidden] is how many would with
@@ -535,6 +616,10 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     final Widget action;
     // What the search finds with no filter on.
     var elsewhere = 0;
+    // A hidden exercise the search would find: the picker has no Hidden
+    // chip, so this is its way back, rather than a second one made.
+    final hiddenMatch =
+        _query.isEmpty || _hiddenOnly ? null : store.search(query: _query, hidden: true).firstOrNull;
     if (beginnerHidden > 0) {
       message = tr('No beginner-friendly exercises match.');
       action = GlassButton(
@@ -552,6 +637,13 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         label: tr('Show all {0}', [elsewhere]),
         icon: Icons.filter_alt_off_rounded,
         onPressed: _clearFilters,
+      );
+    } else if (hiddenMatch != null) {
+      message = tr('You hid {0}.', [hiddenMatch.displayName]);
+      action = GlassButton(
+        label: tr('Show {0} again', [hiddenMatch.displayName]),
+        icon: Icons.visibility_outlined,
+        onPressed: () => store.setHidden(hiddenMatch.id, false),
       );
     } else if (_query.isNotEmpty) {
       message = tr('No exercises match.');
@@ -640,7 +732,11 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
 /// node for screen readers: the whole 52 dp bar is the field, named
 /// "Search" (the hint names it only while it is empty). The clear button
 /// sits over the bar rather than in it, so it stays its own button.
-class _LibrarySearchBar extends StatelessWidget {
+///
+/// Its keyboard has a Search key to close it, so iOS's Done bar is left
+/// out ([KeyboardDismissScope.barless]): in the picker those 44 dp are a
+/// row of results.
+class _LibrarySearchBar extends StatefulWidget {
   const _LibrarySearchBar({
     required this.controller,
     required this.hint,
@@ -654,7 +750,43 @@ class _LibrarySearchBar extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
+  State<_LibrarySearchBar> createState() => _LibrarySearchBarState();
+}
+
+class _LibrarySearchBarState extends State<_LibrarySearchBar> {
+  final _focus = FocusNode(debugLabel: 'library search');
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_registerBarless);
+  }
+
+  @override
+  void dispose() {
+    final barless = KeyboardDismissScope.barless;
+    if (barless.value == _focus) {
+      // The tree is locked while this unmounts, so the scope can't rebuild yet.
+      scheduleMicrotask(() {
+        if (barless.value == _focus) barless.value = null;
+      });
+    }
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _registerBarless() {
+    final barless = KeyboardDismissScope.barless;
+    if (_focus.hasFocus) {
+      barless.value = _focus;
+    } else if (barless.value == _focus) {
+      barless.value = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final typed = controller.text.isNotEmpty;
     return Stack(
       alignment: AlignmentDirectional.centerEnd,
@@ -664,12 +796,13 @@ class _LibrarySearchBar extends StatelessWidget {
             label: tr('Search'),
             child: SearchBar(
               controller: controller,
-              hintText: hint,
+              focusNode: _focus,
+              hintText: widget.hint,
               leading: Icon(Icons.search_rounded, color: context.palette.textSecondary),
               // Room for the clear button on top.
               trailing: [if (typed) const SizedBox(width: 36)],
               textInputAction: TextInputAction.search,
-              onChanged: (_) => onChanged(),
+              onChanged: (_) => widget.onChanged(),
             ),
           ),
         ),
@@ -679,7 +812,7 @@ class _LibrarySearchBar extends StatelessWidget {
             child: IconButton(
               tooltip: tr('Clear search'),
               icon: const Icon(Icons.close_rounded),
-              onPressed: onClear,
+              onPressed: widget.onClear,
             ),
           ),
       ],
@@ -690,12 +823,22 @@ class _LibrarySearchBar extends StatelessWidget {
 /// A [SectionLabel] with the sort button on its line, or on the next line
 /// when both don't fit (large text on a small phone).
 class _ListHeader extends StatelessWidget {
-  const _ListHeader(this.title, {required this.sort});
+  const _ListHeader(this.title, {required this.sort, this.compact = false});
   final String title;
   final Widget sort;
 
+  /// While the keyboard is up: the title alone, small, with little room
+  /// around it (about 26 dp, not 80); the sort is there once it is down.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.xs, AppSpacing.cardInset, AppSpacing.xs),
+        child: Text(title, style: context.secondaryText),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
@@ -967,7 +1110,10 @@ class _ExerciseRow extends StatelessWidget {
                     runSpacing: 2,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      MuscleTag(exercise.muscleGroup),
+                      // Its main muscle ("Hamstrings", Hevy's grey primary
+                      // muscle), the dot its group's colour; the group
+                      // without muscle data.
+                      MuscleTag(exercise.muscleGroup, label: exercise.primaryMuscleList.firstOrNull?.label),
                       Text(exercise.displayEquipment,
                           style: TextStyle(color: p.textSecondary, fontSize: 13)),
                       if (exercise.isCustom) const _CustomBadge(),
@@ -1038,13 +1184,16 @@ class _CustomBadge extends StatelessWidget {
 }
 
 class _NewExerciseForm extends StatefulWidget {
-  const _NewExerciseForm({this.initialName = '', this.initialGroup, this.initialEquipment});
+  const _NewExerciseForm({this.initialName = '', this.initialGroup, this.initialEquipment, this.initialMain});
 
   /// Prefilled from the search, so a lifter who searched for an exercise
   /// that isn't there doesn't type its name twice.
   final String initialName;
   final String? initialGroup;
   final String? initialEquipment;
+
+  /// The muscle chip chosen ([ExerciseLibraryViewState._partChips]).
+  final Muscle? initialMain;
 
   @override
   State<_NewExerciseForm> createState() => _NewExerciseFormState();
@@ -1053,15 +1202,39 @@ class _NewExerciseForm extends StatefulWidget {
 class _NewExerciseFormState extends State<_NewExerciseForm> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.initialName);
-  late String _group = widget.initialGroup ?? MuscleGroups.chest;
-  late String _equipment = EquipmentTypes.all.contains(widget.initialEquipment)
-      ? widget.initialEquipment!
-      : EquipmentTypes.all.first;
-  Muscle? _main;
+
+  /// The importer's matcher, which guesses from the name what the lifter
+  /// hasn't picked: a muscle group a wrong default (Chest) would file the
+  /// exercise under, and count its hard sets toward, without a word.
+  late final _matcher = ExerciseMatcher(context.read<LibraryStore>().all);
+  Timer? _guessing;
+  String? _guessedFor;
+
+  /// Null until picked or guessed: none is better than a wrong one.
+  late String? _group = widget.initialGroup;
+  late String _equipment = EquipmentTypes.all.contains(widget.initialEquipment) ? widget.initialEquipment! : 'Other';
+  late Muscle? _main = widget.initialMain;
   late ExerciseTracking _tracking = _guessTracking(_equipment);
 
-  /// The equipment's usual way to log it, until the lifter picks one.
+  // What the lifter chose, or a filter did (decisions.md: the form starts
+  // from the filters): a guess fills only the rest.
+  late bool _groupPicked = widget.initialGroup != null;
+  late bool _equipmentPicked = EquipmentTypes.all.contains(widget.initialEquipment);
   bool _trackingPicked = false;
+
+  // What holds a guess from the name now ("Guessed from the name").
+  bool _groupGuessed = false;
+  bool _equipmentGuessed = false;
+  bool _trackingGuessed = false;
+
+  /// A library exercise like the name, not surely it ("Copenhagen Plank",
+  /// Plank): its setup is one tap, not copied unasked, since a near name
+  /// is often another exercise (Nordic Curl isn't a curl).
+  Exercise? _like;
+
+  /// The name the lifter already confirmed despite a library exercise
+  /// having it.
+  String? _libraryNameAccepted;
   bool _saving = false;
   String? _error;
 
@@ -1070,28 +1243,135 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
       equipment == 'Bodyweight' ? ExerciseTracking.bodyweight : ExerciseTracking.weightReps;
 
   @override
+  void initState() {
+    super.initState();
+    // The name prefilled from the search is guessed from at once.
+    _guess();
+    _name.addListener(_nameChanged);
+  }
+
+  @override
   void dispose() {
+    _guessing?.cancel();
     _name.dispose();
     super.dispose();
   }
 
+  /// A while after typing stops, so the fields don't flicker on each letter.
+  void _nameChanged() {
+    if (_name.text.trim() == _guessedFor) return;
+    _guessing?.cancel();
+    _guessing = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(_guess);
+    });
+  }
+
+  /// Fills what isn't picked from the name: a library exercise's own setup
+  /// when the name is surely it, else the muscle group and equipment its
+  /// words say (tracking following the equipment), else no muscle group
+  /// and Other, as the importer does.
+  void _guess() {
+    final name = _name.text.trim();
+    _guessedFor = name;
+    final match = name.isEmpty ? null : _matcher.match(name);
+    final known = match?.status == MatchStatus.matched ? match!.exercise : null;
+    String? group = known?.muscleGroup ?? (name.isEmpty ? null : ExerciseMatcher.guessMuscleGroup(name));
+    if (!MuscleGroups.all.contains(group)) group = null;
+    String? equipment = known?.equipmentType ?? ExerciseMatcher.equipmentIn(name);
+    if (!EquipmentTypes.all.contains(equipment)) equipment = null;
+    _like = known == null && match?.status == MatchStatus.check ? match!.exercise : null;
+    if (!_groupPicked) {
+      _group = group;
+      _groupGuessed = group != null;
+    }
+    if (!_equipmentPicked) {
+      _equipment = equipment ?? 'Other';
+      _equipmentGuessed = equipment != null;
+    }
+    if (!_trackingPicked) {
+      _tracking = known?.tracking ?? _guessTracking(_equipment);
+      _trackingGuessed = known != null || (equipment != null && !_equipmentPicked);
+    }
+  }
+
+  /// "Set up like Plank": its muscle group, equipment and tracking.
+  void _setUpLike(Exercise like) => setState(() {
+        if (MuscleGroups.all.contains(like.muscleGroup)) _group = like.muscleGroup;
+        if (EquipmentTypes.all.contains(like.equipmentType)) _equipment = like.equipmentType;
+        _tracking = like.tracking;
+        _groupPicked = _equipmentPicked = _trackingPicked = true;
+        _groupGuessed = _equipmentGuessed = _trackingGuessed = false;
+      });
+
+  String? _validateName(String? v) {
+    final required = Validators.required(v, tr('Name'));
+    if (required != null) return required;
+    final name = v!.trim();
+    if (LibraryStore.tooLong(name)) return tr('Names can be up to {0} characters.', [LibraryStore.maxNameLength]);
+    final clash = context.read<LibraryStore>().customNamed(name);
+    if (clash == null) return null;
+    // Hidden, so the search never showed it: the way back is under the field.
+    if (clash.isArchived) return tr('You hid {0}.', [clash.displayName]);
+    return tr('You already have an exercise called {0}.', [clash.displayName]);
+  }
+
+  /// The lifter's hidden exercise of the name, shown again and handed back
+  /// as if just made.
+  Future<void> _showAgain(Exercise hidden) async {
+    final nav = Navigator.of(context);
+    try {
+      await context.read<LibraryStore>().setHidden(hidden.id, false);
+      nav.pop(hidden);
+    } catch (e) {
+      debugPrint('Show exercise again: $e');
+      if (mounted) setState(() => _error = tr('Couldn\'t create the exercise. Try again.'));
+    }
+  }
+
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    if (_saving) return;
+    // A name typed just now, its guess still waiting.
+    if (_name.text.trim() != _guessedFor) {
+      _guessing?.cancel();
+      setState(_guess);
+    }
+    if (!_form.currentState!.validate()) return;
     final store = context.read<LibraryStore>();
     final nav = Navigator.of(context);
+    final name = _name.text.trim();
+    // As Edit asks (logging.md §13.1): allowed, but the two will look alike.
+    final same = store.libraryNamed(name);
+    if (same != null && _libraryNameAccepted != name) {
+      final ok = await confirmDialog(
+        context,
+        title: tr('The library has a {0}', [same.displayName]),
+        message: tr('Yours and the library\'s will look the same in the exercise picker. Use the name anyway?'),
+        confirmLabel: tr('Use it'),
+        destructive: false,
+      );
+      if (!ok || !mounted) return;
+      _libraryNameAccepted = name;
+    }
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
       final e = await store.addCustom(
-        name: _name.text,
-        muscleGroup: _group,
+        name: name,
+        muscleGroup: _group!,
         equipmentType: _equipment,
         tracking: _tracking,
         mainMuscle: _main,
       );
       nav.pop(e);
+    } on DuplicateExerciseNameException catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = tr('You already have an exercise called {0}.', [e.existing.displayName]);
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -1105,6 +1385,8 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final hidden = context.read<LibraryStore>().customNamed(_name.text);
+    final like = _like;
     return SingleChildScrollView(
       child: Form(
         key: _form,
@@ -1113,22 +1395,55 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
           children: [
             Text(tr('New exercise'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppSpacing.lg),
+            // No Done-to-save, as Edit has: the fields below may still be
+            // guesses or unchosen.
             TextFormField(
               controller: _name,
               autofocus: true,
               textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: tr('Name')),
-              validator: (v) => Validators.required(v, tr('Name')),
+              inputFormatters: [LengthLimitingTextInputFormatter(LibraryStore.maxNameLength)],
+              // The clashing name in full, at large text too.
+              decoration: InputDecoration(labelText: tr('Name'), errorMaxLines: 3),
+              validator: _validateName,
             ),
+            if (hidden != null && hidden.isArchived)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AdaptiveTextButton(label: tr('Show it again'), onPressed: () => _showAgain(hidden)),
+              ),
+            if (like != null &&
+                (like.muscleGroup != _group || like.equipmentType != _equipment || like.tracking != _tracking))
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AdaptiveTextButton(
+                  label: tr('Set up like {0} ({1} · {2} · {3})',
+                      [like.displayName, like.displayMuscle, like.displayEquipment, like.tracking.label]),
+                  onPressed: () => _setUpLike(like),
+                ),
+              ),
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<String>(
               initialValue: _group,
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
-              decoration: InputDecoration(labelText: tr('Muscle group')),
+              // The hint is wider than a group's name: it ellipsizes at
+              // large text rather than overflowing.
+              isExpanded: true,
+              hint: Text(tr('Pick a muscle group'), overflow: TextOverflow.ellipsis),
+              decoration: InputDecoration(
+                labelText: tr('Muscle group'),
+                helperText: _groupGuessed || _equipmentGuessed || _trackingGuessed ? tr('Guessed from the name') : null,
+                helperMaxLines: 2,
+              ),
               items: [
                 for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(trMuscle(g))),
               ],
-              onChanged: (v) => setState(() => _group = v!),
+              // What [_save]'s last guess filled, before the field rebuilds.
+              validator: (_) => _group == null ? tr('Pick a muscle group') : null,
+              onChanged: (v) => setState(() {
+                _group = v;
+                _groupPicked = true;
+                _groupGuessed = false;
+              }),
             ),
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<String>(
@@ -1140,7 +1455,12 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
               ],
               onChanged: (v) => setState(() {
                 _equipment = v!;
-                if (!_trackingPicked) _tracking = _guessTracking(v);
+                _equipmentPicked = true;
+                _equipmentGuessed = false;
+                if (!_trackingPicked) {
+                  _tracking = _guessTracking(v);
+                  _trackingGuessed = false;
+                }
               }),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -1150,10 +1470,23 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
               onChanged: (t) => setState(() {
                 _tracking = t;
                 _trackingPicked = true;
+                _trackingGuessed = false;
               }),
             ),
             const SizedBox(height: AppSpacing.md),
-            MainMuscleField(value: _main, onChanged: (m) => setState(() => _main = m)),
+            MainMuscleField(
+              value: _main,
+              onChanged: (m) => setState(() {
+                _main = m;
+                // A main muscle says its group (Quads: Legs), unless one was picked.
+                final group = m?.bucket.muscleGroup;
+                if (!_groupPicked && group != null && MuscleGroups.all.contains(group)) {
+                  _group = group;
+                  _groupPicked = true;
+                  _groupGuessed = false;
+                }
+              }),
+            ),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               InlineError(_error!),

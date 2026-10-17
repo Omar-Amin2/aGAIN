@@ -13,6 +13,7 @@ import '../models/exercise_tracking.dart';
 import '../models/routine.dart';
 import '../models/experience_level.dart';
 import '../models/set_entry.dart';
+import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import '../screens/workout_launcher.dart';
 import '../state/active_session_controller.dart' show ActiveSessionController;
@@ -162,6 +163,9 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// here too; the newest of these Undos is the one shown.
   String? _clearedNotes;
 
+  /// What [_removed] was called on its line ("Set 2", "Warm-up").
+  String _removedName = '';
+
   /// A set as it was before a change kept when its sheet closed without
   /// Save, whose Undo shows here too.
   SetEntry? _changed;
@@ -181,7 +185,7 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// A set swiped away, as the workout's and the builder's are: deleted with
   /// the same Undo in this sheet as the edit sheet's Delete set. Not offered
   /// on the workout's only set, which would take the workout with it.
-  void _swipeDelete(List<SetEntry> group) {
+  void _swipeDelete(List<SetEntry> group, String name) {
     final history = context.read<HistoryStore>();
     final ids = {for (final s in group) s.id};
     setState(() => _hiding.addAll(ids));
@@ -195,6 +199,7 @@ class _SessionDetailState extends State<_SessionDetail> {
         if (!mounted) return;
         setState(() {
           _removed = removed;
+          _removedName = name;
           _changed = null;
           _clearedNotes = null;
         });
@@ -208,13 +213,14 @@ class _SessionDetailState extends State<_SessionDetail> {
     });
   }
 
-  /// Correct or delete [set]; a delete offers Undo in this sheet.
-  Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise) async {
+  /// Correct or delete [set], named [name]; a delete offers Undo in this sheet.
+  Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise, String name) async {
     final removed = await _editSet(
       context,
       set,
       unit,
       exercise,
+      name,
       onClosedChange: (before, saved) async {
         try {
           await saved;
@@ -236,6 +242,7 @@ class _SessionDetailState extends State<_SessionDetail> {
     if (removed != null && mounted) {
       setState(() {
         _removed = removed;
+        _removedName = name;
         _changed = null;
         _clearedNotes = null;
       });
@@ -298,7 +305,8 @@ class _SessionDetailState extends State<_SessionDetail> {
     });
   }
 
-  /// [entries] (a card's, in set-number order) a set at a time.
+  /// [entries] (a card's, in set-number order, as [_inOrder] puts them) a
+  /// set at a time.
   static List<List<SetEntry>> _bySet(List<SetEntry> entries) {
     final groups = <List<SetEntry>>[];
     for (final s in entries) {
@@ -314,7 +322,7 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// [child] (set [group]'s rows), swiped toward the start to delete it when
   /// [swipe]: the workout's red, its bin at the end edge, and "Delete set"
   /// for a screen reader.
-  Widget _swipeable(List<SetEntry> group, {required bool swipe, required Widget child}) {
+  Widget _swipeable(List<SetEntry> group, String name, {required bool swipe, required Widget child}) {
     if (!swipe) return child;
     final p = context.palette;
     return Dismissible(
@@ -326,11 +334,11 @@ class _SessionDetailState extends State<_SessionDetail> {
         color: p.danger.withValues(alpha: 0.3),
         child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
       ),
-      onDismissed: (_) => _swipeDelete(group),
+      onDismissed: (_) => _swipeDelete(group, name),
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: tr('Delete set')): () => _swipeDelete(group),
+          CustomSemanticsAction(label: tr('Delete set')): () => _swipeDelete(group, name),
         },
         child: child,
       ),
@@ -364,11 +372,13 @@ class _SessionDetailState extends State<_SessionDetail> {
       // The exercise's own unit (its KG header in the workout), else
       // Settings'.
       final shownIn = exercise?.unitOverride ?? unit;
-      // One width for the block's "Set N" labels, the widest one's in this
-      // language and text size ("المجموعة 10" is wider than 48 dp): a label
-      // never wraps, and the values line up from row to row.
-      final widest = entries.map((e) => e.setNumber).fold(1, math.max);
-      final labelWidth = math.max(48.0, _SetRow.labelWidthOf(context, tr('Set {0}', [widest])) + 8);
+      final rows = _inOrder(entries, exercise);
+      final names = _setNames(rows);
+      // One width for the block's labels, the widest one's in this language
+      // and text size ("المجموعة 10" is wider than 48 dp): a label never
+      // wraps, and the values line up from row to row.
+      final labelWidth = math.max(
+          48.0, names.values.map((n) => _SetRow.labelWidthOf(context, n.label)).fold(0.0, math.max) + 8);
       return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -386,16 +396,20 @@ class _SessionDetailState extends State<_SessionDetail> {
             const SizedBox(height: 6),
             // A set at a time (both sides of a single-side one together),
             // swiped away as in the workout.
-            for (final group in _bySet(entries))
+            for (final group in _bySet(rows))
               _swipeable(
                 group,
+                names[group.first.setNumber]!.name,
                 swipe: canSwipe && group.length < sets.length,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final s in group)
+                    for (final (i, s) in group.indexed)
                       _SetRow(
-                        label: tr('Set {0}', [s.setNumber]),
+                        // As the workout's table: the set's letter or
+                        // number on its first side only, the pair read as
+                        // one set.
+                        label: i > 0 ? '' : names[s.setNumber]!.label,
                         labelWidth: labelWidth,
                         side: s.side,
                         // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
@@ -403,7 +417,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                             ? '${shownIn.format(s.actualWeight)} × ${s.actualReps}'
                             : setSummary(s, exercise, shownIn),
                         effort: s.rpe != null ? tr('RPE {0}', [formatNumber(s.rpe!)]) : s.effort?.label,
-                        onTap: () => _edit(s, shownIn, exercise),
+                        onTap: () => _edit(s, shownIn, exercise, names[s.setNumber]!.name),
                       ),
                   ],
                 ),
@@ -561,11 +575,10 @@ class _SessionDetailState extends State<_SessionDetail> {
               key: ObjectKey(removed),
               // A single-side set goes whole (HistoryStore.deleteSet): it says so.
               message: () {
-                final n = removed.entries.first.setNumber;
                 final name = library.find(removed.entries.first.exerciseId)?.displayName ?? tr('the exercise');
                 return removed.entries.length > 1
-                    ? tr('Set {0} of {1} deleted (both sides)', [n, name])
-                    : tr('Set {0} of {1} deleted', [n, name]);
+                    ? tr('{0} of {1} deleted (both sides)', [_removedName, name])
+                    : tr('{0} of {1} deleted', [_removedName, name]);
               }(),
               onUndo: () => _undo(removed),
               onDone: () {
@@ -646,7 +659,8 @@ class _SetRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(side == null ? label : '$label · ${side!.label}', style: _labelStyle.copyWith(color: p.textTertiary)),
+          Text(side == null || label.isEmpty ? (side?.label ?? label) : '$label · ${side!.label}',
+              style: _labelStyle.copyWith(color: p.textTertiary)),
           Row(children: [Expanded(child: Text(value)), ...tail]),
         ],
       );
@@ -711,6 +725,37 @@ class _SupersetBracket extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One card's sets in the order to read them: by set, a single-side set's
+/// weaker side first (the exercise's), else the side logged first.
+List<SetEntry> _inOrder(List<SetEntry> sets, Exercise? exercise) {
+  final weaker = exercise?.weakerSide;
+  final indexed = [...sets.indexed]..sort((a, b) {
+      final (ia, x) = a;
+      final (ib, y) = b;
+      final bySet = x.setNumber.compareTo(y.setNumber);
+      if (bySet != 0) return bySet;
+      if (weaker != null && x.side != y.side) return x.side == weaker ? -1 : (y.side == weaker ? 1 : 0);
+      if (x.loggedAt case final at? when y.loggedAt != null && at != y.loggedAt) return at.compareTo(y.loggedAt!);
+      return ia.compareTo(ib);
+    });
+  return [for (final (_, s) in indexed) s];
+}
+
+/// Each set of one card by its number: its [label] on the line, as the
+/// workout's table shows it (normal sets numbered among themselves, W W 1
+/// 2 F 3), and its [name] for the edit sheet and the delete's Undo.
+Map<int, ({String label, String name})> _setNames(List<SetEntry> sets) {
+  final types = {for (final s in sets) s.setNumber: s.setType};
+  var n = 0;
+  return {
+    for (final k in types.keys.toList()..sort())
+      k: switch (types[k]!) {
+        SetType.normal => (label: tr('Set {0}', [++n]), name: tr('Set {0}', [n])),
+        final t => (label: t.badge!, name: t.label),
+      },
+  };
 }
 
 /// An exercise's name over its sets, beside its thumbnail; "Exercise" for
@@ -780,7 +825,8 @@ Future<RemovedHistorySet?> _editSet(
   BuildContext context,
   SetEntry set,
   WeightUnit unit,
-  Exercise? exercise, {
+  Exercise? exercise,
+  String name, {
   void Function(SetEntry before, Future<void> saved)? onClosedChange,
   ValueChanged<String>? onClosedProblem,
 }) {
@@ -790,6 +836,7 @@ Future<RemovedHistorySet?> _editSet(
       set: set,
       unit: unit,
       exercise: exercise,
+      name: name,
       onClosedChange: onClosedChange,
       onClosedProblem: onClosedProblem,
     ),
@@ -804,12 +851,16 @@ class _EditSetForm extends StatefulWidget {
     required this.set,
     required this.unit,
     this.exercise,
+    required this.name,
     this.onClosedChange,
     this.onClosedProblem,
   });
   final SetEntry set;
   final WeightUnit unit;
   final Exercise? exercise;
+
+  /// "Set 2" or "Warm-up", as its line in History names it.
+  final String name;
 
   /// See [_editSet].
   final void Function(SetEntry before, Future<void> saved)? onClosedChange;
@@ -1083,9 +1134,9 @@ class _EditSetFormState extends State<_EditSetForm> {
           children: [
             Text(
               switch (widget.set.side) {
-                null => tr('Set {0}', [widget.set.setNumber]),
-                Side.left => tr('Set {0}, left side', [widget.set.setNumber]),
-                Side.right => tr('Set {0}, right side', [widget.set.setNumber]),
+                null => widget.name,
+                Side.left => tr('{0}, left side', [widget.name]),
+                Side.right => tr('{0}, right side', [widget.name]),
               },
               style: Theme.of(context).textTheme.titleLarge,
             ),

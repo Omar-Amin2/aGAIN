@@ -2,10 +2,12 @@
 // browsing, Hevy's muscle and equipment filters, the sort sheet, Hive
 // favorites, and pick mode's checkboxes and preview.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/muscle.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -430,6 +432,28 @@ void main() {
       expect(find.text('Delete'), findsOneWidget);
     });
 
+    // Typing with the keyboard up, on a small phone: what is between the
+    // chips and the keyboard goes to the results.
+    testWidgets('typing: no disabled button above the keyboard, the count on a short line', (tester) async {
+      await pumpApp(tester);
+      unawaited(openPicker(tester));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      addTearDown(tester.view.resetViewInsets);
+      await search(tester, 'press');
+      expect(find.text('Select exercises'), findsNothing);
+      expect(find.text('4 exercises'), findsOneWidget, reason: 'still counted');
+      expect(find.textContaining('Sort:'), findsNothing, reason: 'once the keyboard is down');
+
+      await tester.tap(find.text('Leg Press'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add 1 exercise'), findsOneWidget, reason: 'back once something is picked');
+
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sort:'), findsOneWidget);
+    });
+
     testWidgets('no favorites yet: the picker points at ⓘ, its rows having no ☆, and Clear filters goes back',
         (tester) async {
       await pumpApp(tester);
@@ -464,6 +488,53 @@ void main() {
     });
   });
 
+  testWidgets('Legs splits by muscle: chips with counts, "Legs · Hamstrings", rows tagged by muscle',
+      (tester) async {
+    await pumpApp(tester, seed: (db) async {
+      for (final (id, name, muscle) in [
+        ('nordic', 'Nordic Curl', 'hamstrings'),
+        ('rdl', 'Single Leg RDL', 'hamstrings'),
+        ('sissy', 'Sissy Squat', 'quadriceps'),
+      ]) {
+        await db.insert('exercises', {
+          'id': id, 'name': name, 'muscle_group': 'Legs', 'equipment_type': 'Bodyweight',
+          'primary_muscles': jsonEncode([muscle]),
+        });
+      }
+    });
+    await openExercises(tester);
+    await tester.tap(tile('Legs'));
+    await tester.pumpAndSettle();
+    // Back Squat and Leg Press have no muscle data: under All only.
+    expect(find.widgetWithText(ChoiceChip, 'All 5'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Hamstrings 2'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Quads 1'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Calves 0'), findsNothing, reason: 'none, so no chip');
+    expect(inCard('Nordic Curl', find.text('Hamstrings')), findsOneWidget, reason: 'the row names the muscle');
+    expect(inCard('Back Squat', find.text('Legs')), findsOneWidget, reason: 'the group without muscle data');
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Hamstrings 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 exercises'), findsOneWidget);
+    expect(find.text('Sissy Squat'), findsNothing);
+    expect(find.widgetWithText(FilterChip, 'Legs · Hamstrings'), findsOneWidget);
+
+    // A new exercise starts from it: Legs, its main muscle Hamstrings.
+    await tester.tap(find.widgetWithText(FloatingActionButton, 'New exercise'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<MainMuscleField>(find.byType(MainMuscleField)).value, Muscle.hamstrings);
+    Navigator.of(tester.element(find.byType(MainMuscleField))).pop();
+    await tester.pumpAndSettle();
+
+    // The ✕ clears both.
+    await tester.tap(find.byTooltip('Clear muscle filter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Browse by muscle'), findsOneWidget);
+    await tester.tap(tile('Legs'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All 5')).selected, isTrue);
+  });
+
   testWidgets('a search a filter hides offers Show all, not Create', (tester) async {
     final app = await pumpApp(tester);
     unawaited(openPicker(tester));
@@ -472,7 +543,7 @@ void main() {
     await tester.pumpAndSettle();
     await search(tester, 'squat');
     expect(find.text('No exercises match these filters.'), findsOneWidget);
-    expect(find.textContaining('Create'), findsNothing, reason: 'not a second Back Squat');
+    expect(find.textContaining('Create "'), findsNothing, reason: 'not a second Back Squat');
     final everywhere = app.library.search(query: 'squat').length;
     await tester.tap(find.text('Show all $everywhere'));
     await tester.pumpAndSettle();

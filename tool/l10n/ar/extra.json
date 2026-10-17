@@ -942,5 +942,17 @@
   "For every workout. This exercise's rest is on its card.": "لكل التمارين. راحة هذا التمرين في بطاقته.",
   "During a workout": "أثناء التمرين",
   "This screen": "هذه الشاشة",
-  "Remembered on this phone. Tapping the plates, or the arrow beside Log, switches them too.": "تُحفظ على هذا الهاتف. الضغط على الأقراص، أو السهم بجانب «تسجيل»، يبدّلها أيضًا."
+  "Remembered on this phone. Tapping the plates, or the arrow beside Log, switches them too.": "تُحفظ على هذا الهاتف. الضغط على الأقراص، أو السهم بجانب «تسجيل»، يبدّلها أيضًا.",
+  "Names can be up to {0} characters.": "يمكن أن يصل الاسم إلى {0} حرفًا.",
+  "You hid {0}.": "أخفيت {0}.",
+  "Show it again": "أظهره مجددًا",
+  "Show {0} again": "أظهر {0} مجددًا",
+  "Set up like {0} ({1} · {2} · {3})": "اضبطه مثل {0} ({1} · {2} · {3})",
+  "Pick a muscle group": "اختر مجموعة عضلية",
+  "Guessed from the name": "مُخمَّن من الاسم",
+  "{0} of {1} deleted": "حُذفت {0} من {1}",
+  "All {0}": "الكل {0}",
+  "{0} of {1} deleted (both sides)": "حُذفت {0} من {1} (الجانبان)",
+  "{0}, left side": "{0}، الجانب الأيسر",
+  "{0}, right side": "{0}، الجانب الأيمن"
 }

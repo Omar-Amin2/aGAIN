@@ -39,6 +39,45 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('a field with its own key to close (a search) has no bar; the number pad keeps it', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final number = FocusNode(), search = FocusNode();
+    search.addListener(() {
+      if (search.hasFocus) KeyboardDismissScope.barless.value = search;
+    });
+    addTearDown(() => KeyboardDismissScope.barless.value = null);
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(AppPalettes.competition),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(viewInsets: const EdgeInsets.only(bottom: 300)),
+        child: KeyboardDismissScope(child: child!),
+      ),
+      home: Scaffold(
+        body: Column(
+          children: [
+            TextField(focusNode: search, textInputAction: TextInputAction.search),
+            TextField(focusNode: number, keyboardType: TextInputType.number),
+          ],
+        ),
+      ),
+    ));
+    await tester.tap(find.byType(TextField).first);
+    await tester.pump();
+    expect(search.hasFocus, isTrue);
+    expect(find.text('Done'), findsNothing);
+
+    // Closing, the inset still there: no bar flashing back meanwhile.
+    search.unfocus();
+    await tester.pump();
+    expect(find.text('Done'), findsNothing);
+
+    await tester.tap(find.byType(TextField).last);
+    await tester.pump();
+    expect(number.hasFocus, isTrue);
+    expect(find.text('Done'), findsOneWidget, reason: 'another field takes focus: its own bar');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('tapping outside a field closes the keyboard; Android has no bar', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final focus = FocusNode();

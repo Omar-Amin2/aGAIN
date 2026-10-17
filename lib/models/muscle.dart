@@ -33,6 +33,10 @@ enum Muscle {
 
   String get label => trMuscle(_label);
 
+  /// [label] in English whatever the language: the catalog's key, and what
+  /// the library's search index holds (built once, not per language).
+  String get englishLabel => _label;
+
   /// The muscle stored as [name]; null for anything else (a newer
   /// dataset's name, a typo in a shared file).
   static Muscle? fromName(String name) {

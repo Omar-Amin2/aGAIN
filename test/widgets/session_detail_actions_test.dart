@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -167,5 +168,38 @@ void main() {
     await openDetail(tester, app.history.inProgress.single);
     expect(find.text('Repeat workout'), findsNothing);
     expect(find.text('Save as routine'), findsNothing);
+  });
+
+  // The workout's table numbers normal sets among themselves (W W 1 2) and
+  // shows a single-side set's number once, weaker side first.
+  testWidgets('sets read as the workout\'s table: W, then Set 1; a pair\'s number once, weaker side first',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await app.library.setDetails('seed-back-squat', isUnilateral: true, weakerSide: Side.right);
+    await app.sessions.insertSession(WorkoutSession(
+        id: 'uni', date: date, durationSeconds: 1800, finishedAt: date.add(const Duration(minutes: 30))));
+    // The left side logged first in each pair, though the right is weaker.
+    for (final (i, (n, side, type)) in [
+      (1, Side.left, SetType.warmup), (1, Side.right, SetType.warmup),
+      (2, Side.left, SetType.normal), (2, Side.right, SetType.normal),
+      (3, Side.left, SetType.normal), (3, Side.right, SetType.normal),
+    ].indexed) {
+      await app.sessions.insertSet(SetEntry(
+        id: 'uni-$i', sessionId: 'uni', exerciseId: 'seed-back-squat', actualReps: 5 + i, actualWeight: 60,
+        setNumber: n, setType: type, side: side, loggedAt: date.add(Duration(minutes: i))));
+    }
+    await app.history.load();
+    await openDetail(tester, app.history.sessions.single);
+    expect(find.text('W'), findsOneWidget);
+    expect(find.text('Set 1'), findsOneWidget, reason: 'the first working set, as the table numbers it');
+    expect(find.text('Set 2'), findsOneWidget);
+    expect(find.text('Set 3'), findsNothing);
+    final rights = find.text('Right'), lefts = find.text('Left');
+    expect(tester.getTopLeft(rights.at(1)).dy, lessThan(tester.getTopLeft(lefts.at(1)).dy),
+        reason: 'the weaker side first');
+
+    await tester.tap(find.text('Set 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set 1, right side'), findsOneWidget);
   });
 }

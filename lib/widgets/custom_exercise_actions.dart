@@ -428,8 +428,14 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
   String? _validateName(String? v) {
     final required = Validators.required(v, tr('Name'));
     if (required != null) return required;
+    final name = v!.trim();
+    // The name it has stays, however long or shared ([LibraryStore.updateCustom]).
+    if (name != widget.exercise.name && LibraryStore.tooLong(name)) {
+      return tr('Names can be up to {0} characters.', [LibraryStore.maxNameLength]);
+    }
+    if (name.toLowerCase() == widget.exercise.name.trim().toLowerCase()) return null;
     final clash =
-        context.read<LibraryStore>().customNamed(v!, exceptId: widget.exercise.id);
+        context.read<LibraryStore>().customNamed(name, exceptId: widget.exercise.id);
     if (clash != null) return tr('You already have an exercise called {0}.', [clash.displayName]);
     return null;
   }
@@ -509,7 +515,8 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
               inputFormatters: [LengthLimitingTextInputFormatter(LibraryStore.maxNameLength)],
-              decoration: InputDecoration(labelText: tr('Name')),
+              // The clashing name in full, at large text too.
+              decoration: InputDecoration(labelText: tr('Name'), errorMaxLines: 3),
               validator: _validateName,
               onFieldSubmitted: (_) => _save(),
             ),

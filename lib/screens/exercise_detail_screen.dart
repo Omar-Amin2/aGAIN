@@ -86,7 +86,7 @@ Future<void> openExerciseDetail(
 /// Everything about one exercise, as Hevy's exercise page (H18, logging.md
 /// §18): **Summary** (the demo frames, its muscles, a chart of a metric
 /// over 3M / 1Y / All, its personal records and the rep-max "Set records"
-/// to 20 reps),
+/// to 20 reps; once it has sets, the chart and records lead),
 /// **History** (each workout with it and its sets) and **How to** (the demo
 /// frames, the steps and form tips, then the lifter's own setup: single
 /// side, notes, how its volume counts and a machine photo, which the
@@ -288,21 +288,30 @@ class _SummaryTabState extends State<_SummaryTab> {
     // Beginners see the simple charts (roadmap §4.3): no estimated maxes.
     final strength = context.feature(Feature.strengthCharts);
     final demo = hasDemoMedia(context, e);
+    // Hevy's Summary leads with the demo (H18), then the muscles: while the
+    // exercise is new to the lifter. Once it has sets, what they open the
+    // page for comes first (the chart, records, Set records), the muscles
+    // and the demo after them, rather than ~600 dp down; the header's
+    // thumbnail is the picture at the top then.
+    final leadWithDemo = demo && stats.isEmpty;
+    final muscles = [
+      if (e.hasMuscleData) ...[
+        const SizedBox(height: AppSpacing.md),
+        _MusclesPanel(exercise: e),
+      ],
+    ];
     return ListView(
       padding: _pagePadding,
       children: [
-        // Hevy's Summary leads with the demo (H18): a pack's animation or
-        // video, else the frames; the steps are on How to.
-        if (demo) ...[
+        // A pack's animation or video, else the frames; the steps are on
+        // How to.
+        if (leadWithDemo) ...[
           ExerciseDemo(exercise: e, showSteps: false),
           const SizedBox(height: AppSpacing.md),
         ],
-        _Header(exercise: e, demoAbove: demo),
-        if (e.hasMuscleData) ...[
-          const SizedBox(height: AppSpacing.md),
-          _MusclesPanel(exercise: e),
-        ],
+        _Header(exercise: e, demoAbove: leadWithDemo),
         if (stats.isEmpty) ...[
+          ...muscles,
           const SizedBox(height: AppSpacing.md),
           EmptyState(
             icon: Icons.show_chart_rounded,
@@ -323,6 +332,11 @@ class _SummaryTabState extends State<_SummaryTab> {
               unit: unit,
               bodyweight: e.tracking.weightIsOptional,
             ),
+          ],
+          ...muscles,
+          if (demo) ...[
+            const SizedBox(height: AppSpacing.md),
+            ExerciseDemo(exercise: e, showSteps: false),
           ],
         ],
       ],
@@ -963,9 +977,10 @@ class _SessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final session = entry.session;
-    // A working set's number counts working sets only, as the workout's
-    // table numbers them; both sides of a single-side set share one. The
-    // exercise done on two cards (P7) counts on from the first card's.
+    // A normal set's number counts normal sets only, as the workout's table
+    // numbers them (W W 1 2 F 3); both sides of a single-side set share
+    // one. The exercise done on two cards (P7) counts on from the first
+    // card's.
     final sets = [...entry.sets]
       ..sort((a, b) {
         final byCard = a.occurrence.compareTo(b.occurrence);
@@ -973,8 +988,14 @@ class _SessionCard extends StatelessWidget {
       });
     final ordinal = <(int, int), int>{};
     for (final s in sets) {
-      if (s.setType.countsTowardTarget) ordinal.putIfAbsent((s.occurrence, s.setNumber), () => ordinal.length + 1);
+      if (s.setType.badge == null) ordinal.putIfAbsent((s.occurrence, s.setNumber), () => ordinal.length + 1);
     }
+    // Large text: the number and side take their own width rather than
+    // breaking mid-word in fixed columns.
+    final large = isLargeText(context);
+    Widget cell(double width, Widget child) => large
+        ? Padding(padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm), child: child)
+        : SizedBox(width: width, child: child);
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -995,18 +1016,15 @@ class _SessionCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(
                     children: [
-                      SizedBox(
-                        width: 32,
-                        child: Text(
+                      cell(
+                        32,
+                        Text(
                           s.setType.badge ?? '${ordinal[(s.occurrence, s.setNumber)] ?? s.setNumber}',
                           style: TextStyle(color: p.textTertiary, fontWeight: FontWeight.w700),
                         ),
                       ),
                       if (s.side != null)
-                        SizedBox(
-                          width: 44,
-                          child: Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                        ),
+                        cell(44, Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13))),
                       Expanded(child: Text(setSummary(s, exercise, unit))),
                       if (s.rpe != null)
                         Text(tr('RPE {0}', [formatNumber(s.rpe!)]), style: TextStyle(color: p.textSecondary, fontSize: 13))

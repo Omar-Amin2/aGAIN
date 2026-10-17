@@ -322,6 +322,29 @@ void main() {
       expect(find.textContaining('How to do it · 2 steps'), findsOneWidget);
     });
 
+    testWidgets('once it has sets, the chart and records lead; the muscles and the demo follow them',
+        (tester) async {
+      final app = await pumpApp(tester, seed: (db) async {
+        await _squatMuscles(db);
+        await db.update('exercises', {'demo_images': jsonEncode(['Barbell_Squat/0.jpg', 'Barbell_Squat/1.jpg'])},
+            where: 'id = ?', whereArgs: [_squat]);
+      });
+      await _squats(app);
+      await _open(tester, app, _squat);
+      final latest = find.text('110 kg').first;
+      expect(latest, findsOneWidget);
+      // The header's thumbnail is the picture at the top now.
+      expect(_inDetail(find.byType(ExerciseThumb)), findsOneWidget);
+      final chartTop = tester.getTopLeft(latest).dy;
+      await tester.scrollUntilVisible(_inDetail(find.byType(MuscleMap)), 300, scrollable: _list);
+      expect(tester.getTopLeft(_inDetail(find.byType(MuscleMap))).dy, greaterThan(chartTop));
+      expect(tester.getTopLeft(find.text('Personal records')).dy,
+          lessThan(tester.getTopLeft(_inDetail(find.byType(MuscleMap))).dy));
+      await tester.scrollUntilVisible(_inDetail(find.byType(ExerciseDemo)), 300, scrollable: _list);
+      expect(tester.getTopLeft(_inDetail(find.byType(ExerciseDemo))).dy,
+          greaterThan(tester.getTopLeft(_inDetail(find.byType(MuscleMap))).dy));
+    });
+
     testWidgets('without demo frames none; without muscle data there is no map', (tester) async {
       final app = await pumpApp(tester);
       await _open(tester, app, _squat);
