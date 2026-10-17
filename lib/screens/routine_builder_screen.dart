@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -12,6 +13,7 @@ import '../models/routine_exercise.dart';
 import '../services/demo_service.dart';
 import '../services/routine_sections.dart' show RoutineNames;
 import '../services/supersets.dart';
+import '../state/builder_draft_store.dart';
 import '../state/active_session_controller.dart' show SwitchPreview;
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -49,10 +51,116 @@ const kCreateRoutineLabel = 'Create a routine';
 /// Opens the builder on [routine], or on a new routine when null: the
 /// named route [AppRoutes.routineBuilder] with `{'routine': routine}`. A
 /// new routine is called [name] until the lifter names it ("Day 3" from
-/// the program editor), else "Routine N" ([RoutineNames.suggest]).
-Future<void> openRoutineBuilder(BuildContext context, {Routine? routine, String? name}) =>
+/// the program editor), else "Routine N" ([RoutineNames.suggest]). With
+/// [draft], it opens on the work kept when the app last left it (F69).
+Future<void> openRoutineBuilder(BuildContext context, {Routine? routine, String? name, BuilderDraft? draft}) =>
     Navigator.of(context).pushNamed(AppRoutes.routineBuilder,
-        arguments: {'routine': routine, 'name': ?name});
+        arguments: {'routine': routine, 'name': ?name, 'draft': ?draft});
+
+/// The builder's kept work ([BuilderDraftStore]) opened again (Home's and
+/// the Routines tab's [UnsavedRoutineCard]): over its routine as it is now,
+/// or, if that changed since (a workout's progression, a sync, a restore),
+/// over it or as a copy, as the lifter picks; as a new routine if it was
+/// deleted.
+Future<void> continueBuilderDraft(BuildContext context) async {
+  final draft = context.read<SettingsController>().builderDraft.draft;
+  if (draft == null) return;
+  final store = context.read<RoutineStore>();
+  final routine = store.find(draft.routineId);
+  if (draft.routineId != null && routine == null) {
+    return openRoutineBuilder(context, draft: draft.asNew());
+  }
+  if (routine != null && BuilderDraft.fingerprint(routine.name, store.itemsFor(routine.id)) != draft.openedAs) {
+    final over = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('{0} changed since', [routine.name])),
+        content: Text(tr('It changed after you left your edits, after a workout or from another phone. Put your edits over it, or keep them as a copy?')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Keep as a copy'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Put them over it'))),
+        ],
+      ),
+    );
+    if (over == null || !context.mounted) return;
+    if (!over) return openRoutineBuilder(context, draft: draft.asNew(name: tr('{0} (copy)', [draft.name])));
+  }
+  return openRoutineBuilder(context, routine: routine, draft: draft);
+}
+
+/// On Home and the Routines tab, after a cold start that lost the builder
+/// (F69): "Unsaved routine · Push Day · 6 exercises", with Continue and
+/// Discard (with Undo: it throws away minutes of work). As the workout's
+/// Resume does, it shows wherever the lifter lands.
+class UnsavedRoutineCard extends StatelessWidget {
+  const UnsavedRoutineCard({super.key, this.padding = const EdgeInsets.only(bottom: AppSpacing.md)});
+
+  final EdgeInsets padding;
+
+  Future<void> _discard(BuildContext context, BuilderDraftStore drafts, BuilderDraft draft) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await drafts.clear();
+    showUndoSnack(messenger, tr('Unsaved routine discarded.'), undo: () => drafts.save(draft));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final drafts = context.read<SettingsController>().builderDraft;
+    return ListenableBuilder(
+      listenable: drafts,
+      builder: (context, _) {
+        final draft = drafts.draft;
+        // While the builder is open, its own work is in it, not here.
+        if (draft == null || ModalRoute.of(context)?.isCurrent == false) return const SizedBox.shrink();
+        final p = context.palette;
+        return Padding(
+          padding: padding,
+          child: GlassPanel(
+            radius: AppRadii.md,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  Icon(Icons.edit_note_rounded, color: p.accent),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(tr('Unsaved routine'),
+                          style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17)),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: AppSpacing.xs),
+                Text('${draft.name} · ${plural(draft.items.length, 'exercise')}',
+                    style: TextStyle(color: p.textSecondary)),
+                const SizedBox(height: AppSpacing.xs),
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  spacing: AppSpacing.sm,
+                  overflowSpacing: AppSpacing.xs,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => _discard(context, drafts, draft),
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      child: Text(tr('Discard'), style: TextStyle(color: p.textSecondary)),
+                    ),
+                    TextButton(
+                      onPressed: () => continueBuilderDraft(context),
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      child: Text(tr('Continue'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
 
 /// Screen 5: name a routine, add exercises, set targets, attach photos.
 ///
@@ -76,8 +184,11 @@ Future<void> openRoutineBuilder(BuildContext context, {Routine? routine, String?
 /// all, or a Beginner's "Rest between sets". There is no "One for all /
 /// Per exercise" mode any more: it overwrote each exercise's rest.
 class RoutineBuilderScreen extends StatefulWidget {
-  const RoutineBuilderScreen({super.key, this.routine, this.suggestedName});
+  const RoutineBuilderScreen({super.key, this.routine, this.suggestedName, this.draft});
   final Routine? routine;
+
+  /// The work kept when the app last left the builder (F69), to open on.
+  final BuilderDraft? draft;
 
   /// The bar's "+" (Add exercises), the builder's one way to add (for
   /// tests).
@@ -152,6 +263,23 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
   bool get _isEdit => widget.routine != null;
 
+  /// Leaving for another app goes through hidden and paused before the
+  /// system may end the process: the edits are kept then ([_keepDraft]).
+  late final AppLifecycleListener _lifecycle;
+
+  /// The routine as opened ([BuilderDraft.openedAs]).
+  late final String _openedAs;
+
+  /// Whether the draft slot holds this builder's work (it wrote it, or
+  /// opened on it): Save, Discard and Delete take it away.
+  bool _ownsDraft = false;
+
+  /// Work kept for this routine (or a new one) that this builder didn't
+  /// open on: offered at the top, to restore or discard.
+  BuilderDraft? _offered;
+
+  BuilderDraftStore get _draftStore => context.read<SettingsController>().builderDraft;
+
   @override
   void initState() {
     super.initState();
@@ -174,10 +302,74 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         settingsDefault: training.restOtherSeconds);
     _restFollowsSettings = shared == null;
     _routineRest = shared ?? training.restOtherSeconds;
+    _openedAs = BuilderDraft.fingerprint(widget.routine?.name ?? '', [...items]);
+    if (widget.draft case final draft?) {
+      _applyDraft(draft);
+      _ownsDraft = true;
+    } else if (_draftStore.draft case final kept? when kept.routineId == widget.routine?.id) {
+      _offered = kept;
+    }
+    _lifecycle = AppLifecycleListener(onHide: _keepDraft, onPause: _keepDraft);
+  }
+
+  /// Opens on [draft]: its name, its exercises (but those the library no
+  /// longer has, merged or deleted since: Save would fail on them) and its
+  /// rest. Unsaved, as it was.
+  void _applyDraft(BuilderDraft draft) {
+    final library = context.read<LibraryStore>();
+    final routine = widget.routine;
+    final kept = {
+      if (routine != null)
+        for (final i in context.read<RoutineStore>().itemsFor(routine.id)) i.id,
+    };
+    for (final d in _drafts) {
+      d
+        ..removeListener(_edited)
+        ..dispose();
+    }
+    _drafts.clear();
+    _name.text = draft.name;
+    for (final (i, item) in draft.items.indexed) {
+      if (library.find(item.exerciseId) == null) continue;
+      _track(RoutineItemDraft(item, isNew: draft.isNew[i] || !kept.contains(item.id)));
+    }
+    _routineRest = draft.routineRest;
+    _restFollowsSettings = draft.restFollowsSettings;
+    _dirty = true;
+  }
+
+  /// Keeps the edits not saved, while there are any (F69): written when the
+  /// app is hidden, not on each edit, so typing writes nothing.
+  void _keepDraft() {
+    if (!_dirty || _saving || !mounted) return;
+    _ownsDraft = true;
+    final routineId = widget.routine?.id;
+    _draftStore
+        .save(BuilderDraft(
+          routineId: routineId,
+          name: _name.text,
+          items: [
+            for (final (i, d) in _drafts.indexed) d.toItem(routineId: routineId ?? '', order: i, newId: _uuid.v4),
+          ],
+          isNew: [for (final d in _drafts) d.isNew],
+          routineRest: _routineRest,
+          restFollowsSettings: _restFollowsSettings,
+          openedAs: _openedAs,
+          savedAt: clock.now(),
+        ))
+        .catchError((Object e) => debugPrint('Builder draft not kept: $e'));
+  }
+
+  /// Takes this builder's kept work away: saved, discarded or deleted.
+  void _dropDraft() {
+    if (!_ownsDraft) return;
+    _ownsDraft = false;
+    _draftStore.clear().catchError((Object e) => debugPrint('Builder draft not cleared: $e'));
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     // Left some way other than Save, Discard or Delete, which take it away
     // before they pop.
     _undo.disposeLater();
@@ -647,6 +839,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       final raised = items.any((i) => before[i.exerciseId] != null && i.trainingMaxKg != before[i.exerciseId]);
       await store.save(routine, items);
       if (raised && routine.programId != null) await training.markTrainingMaxRaised(routine.programId!);
+      _dropDraft();
       demos.prefetch(items.map((i) => library.find(i.exerciseId)).whereType<Exercise>());
       _dirty = false;
       _undo.dismiss();
@@ -717,6 +910,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
     _dirty = false;
+    _dropDraft();
     _undo.dismiss();
     // It leaves the list at once; the builder closes over it.
     final deleting = deleteRoutineWithUndo(context, routine, messenger: messenger);
@@ -726,6 +920,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
   Future<void> _maybeLeave() async {
     if (!_dirty) {
+      _dropDraft();
       _undo.dismiss();
       Navigator.of(context).pop();
       return;
@@ -738,10 +933,54 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     );
     if (discard && mounted) {
       _dirty = false;
+      _dropDraft();
       _undo.dismiss();
       Navigator.of(context).pop();
     }
   }
+
+  /// Work kept for this routine that this builder didn't open on (F69):
+  /// "Unsaved changes from 14:05", Restore or Discard.
+  Widget _offeredBanner(BuilderDraft offered, AppPalette p) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: GlassPanel(
+          radius: AppRadii.md,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                  tr('Unsaved changes from {0}',
+                      [MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(offered.savedAt))]),
+                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+              Text(tr('{0} · {1}', [offered.name, plural(offered.items.length, 'exercise')]),
+                  style: TextStyle(color: p.textSecondary)),
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                spacing: AppSpacing.sm,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _offered = null);
+                      _draftStore.clear();
+                    },
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    child: Text(tr('Discard'), style: TextStyle(color: p.textSecondary)),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _applyDraft(offered);
+                      _ownsDraft = true;
+                      _offered = null;
+                    }),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    child: Text(tr('Restore'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
 
   // The cards hold exercise ids until saved: no merging or deleting one
   // from a details sheet opened here.
@@ -760,6 +999,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_offered case final offered?) _offeredBanner(offered, p),
         TextFormField(
           key: _nameKey,
           controller: _name,

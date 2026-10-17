@@ -825,5 +825,12 @@
   "Use instead of {0}": "استخدام بدلًا من {0}",
   "Pick an exercise you have, so its history, records and demo carry on. Or keep it as a new one.": "اختر تمرينًا لديك ليستمر سجله وأرقامه القياسية وعرضه. أو أبقه تمرينًا جديدًا.",
   "Keep as a new exercise": "إبقاؤه تمرينًا جديدًا",
-  "Added as your own, named {0}": "يُضاف كتمرين خاص بك باسم {0}"
+  "Added as your own, named {0}": "يُضاف كتمرين خاص بك باسم {0}",
+  "{0} changed since": "تغيّر {0} منذ ذلك الحين",
+  "It changed after you left your edits, after a workout or from another phone. Put your edits over it, or keep them as a copy?": "تغيّر بعد أن تركت تعديلاتك، بعد تمرين أو من هاتف آخر. هل تضع تعديلاتك فوقه، أم تحتفظ بها كنسخة؟",
+  "Keep as a copy": "الاحتفاظ كنسخة",
+  "Put them over it": "وضعها فوقه",
+  "Unsaved routine discarded.": "أُلغي الروتين غير المحفوظ.",
+  "Unsaved routine": "روتين غير محفوظ",
+  "Unsaved changes from {0}": "تغييرات غير محفوظة من {0}"
 }
