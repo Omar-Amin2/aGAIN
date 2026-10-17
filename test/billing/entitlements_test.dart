@@ -161,6 +161,7 @@ void main() {
           expiresAt: t0.add(const Duration(days: 365)),
           willRenew: true,
           billingIssue: true,
+          trial: true,
           customerId: 'uid-1',
           productId: 'pro:yearly',
           plan: ProPlan.yearly,

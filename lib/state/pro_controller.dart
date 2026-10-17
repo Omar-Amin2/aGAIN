@@ -11,6 +11,7 @@ import '../services/billing/entitlement_cache.dart';
 import '../services/billing/entitlements.dart';
 import '../services/billing/fake_billing.dart';
 import '../services/billing/revenuecat_billing.dart';
+import '../services/billing/trial_reminder.dart';
 import '../services/upsell_policy.dart';
 
 enum OffersState { idle, loading, ready, failed }
@@ -48,15 +49,17 @@ class ProController extends ChangeNotifier {
     required this.upsell,
     DateTime Function()? clock,
     bool? featuresReady,
+    TrialReminder? trialReminder,
   }) : _billing = billing,
        _cache = cache,
        _now = clock ?? DateTime.now,
+       _reminder = trialReminder,
        featuresReady = featuresReady ?? ProFeature.anyAvailable,
        _ent = cache.read();
 
   /// The app's controller: RevenueCat when a key was passed at build time
   /// (`REVENUECAT_ANDROID_KEY` / `REVENUECAT_IOS_KEY`), otherwise the test
-  /// store, which sells nothing in release builds.
+  /// store, which sells nothing in release builds. With the trial reminder.
   factory ProController.create({required SharedPreferences prefs}) {
     final key = kIsWeb ? null : BillingConfig.apiKeyFor(defaultTargetPlatform);
     return ProController(
@@ -65,6 +68,7 @@ class ProController extends ChangeNotifier {
           : FakeBilling(prefs: prefs, purchasesEnabled: !kReleaseMode),
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs),
+      trialReminder: kIsWeb ? null : TrialReminder(PluginTrialReminderNotifications()),
     );
   }
 
@@ -72,6 +76,10 @@ class ProController extends ChangeNotifier {
   final EntitlementCache _cache;
   final DateTime Function() _now;
   final UpsellPolicy upsell;
+
+  /// The notification two days before a store trial charges; it follows
+  /// every store answer ([_set]) and the cached one at [start].
+  final TrialReminder? _reminder;
 
   /// Whether any Pro feature works in this build. Real purchases stay
   /// closed until one does: selling features that don't exist yet would not
@@ -117,6 +125,9 @@ class ProController extends ChangeNotifier {
 
   bool get billingIssue => hasPurchase && (store?.billingIssue ?? false);
 
+  /// In the store's free trial: nothing paid yet ([StoreEntitlement.trial]).
+  bool get inTrial => hasPurchase && (store?.trial ?? false);
+
   bool get isTestStore => _billing.isTestStore;
 
   /// The test store simulating purchases (debug and profile builds only).
@@ -159,6 +170,8 @@ class ProController extends ChangeNotifier {
 
   Future<void> _start() async {
     await upsell.recordLaunch();
+    // Set right from the cache too: a phone restarted, or offline now.
+    unawaited(_reminder?.follow(_ent.store));
     if (!await _ensureBilling()) return;
     await refresh();
   }
@@ -233,6 +246,7 @@ class ProController extends ChangeNotifier {
     if (next == _ent) return;
     _ent = next;
     _notify();
+    unawaited(_reminder?.follow(next.store));
     await _cache.write(next);
   }
 

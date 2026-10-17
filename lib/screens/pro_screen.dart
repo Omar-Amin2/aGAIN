@@ -497,6 +497,22 @@ class _StatusPanel extends StatelessWidget {
     final s = pro.store;
     final now = pro.now;
     String date(DateTime? d) => d == null ? '' : DateFormat.yMMMd().format(d);
+    // The store's trial (owner, 17 Oct): when it ends and what it then
+    // costs, at the store's price for the plan once the plans have loaded
+    // (never a remembered one).
+    String trial(StoreEntitlement s) {
+      final end = date(s.expiresAt);
+      if (!s.willRenew) return tr('Free trial until {0}. You cancelled it, so nothing will be charged.', [end]);
+      final plan = s.plan ?? ProPlan.yearly;
+      final price = pro.offerFor(plan)?.priceString;
+      if (price == null) {
+        return tr('Free trial until {0}. Then the plan\'s price, unless you cancel in {1} at least a day before.', [end, store]);
+      }
+      return plan == ProPlan.monthly
+          ? tr('Free trial until {0}. Then {1} a month, unless you cancel in {2} at least a day before.', [end, price, store])
+          : tr('Free trial until {0}. Then {1} a year, unless you cancel in {2} at least a day before.', [end, price, store]);
+    }
+
     final (String title, String body) = switch (pro.source) {
       ProSource.lifetime => (
         Founders.isFounder(s?.purchasedAt) ? tr('Pro for life · Founder') : tr('Pro for life'),
@@ -510,6 +526,8 @@ class _StatusPanel extends StatelessWidget {
         },
         s?.expiresAt != null && s!.expiresAt!.isBefore(now)
             ? tr('Waiting for {0} to confirm your renewal. You keep Pro meanwhile.', [store])
+            : pro.inTrial
+            ? trial(s!)
             : (s?.willRenew ?? false)
             ? tr('Renews on {0}. Cancel anytime in {1}.', [date(s?.expiresAt), store])
             : tr('Ends on {0}. It won\'t renew.', [date(s?.expiresAt)]),
@@ -535,6 +553,13 @@ class _StatusPanel extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(body, style: TextStyle(color: p.textPrimary, height: 1.35)),
+          if (pro.inTrial && (s?.willRenew ?? false)) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              tr('A reminder comes 2 days before, if notifications are on for aGAIN.'),
+              style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
+            ),
+          ],
           if (pro.billingIssue) ...[
             const SizedBox(height: AppSpacing.sm),
             Semantics(

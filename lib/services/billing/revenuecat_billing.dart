@@ -213,6 +213,7 @@ class RevenueCatBilling implements Billing {
       expiresAt: expires,
       willRenew: e.willRenew && e.periodType != PeriodType.prepaid,
       billingIssue: e.billingIssueDetectedAt != null,
+      trial: e.periodType == PeriodType.trial,
       customerId: customer,
       productId: e.productIdentifier,
       plan: BillingConfig.planForProduct(e.productIdentifier, basePlan: e.productPlanIdentifier),

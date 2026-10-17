@@ -281,6 +281,50 @@ void main() {
     expect(find.textContaining('It renews automatically until you cancel, and you can cancel anytime'), findsOneWidget);
   });
 
+  // While in that trial, the status says so, when it ends and what it then
+  // costs (owner, 17 Oct).
+  testWidgets("in the store's trial: says so, when it ends and what it then costs", (tester) async {
+    store.grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Pro, yearly'), findsOneWidget);
+    expect(
+      find.text('Free trial until Oct 13, 2026. Then E£299.99 a year, unless you cancel in Google Play at least '
+          'a day before.'),
+      findsOneWidget,
+    );
+    expect(find.text('A reminder comes 2 days before, if notifications are on for aGAIN.'), findsOneWidget);
+    expect(find.text('Manage subscription'), findsOneWidget);
+
+    store.cancelRenewal();
+    now = now.add(const Duration(minutes: 1));
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Free trial until Oct 13, 2026. You cancelled it, so nothing will be charged.'), findsOneWidget);
+    expect(find.textContaining('A reminder comes'), findsNothing);
+  });
+
+  testWidgets('in a trial, offline: the price after it is never a remembered one', (tester) async {
+    await EntitlementCache(prefs).write(Entitlements(
+      store: StoreEntitlement(
+        source: ProSource.subscription,
+        verifiedAt: now,
+        expiresAt: now.add(const Duration(days: 5)),
+        willRenew: true,
+        trial: true,
+        plan: ProPlan.yearly,
+      ),
+    ));
+    store.online = false;
+    await open(tester);
+    expect(
+      find.text("Free trial until Oct 11, 2026. Then the plan's price, unless you cancel in Google Play at least "
+          'a day before.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {
     final auth = FakeAuthService();
     addTearDown(auth.dispose);

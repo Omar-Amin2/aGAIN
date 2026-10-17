@@ -17,6 +17,7 @@ class StoreEntitlement {
     this.expiresAt,
     this.willRenew = false,
     this.billingIssue = false,
+    this.trial = false,
     this.customerId,
     this.productId,
     this.plan,
@@ -50,6 +51,11 @@ class StoreEntitlement {
   /// The store couldn't take the renewal payment (grace period or hold).
   final bool billingIssue;
 
+  /// In the store's free trial (the yearly plan's 7 days; owner, 17 Oct):
+  /// nothing paid yet, and [expiresAt] is when the first payment is due if
+  /// it [willRenew].
+  final bool trial;
+
   /// The store customer this answer is about (RevenueCat's original app
   /// user id). A lifetime purchase is only revoked by its own customer.
   final String? customerId;
@@ -71,6 +77,7 @@ class StoreEntitlement {
     'expiresAt': expiresAt?.millisecondsSinceEpoch,
     'willRenew': willRenew,
     'billingIssue': billingIssue,
+    'trial': trial,
     'customerId': customerId,
     'productId': productId,
     'plan': plan?.name,
@@ -98,6 +105,7 @@ class StoreEntitlement {
       expiresAt: time('expiresAt'),
       willRenew: json['willRenew'] == true,
       billingIssue: json['billingIssue'] == true,
+      trial: json['trial'] == true,
       customerId: json['customerId'] as String?,
       productId: json['productId'] as String?,
       plan: ProPlan.values.where((p) => p.name == json['plan']).firstOrNull,
@@ -114,6 +122,7 @@ class StoreEntitlement {
       other.expiresAt == expiresAt &&
       other.willRenew == willRenew &&
       other.billingIssue == billingIssue &&
+      other.trial == trial &&
       other.customerId == customerId &&
       other.productId == productId &&
       other.plan == plan &&
@@ -127,6 +136,7 @@ class StoreEntitlement {
     expiresAt,
     willRenew,
     billingIssue,
+    trial,
     customerId,
     productId,
     plan,

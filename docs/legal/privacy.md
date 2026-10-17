@@ -1,6 +1,6 @@
 # Privacy policy: aGAIN
 
-_Last updated: 12 October 2026._
+_Last updated: 17 October 2026._
 
 aGAIN is a workout log. It works fully without an account, and everything you log
 stays on your phone unless you turn on backup.
@@ -55,6 +55,11 @@ that AI app's own privacy policy. Deleting your account disconnects every AI app
 If you buy Pro, the purchase is handled by Apple or Google and by RevenueCat (a US company that
 checks purchases for us). RevenueCat receives an anonymous app user id and your purchase
 history, not your workouts.
+
+If you start a free trial (Pro Yearly's 7 days), the app sets one reminder on your phone for two
+days before the trial ends, only while the subscription is set to renew. It uses the trial's end
+date and whether it renews, from the store's answer on your phone; it is made and kept on the
+phone, nothing is sent anywhere for it, and it shows only if you allow the app's notifications.
 
 ## Apple Health
 

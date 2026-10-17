@@ -1132,5 +1132,14 @@
   "Cycle done: raise your training maxes": "انتهت الدورة: ارفع حدودك التدريبية",
   "Unsaved program": "برنامج غير محفوظ",
   "Unsaved program discarded.": "أُلغي البرنامج غير المحفوظ.",
-  "A goal is here twice after joining your account.": "هدف مكرر بعد الانضمام إلى حسابك."
+  "A goal is here twice after joining your account.": "هدف مكرر بعد الانضمام إلى حسابك.",
+  "Your Pro free trial ends on {0}": "تنتهي فترة Pro التجريبية المجانية يوم {0}",
+  "If you don't cancel, your subscription then carries on by itself. You can see or change it in Settings, under Pro.": "إن لم تلغِه، يستمر اشتراكك بعدها تلقائيًا. يمكنك رؤيته أو تغييره من الإعدادات، تحت Pro.",
+  "Free trial reminder": "تذكير الفترة التجريبية المجانية",
+  "One reminder, two days before a free trial of Pro turns into a payment.": "تذكير واحد، قبل يومين من تحوّل فترة Pro التجريبية المجانية إلى دفعة.",
+  "Free trial until {0}. You cancelled it, so nothing will be charged.": "فترة تجريبية مجانية حتى {0}. ألغيتها، فلن يُخصم شيء.",
+  "Free trial until {0}. Then the plan's price, unless you cancel in {1} at least a day before.": "فترة تجريبية مجانية حتى {0}. بعدها سعر الخطة، ما لم تلغِ من {1} قبلها بيوم على الأقل.",
+  "Free trial until {0}. Then {1} a month, unless you cancel in {2} at least a day before.": "فترة تجريبية مجانية حتى {0}. بعدها {1} شهريًا، ما لم تلغِ من {2} قبلها بيوم على الأقل.",
+  "Free trial until {0}. Then {1} a year, unless you cancel in {2} at least a day before.": "فترة تجريبية مجانية حتى {0}. بعدها {1} سنويًا، ما لم تلغِ من {2} قبلها بيوم على الأقل.",
+  "A reminder comes 2 days before, if notifications are on for aGAIN.": "يصلك تذكير قبلها بيومين، إن كانت إشعارات aGAIN مفعّلة."
 }

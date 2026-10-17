@@ -7,8 +7,21 @@ import 'package:workout_tracker/services/billing/billing.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
+import 'package:workout_tracker/services/billing/trial_reminder.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/pro_controller.dart';
+
+/// The trial reminder's notifications: the one pending, if any.
+class _Notifications implements TrialReminderNotifications {
+  DateTime? pending;
+
+  @override
+  Future<void> schedule({required int id, required DateTime at, required String title, required String body}) async =>
+      pending = at;
+
+  @override
+  Future<void> cancel(int id) async => pending = null;
+}
 
 /// A store that is real (not the test store), for the "sales closed" rules.
 class _RealStore extends FakeBilling {
@@ -29,13 +42,14 @@ void main() {
     store = FakeBilling(countryCode: 'EG', clock: () => now);
   });
 
-  ProController make({Billing? billing, bool? featuresReady}) {
+  ProController make({Billing? billing, bool? featuresReady, TrialReminder? reminder}) {
     final pro = ProController(
       billing: billing ?? store,
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs, clock: () => now),
       clock: () => now,
       featuresReady: featuresReady,
+      trialReminder: reminder,
     );
     addTearDown(pro.dispose);
     return pro;
@@ -339,6 +353,35 @@ void main() {
       expect(pro.simulatesSales, isFalse);
       expect(pro.salesOpen, isFalse);
     });
+  });
+
+  // The yearly plan's store trial (owner, 17 Oct): one reminder two days
+  // before it charges, only while it will renew.
+  test('a trial that will renew sets the reminder; cancelled in the store, it goes', () async {
+    final notifications = _Notifications();
+    store.grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    final pro = make(reminder: TrialReminder(notifications, clock: () => now));
+    await pro.start();
+    await pumpEventQueue();
+    expect(pro.inTrial, isTrue);
+    expect(notifications.pending, DateTime(2026, 10, 11, 12), reason: 'two days before Tue 13 Oct, noon');
+
+    store.cancelRenewal();
+    now = now.add(const Duration(minutes: 1));
+    await pro.refresh();
+    await pumpEventQueue();
+    expect(notifications.pending, isNull);
+    expect(pro.isPro, isTrue, reason: 'Pro until the trial ends');
+
+    // A relaunch sets it from the cache before the store answers.
+    store.grantSubscription(endsAt: now.add(const Duration(days: 6)), trial: true);
+    await pro.refresh();
+    final again = _Notifications();
+    final offline = FakeBilling(countryCode: 'EG', clock: () => now)..online = false;
+    final relaunched = make(billing: offline, reminder: TrialReminder(again, clock: () => now));
+    await relaunched.start();
+    await pumpEventQueue();
+    expect(again.pending, isNotNull);
   });
 
   test('every launch is counted once, for the quiet first launches', () async {

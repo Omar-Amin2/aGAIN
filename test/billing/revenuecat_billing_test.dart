@@ -249,6 +249,20 @@ void main() {
       expect(e.plan, ProPlan.yearlyPrepaid);
     });
 
+    test("the store's free trial is marked, ending when the first payment is due", () {
+      final e = RevenueCatBilling.entitlementFrom(
+        info(pro: entitlement(expires: '2026-10-13T12:00:00Z', period: PeriodType.trial)),
+        now: now,
+      );
+      expect(e.trial, isTrue);
+      expect(e.willRenew, isTrue);
+      expect(e.expiresAt, DateTime.utc(2026, 10, 13, 12));
+      expect(
+        RevenueCatBilling.entitlementFrom(info(pro: entitlement(expires: '2027-10-01T00:00:00Z')), now: now).trial,
+        isFalse,
+      );
+    });
+
     test('no active entitlement is "none", stamped with the request date', () {
       final e = RevenueCatBilling.entitlementFrom(
         info(pro: entitlement(active: false, expires: '2026-09-01T00:00:00Z')),

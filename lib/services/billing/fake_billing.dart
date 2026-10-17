@@ -77,6 +77,7 @@ class FakeBilling implements Billing {
   DateTime? _subscriptionEnds;
   ProPlan? _subscriptionPlan;
   var _subscriptionRenews = false;
+  var _subscriptionTrial = false;
   var _billingIssue = false;
 
   /// The store customer the purchases are attached to.
@@ -202,15 +203,24 @@ class FakeBilling implements Billing {
     _save();
   }
 
+  /// [trial]: in the store's free trial, which ends at [endsAt].
   void grantSubscription({
     ProPlan plan = ProPlan.yearly,
     required DateTime endsAt,
     bool renews = true,
+    bool trial = false,
   }) {
     _subscriptionPlan = plan;
     _subscriptionEnds = endsAt;
     _subscriptionRenews = renews;
+    _subscriptionTrial = trial;
     _ownedBy = _customer;
+    _save();
+  }
+
+  /// The lifter turned off auto-renew in the store (still Pro until the end).
+  void cancelRenewal() {
+    _subscriptionRenews = false;
     _save();
   }
 
@@ -220,6 +230,7 @@ class FakeBilling implements Billing {
     _subscriptionEnds = null;
     _subscriptionPlan = null;
     _subscriptionRenews = false;
+    _subscriptionTrial = false;
     _save();
   }
 
@@ -259,6 +270,7 @@ class FakeBilling implements Billing {
         _subscriptionPlan = plan;
         _subscriptionEnds = start.add(Duration(days: plan == ProPlan.monthly ? 30 : 365));
         _subscriptionRenews = plan.renews;
+        _subscriptionTrial = false;
     }
   }
 
@@ -282,6 +294,7 @@ class FakeBilling implements Billing {
         expiresAt: ends,
         willRenew: _subscriptionRenews,
         billingIssue: _billingIssue,
+        trial: _subscriptionTrial,
         customerId: _customer,
         productId: BillingConfig.playSubscription,
         plan: _subscriptionPlan,
@@ -324,6 +337,7 @@ class FakeBilling implements Billing {
       _subscriptionEnds = ends == null ? null : DateTime.fromMillisecondsSinceEpoch(ends);
       _subscriptionPlan = ProPlan.values.where((p) => p.name == j['plan']).firstOrNull;
       _subscriptionRenews = j['renews'] == true;
+      _subscriptionTrial = j['trial'] == true;
       _ownedBy = j['ownedBy'] as String?;
       _anonymousCount = (j['anonymousCount'] as int?) ?? _anonymousCount;
       _customer = (j['customer'] as String?) ?? _customer;
@@ -342,6 +356,7 @@ class FakeBilling implements Billing {
         'subscriptionEnds': _subscriptionEnds?.millisecondsSinceEpoch,
         'plan': _subscriptionPlan?.name,
         'renews': _subscriptionRenews,
+        'trial': _subscriptionTrial,
         'ownedBy': _ownedBy,
         'customer': _customer,
         'anonymousCount': _anonymousCount,
