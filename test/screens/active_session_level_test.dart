@@ -23,6 +23,7 @@ import 'package:workout_tracker/services/prefill_policy.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/widgets/exercise_demo.dart';
 import 'package:workout_tracker/widgets/session/effort_row.dart';
+import 'package:workout_tracker/widgets/session/pr_toast.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -192,6 +193,10 @@ void main() {
         await tester.pump();
       }
       expect(e.sets.map((x) => x.actualWeight), [105, 105]);
+      // The record's toast, over the top of the list, goes first.
+      for (var i = 0; i < 40 && find.byType(PrToast).evaluate().isNotEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await tester.tap(find.text('Undo'));
       await tester.pump();
       expect(_rows(c, e).last, (5, 100.0), reason: "the sets logged at 105 don't carry it to set 3");
