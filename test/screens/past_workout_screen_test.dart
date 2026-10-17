@@ -1,9 +1,10 @@
 // History › Calendar's "Log a past workout" (hevy-reference H19): an empty
 // past day is a button that offers it; the workout reads as that day's
 // while it is put together, and once finished it is saved on that day, as
-// long as the lifter says it took. Today and the days to come offer
-// nothing on the calendar. Any other day up to today is offered through a
-// date picker: above the calendar (a day before its first month), in
+// long as the lifter says it took. Today's empty cell offers one done
+// earlier today (F58); the days to come offer nothing on the calendar.
+// Any other day up to today is offered through a date picker: above the
+// calendar (a day before its first month), in
 // History's header and under its empty state (nothing logged yet: a lifter
 // switching from a paper log). With routines, it asks which workout it was
 // (F58).
@@ -49,7 +50,7 @@ void main() {
     await tester.ensureVisible(emptyDay(day));
     await tester.pumpAndSettle();
     expect(tester.getSemantics(emptyDay(day)), isSemantics(isButton: true, hasTapAction: true));
-    expect(emptyDay(today()), findsNothing, reason: 'today: a workout is started as usual');
+    expect(emptyDay(today()), findsNothing, reason: "today's empty cell says it is today");
     await tester.tap(emptyDay(day));
     await tester.pumpAndSettle();
     expect(find.text(DateFormat.MMMMEEEEd().format(day)), findsOneWidget);
@@ -87,6 +88,32 @@ void main() {
     expect(DateUtils.isSameDay(saved.date, day), isTrue, reason: 'saved on the day it was logged for');
     expect(saved.durationSeconds, 50 * 60, reason: 'as long as the lifter said');
     expect(find.textContaining(DateFormat('EEEE, MMM d').format(day)), findsOneWidget, reason: 'the summary says so');
+    semantics.dispose();
+  });
+
+  testWidgets("today's empty cell logs one done earlier today, with today's own copy (F58)", (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, testRoutineItems);
+    await logFinished(app, null, ago: const Duration(days: 10));
+    await openCalendar(tester);
+
+    final todayCell = find.bySemanticsLabel('${DateFormat.MMMMEEEEd().format(today())}, today, no workout');
+    await tester.ensureVisible(todayCell);
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(todayCell), isSemantics(isButton: true, hasTapAction: true));
+    await tester.tap(todayCell);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No workout logged yet today'), findsOneWidget);
+    expect(find.textContaining('No workout logged on this day'), findsNothing);
+    await tester.tap(find.text('Log a past workout').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Earlier today'), findsOneWidget, reason: "the question's day");
+    await tester.tap(find.text('Freeform workout').last);
+    await tester.pumpAndSettle();
+    final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+    expect((c.loggedFor, c.isFreeform), (today(), true), reason: 'a past workout, not a live one');
     semantics.dispose();
   });
 

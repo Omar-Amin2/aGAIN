@@ -1114,5 +1114,7 @@
   "Set next target": "حدّد الهدف التالي",
   "Weekly goal met: {0} of {1}": "تحقق الهدف الأسبوعي: {0} من {1}",
   "Goal met for the week of {0}": "تحقق الهدف لأسبوع {0}",
-  "{0}, at least {1}, as many as possible": "{0}، {1} على الأقل، أقصى تكرارات ممكنة"
+  "{0}, at least {1}, as many as possible": "{0}، {1} على الأقل، أقصى تكرارات ممكنة",
+  "No workout logged yet today. Log one done earlier: you say how long it took when you finish.": "لا تمرين مسجل اليوم بعد. سجّل تمرينًا أديته في وقت سابق: تحدد مدته عند إنهائه.",
+  "{0}, today, no workout": "{0}، اليوم، لا تمرين"
 }
