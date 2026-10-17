@@ -936,5 +936,16 @@
   "From a backup file": "من ملف نسخة احتياطية",
   "Sign in, and your workouts download from the account's backup.": "سجّل الدخول، فتُنزَّل تمارينك من النسخة الاحتياطية للحساب.",
   "A {0} file you saved to Drive or Files, or sent to yourself.": "ملف {0} حفظته في Drive أو الملفات، أو أرسلته لنفسك.",
-  "Up to {0}% of your training max": "حتى {0}% من الحد التدريبي"
+  "Up to {0}% of your training max": "حتى {0}% من الحد التدريبي",
+  "Short of {0}: keep this training max next cycle": "أقل من {0}: أبقِ هذا الحد التدريبي في الدورة التالية",
+  "{0}, short of {1}": "{0}، أقل من {1}",
+  "{0} on the {1} set": "{0} في مجموعة {1}",
+  "{0}, {1} more than last time": "{0}، أكثر من المرة السابقة بـ{1}",
+  "{0}, {1} fewer than last time": "{0}، أقل من المرة السابقة بـ{1}",
+  "{0}, as last time": "{0}، مثل المرة السابقة",
+  "{0} × {1} · last time {2} × {3}": "{0} × {1} · المرة السابقة {2} × {3}",
+  "{0}, last time {1}": "{0}، والمرة السابقة {1}",
+  "\"+\" set": "مجموعة \"+\"",
+  "\"+\" sets": "مجموعات \"+\"",
+  ", short of the {0} it asks for": "، أقل من الـ{0} المطلوبة"
 }

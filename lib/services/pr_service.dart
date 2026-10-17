@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
+import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
 import '../models/set_type.dart';
 import '../models/workout_session.dart';
+import 'previous_performance.dart';
 
 /// A set as records keep it: its load (kg), its reps and the day it was
 /// done.
@@ -114,6 +116,88 @@ class PrService {
       if (h.kind.headline && (best == null || h.kind.index < best.kind.index)) best = h;
     }
     return best;
+  }
+}
+
+/// A set plan's "+" set as logged (5/3/1's "5+", P8), with the same set
+/// the last time the routine was done (in 5/3/1, last cycle's week): what
+/// the workout says after it and the summary lists (F252). Records keep
+/// rep maxes quietly, and a "+" set short of its reps counts as done like
+/// any other, so this is where a beaten or missed "+" set is told. It only
+/// reports: no rule moves a set-plan item (decisions.md 8835-8836).
+class PlusSetResult {
+  const PlusSetResult({
+    required this.exerciseId,
+    required this.planned,
+    required this.done,
+    this.last,
+    this.trainingMax = false,
+  });
+
+  final String exerciseId;
+
+  /// The plan's reps for it: the fewest.
+  final int planned;
+
+  final SetEntry done;
+
+  /// The same set the last time the routine was done; null the first time.
+  final SetEntry? last;
+
+  /// Whether the plan's loads are shares of a training max (5/3/1): one
+  /// short of its reps keeps the training max (`TrainingMaxRaise`'s missed
+  /// reps).
+  final bool trainingMax;
+
+  /// Fewer reps than the plan asks.
+  bool get short => done.actualReps < planned;
+
+  /// [last] at today's weight: the reps alone tell them apart.
+  bool get sameWeight => last != null && (last!.actualWeight - done.actualWeight).abs() <= PrService.epsilonKg;
+
+  /// [done], working set [slot] of [target], when its plan makes that set
+  /// a "+" set; null otherwise. [previous] is counted only as a workout of
+  /// the routine ([PreviousSession.fromRoutine]): another routine's is
+  /// another plan's.
+  static PlusSetResult? of(RoutineExercise? target, SetSlot slot, SetEntry done, PreviousSession? previous) {
+    final plan = target?.setPlan;
+    final planned = slot.setClass == SetClass.work ? plan?.forSet(slot.ordinal) : null;
+    if (plan == null || planned == null || !planned.amrap || done.actualReps <= 0) return null;
+    return PlusSetResult(
+      exerciseId: done.exerciseId,
+      planned: planned.reps,
+      done: done,
+      last: previous != null && previous.fromRoutine
+          ? previous.slot(SetClass.work, slot.ordinal, side: slot.side)
+          : null,
+      trainingMax: plan.usesTrainingMax,
+    );
+  }
+
+  /// The "+" sets of a workout of [items]' routine ([sets]), in [items]'
+  /// order, against [lastSets], the routine's workout before it. Each is
+  /// its card's k-th working set (warm-ups don't move it), on its own card,
+  /// as `TrainingMaxRaise` finds them.
+  static List<PlusSetResult> ofWorkout(List<RoutineExercise> items, List<SetEntry> sets, List<SetEntry> lastSets) {
+    final occurrences = RoutineExercise.occurrences(items);
+    List<SetEntry> card(List<SetEntry> from, RoutineExercise item) => [
+          for (final e in from)
+            if (e.exerciseId == item.exerciseId && e.occurrence == (occurrences[item.id] ?? 0)) e,
+        ];
+    return [
+      for (final item in items)
+        if (item.setPlan case final plan?)
+          for (final (k, planned) in plan.sets.indexed)
+            if (planned.amrap)
+              if (entryAt(card(sets, item), SetClass.work, k + 1) case final done? when done.actualReps > 0)
+                PlusSetResult(
+                  exerciseId: item.exerciseId,
+                  planned: planned.reps,
+                  done: done,
+                  last: entryAt(card(lastSets, item), SetClass.work, k + 1),
+                  trainingMax: plan.usesTrainingMax,
+                ),
+    ];
   }
 }
 

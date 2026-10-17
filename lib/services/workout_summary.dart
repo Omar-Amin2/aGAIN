@@ -123,6 +123,7 @@ class WorkoutSummary {
     required this.previousVolume,
     required this.workoutNumber,
     required this.records,
+    this.plusSets = const [],
   });
 
   final WorkoutSession session;
@@ -147,6 +148,10 @@ class WorkoutSummary {
 
   /// At most one per exercise, in the order the exercises were done.
   final List<ExerciseRecord> records;
+
+  /// Its set plans' "+" sets, against the routine's last workout (F252):
+  /// like [records], what this workout did, not a nudge.
+  final List<PlusSetResult> plusSets;
 
   bool get isFreeform => session.routineId == null;
 
@@ -201,6 +206,9 @@ class WorkoutSummary {
               rules: rules, on: lastOfRoutine.date),
       workoutNumber: before.length + (session.isFinished && !session.isDeleted ? 1 : 0),
       records: recordsOf(session, sets, before, setsBySession, isAssisted: isAssisted),
+      plusSets: session.routineId == null
+          ? const []
+          : PlusSetResult.ofWorkout(items, sets, setsBySession[lastOfRoutine?.id] ?? const []),
     );
   }
 

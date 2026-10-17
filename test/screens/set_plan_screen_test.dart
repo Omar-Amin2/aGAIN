@@ -15,6 +15,7 @@ import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
+import 'package:workout_tracker/widgets/session/pr_toast.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -58,6 +59,69 @@ void main() {
     expect(find.text('65%'), findsNothing, reason: 'a logged set shows what was done');
     expect(c.draftOf(c.exercises.single).weightKg, 75);
     s.rest.skip();
+  });
+
+  // F252: the "+" set against last cycle's, in the toast's overlay and aloud.
+  group('the "+" set says what it did', () {
+    /// Last cycle's week 1, with [plus] reps on the "+" set.
+    Future<void> lastCycle(AppHarness app, int plus) async {
+      final date = FakeClock.defaultStart.subtract(const Duration(days: 28));
+      await app.sessions.insertSession(WorkoutSession(
+          id: 'w1', date: date, durationSeconds: 3600, routineId: _wendler.routineId,
+          finishedAt: date.add(const Duration(hours: 1))));
+      for (final (n, kg, reps) in [(1, 65.0, 5), (2, 75.0, 5), (3, 85.0, plus)]) {
+        await app.sessions.insertSet(SetEntry(
+            id: 'w1-$n', sessionId: 'w1', exerciseId: 'seed-back-squat', actualReps: reps, actualWeight: kg,
+            setNumber: n, loggedAt: date));
+      }
+      await app.history.load();
+    }
+
+    Future<void> logPlusSet(WidgetTester tester, SessionHarness s, int reps) async {
+      for (final n in [1, 2]) {
+        await tester.tap(find.text('Log set $n'));
+        await tester.pump();
+      }
+      s.rest.skip();
+      await tester.pump();
+      tester.takeAnnouncements();
+      s.controller.updateDraft(s.controller.exercises.single, reps: reps);
+      await tester.pump();
+      await tester.tap(find.text('Log set 3'));
+      await tester.pump();
+    }
+
+    testWidgets('a miss: a lighter toast, no medal, says to keep the training max; its reps read "3/5+"',
+        (tester) async {
+      final s = await pumpSession(tester, items: [_wendler], beforeStart: (app) => lastCycle(app, 9));
+      await logPlusSet(tester, s, 3);
+      const miss = 'Short of 5+: keep this training max next cycle';
+      expect(find.descendant(of: find.byType(PrToast), matching: find.text(miss)), findsOneWidget);
+      expect(find.descendant(of: find.byType(PrToast), matching: find.byIcon(Icons.military_tech_rounded)),
+          findsNothing, reason: 'no record');
+      expect(tester.takeAnnouncements().map((a) => a.message), contains('Back Squat: $miss'));
+      expect(find.text('3/5+'), findsOneWidget, reason: "under the set's reps, in words, not a colour");
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is Semantics && (w.properties.value ?? '').startsWith('3 reps, short of the 5 it asks for')),
+          findsOneWidget);
+      await tester.pump(PrToast.hold + PrToast.slide * 2);
+      s.rest.skip();
+    });
+
+    testWidgets('a rep more at the same weight is a record too: the toast says both, as one announcement',
+        (tester) async {
+      final s = await pumpSession(tester, items: [_wendler], beforeStart: (app) => lastCycle(app, 9));
+      await logPlusSet(tester, s, 10);
+      const more = '10 reps on the 5+ set, 1 rep more than last time';
+      expect(find.descendant(of: find.byType(PrToast), matching: find.text(more)), findsOneWidget);
+      expect(find.text('New best e1RM'), findsOneWidget, reason: '85 × 10 beats 85 × 9');
+      expect(tester.takeAnnouncements().map((a) => a.message).where((m) => m.startsWith('Personal record')).single,
+          endsWith('. $more'));
+      expect(find.textContaining('/5+'), findsNothing, reason: 'no mark on a set that made its reps');
+      await tester.pump(PrToast.hold + PrToast.slide * 2);
+      s.rest.skip();
+    });
   });
 
   // F257: the sets are the rows', so where the whole line doesn't fit beside

@@ -590,7 +590,19 @@ class _RowLine extends StatelessWidget {
     // the time of a hold, so it stays in view once the effort row has moved
     // on to the next set.
     final ratingField = table.tracking.usesReps ? SetField.reps : SetField.time;
-    final rating = field != ratingField || entry == null ? null : formatRating(entry, scale: table.effortScale);
+    final rated = field != ratingField || entry == null ? null : formatRating(entry, scale: table.effortScale);
+    // A "+" set short of its reps says so where its reps are, "3/5+", in
+    // text, not a colour (§7.5): the header's "3/3" counts sets, so a miss
+    // looks done there (F252).
+    final plus = row.amrapReps;
+    final short = field == SetField.reps && entry != null && plus != null && entry.actualReps < plus
+        ? ltrIsolate('${entry.actualReps}/$plus+')
+        : null;
+    final rating = short == null || rated == null
+        ? short ?? rated
+        : rated.startsWith('@')
+            ? '$short $rated'
+            : '$short · $rated';
     // A pending set's range sits where a logged one's rating does; a run's
     // pace under its time.
     final range = field != SetField.reps || entry != null ? null : row.repsRange;
@@ -600,6 +612,7 @@ class _RowLine extends StatelessWidget {
         : null;
     final under = rating ?? range ?? pace ?? note;
     final spoken = '$spokenValue'
+        '${short == null ? '' : tr(', short of the {0} it asks for', [plus])}'
         '${field == ratingField && entry != null ? spokenRating(entry, scale: table.effortScale) ?? '' : ''}'
         '${range == null ? '' : row.amrapReps != null ? tr(', as many as possible') : spokenRange(range)}'
         '${note == null ? '' : row.weightNoteSpoken ?? ''}'

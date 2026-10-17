@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -186,6 +187,37 @@ void main() {
     expect(find.byType(PrMedal), findsOneWidget, reason: 'one per exercise, however many sets broke it');
     expect(find.text('New best e1RM · 134.2 kg · +2 more'), findsOneWidget);
     expect(find.text('Personal record'), findsOneWidget);
+  });
+
+  // F252: a set plan gets no "Next time", so the "+" set is told here.
+  testWidgets('a 5/3/1 day lists each "+" set against last time; a miss says to keep the training max',
+      (tester) async {
+    final app = await pumpApp(tester);
+    const week1 = [
+      PlannedSet(reps: 5, percent: 65),
+      PlannedSet(reps: 5, percent: 75),
+      PlannedSet(reps: 5, percent: 85, amrap: true),
+    ];
+    RoutineExercise lift(String id, int order) => RoutineExercise(
+        id: 'item-$id', routineId: 'routine-legs', exerciseId: id, targetSets: 3, targetReps: 5,
+        targetWeight: 0, orderInRoutine: order, setPlan: SetPlan(week1), trainingMaxKg: 100);
+    await app.routines.save(testRoutine, [lift('seed-back-squat', 0), lift('seed-bench-press', 1)]);
+    await finished(app, 'last', [
+      for (final (kg, reps) in [(65.0, 5), (75.0, 5), (85.0, 9)]) ('seed-back-squat', kg, reps),
+      for (final (kg, reps) in [(65.0, 5), (75.0, 5), (85.0, 6)]) ('seed-bench-press', kg, reps),
+    ], daysAgo: 28);
+    await finished(app, 'today', [
+      for (final (kg, reps) in [(65.0, 5), (75.0, 5), (85.0, 10)]) ('seed-back-squat', kg, reps),
+      for (final (kg, reps) in [(65.0, 5), (75.0, 5), (85.0, 3)]) ('seed-bench-press', kg, reps),
+    ]);
+    await openSummary(tester, 'today');
+
+    final miss = find.text('Short of 5+: keep this training max next cycle');
+    await tester.scrollUntilVisible(miss, 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('"+" sets'), findsOneWidget);
+    expect(find.text('10 reps on the 5+ set, 1 rep more than last time'), findsOneWidget);
+    expect(find.bySemanticsLabel('Barbell Bench Press: Short of 5+: keep this training max next cycle'), findsOneWidget,
+        reason: 'one line a screen reader reads');
   });
 
   testWidgets("the change set is collapsed; Keep original changes nothing", (tester) async {

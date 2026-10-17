@@ -21,6 +21,7 @@ import '../models/workout_session.dart';
 import '../services/level_advisor.dart';
 import '../services/next_time.dart';
 import '../services/nudge_queue.dart';
+import '../services/pr_service.dart' show PlusSetResult;
 import '../services/progression_service.dart';
 import '../services/routine_change_set.dart';
 import '../services/session_planner.dart';
@@ -432,6 +433,10 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     const SizedBox(height: AppSpacing.xl),
                     _Records(records: summary.records),
                   ],
+                  if (summary.plusSets.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    _PlusSets(results: summary.plusSets),
+                  ],
                   if (_nextTime case final entries? when entries.isNotEmpty)
                     NextTimeList(
                       entries: entries,
@@ -833,6 +838,52 @@ class _Records extends StatelessWidget {
         unit: unit,
         estimates: estimates,
       );
+}
+
+/// What each "+" set did against the routine's last workout (F252), after
+/// the records: "Short of 5+: keep this training max next cycle", "10 reps
+/// on the 5+ set, 1 rep more than last time". In words, so no colour has to
+/// say a miss (§7.5).
+class _PlusSets extends StatelessWidget {
+  const _PlusSets({required this.results});
+
+  final List<PlusSetResult> results;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final library = context.watch<LibraryStore>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(results.length == 1 ? tr('"+" set') : tr('"+" sets')),
+        for (final r in results)
+          for (final name in [library.find(r.exerciseId)?.displayName ?? tr('Exercise')]) ...[
+            const SizedBox(height: AppSpacing.sm),
+            GlassPanel(
+              radius: AppRadii.md,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
+              child: Semantics(
+                container: true,
+                label: tr('{0}: {1}', [name, spokenPlusSet(r, unit)]),
+                excludeSemantics: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                    Text(
+                      plusSetText(r, unit),
+                      style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+      ],
+    );
+  }
 }
 
 enum _ChangeSetState { open, saving, updated, kept }
