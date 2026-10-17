@@ -401,6 +401,18 @@ void main() {
           'The sets after it are back-off sets, about 90% of it.');
     });
 
+    test("an assisted top set's help goes down as the step up, and up after RPE 10", () {
+      String text(int steps, double toKg) => progressionReasonText(
+          ProgressionReason.topSet(
+              reason: ProgressionReason.effort(
+                  topRpe: steps < 0 ? 10 : 7, targetRpe: 8, steps: steps, fromKg: 25, toKg: toKg)),
+          WeightUnit.kg,
+          assisted: true);
+      expect(text(2, 20), 'Your top set was RPE 7, against a target of 8. Down to 20 kg of help.');
+      expect(text(-1, 30), 'Your top set was RPE 10. Up to 30 kg of help.');
+      expect(text(0, 25), 'Your top set was RPE 7. Same weight, 25 kg of help.');
+    });
+
     test('the rule in words, and the cap', () {
       final item = _item(_squat);
       final s = _plan(_squat, item, _workout(_squat, 100, [5, 5, 5])).suggestion;

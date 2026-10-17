@@ -2690,6 +2690,8 @@ const arCatalog = <String, String>{
   'Your sign-in has expired. Sign in again, then get a code.': 'انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم احصل على رمز.',
   'Your sign-in has expired. Sign in again.': 'انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا.',
   'Your top set was RPE 10. Down to {0}.': 'مجموعة القمة كانت RPE 10. خفض إلى {0}.',
+  'Your top set was RPE 10. Up to {0}.': 'مجموعة القمة كانت RPE 10. زيادة إلى {0}.',
+  'Your top set was RPE {0}, against a target of {1}. Down to {2}.': 'مجموعة القمة كانت RPE {0}، مقابل هدف {1}. خفض إلى {2}.',
   'Your top set was RPE {0}, against a target of {1}. Up to {2}.': 'مجموعة القمة كانت RPE {0}، مقابل هدف {1}. زيادة إلى {2}.',
   'Your top set was RPE {0}. Same weight, {1}.': 'مجموعة القمة كانت RPE {0}. الوزن نفسه، {1}.',
   'Your training maxes': 'حدودك التدريبية',

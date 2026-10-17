@@ -1256,5 +1256,7 @@
   "Body fat, chest, arms and more, and photos side by side": "نسبة الدهون والصدر والذراعين وغيرها، والصور جنبًا إلى جنب",
   "Progress-photo backup": "نسخ احتياطي لصور التقدم",
   "Copies kept in your account, back on a new phone": "نسخ محفوظة في حسابك، تعود على هاتف جديد",
-  "Green plate and Black iron, in light and dark": "القرص الأخضر والحديد الأسود، فاتحة وداكنة"
+  "Green plate and Black iron, in light and dark": "القرص الأخضر والحديد الأسود، فاتحة وداكنة",
+  "Your top set was RPE {0}, against a target of {1}. Down to {2}.": "مجموعة القمة كانت RPE {0}، مقابل هدف {1}. خفض إلى {2}.",
+  "Your top set was RPE 10. Up to {0}.": "مجموعة القمة كانت RPE 10. زيادة إلى {0}."
 }

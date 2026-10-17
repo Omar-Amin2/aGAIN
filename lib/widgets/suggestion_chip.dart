@@ -501,9 +501,12 @@ String progressionReasonText(
     // "every set" or "your hardest set".
     TopSetReason(:final reason, :final backOffKg) => [
         switch (reason) {
+          // Assisted work moves by its help: less of it is the step up.
           EffortReason(:final topRpe, :final targetRpe, :final steps, :final toKg) => switch (steps) {
+              > 0 when assisted => tr('Your top set was RPE {0}, against a target of {1}. Down to {2}.', [formatNumber(topRpe), formatNumber(targetRpe), kg(toKg)]),
               > 0 => tr('Your top set was RPE {0}, against a target of {1}. Up to {2}.', [formatNumber(topRpe), formatNumber(targetRpe), kg(toKg)]),
               0 => tr('Your top set was RPE {0}. Same weight, {1}.', [formatNumber(topRpe), kg(toKg)]),
+              _ when assisted => tr('Your top set was RPE 10. Up to {0}.', [kg(toKg)]),
               _ => tr('Your top set was RPE 10. Down to {0}.', [kg(toKg)]),
             },
           TopOfRangeReason(:final reps, :final fromKg, :final toKg) =>
