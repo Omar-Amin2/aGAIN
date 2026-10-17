@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/date_grouping.dart';
 import '../utils/units.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass_nav_bar.dart';
@@ -96,6 +97,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ? tr('Finish a workout and it\'ll appear here, grouped by day, week or month.')
                   : tr('Create your first routine, then log a workout — it\'ll appear here.'),
               actionLabel: hasRoutines ? tr('Go to routines') : tr(kCreateRoutineLabel),
+              // It goes there; it doesn't add one.
+              actionIcon: hasRoutines ? AppIcons.routines : null,
               onAction: () => hasRoutines
                   ? MainShell.goTo(context, AppTab.routines)
                   : openRoutineBuilder(context),

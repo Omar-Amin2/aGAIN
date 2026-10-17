@@ -70,6 +70,15 @@ class MainShell extends StatefulWidget {
   static void goTo(BuildContext context, AppTab tab) =>
       context.findAncestorStateOfType<_MainShellState>()?._select(tab.index);
 
+  /// Trends on [section] (Home's This week: the goals, the weekly chart):
+  /// its tab, or from 840 dp its card brought into view.
+  static void openTrends(BuildContext context, TrendsSection section) {
+    final shell = context.findAncestorStateOfType<_MainShellState>();
+    if (shell == null) return;
+    shell._trends.show(section);
+    shell._select(AppTab.trends.index);
+  }
+
   @override
   State<MainShell> createState() => _MainShellState();
 }
@@ -77,6 +86,7 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
   final _routines = RoutinesTabController();
+  final _trends = TrendsTabController();
 
   /// Each tab's lists, in [AppTab] order (their [PrimaryScrollController]).
   final _scrolls = [for (final _ in AppTab.values) ScrollController()];
@@ -96,6 +106,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _routines.dispose();
+    _trends.dispose();
     for (final c in _scrolls) {
       c.dispose();
     }
@@ -168,7 +179,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       const HomeScreen(),
       RoutinesScreen(controller: _routines),
       const HistoryScreen(),
-      const TrendsScreen(),
+      TrendsScreen(controller: _trends),
     ];
     // Back on another tab goes to Home first (see the class doc).
     return PopScope(

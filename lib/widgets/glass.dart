@@ -222,14 +222,16 @@ class GlassScaffold extends StatelessWidget {
         ),
       ),
     );
-    if (sideRail != null) {
-      content = Row(children: [
-        // Clear of the bottom bar's slot and the system inset under it,
-        // as the body's own safe area would be without one.
-        SafeArea(top: false, left: false, right: false, child: sideRail!),
-        Expanded(child: content),
-      ]);
-    }
+    // One tree shape with a rail or without: a window crossing 600 dp (a
+    // foldable unfolding, iPad Split View, a resized Android window) swaps
+    // the bottom bar for the rail, and a body moved into a new parent would
+    // be built anew, every tab's state and scroll position lost.
+    content = Row(children: [
+      // Clear of the bottom bar's slot and the system inset under it,
+      // as the body's own safe area would be without one.
+      SafeArea(top: false, left: false, right: false, child: sideRail ?? const SizedBox.shrink()),
+      Expanded(child: content),
+    ]);
     return Scaffold(
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: true,

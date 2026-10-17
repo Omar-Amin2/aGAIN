@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -21,9 +22,12 @@ import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/lift_chart_store.dart';
 import '../state/pro_controller.dart';
+import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
+import '../state/up_next_pick.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -37,15 +41,18 @@ import '../widgets/common.dart';
 import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/lift_picker.dart';
 import '../widgets/measurement_sheet.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/muscle_pictogram.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/tab_section_sync.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import 'body_screen.dart';
 import 'exercise_detail_screen.dart';
 import 'insights_plus_screen.dart';
+import 'training_settings_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
@@ -58,6 +65,37 @@ enum TrendsSection {
   const TrendsSection(this._label);
   final String _label;
   String get label => tr(_label);
+}
+
+/// Which Trends section shows, held by the shell as Routines' is
+/// ([RoutinesTabController]), so another tab can open Trends on one
+/// (`MainShell.openTrends`: Home's This week), and a window crossing 840 dp,
+/// which swaps the tabs for the dashboard and back, comes back to the tab
+/// it left.
+class TrendsTabController {
+  final section = ValueNotifier(TrendsSection.overview);
+
+  /// From 840 dp, where there are no tabs: each section's place on the
+  /// dashboard, brought into view instead ([show]).
+  final _cards = {for (final s in TrendsSection.values) s: GlobalKey(debugLabel: 'Trends ${s.name}')};
+
+  GlobalKey cardOf(TrendsSection s) => _cards[s]!;
+
+  /// [s]'s tab, or on the dashboard its card scrolled into view, once the
+  /// frame that shows Trends is laid out.
+  void show(TrendsSection s) {
+    section.value = s;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        final card = _cards[s]!.currentContext;
+        if (card != null && card.mounted) {
+          Scrollable.ensureVisible(card, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+        }
+      })
+      ..ensureVisualUpdate();
+  }
+
+  void dispose() => section.dispose();
 }
 
 /// What Overview's weekly chart counts (Hevy's Duration / Volume / Sets).
@@ -124,16 +162,42 @@ enum HardSetPeriod {
 /// Trends is wider than it is tall, where height is short, and stacked
 /// otherwise.
 class TrendsScreen extends StatefulWidget {
-  const TrendsScreen({super.key});
+  const TrendsScreen({super.key, this.controller});
+
+  /// The section shown; the shell's, or one of its own.
+  final TrendsTabController? controller;
 
   @override
   State<TrendsScreen> createState() => _TrendsScreenState();
 }
 
 class _TrendsScreenState extends State<TrendsScreen> {
-  /// The lift on the 1RM chart. Null (or a lift with no sets any more)
-  /// charts the strongest.
-  String? _exerciseId;
+  /// The lift on the 1RM chart: the one the lifter follows, kept on this
+  /// phone (Home's Up next pick is kept the same way) and shared with
+  /// Insights+'s custom chart. None yet, or one with no weighted sets any
+  /// more, charts the default ([defaultLift]); the saved one stays, for
+  /// when its sets come back.
+  late final LiftChartStore _charts = context.read<SettingsController>().liftCharts;
+
+  TrendsTabController? _own;
+  TrendsTabController get _sections => widget.controller ?? (_own ??= TrendsTabController());
+
+  @override
+  void initState() {
+    super.initState();
+    _charts.addListener(_liftChanged);
+  }
+
+  void _liftChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _charts.removeListener(_liftChanged);
+    _own?.dispose();
+    super.dispose();
+  }
 
   /// How far back the 1RM chart reaches. Null until the lifter picks one:
   /// then 3 months, or all time for a lift not done in them (as an
@@ -158,15 +222,19 @@ class _TrendsScreenState extends State<TrendsScreen> {
         now: clock.now(),
         firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
         rules: rules);
-    final selected =
-        data.trackedIds.contains(_exerciseId) ? _exerciseId : data.trackedIds.firstOrNull;
+    final saved = _charts.liftId;
+    final selected = data.trackedIds.contains(saved)
+        ? saved
+        : defaultLift(
+            lifts: data.trackedIds, sessions: history.sessions, setsBySession: history.setsBySession, now: clock.now());
     final parts = _Parts(
       data: data,
       unit: unit,
       strengthCharts: context.feature(Feature.strengthCharts),
       countsBodyweight: rules.countBodyweight,
       selectedId: selected,
-      onSelect: (id) => setState(() => _exerciseId = id),
+      // A record row's tap charts its lift too, so it is saved the same way.
+      onSelect: _charts.setLiftId,
       range: _range,
       onRange: (r) => setState(() => _range = r),
       metric: _metric,
@@ -182,8 +250,8 @@ class _TrendsScreenState extends State<TrendsScreen> {
     return OrientationBuilder(builder: (context, orientation) {
       final landscape = orientation == Orientation.landscape;
       return size == WindowSize.expanded
-          ? _Dashboard(parts: parts, landscape: landscape)
-          : _Tabs(parts: parts, liftsSideBySide: landscape && size != WindowSize.compact);
+          ? _Dashboard(parts: parts, landscape: landscape, sections: _sections)
+          : _Tabs(parts: parts, liftsSideBySide: landscape && size != WindowSize.compact, sections: _sections);
     });
   }
 }
@@ -208,17 +276,7 @@ class TrendsData {
   /// weight of its day, a weight per dumbbell twice.
   factory TrendsData.from(HistoryStore history, LibraryStore library,
       {required DateTime now, int firstWeekday = DateTime.monday, VolumeRules rules = VolumeRules.plain}) {
-    final prs = StatsService.personalRecords(
-      sessions: history.sessions,
-      setsBySession: history.setsBySession,
-      isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
-    );
-    // The lifts an estimated 1RM means something for (logging.md §17.5):
-    // weight × reps with a weight. A pull-up done at body weight would chart
-    // nothing and list as "0 kg est. 1RM"; its records are on its page.
-    bool hasE1rm(PersonalRecord r) =>
-        r.bestOneRepMax > PrService.epsilonKg &&
-        (library.find(r.exerciseId)?.tracking ?? ExerciseTracking.weightReps) == ExerciseTracking.weightReps;
+    final prs = _prsOf(history, library);
     return TrendsData._(
       sessions: history.sessions,
       totalVolume: StatsService.historyVolume(
@@ -237,12 +295,34 @@ class TrendsData {
       byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId,
           rules: rules, sessionDates: {for (final s in history.sessions) s.id: s.date}),
       names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.displayName ?? tr('Exercise')},
-      liftRecords: [for (final r in prs.records) if (hasE1rm(r)) r],
+      liftRecords: _liftRecords(prs, library),
       history: history,
       exercises: library.byId,
       thisWeekStart: StatsService.startOfWeek(now, firstWeekday: firstWeekday),
     );
   }
+
+  static PrSummary _prsOf(HistoryStore history, LibraryStore library) => StatsService.personalRecords(
+        sessions: history.sessions,
+        setsBySession: history.setsBySession,
+        isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
+      );
+
+  /// [prs]' records of the lifts an estimated 1RM means something for
+  /// (logging.md §17.5): weight × reps with a weight. A pull-up done at body
+  /// weight would chart nothing and list as "0 kg est. 1RM"; its records
+  /// are on its page.
+  static List<PersonalRecord> _liftRecords(PrSummary prs, LibraryStore library) => [
+        for (final r in prs.records)
+          if (r.bestOneRepMax > PrService.epsilonKg &&
+              (library.find(r.exerciseId)?.tracking ?? ExerciseTracking.weightReps) == ExerciseTracking.weightReps)
+            r,
+      ];
+
+  /// [liftRecords] alone, for the full list ([_FullList]), without the rest
+  /// of Trends.
+  static List<PersonalRecord> liftRecordsOf(HistoryStore history, LibraryStore library) =>
+      _liftRecords(_prsOf(history, library), library);
 
   /// The library, by id: what hard sets read muscles from, and the
   /// records rows' thumbnails (an exercise no longer in it has none).
@@ -362,13 +442,55 @@ class _Parts {
 
   String _vol(double kg) => formatCompact(unit.fromKg(kg));
 
-  Widget emptyOverview(BuildContext context) => EmptyState(
+  /// The empty states' one button (decisions.md, "one rule"): the workout
+  /// Home's Up next offers ([offeredNext], its Change pick included), so a
+  /// lifter with a plan starts its day, not a blank freeform workout. With
+  /// no routine to start (none, or none with exercises), freeform, under
+  /// its one name. The pick is only read here; Home clears a stale one.
+  ({String label, IconData icon, VoidCallback onPressed}) _firstWorkout(BuildContext context) {
+    final routines = context.watch<RoutineStore>();
+    final withExercises = {
+      for (final r in routines.routines)
+        if (routines.itemsFor(r.id).isNotEmpty) r.id,
+    };
+    final next = offeredNext(routines, data.history, withExercises,
+        pick: context.read<SettingsController>().upNextPick.read());
+    if (next != null && !next.needsExercises) {
+      return (
+        // The name as the plan stored it, already in the lifter's language.
+        label: tr('Start {0}', [next.routine.name]),
+        icon: Icons.play_arrow_rounded,
+        onPressed: () => startWorkout(context, routine: next.routine),
+      );
+    }
+    return (label: tr(kStartFreeformLabel), icon: Icons.bolt_rounded, onPressed: () => startWorkout(context));
+  }
+
+  /// An [EmptyState] with [_firstWorkout]'s button, built again when Home's
+  /// Change pick moves: Home is built beside this tab, so a pick there
+  /// wouldn't rebuild it otherwise.
+  Widget _empty(BuildContext context, {required IconData icon, required String title, required String message}) =>
+      ListenableBuilder(
+        listenable: context.read<SettingsController>().upNextPick,
+        builder: (context, _) {
+          final start = _firstWorkout(context);
+          return EmptyState(
+            icon: icon,
+            title: title,
+            message: message,
+            actionLabel: start.label,
+            actionIcon: start.icon,
+            onAction: start.onPressed,
+          );
+        },
+      );
+
+  Widget emptyOverview(BuildContext context) => _empty(
+        context,
         icon: Icons.insights_rounded,
         title: tr('Trends need a workout'),
         message:
             tr('Finish your first workout to see weight lifted, personal records and estimated 1RM here.'),
-        actionLabel: tr(kStartFreeformLabel),
-        onAction: () => startWorkout(context),
       );
 
   Widget get statTiles => Row(
@@ -619,14 +741,13 @@ class _Parts {
         body: (_) => const _BodySummary(),
       );
 
-  Widget emptyLifts(BuildContext context) => EmptyState(
+  Widget emptyLifts(BuildContext context) => _empty(
+        context,
         icon: Icons.show_chart_rounded,
         title: strengthCharts ? tr('No lifts to chart yet') : tr('No best sets yet'),
         message: strengthCharts
             ? tr('Log a set and its estimated one-rep max shows here, workout by workout, with your personal records.')
             : tr('Log a set and your best one of each exercise shows here.'),
-        actionLabel: tr(kStartFreeformLabel),
-        onAction: () => startWorkout(context),
       );
 
   /// Lifts with sets, none of them with a weight (pull-ups, planks): no
@@ -671,10 +792,12 @@ class _Parts {
         );
     return _section(
       title: tr('Estimated 1RM progression'),
+      // A goal starts from the lift in view, not from a second pick of it.
+      trailing: id == null ? null : _LiftGoalButton(exerciseId: id),
       child: (fill) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _LiftPicker(
+          LiftPicker(
             names: data.liftNames,
             selectedId: id,
             onSelected: onSelect,
@@ -718,54 +841,87 @@ class _Parts {
     return tr('{0} · {1}{2} since {3}', [latest, sign, unit.format(change.abs()), _shortDate(shown.first.date)]);
   }
 
-  _Card records(BuildContext context) => _section(
-        title: tr('Personal records'),
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: (_) => Column(
-          children: [
-            if (data.liftRecords.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Text(tr('No weighted records yet.'), style: context.secondaryText),
-              ),
-            for (final r in data.liftRecords.take(8))
-              _PrRow(
-                exercise: data.exercises[r.exerciseId],
-                name: data.names[r.exerciseId] ?? tr('Exercise'),
-                oneRm: unit.format(r.bestOneRepMax),
-                heaviest: unit.format(r.heaviestWeight),
-                date: DateFormat.MMMd().format(r.achievedOn),
-                selected: r.exerciseId == selectedId,
-                // Its records and history (H18); back here, its chart.
-                onTap: () {
-                  onSelect(r.exerciseId);
-                  _openDetail(context, r.exerciseId);
-                },
-              ),
-          ],
-        ),
+  /// The rows Personal records and Best sets show beside another card or
+  /// on the dashboard. Paired ([_pair]), a longer list would stretch its
+  /// neighbour (the 1RM chart, the goals) to its own height; the rest are a
+  /// "See all" away, as Home's Recent activity is (decisions.md, ux2-a).
+  static const listCap = 8;
+
+  /// "See all 15 records" by a cut card's title, opening the whole list.
+  Widget _seeAll(BuildContext context, {required bool bestSets, required int count}) => AdaptiveTextButton(
+        label: tr('See all {0}', [bestSets ? plural(count, 'exercise') : plural(count, 'record')]),
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => _FullList(bestSets: bestSets, selectedId: selectedId, onSelect: onSelect),
+        )),
       );
 
+  /// Up to [limit] records, strongest first; all of them with null (the
+  /// Lifts tab, where the card is stacked on its own page).
+  _Card records(BuildContext context, {int? limit = listCap}) {
+    final rows = data.liftRecords;
+    final cut = limit != null && rows.length > limit;
+    return _section(
+      title: tr('Personal records'),
+      trailing: cut ? _seeAll(context, bestSets: false, count: rows.length) : null,
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: (_) => Column(
+        children: [
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Text(tr('No weighted records yet.'), style: context.secondaryText),
+            ),
+          for (final r in cut ? rows.take(limit) : rows)
+            _PrRow(
+              exercise: data.exercises[r.exerciseId],
+              name: data.names[r.exerciseId] ?? tr('Exercise'),
+              oneRm: unit.format(r.bestOneRepMax),
+              heaviest: unit.format(r.heaviestWeight),
+              date: DateFormat.MMMd().format(r.achievedOn),
+              selected: r.exerciseId == selectedId,
+              // Its records and history (H18); back here, its chart.
+              onTap: () {
+                onSelect(r.exerciseId);
+                _openDetail(context, r.exerciseId);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
   /// "Best sets": each exercise's heaviest set (most reps for bodyweight),
-  /// in place of the records and the 1RM chart.
-  _Card bestSets(BuildContext context) => _section(
-        title: tr('Best sets'),
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: (_) => Column(
-          children: [
-            for (final b in data.bestSets.take(8))
-              _BestSetRow(
-                exercise: data.exercises[b.exerciseId],
-                name: data.names[b.exerciseId] ?? tr('Exercise'),
-                best: b.isBodyweight
-                    ? plural(b.reps, 'rep')
-                    : '${unit.format(b.weightKg)} × ${b.reps}',
-                date: DateFormat.MMMd().format(b.date),
-                onTap: () => _openDetail(context, b.exerciseId),
-              ),
-          ],
-        ),
-      );
+  /// in place of the records and the 1RM chart. Up to [limit], as
+  /// [records]; bodyweight sets sort last, so they are the first cut and
+  /// "See all" counts exercises, not records.
+  _Card bestSets(BuildContext context, {int? limit = listCap}) {
+    final rows = data.bestSets;
+    final cut = limit != null && rows.length > limit;
+    return _section(
+      title: tr('Best sets'),
+      trailing: cut ? _seeAll(context, bestSets: true, count: rows.length) : null,
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: (_) => Column(
+        children: [
+          for (final b in cut ? rows.take(limit) : rows)
+            _BestSetRow(
+              exercise: data.exercises[b.exerciseId],
+              name: data.names[b.exerciseId] ?? tr('Exercise'),
+              best: _bestText(b, unit),
+              date: DateFormat.MMMd().format(b.date),
+              onTap: () => _openDetail(context, b.exerciseId),
+            ),
+          // Its footer, where the records would be: the charts the level
+          // hides, and the way to them.
+          const _ChartsHint(),
+        ],
+      ),
+    );
+  }
+
+  /// "100 kg × 5", or "20 reps" for bodyweight.
+  static String _bestText(BestSet b, WeightUnit unit) =>
+      b.isBodyweight ? plural(b.reps, 'rep') : '${unit.format(b.weightKg)} × ${b.reps}';
 
   /// The exercise detail of [exerciseId] (hevy-reference H18), when the
   /// library still has it.
@@ -776,10 +932,11 @@ class _Parts {
 
   /// The Lifts tab's cards: the chart over the records, or with
   /// [sideBySide] the two in one row; "Best sets" alone without strength
-  /// charts.
+  /// charts. Stacked, the list is whole; side by side it is cut as on the
+  /// dashboard ([listCap]).
   List<Widget> liftsPage(BuildContext context, {required bool sideBySide}) {
     if (data.isEmpty) return [emptyLifts(context)];
-    if (!strengthCharts) return [bestSets(context).stacked];
+    if (!strengthCharts) return [bestSets(context, limit: null).stacked];
     if (_noWeightedLifts) {
       return [
         EmptyState(
@@ -791,7 +948,7 @@ class _Parts {
     }
     return sideBySide
         ? [_pair(liftChart(context), records(context))]
-        : [liftChart(context).stacked, records(context).stacked];
+        : [liftChart(context).stacked, records(context, limit: null).stacked];
   }
 }
 
@@ -815,19 +972,21 @@ class _Card {
 
 /// A [_Card] of [title] over a glass panel holding [child]. The child is
 /// told whether the panel fills a given height. With [explain], a (?) by
-/// the title opens how the card is counted ([_explain]).
+/// the title opens how the card is counted ([_explain]); [trailing] (a
+/// text button: "See all") takes its place.
 _Card _section({
   required String title,
   required Widget Function(bool fill) child,
   String? caption,
   _Explainer? explain,
+  Widget? trailing,
   EdgeInsetsGeometry padding = const EdgeInsets.all(AppSpacing.lg),
 }) =>
     _Card(
       label: SectionLabel(
         title,
-        trailing: explain == null
-            ? null
+        trailing: trailing != null || explain == null
+            ? trailing
             : Builder(
                 builder: (context) => IconButton(
                   // Each its own name: two (?) on Overview must not sound alike.
@@ -942,9 +1101,12 @@ Widget _pair(_Card start, _Card end) {
 
 /// Phones and small tablets: Overview | Lifts | Goals.
 class _Tabs extends StatelessWidget {
-  const _Tabs({required this.parts, required this.liftsSideBySide});
+  const _Tabs({required this.parts, required this.liftsSideBySide, required this.sections});
 
   final _Parts parts;
+
+  /// The tab shown, kept outside the tabs ([TrendsTabController]).
+  final TrendsTabController sections;
 
   /// Chart and records side by side (a tablet held sideways).
   final bool liftsSideBySide;
@@ -961,43 +1123,56 @@ class _Tabs extends StatelessWidget {
         );
     return DefaultTabController(
       length: TrendsSection.values.length,
-      child: Column(
-        children: [
-          const _Header(),
-          // Only in the last two days of a Pro preview the lifter started.
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: TabBar(
-              // Large text would clip three fixed tabs on a phone ("Overv…").
-              isScrollable: isLargeText(context),
-              tabAlignment: isLargeText(context) ? TabAlignment.start : null,
-              tabs: [for (final s in TrendsSection.values) Tab(text: s.label, height: 48)],
+      initialIndex: sections.section.value.index,
+      child: TabSectionSync(
+        section: sections.section,
+        values: TrendsSection.values,
+        child: Column(
+          children: [
+            const _Header(),
+            // Only in the last two days of a Pro preview the lifter started.
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
             ),
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                page(empty
-                    ? [parts.emptyOverview(context), parts.body(context).stacked]
-                    : [
-                        parts.statTiles,
-                        parts.weekly(context).stacked,
-                        // The short body card (and its way to Measures and
-                        // the photos) before the long muscle card.
-                        parts.body(context).stacked,
-                        if (parts.strengthCharts) parts.muscles(context).stacked,
-                        _insightsPlus,
-                      ]),
-                page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
-                page([_goals(compactTitle: true).stacked]),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: TabBar(
+                // Large text would clip three fixed tabs on a phone ("Overv…").
+                isScrollable: isLargeText(context),
+                tabAlignment: isLargeText(context) ? TabAlignment.start : null,
+                tabs: [for (final s in TrendsSection.values) Tab(text: s.label, height: 48)],
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: TabBarView(
+                children: [
+                  page(empty
+                      ? [parts.emptyOverview(context), parts.body(context).stacked]
+                      : [
+                          parts.statTiles,
+                          parts.weekly(context).stacked,
+                          // The short body card (and its way to Measures and
+                          // the photos) before the long muscle card.
+                          parts.body(context).stacked,
+                          // In the muscle card's place, the same line as
+                          // under Best sets (the dashboard has only that one).
+                          if (parts.strengthCharts)
+                            parts.muscles(context).stacked
+                          else
+                            const _ChartsHint(
+                              padding: EdgeInsets.fromLTRB(
+                                  AppSpacing.cardInset, AppSpacing.lg, AppSpacing.cardInset, AppSpacing.md),
+                            ),
+                          _insightsPlus,
+                        ]),
+                  page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
+                  page([_goals(compactTitle: true).stacked]),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1008,18 +1183,24 @@ const _insightsPlus = InsightsPlusRow(margin: EdgeInsets.only(bottom: AppSpacing
 
 /// From 840 dp: everything on one page, the cards paired in rows.
 class _Dashboard extends StatelessWidget {
-  const _Dashboard({required this.parts, required this.landscape});
+  const _Dashboard({required this.parts, required this.landscape, required this.sections});
 
   final _Parts parts;
   final bool landscape;
 
+  /// Asked for a section (Home's This week), it scrolls to its card.
+  final TrendsTabController sections;
+
   @override
   Widget build(BuildContext context) {
     final goals = _goals();
+    // Where each section is: [child] holds the cards of [of].
+    Widget at(List<TrendsSection> of, Widget child) =>
+        of.fold(child, (inner, s) => KeyedSubtree(key: sections.cardOf(s), child: inner));
     return ListView(
       padding: EdgeInsets.only(bottom: navClearance(context)),
       children: [
-        const _Header(),
+        at(const [TrendsSection.overview], const _Header()),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Column(
@@ -1028,12 +1209,15 @@ class _Dashboard extends StatelessWidget {
               // Only in the last two days of a Pro preview the lifter started.
               const ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               ...parts.data.isEmpty
-                ? [parts.emptyOverview(context), _pair(goals, parts.body(context))]
+                ? [
+                    at(const [TrendsSection.lifts], parts.emptyOverview(context)),
+                    at(const [TrendsSection.goals], _pair(goals, parts.body(context))),
+                  ]
                 : !parts.strengthCharts
                 ? [
                     parts.statTiles,
                     parts.weekly(context).stacked,
-                    _pair(parts.bestSets(context), goals),
+                    at(const [TrendsSection.lifts, TrendsSection.goals], _pair(parts.bestSets(context), goals)),
                     parts.body(context).stacked,
                     _insightsPlus,
                   ]
@@ -1044,10 +1228,10 @@ class _Dashboard extends StatelessWidget {
                     // upright, the chart pairs with the goals and the
                     // records take the full width.
                     if (landscape) ...[
-                      _pair(parts.liftChart(context), parts.records(context)),
-                      _pair(goals, parts.body(context)),
+                      at(const [TrendsSection.lifts], _pair(parts.liftChart(context), parts.records(context))),
+                      at(const [TrendsSection.goals], _pair(goals, parts.body(context))),
                     ] else ...[
-                      _pair(parts.liftChart(context), goals),
+                      at(const [TrendsSection.lifts, TrendsSection.goals], _pair(parts.liftChart(context), goals)),
                       parts.records(context).stacked,
                       parts.body(context).stacked,
                     ],
@@ -1151,6 +1335,47 @@ class _BodySummary extends StatelessWidget {
   }
 }
 
+/// Where [Feature.strengthCharts] is off by the level's default (a
+/// Beginner's, roadmap §4.3): one quiet line that the charts exist, and the
+/// way to turn them on (Training settings, scrolled to the switch). Level
+/// gates hide, they don't delete; a lifter who switched the charts off
+/// themselves, at any level, isn't asked again. "Turn on", not "Show": in
+/// this app "Show" reveals something in place, and this goes to a screen.
+class _ChartsHint extends StatelessWidget {
+  const _ChartsHint({this.padding = const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0)});
+
+  /// In a card, in line with its rows; on its own, with the titles.
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<TrainingProfile>();
+    if (profile.overrides.containsKey(Feature.strengthCharts)) return const SizedBox.shrink();
+    // A column, not a row with a separator, so it wraps at large text and
+    // mirrors in Arabic.
+    return Padding(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('Hard sets per muscle, the muscle map and estimated 1RM charts are hidden at your level.'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AdaptiveTextButton(
+              label: tr('Turn on in Training settings'),
+              semanticsLabel: tr('Turn on strength charts in Training settings'),
+              onPressed: () => openTrainingSettings(context, focus: Feature.strengthCharts),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Keeps a tab's page (and its scroll position) while another tab shows.
 class _KeepAlive extends StatefulWidget {
   const _KeepAlive({required this.child});
@@ -1171,38 +1396,42 @@ class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMix
   }
 }
 
-/// Which lift the 1RM chart shows: a [DropdownMenu] of the exercises with
-/// logged sets, A–Z. A long list can be filtered by typing; a short one
-/// opens as a plain menu, without the keyboard.
-class _LiftPicker extends StatelessWidget {
-  const _LiftPicker({required this.names, required this.selectedId, required this.onSelected});
+/// By the 1RM chart's title: "Set a goal" for the lift charted (a target
+/// 1RM for it, the field ready to type in), or "Edit goal" once it has one,
+/// so a lift doesn't get two. Not "Add goal": on the dashboard the Goals
+/// card's own is beside it. Saved from the Lifts tab, with the goals on
+/// another tab, a snackbar says so and leads there (a snackbar after the
+/// sheet has closed, not in it).
+class _LiftGoalButton extends StatelessWidget {
+  const _LiftGoalButton({required this.exerciseId});
+  final String exerciseId;
 
-  final Map<String, String> names;
-  final String? selectedId;
-  final ValueChanged<String> onSelected;
-
-  /// From this many lifts the menu takes typing.
-  static const filterFrom = 9;
+  Future<void> _open(BuildContext context, Goal? goal) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final tabs = DefaultTabController.maybeOf(context);
+    final reader = MediaQuery.accessibleNavigationOf(context);
+    final saved =
+        await showGoalForm(context, goal: goal, type: GoalType.targetOneRepMax, exerciseId: exerciseId);
+    if (!saved || tabs == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('Goal saved')),
+        persist: reader,
+        action: SnackBarAction(
+          label: tr('See goals'),
+          onPressed: () => tabs.animateTo(TrendsSection.goals.index),
+        ),
+      ));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final entries = names.entries.toList()
-      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
-    final searchable = entries.length >= filterFrom;
-    return DropdownMenu<String>(
-      initialSelection: selectedId,
-      label: Text(tr('Exercise')),
-      expandedInsets: EdgeInsets.zero,
-      menuHeight: 320,
-      enableFilter: searchable,
-      requestFocusOnTap: searchable,
-      leadingIcon: const Icon(Icons.show_chart_rounded),
-      dropdownMenuEntries: [
-        for (final e in entries) DropdownMenuEntry(value: e.key, label: e.value),
-      ],
-      onSelected: (id) {
-        if (id != null) onSelected(id);
-      },
+    final goal = context.watch<GoalStore>().goals.where(
+        (g) => g.type == GoalType.targetOneRepMax && g.targetExerciseId == exerciseId).firstOrNull;
+    return AdaptiveTextButton(
+      label: goal == null ? tr('Set a goal') : tr('Edit goal'),
+      onPressed: () => _open(context, goal),
     );
   }
 }
@@ -1357,6 +1586,120 @@ class _BestSetRow extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Every personal record, or with [bestSets] every exercise's best set: the
+/// list a Trends card cuts at [_Parts.listCap], on a page of its own. It
+/// works its rows out from the stores, so an edit made from an exercise's
+/// page it opens shows on return, and builds them as they scroll in (a
+/// thumbnail each). A long list takes typing, as the lift picker does.
+class _FullList extends StatefulWidget {
+  const _FullList({required this.bestSets, required this.selectedId, required this.onSelect});
+
+  final bool bestSets;
+
+  /// The lift on Trends' chart, marked; a record tapped here is charted
+  /// there on the way back.
+  final String? selectedId;
+  final ValueChanged<String> onSelect;
+
+  @override
+  State<_FullList> createState() => _FullListState();
+}
+
+class _FullListState extends State<_FullList> {
+  final _filter = TextEditingController();
+  late String? _selected = widget.selectedId;
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  void _open(String exerciseId) {
+    final e = context.read<LibraryStore>().find(exerciseId);
+    if (e != null) openExerciseDetail(context, e);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final history = context.watch<HistoryStore>();
+    final library = context.watch<LibraryStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    String nameOf(String id) => library.find(id)?.displayName ?? tr('Exercise');
+    final query = _filter.text.trim().toLowerCase();
+    bool matches(String id) => query.isEmpty || nameOf(id).toLowerCase().contains(query);
+    final records = widget.bestSets ? const <PersonalRecord>[] : TrendsData.liftRecordsOf(history, library);
+    final best = widget.bestSets
+        ? StatsService.bestSets(sessions: history.sessions, setsBySession: history.setsBySession)
+        : const <BestSet>[];
+    final total = widget.bestSets ? best.length : records.length;
+    final shownRecords = [for (final r in records) if (matches(r.exerciseId)) r];
+    final shownBest = [for (final b in best) if (matches(b.exerciseId)) b];
+    final count = widget.bestSets ? shownBest.length : shownRecords.length;
+
+    Widget row(int i) {
+      if (widget.bestSets) {
+        final b = shownBest[i];
+        return _BestSetRow(
+          exercise: library.find(b.exerciseId),
+          name: nameOf(b.exerciseId),
+          best: _Parts._bestText(b, unit),
+          date: DateFormat.MMMd().format(b.date),
+          onTap: () => _open(b.exerciseId),
+        );
+      }
+      final r = shownRecords[i];
+      return _PrRow(
+        exercise: library.find(r.exerciseId),
+        name: nameOf(r.exerciseId),
+        oneRm: unit.format(r.bestOneRepMax),
+        heaviest: unit.format(r.heaviestWeight),
+        date: DateFormat.MMMd().format(r.achievedOn),
+        selected: r.exerciseId == _selected,
+        onTap: () {
+          setState(() => _selected = r.exerciseId);
+          widget.onSelect(r.exerciseId);
+          _open(r.exerciseId);
+        },
+      );
+    }
+
+    return GlassScaffold(
+      appBar: AppBar(title: Text(widget.bestSets ? tr('Best sets') : tr('Personal records'))),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (total >= LiftPicker.filterFrom)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
+              child: TextField(
+                controller: _filter,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  labelText: tr('Search'),
+                  prefixIcon: const Icon(Icons.search_rounded),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          Expanded(
+            child: count == 0
+                ? Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Text(tr('No exercises match.'), style: context.secondaryText),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                    itemCount: count,
+                    itemBuilder: (_, i) => row(i),
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -1700,18 +2043,28 @@ class _GoalCard extends StatelessWidget {
 
 /// A new goal set up and closed without Save (in memory only, one per
 /// [GoalStore]), brought back when the sheet opens again: closing never
-/// drops it, and never adds it.
+/// drops it, and never adds it. A sheet opened for a kind or a lift (the
+/// 1RM chart's "Set a goal") starts on that instead, and leaves it be.
 final _goalDrafts = Expando<({GoalType type, String? exerciseId, String value, double perWeek})>('goal drafts');
 
-/// Opens the goal sheet: a new goal, or [goal] to edit.
-Future<void> showGoalForm(BuildContext context, {Goal? goal}) =>
-    showGlassSheet<void>(context, builder: (_) => _GoalForm(goal: goal));
+/// Opens the goal sheet: a new goal, or [goal] to edit. A new one starts
+/// on [type] and [exerciseId] when given (the 1RM chart's "Set a goal");
+/// otherwise on a weekly count, or on a target 1RM once there is a weekly
+/// goal (onboarding usually sets one), so a second isn't saved by accident.
+/// True once saved.
+Future<bool> showGoalForm(BuildContext context, {Goal? goal, GoalType? type, String? exerciseId}) async =>
+    await showGlassSheet<bool>(context, builder: (_) => _GoalForm(goal: goal, type: type, exerciseId: exerciseId)) ??
+    false;
 
 class _GoalForm extends StatefulWidget {
-  const _GoalForm({this.goal});
+  const _GoalForm({this.goal, this.type, this.exerciseId});
 
   /// The goal being edited; null for a new one.
   final Goal? goal;
+
+  /// A new goal's kind and lift, filled in ([showGoalForm]).
+  final GoalType? type;
+  final String? exerciseId;
 
   @override
   State<_GoalForm> createState() => _GoalFormState();
@@ -1720,9 +2073,12 @@ class _GoalForm extends StatefulWidget {
 class _GoalFormState extends State<_GoalForm> {
   final _form = GlobalKey<FormState>();
   final _value = TextEditingController();
-  late final _draft = widget.goal == null ? _goalDrafts[context.read<GoalStore>()] : null;
-  late GoalType _type = _draft?.type ?? widget.goal?.type ?? GoalType.weeklySessionCount;
-  late String? _exerciseId = _draft == null ? widget.goal?.targetExerciseId : _draft.exerciseId;
+  /// A new goal opened for no kind or lift in particular: the one that
+  /// keeps and brings back [_goalDrafts].
+  bool get _drafted => widget.goal == null && widget.type == null && widget.exerciseId == null;
+  late final _draft = _drafted ? _goalDrafts[context.read<GoalStore>()] : null;
+  late GoalType _type;
+  late String? _exerciseId = _draft == null ? widget.goal?.targetExerciseId ?? widget.exerciseId : _draft.exerciseId;
 
   /// The weekly target: whole workouts, from one a week to every day. A
   /// slider can't land on 0 or a fraction, which the database refuses.
@@ -1761,6 +2117,10 @@ class _GoalFormState extends State<_GoalForm> {
   void initState() {
     super.initState();
     final goal = widget.goal;
+    _type = _draft?.type ??
+        goal?.type ??
+        widget.type ??
+        (context.read<GoalStore>().weekly == null ? GoalType.weeklySessionCount : GoalType.targetOneRepMax);
     if (_draft != null) {
       _value.text = _draft.value;
     } else if (goal != null && goal.type == GoalType.targetOneRepMax) {
@@ -1786,9 +2146,11 @@ class _GoalFormState extends State<_GoalForm> {
     final goal = widget.goal;
     if (!_closed) {
       if (goal == null) {
-        _goalDrafts[_store] = _fields == _opened && _draft == null
-            ? null
-            : (type: _type, exerciseId: _exerciseId, value: _value.text, perWeek: _perWeek);
+        if (_fields != _opened || _draft != null) {
+          _goalDrafts[_store] = (type: _type, exerciseId: _exerciseId, value: _value.text, perWeek: _perWeek);
+        } else if (_drafted) {
+          _goalDrafts[_store] = null;
+        }
       } else if (_fields != _opened) {
         _keepEdit(goal);
       }
@@ -1862,8 +2224,8 @@ class _GoalFormState extends State<_GoalForm> {
         ));
       }
       _closed = true;
-      if (editing == null) _goalDrafts[_store] = null;
-      nav.pop();
+      if (_drafted) _goalDrafts[_store] = null;
+      nav.pop(true);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -1877,6 +2239,25 @@ class _GoalFormState extends State<_GoalForm> {
   String? _validateTarget(String? v) {
     if (v == null || v.trim().isEmpty) return tr('Enter a target');
     return Validators.optionalPositiveDouble(v, max: 1000);
+  }
+
+  /// Under the target: the lift's best estimated 1RM and its day, from the
+  /// sets the goal's "current" counts (the same filters as
+  /// [StatsService.goalProgress]), so the target isn't picked blind. A
+  /// target at or below it says the goal will show as done: a warning, not
+  /// a refusal. Null until a lift is chosen.
+  String? _bestHelper(HistoryStore history, WeightUnit unit) {
+    final id = _exerciseId;
+    if (id == null) return null;
+    final points = StatsService.oneRepMaxProgression(
+        exerciseId: id, sessions: history.sessions, setsBySession: history.setsBySession);
+    if (points.isEmpty) return tr('No weighted sets of this exercise yet.');
+    final best = points.reduce((a, b) => b.value > a.value ? b : a);
+    final typed = Validators.parseDouble(_value.text);
+    if (typed != null && typed > 0 && unit.toKg(typed) <= best.value + PrService.epsilonKg) {
+      return tr('You have already reached this: the goal will show as done.');
+    }
+    return tr('Your best so far: {0} estimated 1RM, {1}', [unit.format(best.value), _Parts._shortDate(best.date)]);
   }
 
   /// Exercises with logged sets, A–Z: what a 1RM can be measured on. An
@@ -1899,7 +2280,8 @@ class _GoalFormState extends State<_GoalForm> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final choices = _choices(context.watch<HistoryStore>(), context.watch<LibraryStore>());
+    final history = context.watch<HistoryStore>();
+    final choices = _choices(history, context.watch<LibraryStore>());
     final isOneRm = _type == GoalType.targetOneRepMax;
     final perWeek = _perWeek.round();
     // The goal counts from Settings' "Week starts on" (StatsService.goalProgress).
@@ -1957,9 +2339,18 @@ class _GoalFormState extends State<_GoalForm> {
               const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _value,
+                // From the chart's "Set a goal" the lift is chosen: the
+                // target is what's left to type.
+                autofocus: widget.goal == null && widget.exerciseId != null,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: tr('Target 1RM ({0})', [unit.label])),
+                decoration: InputDecoration(
+                  labelText: tr('Target 1RM ({0})', [unit.label]),
+                  helperText: _bestHelper(history, unit),
+                  // Whole in Arabic and at large text, not cut to one line.
+                  helperMaxLines: 3,
+                ),
                 validator: _validateTarget,
+                onChanged: (_) => setState(() {}),
               ),
             ] else ...[
               // The slider below says both to a screen reader.

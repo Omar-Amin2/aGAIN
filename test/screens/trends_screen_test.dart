@@ -5,11 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
+import 'package:workout_tracker/screens/history_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/services/stats_service.dart';
+import 'package:workout_tracker/state/lift_chart_store.dart';
+import 'package:workout_tracker/state/up_next_pick.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/charts.dart';
@@ -44,6 +51,12 @@ Finder _panelOf(Finder content) =>
     find.ancestor(of: content, matching: find.byType(GlassPanel)).first;
 
 Finder get _records => _panelOf(find.text('est. 1RM').first);
+
+/// Every seeded lift, all weight × reps: more than a card's 8 rows.
+const _tenLifts = [
+  'seed-bench-press', 'seed-chest-press-machine', 'seed-lat-pulldown', 'seed-seated-cable-row', 'seed-back-squat',
+  'seed-leg-press', 'seed-overhead-press', 'seed-bicep-curl', 'seed-tricep-pushdown', 'seed-cable-crunch',
+];
 Finder get _chart => _panelOf(find.byType(SparkLine));
 
 void main() {
@@ -183,6 +196,61 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the lift picked is kept after the app is closed; before one, the lift done most is charted',
+      (tester) async {
+    final app = await _openTrends(tester);
+    // A heavy leg press once: the strongest, but not the lift followed.
+    final start = DateTime.now().subtract(const Duration(days: 4));
+    await app.sessions.insertSession(WorkoutSession(id: 'press', date: start, durationSeconds: 0));
+    await app.sessions.insertSet(SetEntry(
+        id: 'press-1', sessionId: 'press', exerciseId: 'seed-leg-press', actualReps: 5, actualWeight: 200,
+        setNumber: 1));
+    await app.sessions.finishSession('press', 3600, start.add(const Duration(hours: 1)));
+    await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    String? charted() => tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>)).initialSelection;
+    expect(charted(), 'seed-bench-press', reason: 'seven workouts in 8 weeks, more than any other');
+
+    await tester.tap(find.byType(DropdownMenu<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Lat Pulldown'));
+    await tester.pumpAndSettle();
+    expect(app.prefs.getString(LiftChartStore.liftKey), 'seed-lat-pulldown');
+
+    // The app opened again: the same lift.
+    final again = await pumpApp(tester, prefs: {LiftChartStore.liftKey: 'seed-lat-pulldown'});
+    await _fill(again);
+    MainShell.goTo(
+        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+        AppTab.trends);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(charted(), 'seed-lat-pulldown');
+    expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Lat Pulldown')), findsOne);
+  });
+
+  testWidgets('a saved lift with no sets any more charts the default, and is kept for when they come back',
+      (tester) async {
+    final app = await pumpApp(tester, prefs: {LiftChartStore.liftKey: 'seed-overhead-press'});
+    await _fill(app);
+    MainShell.goTo(
+        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+        AppTab.trends);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>)).initialSelection,
+        isNot('seed-overhead-press'));
+    expect(app.prefs.getString(LiftChartStore.liftKey), 'seed-overhead-press');
+    await logExercises(app, ['seed-overhead-press'], ago: const Duration(hours: 3));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>)).initialSelection,
+        'seed-overhead-press');
+  });
+
   testWidgets('the 1RM chart is placed by date over 3M | 1Y | All, with its dates, as an exercise\'s page',
       (tester) async {
     final semantics = tester.ensureSemantics();
@@ -286,12 +354,43 @@ void main() {
   testWidgets('with no workouts every tab says what fills it', (tester) async {
     await _openTrends(tester, fill: false);
     expect(find.text('Trends need a workout'), findsOneWidget);
+    // No routine to start: freeform, with its bolt rather than a +.
+    final freeform = find.widgetWithText(ElevatedButton, 'Start freeform workout');
+    expect(freeform, findsOneWidget);
+    expect(find.descendant(of: freeform, matching: find.byIcon(Icons.bolt_rounded)), findsOneWidget);
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
     expect(find.text('No lifts to chart yet'), findsOneWidget);
     await tester.tap(find.widgetWithText(Tab, 'Goals'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Set a 1RM target or a weekly workout count'), findsOneWidget);
+  });
+
+  testWidgets('with routines and no workouts, the empty states start Up next, not a blank workout',
+      (tester) async {
+    final app = await _openTrends(tester, fill: false);
+    // A routine with nothing in it can't start: still freeform.
+    await app.routines.save(Routine(id: 'empty', name: 'Empty', createdAt: DateTime(2026)), []);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ElevatedButton, 'Start freeform workout'), findsOneWidget);
+
+    await savePushPullLegs(app);
+    await tester.pumpAndSettle();
+    final push = find.widgetWithText(ElevatedButton, 'Start Push');
+    expect(push, findsOneWidget, reason: 'the first routine, as Home offers it');
+    expect(find.descendant(of: push, matching: find.byIcon(Icons.play_arrow_rounded)), findsOneWidget);
+
+    // Home's Change pick is the one Trends names.
+    await app.settings.upNextPick.save(const UpNextPick(routineId: 'legs'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ElevatedButton, 'Start Legs'), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(find.text('No lifts to chart yet'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Start Legs'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
+        'legs');
   });
 
   for (final mode in ['dark', 'light']) {
@@ -367,5 +466,97 @@ void main() {
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(_records).dy, greaterThan(tester.getBottomLeft(_chart).dy));
+  });
+
+  testWidgets('past 8 lifts the dashboard\'s records say "See all", a page that lists and filters every one',
+      (tester) async {
+    final app = await _openTrends(tester, size: const Size(1024, 1366), fill: false);
+    await logExercises(app, _tenLifts, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('est. 1RM'), findsNWidgets(8));
+    final seeAll = find.widgetWithText(TextButton, 'See all 10 records');
+    await tester.ensureVisible(seeAll);
+    await tester.pumpAndSettle();
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Personal records')), findsOneWidget);
+    expect(find.text('est. 1RM'), findsNWidgets(10));
+
+    // From 9 a search, so the curl is a word away.
+    await tester.enterText(find.byType(TextField), 'curl');
+    await tester.pumpAndSettle();
+    expect(find.text('est. 1RM'), findsOneWidget);
+    await tester.tap(find.text('Dumbbell Bicep Curl'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExerciseDetailScreen), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Dumbbell Bicep Curl'), findsWidgets, reason: 'the lift picked there is charted here');
+    expect(tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>)).initialSelection,
+        'seed-bicep-curl');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('on a phone the Lifts tab lists every record, with no "See all"', (tester) async {
+    final app = await _openTrends(tester, fill: false);
+    await logExercises(app, _tenLifts, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Personal records'));
+    await tester.pumpAndSettle();
+    expect(find.text('est. 1RM'), findsNWidgets(10));
+    expect(find.textContaining('See all'), findsNothing);
+  });
+
+  testWidgets('side by side the records keep 8 rows, as tall as the chart', (tester) async {
+    final app = await _openTrends(tester, size: const Size(1366, 1024));
+    await logExercises(app, _tenLifts, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('est. 1RM'), findsNWidgets(8));
+    expect(find.widgetWithText(TextButton, 'See all 10 records'), findsOneWidget);
+    expect(tester.getSize(_records).height, tester.getSize(_chart).height);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a window crossing 600 dp (the rail) or 840 (the dashboard) keeps every tab as it was',
+      (tester) async {
+    await _openTrends(tester, size: const Size(500, 900));
+    State<StatefulWidget> stateOf(Type t) => tester.state(find.byType(t, skipOffstage: false));
+    final home = stateOf(HomeScreen);
+    final history = stateOf(HistoryScreen);
+    final trends = stateOf(TrendsScreen);
+    int tab() => DefaultTabController.of(tester.element(find.byType(TabBarView))).index;
+    Future<void> resize(Size size) async {
+      tester.view.physicalSize = size * tester.view.devicePixelRatio;
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Sets'));
+    await tester.pumpAndSettle();
+    // Swiped, not tapped: the tab bar's taps alone would miss it.
+    await tester.fling(find.byType(TabBarView), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(tab(), TrendsSection.lifts.index);
+
+    // A foldable unfolding: the bottom bar gives way to the rail.
+    await resize(const Size(700, 900));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect((stateOf(HomeScreen), stateOf(HistoryScreen), stateOf(TrendsScreen)), (home, history, trends));
+    expect(tab(), TrendsSection.lifts.index);
+
+    // Wider still: the dashboard, then back to the tab it left.
+    await resize(const Size(900, 900));
+    expect(find.byType(TabBar), findsNothing);
+    await resize(const Size(500, 900));
+    expect(find.byType(NavigationRail), findsNothing);
+    expect((stateOf(HomeScreen), stateOf(HistoryScreen), stateOf(TrendsScreen)), (home, history, trends));
+    expect(tab(), TrendsSection.lifts.index);
+    await tester.tap(find.widgetWithText(Tab, 'Overview'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sets per week'), findsOneWidget, reason: 'the metric picked is kept too');
+    expect(tester.takeException(), isNull);
   });
 }

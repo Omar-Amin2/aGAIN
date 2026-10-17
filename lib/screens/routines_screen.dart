@@ -32,6 +32,7 @@ import '../widgets/routine_actions.dart';
 import '../widgets/routine_folder_sheets.dart';
 import '../widgets/routine_share_sheets.dart';
 import '../widgets/sync_widgets.dart';
+import '../widgets/tab_section_sync.dart';
 import '../widgets/tip_card.dart';
 import '../widgets/training_max_raise_sheet.dart';
 import 'exercise_library_view.dart';
@@ -233,8 +234,9 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
     return DefaultTabController(
       length: RoutinesSection.values.length,
       initialIndex: controller.section.value.index,
-      child: _SectionSync(
-        controller: controller,
+      child: TabSectionSync(
+        section: controller.section,
+        values: RoutinesSection.values,
         child: Column(
           children: [
             ValueListenableBuilder(
@@ -278,68 +280,6 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
       ),
     );
   }
-}
-
-/// Keeps the [DefaultTabController] above it and the controller's section
-/// in step, whichever of them changes.
-class _SectionSync extends StatefulWidget {
-  const _SectionSync({required this.controller, required this.child});
-
-  final RoutinesTabController controller;
-  final Widget child;
-
-  @override
-  State<_SectionSync> createState() => _SectionSyncState();
-}
-
-class _SectionSyncState extends State<_SectionSync> {
-  TabController? _tabs;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.section.addListener(_fromSection);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final tabs = DefaultTabController.of(context);
-    if (tabs != _tabs) {
-      _tabs?.removeListener(_fromTabs);
-      _tabs = tabs..addListener(_fromTabs);
-    }
-  }
-
-  @override
-  void didUpdateWidget(_SectionSync old) {
-    super.didUpdateWidget(old);
-    if (old.controller != widget.controller) {
-      old.controller.section.removeListener(_fromSection);
-      widget.controller.section.addListener(_fromSection);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.controller.section.removeListener(_fromSection);
-    _tabs?.removeListener(_fromTabs);
-    super.dispose();
-  }
-
-  void _fromTabs() {
-    final section = RoutinesSection.values[_tabs!.index];
-    if (widget.controller.section.value != section) widget.controller.section.value = section;
-  }
-
-  // Set from outside (the drawer): jump rather than slide.
-  void _fromSection() {
-    final i = widget.controller.section.value.index;
-    if (_tabs != null && _tabs!.index != i) _tabs!.index = i;
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 /// The routines in sections (hevy-reference H15, [RoutineSection.group]):

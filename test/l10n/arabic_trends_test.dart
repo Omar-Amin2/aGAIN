@@ -160,4 +160,18 @@ void main() {
             'each exercise\'s page.')),
         findsOneWidget);
   });
+
+  testWidgets('a cut records list says "See all" in Arabic, the count with its plural', (tester) async {
+    final app = await pumpApp(tester,
+        size: const Size(1024, 1366), prefs: {SettingsController.languageKey: AppLanguage.arabic.name});
+    await logExercises(app, [
+      'seed-bench-press', 'seed-chest-press-machine', 'seed-lat-pulldown', 'seed-seated-cable-row',
+      'seed-back-squat', 'seed-leg-press', 'seed-overhead-press', 'seed-bicep-curl', 'seed-tricep-pushdown',
+      'seed-cable-crunch',
+    ], ago: const Duration(days: 1));
+    await _openTrends(tester);
+    final label = tr('See all {0}', [plural(10, 'record')]);
+    expect(_english(label), isEmpty);
+    expect(find.text(label), findsOneWidget);
+  });
 }

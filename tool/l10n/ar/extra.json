@@ -1008,5 +1008,15 @@
   "Screen Time or a device profile blocks the camera. You can still choose a photo from your library.": "وقت الشاشة أو ملف تعريف على الجهاز يحظر الكاميرا. لا يزال بإمكانك اختيار صورة من مكتبتك.",
   "Height": "الطول",
   "Inches": "البوصات",
-  "Under 12 inches": "أقل من 12 بوصة"
+  "Under 12 inches": "أقل من 12 بوصة",
+  "See all {0}": "عرض الكل ({0})",
+  "Your best so far: {0} estimated 1RM, {1}": "أفضل ما حققته حتى الآن: {0} أقصى تكرار تقديري، {1}",
+  "You have already reached this: the goal will show as done.": "لقد وصلت إلى هذا بالفعل: سيظهر الهدف مكتملًا.",
+  "Set a goal": "تحديد هدف",
+  "See goals": "عرض الأهداف",
+  "Hard sets per muscle, the muscle map and estimated 1RM charts are hidden at your level.": "المجموعات الصعبة لكل عضلة وخريطة العضلات ورسوم أقصى تكرار تقديري مخفية في مستواك.",
+  "Turn on in Training settings": "فعّلها من إعدادات التدريب",
+  "Turn on strength charts in Training settings": "فعّل رسوم القوة من إعدادات التدريب",
+  "See trends": "عرض الإحصاءات",
+  "Opens your goals": "يفتح أهدافك"
 }

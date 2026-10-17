@@ -61,6 +61,10 @@ const _deviceLocal = <String, Object>{
   // rest generation they are checked against.
   'rest.actionQueue': ['{"a":"complete","p":"{}","t":1}'],
   'rest.generation': 12,
+  // How this phone's charts were left: the lift followed, Insights+'s
+  // custom chart.
+  'charts.liftId': 'seed-bench-press',
+  'charts.insightsMetric': 'volume',
 };
 
 /// One phone: its database, preferences, documents folder and backup

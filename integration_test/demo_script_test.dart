@@ -418,11 +418,12 @@ void main() {
       if (!_expanded) await _tap(find.widgetWithText(Tab, 'Goals'));
       await _tap(find.text('Add goal'));
       expect(find.text('New goal'), findsOneWidget);
-      expect(find.byType(Slider), findsOneWidget);
-      // The dashboard's lift picker is a DropdownMenu too; the sheet adds one.
+      // The demo has a weekly goal, so a new one starts on Target 1RM. The
+      // dashboard's lift picker is a DropdownMenu too; the sheet adds one.
       final pickers = find.byType(DropdownMenu<String>).evaluate().length;
-      await _tap(find.text('Target 1RM'));
-      expect(find.byType(DropdownMenu<String>), findsNWidgets(pickers + 1));
+      await _tap(find.text('Weekly workouts'));
+      expect(find.byType(Slider), findsOneWidget);
+      expect(find.byType(DropdownMenu<String>), findsNWidgets(pickers - 1));
       await _back();
     });
 

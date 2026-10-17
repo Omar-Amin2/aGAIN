@@ -4,11 +4,13 @@
 // week" and "Best sets".
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/widgets/charts.dart';
 
@@ -125,6 +127,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('past 8 exercises on a Beginner\'s dashboard Best sets says "See all", a page of every one',
+      (tester) async {
+    final app = await _openTrends(tester, level: 'beginner', size: const Size(1280, 900));
+    await logExercises(app, [
+      'seed-chest-press-machine', 'seed-lat-pulldown', 'seed-seated-cable-row', 'seed-leg-press',
+      'seed-overhead-press', 'seed-bicep-curl', 'seed-tricep-pushdown', 'seed-cable-crunch',
+    ], ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    // Push-ups, by reps, sort last: the first one cut.
+    expect(find.text('20 reps'), findsNothing);
+    final seeAll = find.widgetWithText(TextButton, 'See all 11 exercises');
+    await tester.ensureVisible(seeAll);
+    await tester.pumpAndSettle();
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Best sets')), findsOneWidget);
+    expect(find.text('20 reps'), findsOneWidget);
+  });
+
+  testWidgets('on a phone a Beginner\'s Lifts tab lists every best set', (tester) async {
+    final app = await _openTrends(tester, level: 'beginner');
+    await logExercises(app, [
+      'seed-chest-press-machine', 'seed-lat-pulldown', 'seed-seated-cable-row', 'seed-leg-press',
+      'seed-overhead-press', 'seed-bicep-curl', 'seed-tricep-pushdown', 'seed-cable-crunch',
+    ], ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    await _tab(tester, 'Lifts');
+    expect(find.textContaining('See all'), findsNothing);
+    await tester.scrollUntilVisible(find.text('20 reps'), 200,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last);
+    expect(find.text('20 reps'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('bestSets: heaviest first, more reps on a tie, warm-ups left out, bodyweight by reps', () {
     final day = DateTime(2026, 9, 1);
     final sessions = [
@@ -151,5 +187,49 @@ void main() {
       ('pushup', 0.0, 20, 3),
     ]);
     expect(best.last.isBodyweight, isTrue);
+  });
+
+  group('where the level hides the strength charts, a line says so', () {
+    const hint = 'Hard sets per muscle, the muscle map and estimated 1RM charts are hidden at your level.';
+    final link = find.widgetWithText(TextButton, 'Turn on in Training settings');
+    Finder overviewList() =>
+        find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+
+    testWidgets('on Lifts and Overview, opening Training settings on the switch', (tester) async {
+      await _openTrends(tester, level: 'beginner');
+      await tester.scrollUntilVisible(find.text(hint), 300, scrollable: overviewList());
+      expect(find.text(hint), findsOneWidget, reason: "in the muscle card's place");
+      await _tab(tester, 'Lifts');
+      expect(find.text(hint), findsOneWidget, reason: 'under Best sets');
+      await tester.ensureVisible(link);
+      await tester.pumpAndSettle();
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TrainingSettingsScreen>(find.byType(TrainingSettingsScreen)).focus,
+          Feature.strengthCharts);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('once on the dashboard', (tester) async {
+      await _openTrends(tester, level: 'beginner', size: const Size(1280, 900));
+      expect(find.text(hint, skipOffstage: false), findsOneWidget);
+    });
+
+    testWidgets('never with the charts on, nor once switched off by hand, at any level', (tester) async {
+      final app = await _openTrends(tester, level: 'intermediate');
+      expect(find.text(hint, skipOffstage: false), findsNothing);
+      await _tab(tester, 'Lifts');
+      expect(find.text(hint, skipOffstage: false), findsNothing);
+
+      await app.training.setFlag(Feature.strengthCharts, false);
+      await tester.pumpAndSettle();
+      expect(find.text('Best sets'), findsOneWidget);
+      expect(find.text(hint, skipOffstage: false), findsNothing, reason: 'off by choice: not asked again');
+      // The override outlives a level change (roadmap §4.1).
+      await app.training.setLevel(ExperienceLevel.beginner);
+      await tester.pumpAndSettle();
+      expect(find.text(hint, skipOffstage: false), findsNothing);
+    });
   });
 }

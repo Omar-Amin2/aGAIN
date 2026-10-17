@@ -13,6 +13,7 @@ import '../services/stats/insights_plus.dart';
 import '../services/stats_service.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/lift_chart_store.dart';
 import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -24,11 +25,13 @@ import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/lift_picker.dart';
 import '../widgets/number_entry.dart';
 import '../widgets/pro_gate.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import 'pro_screen.dart';
+import 'trends_screen.dart' show TrendsData;
 
 /// Insights+ (Pro): plateau alerts, the lifter's own weekly set targets, a
 /// custom chart of any lift (RPE-adjusted estimated 1RM among its metrics,
@@ -367,11 +370,15 @@ class _CustomChart extends StatefulWidget {
   State<_CustomChart> createState() => _CustomChartState();
 }
 
+/// Kept as it was left ([LiftChartStore]): the lift, which is the one
+/// Trends' 1RM chart follows too, and the metric, range and
+/// this-year-against-last switch, each back on its default when unread.
 class _CustomChartState extends State<_CustomChart> {
-  String? _exerciseId;
-  InsightMetric _metric = InsightMetric.adjustedE1rm;
-  ChartRange _range = ChartRange.year;
-  bool _yearOverYear = false;
+  late final LiftChartStore _charts = context.read<SettingsController>().liftCharts;
+  late InsightMetric _metric =
+      _charts.choice(LiftChartStore.insightsMetricKey, InsightMetric.values) ?? InsightMetric.adjustedE1rm;
+  late ChartRange _range = _charts.choice(LiftChartStore.insightsRangeKey, ChartRange.values) ?? ChartRange.year;
+  late bool _yearOverYear = _charts.flag(LiftChartStore.insightsYoYKey) ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -379,37 +386,21 @@ class _CustomChartState extends State<_CustomChart> {
     final library = context.watch<LibraryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final p = context.palette;
-    // The lifts done with a weight, most recent first.
-    final lifts = <String>[];
-    final recent = [...history.sessions.where((s) => !s.isDeleted)]..sort((a, b) => b.date.compareTo(a.date));
-    for (final s in recent) {
-      for (final e in history.setsBySession[s.id] ?? const []) {
-        final tracking = library.find(e.exerciseId)?.tracking ?? ExerciseTracking.weightReps;
-        if (e.actualWeight > 0 && tracking == ExerciseTracking.weightReps && !lifts.contains(e.exerciseId)) {
-          lifts.add(e.exerciseId);
-        }
-      }
-    }
+    // The lifts Trends' 1RM chart lists (weight × reps, done with a
+    // weight), picked the same way.
+    final lifts = [for (final r in TrendsData.liftRecordsOf(history, library)) r.exerciseId];
     if (lifts.isEmpty) return const SizedBox.shrink();
-    final id = lifts.contains(_exerciseId) ? _exerciseId! : lifts.first;
     final now = clock.now();
+    final saved = _charts.liftId;
+    final id = lifts.contains(saved)
+        ? saved!
+        : defaultLift(lifts: lifts, sessions: history.sessions, setsBySession: history.setsBySession, now: now)!;
     final points = InsightsPlus.series(
       exerciseId: id,
       metric: _metric,
       sessions: history.sessions,
       setsBySession: history.setsBySession,
     );
-
-    Future<void> pick() async {
-      final chosen = await showAdaptiveChooser<String>(
-        context,
-        title: tr('Choose a lift'),
-        options: [
-          for (final l in lifts) ChooserOption(value: l, label: _name(context, l), icon: Icons.fitness_center_rounded),
-        ],
-      );
-      if (chosen != null) setState(() => _exerciseId = chosen);
-    }
 
     final Widget chart;
     final String latest;
@@ -440,14 +431,28 @@ class _CustomChartState extends State<_CustomChart> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              GlassButton(label: _name(context, id), icon: Icons.swap_horiz_rounded, expand: true, onPressed: pick),
+              LiftPicker(
+                names: {for (final l in lifts) l: _name(context, l)},
+                selectedId: id,
+                onSelected: (chosen) {
+                  _charts.setLiftId(chosen);
+                  setState(() {});
+                },
+              ),
               const SizedBox(height: AppSpacing.sm),
               Wrap(
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.xs,
                 children: [
                   for (final m in InsightMetric.values)
-                    GlassChip(label: tr(m.label), selected: m == _metric, onTap: () => setState(() => _metric = m)),
+                    GlassChip(
+                      label: tr(m.label),
+                      selected: m == _metric,
+                      onTap: () {
+                        _charts.setChoice(LiftChartStore.insightsMetricKey, m);
+                        setState(() => _metric = m);
+                      },
+                    ),
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -456,13 +461,19 @@ class _CustomChartState extends State<_CustomChart> {
                   values: ChartRange.values,
                   selected: _range,
                   labelOf: (r) => r.label,
-                  onChanged: (r) => setState(() => _range = r),
+                  onChanged: (r) {
+                    _charts.setChoice(LiftChartStore.insightsRangeKey, r);
+                    setState(() => _range = r);
+                  },
                 ),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: Text(tr('This year against last')),
                 value: _yearOverYear,
-                onChanged: (v) => setState(() => _yearOverYear = v),
+                onChanged: (v) {
+                  _charts.setFlag(LiftChartStore.insightsYoYKey, v);
+                  setState(() => _yearOverYear = v);
+                },
               ),
               Text(tr('Latest: {0}', [latest]), style: TextStyle(color: p.textSecondary)),
               const SizedBox(height: AppSpacing.sm),
