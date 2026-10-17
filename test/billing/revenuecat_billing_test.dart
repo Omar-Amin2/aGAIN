@@ -11,6 +11,7 @@ CustomerInfo info({
   String requestDate = '2026-10-06T12:00:00Z',
   String customer = r'$RCAnonymousID:abc',
   String? managementURL,
+  Map<String, SubscriptionInfo> subscriptions = const {},
 }) => CustomerInfo(
   EntitlementInfos({'pro': ?pro}, {if (pro != null && pro.isActive) 'pro': pro}),
   const {},
@@ -22,6 +23,7 @@ CustomerInfo info({
   const {},
   requestDate,
   managementURL: managementURL,
+  subscriptionsByProductIdentifier: subscriptions,
 );
 
 EntitlementInfo entitlement({
@@ -250,6 +252,49 @@ void main() {
       expect(from(Store.appStore).boughtIn, BillingStore.appStore);
       expect(from(Store.playStore).boughtIn, BillingStore.playStore);
       expect(from(Store.promotional).boughtIn, isNull, reason: "the phone's store is named then");
+    });
+
+    // The stores cancel nothing when lifetime is bought (money.md §1.4),
+    // and the entitlement names one product: the subscriptions say the rest.
+    test('lifetime over a subscription the store still bills keeps it beside, trial and all', () {
+      SubscriptionInfo sub({
+        bool active = true,
+        bool renews = true,
+        PeriodType period = PeriodType.trial,
+        String? billingIssue,
+      }) => SubscriptionInfo(
+        'pro:yearly',
+        '2026-10-04T12:00:00Z',
+        false,
+        active,
+        renews,
+        expiresDate: '2026-10-11T12:00:00Z',
+        store: Store.playStore,
+        periodType: period,
+        billingIssuesDetectedAt: billingIssue,
+      );
+      StoreEntitlement from(SubscriptionInfo s, {String? expires}) => RevenueCatBilling.entitlementFrom(
+            info(
+              pro: entitlement(expires: expires, product: 'pro_lifetime', basePlan: null, store: Store.appStore),
+              subscriptions: {'pro:yearly': s},
+            ),
+            now: now,
+          );
+
+      final e = from(sub());
+      expect(e.source, ProSource.lifetime);
+      expect(e.renewingBeside, (endsAt: DateTime.utc(2026, 10, 11, 12), trial: true, boughtIn: BillingStore.playStore));
+      expect(e.stillBilling, isTrue);
+      expect(e.trialChargesAt, DateTime.utc(2026, 10, 11, 12));
+      expect(e.billedBy, BillingStore.playStore, reason: 'the subscription is what still bills');
+
+      final paid = from(sub(period: PeriodType.normal));
+      expect((paid.stillBilling, paid.trialChargesAt), (true, null));
+      expect(from(sub(renews: false, billingIssue: '2026-10-05T00:00:00Z')).stillBilling, isTrue, reason: 'retried');
+      expect(from(sub(renews: false)).renewingBeside, isNull, reason: 'cancelled in the store');
+      expect(from(sub(active: false)).renewingBeside, isNull, reason: 'over');
+      expect(from(sub(period: PeriodType.prepaid)).renewingBeside, isNull, reason: 'prepaid never renews');
+      expect(from(sub(), expires: '2027-10-01T00:00:00Z').renewingBeside, isNull, reason: 'the subscription itself');
     });
 
     test('prepaid never counts as renewing', () {

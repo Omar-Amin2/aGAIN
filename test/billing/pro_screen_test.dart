@@ -303,6 +303,32 @@ void main() {
     expect(opened, hasLength(1));
   });
 
+  // The dialog after buying shows once: the status says it too, with
+  // Manage, while the store still bills the subscription (money.md §1.4).
+  testWidgets('lifetime with a subscription still billed beside it: says so, with Manage', (tester) async {
+    store
+      ..grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true)
+      ..grantLifetime();
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Pro for life'), findsOneWidget);
+    expect(
+      find.text("You have Pro for life now, but your subscription still renews. Cancel it in Google Play so you "
+          "aren't charged again."),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.text('Manage subscription'));
+    expect(opened.single.host, 'play.google.com');
+
+    store.cancelRenewal();
+    now = now.add(const Duration(minutes: 1));
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('still renews'), findsNothing);
+    expect(find.text('Manage subscription'), findsNothing);
+  });
+
   testWidgets('restore with nothing to restore says so', (tester) async {
     await open(tester);
     await tapVisible(tester, find.text('Restore purchases'));

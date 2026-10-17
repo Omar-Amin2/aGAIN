@@ -46,11 +46,11 @@ class TrialReminder {
   /// When to remind about [store]'s trial: [lead] before it ends, moved into
   /// the daytime window. Null without a trial that will renew, or once that
   /// moment has passed (it was shown, or the app learnt of the trial late).
+  /// A trial beside a lifetime bought during it still charges, so it counts
+  /// ([StoreEntitlement.trialChargesAt]).
   static DateTime? timeFor(StoreEntitlement? store, {required DateTime now}) {
-    final end = store?.expiresAt;
-    if (store == null || store.source != ProSource.subscription || !store.trial || !store.willRenew || end == null) {
-      return null;
-    }
+    final end = store?.trialChargesAt;
+    if (end == null) return null;
     var at = end.subtract(lead).toLocal();
     if (at.hour < firstHour) {
       at = DateTime(at.year, at.month, at.day, firstHour);
@@ -70,7 +70,7 @@ class TrialReminder {
     // The weekday on the lifter's clock and in the app's language.
     final want = at == null
         ? null
-        : (at: at, title: tr('Your Pro free trial ends on {0}', [DateFormat.EEEE().format(store!.expiresAt!.toLocal())]));
+        : (at: at, title: tr('Your Pro free trial ends on {0}', [DateFormat.EEEE().format(store!.trialChargesAt!.toLocal())]));
     if (_synced && want == _shown) return;
     try {
       if (want == null) {

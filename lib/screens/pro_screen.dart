@@ -126,7 +126,7 @@ class _ProScreenState extends State<ProScreen> {
   /// was bought in, which may be the other phone's (signed in on both), or
   /// this phone's when the store didn't say.
   String _billedBy(ProController pro) =>
-      BillingConfig.storeName(Theme.of(context).platform, boughtIn: pro.store?.boughtIn);
+      BillingConfig.storeName(Theme.of(context).platform, boughtIn: pro.store?.billedBy);
 
   Future<void> _openManage() async {
     final pro = context.read<ProController>();
@@ -1042,6 +1042,7 @@ class _StatusPanel extends StatelessWidget {
     final pro = context.watch<ProController>();
     final s = pro.store;
     final now = pro.now;
+    final besideLifetime = pro.source == ProSource.lifetime && s?.renewingBeside != null;
     String date(DateTime? d) => d == null ? '' : DateFormat.yMMMd().format(d);
     // The store's trial (owner, 17 Oct): when it ends and what it then
     // costs, at the store's price for the plan once the plans have loaded
@@ -1121,7 +1122,17 @@ class _StatusPanel extends StatelessWidget {
               ),
             ),
           ],
-          if (pro.source == ProSource.subscription) ...[
+          // Lifetime bought over a subscription the store still bills (the
+          // stores don't cancel it): said here too, beside Manage, since the
+          // dialog after buying shows once.
+          if (besideLifetime) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              tr('You have Pro for life now, but your subscription still renews. Cancel it in {0} so you aren\'t charged again.', [store]),
+              style: TextStyle(color: p.accentText, height: 1.35),
+            ),
+          ],
+          if (pro.source == ProSource.subscription || besideLifetime) ...[
             const SizedBox(height: AppSpacing.md),
             GlassButton(
               label: tr('Manage subscription'),

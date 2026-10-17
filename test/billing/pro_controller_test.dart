@@ -594,6 +594,25 @@ void main() {
     expect(again.pending, isNotNull);
   });
 
+  // Buying lifetime cancels no subscription: the trial still turns into a
+  // yearly payment, so its reminder stays (money.md §1.4).
+  test('lifetime bought during the trial keeps the reminder', () async {
+    final notifications = _Notifications();
+    store.grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    final pro = make(reminder: TrialReminder(notifications, clock: () => now));
+    await pro.start();
+    await pro.loadOffers();
+    await pumpEventQueue();
+    expect(notifications.pending, DateTime(2026, 10, 11, 12));
+
+    expect(await pro.buy(pro.offerFor(ProPlan.lifetime)!), isTrue);
+    await pumpEventQueue();
+    expect(pro.source, ProSource.lifetime);
+    expect(pro.notice, ProNotice.cancelOldSubscription);
+    expect(pro.store!.stillBilling, isTrue);
+    expect(notifications.pending, DateTime(2026, 10, 11, 12));
+  });
+
   // Audit D6: Pro is looked at again when time alone ends it, and when a
   // workout closes (the shell's refresh on coming back skips a workout).
   group('time', () {

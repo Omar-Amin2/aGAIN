@@ -1031,7 +1031,7 @@ class _SignedInView extends StatelessWidget {
         canEraseLocal: account.canEraseLocalData,
         // The store that bills it, which may be the other phone's.
         subscriptionStore:
-            billing ? BillingConfig.storeName(Theme.of(context).platform, boughtIn: pro?.store?.boughtIn) : null,
+            billing ? BillingConfig.storeName(Theme.of(context).platform, boughtIn: pro?.store?.billedBy) : null,
       ),
     );
     if (choice == null || !context.mounted) return;
@@ -1071,7 +1071,7 @@ class _SignedInView extends StatelessWidget {
     } on ProviderNotFoundException {
       pro = null;
     }
-    final store = BillingConfig.storeName(platform, boughtIn: pro?.store?.boughtIn);
+    final store = BillingConfig.storeName(platform, boughtIn: pro?.store?.billedBy);
     final url =
         await pro?.managementUrl() ??
         BillingConfig.fallbackManagementUrl(

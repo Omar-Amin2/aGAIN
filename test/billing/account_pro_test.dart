@@ -158,6 +158,19 @@ void main() {
       );
     });
 
+    // Buying lifetime cancels no subscription (money.md §1.4), and the
+    // entitlement then shows lifetime alone.
+    testWidgets('lifetime bought over a subscription that still renews gets the warning', (tester) async {
+      final (_, pro) = await open(tester);
+      store
+        ..grantSubscription(endsAt: now.add(const Duration(days: 200)))
+        ..grantLifetime();
+      await pro.refresh();
+      expect(pro.source, ProSource.lifetime);
+      await openDelete(tester);
+      expect(find.text('Your Pro subscription is still on'), findsOneWidget);
+    });
+
     testWidgets('a declined renewal the store still retries gets the warning too', (tester) async {
       final (_, pro) = await open(tester);
       store

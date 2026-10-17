@@ -173,6 +173,27 @@ void main() {
       expect(EntitlementCache(prefs).read(), e);
     });
 
+    test('a subscription billed beside a lifetime goes through the cache', () async {
+      final e = Entitlements(
+        store: StoreEntitlement(
+          source: ProSource.lifetime,
+          verifiedAt: t0,
+          customerId: 'uid-1',
+          plan: ProPlan.lifetime,
+          boughtIn: BillingStore.appStore,
+          renewingBeside: (endsAt: t0.add(const Duration(days: 5)), trial: true, boughtIn: BillingStore.playStore),
+        ),
+      );
+      await EntitlementCache(prefs).write(e);
+      final read = EntitlementCache(prefs).read();
+      expect(read, e);
+      expect(read.store!.stillBilling, isTrue);
+      expect(read.store!.trialChargesAt, t0.add(const Duration(days: 5)));
+      expect(read.store!.billedBy, BillingStore.playStore);
+      await prefs.setString(EntitlementCache.kStore, '{"source":"lifetime","verifiedAt":1,"renewingBeside":3}');
+      expect(EntitlementCache(prefs).read().store, isNull);
+    });
+
     test('lifetime survives a restart with no store at all (offline launch)', () async {
       await EntitlementCache(prefs).write(const Entitlements().withStoreAnswer(lifetime()));
       // A new launch years later, nothing but the cache.

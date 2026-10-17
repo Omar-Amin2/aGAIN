@@ -10,6 +10,11 @@ enum ProSource { none, subscription, lifetime }
 /// on an iPhone and an Android phone sees one subscription on both.
 enum BillingStore { appStore, playStore }
 
+/// A subscription the store still bills beside the lifetime an answer shows
+/// ([StoreEntitlement.renewingBeside]): when its period ends or, for a free
+/// [trial], when the first payment is due ([endsAt]), and where it was bought.
+typedef StoreRenewal = ({DateTime? endsAt, bool trial, BillingStore? boughtIn});
+
 /// What the store said about the `pro` entitlement, at [verifiedAt].
 ///
 /// [source] is [ProSource.none], [ProSource.subscription] or
@@ -29,6 +34,7 @@ class StoreEntitlement {
     this.managementUrl,
     this.purchasedAt,
     this.boughtIn,
+    this.renewingBeside,
   });
 
   /// The store has no active Pro for this customer.
@@ -79,14 +85,34 @@ class StoreEntitlement {
   /// and the screens then name this phone's.
   final BillingStore? boughtIn;
 
+  /// A Pro subscription the store still bills beside the lifetime this
+  /// answer shows: buying lifetime doesn't cancel it (money.md §1.4), and
+  /// the entitlement names one product, the lifetime one. Its free trial
+  /// still turns into a payment. Null otherwise.
+  final StoreRenewal? renewingBeside;
+
   bool get isActive => source != ProSource.none;
 
   /// The store will charge again unless the lifter cancels: set to renew,
   /// or retrying a declined renewal. RevenueCat reports a billing issue with
   /// `willRenew` false while the store keeps trying in its grace period.
   /// Play's account hold, which follows, takes the entitlement away, so a
-  /// hold reads as no Pro here, not as this.
-  bool get stillBilling => source == ProSource.subscription && (willRenew || billingIssue);
+  /// hold reads as no Pro here, not as this. A subscription beside a
+  /// lifetime ([renewingBeside]) counts too.
+  bool get stillBilling =>
+      (source == ProSource.subscription && (willRenew || billingIssue)) || renewingBeside != null;
+
+  /// When a store free trial that will renew turns into its first payment:
+  /// this answer's own [trial], or one beside its lifetime. Null otherwise.
+  DateTime? get trialChargesAt {
+    if (source == ProSource.subscription && trial && willRenew) return expiresAt;
+    final beside = renewingBeside;
+    return beside != null && beside.trial ? beside.endsAt : null;
+  }
+
+  /// The store that bills what [stillBilling] counts: the subscription beside
+  /// a lifetime, or this one.
+  BillingStore? get billedBy => renewingBeside != null ? renewingBeside!.boughtIn : boughtIn;
 
   Map<String, Object?> toJson() => {
     'source': source.name,
@@ -101,16 +127,25 @@ class StoreEntitlement {
     'managementUrl': managementUrl,
     'purchasedAt': purchasedAt?.millisecondsSinceEpoch,
     'boughtIn': boughtIn?.name,
+    'renewingBeside': switch (renewingBeside) {
+      null => null,
+      final r => {'endsAt': r.endsAt?.millisecondsSinceEpoch, 'trial': r.trial, 'boughtIn': r.boughtIn?.name},
+    },
   };
 
   /// Throws [FormatException] on anything malformed.
   static StoreEntitlement fromJson(Map<String, Object?> json) {
-    DateTime? time(String key) {
-      final v = json[key];
+    DateTime? time(String key, [Map<String, Object?>? from]) {
+      final v = (from ?? json)[key];
       if (v == null) return null;
       if (v is! int) throw FormatException('bad $key', v);
       return DateTime.fromMillisecondsSinceEpoch(v);
     }
+
+    BillingStore? store(Object? name) => BillingStore.values.where((b) => b.name == name).firstOrNull;
+
+    final beside = json['renewingBeside'];
+    if (beside != null && beside is! Map<String, Object?>) throw FormatException('bad renewingBeside', beside);
 
     final source = ProSource.values.where((s) => s.name == json['source']).firstOrNull;
     final verifiedAt = time('verifiedAt');
@@ -129,7 +164,10 @@ class StoreEntitlement {
       plan: ProPlan.values.where((p) => p.name == json['plan']).firstOrNull,
       managementUrl: json['managementUrl'] as String?,
       purchasedAt: time('purchasedAt'),
-      boughtIn: BillingStore.values.where((b) => b.name == json['boughtIn']).firstOrNull,
+      boughtIn: store(json['boughtIn']),
+      renewingBeside: beside is Map<String, Object?>
+          ? (endsAt: time('endsAt', beside), trial: beside['trial'] == true, boughtIn: store(beside['boughtIn']))
+          : null,
     );
   }
 
@@ -147,7 +185,8 @@ class StoreEntitlement {
       other.plan == plan &&
       other.managementUrl == managementUrl &&
       other.purchasedAt == purchasedAt &&
-      other.boughtIn == boughtIn;
+      other.boughtIn == boughtIn &&
+      other.renewingBeside == renewingBeside;
 
   @override
   int get hashCode => Object.hash(
@@ -163,6 +202,7 @@ class StoreEntitlement {
     managementUrl,
     purchasedAt,
     boughtIn,
+    renewingBeside,
   );
 
   @override

@@ -326,6 +326,9 @@ class FakeBilling implements Billing {
     final ends = _subscriptionEnds;
     final StoreEntitlement answer;
     if (mine && _ownsLifetime) {
+      // Buying lifetime cancels no subscription: RevenueCat shows lifetime,
+      // with the one still billed beside it.
+      final beside = ends != null && now.isBefore(ends) && !_onHold && (_subscriptionRenews || _billingIssue);
       answer = StoreEntitlement(
         source: ProSource.lifetime,
         verifiedAt: now,
@@ -334,6 +337,9 @@ class FakeBilling implements Billing {
         plan: ProPlan.lifetime,
         purchasedAt: _lifetimeBoughtAt,
         boughtIn: boughtIn,
+        renewingBeside: beside
+            ? (endsAt: ends, trial: _subscriptionTrial && _subscriptionRenews && !_billingIssue, boughtIn: boughtIn)
+            : null,
       );
     } else if (mine && ends != null && now.isBefore(ends) && !_onHold) {
       answer = StoreEntitlement(

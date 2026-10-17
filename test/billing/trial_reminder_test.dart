@@ -58,6 +58,15 @@ void main() {
       }
     });
 
+    test('a trial beside a lifetime bought during it still charges, so it counts', () {
+      final life = StoreEntitlement(
+        source: ProSource.lifetime,
+        verifiedAt: now,
+        renewingBeside: (endsAt: DateTime(2026, 10, 19, 15), trial: true, boughtIn: null),
+      );
+      expect(TrialReminder.timeFor(life, now: now), DateTime(2026, 10, 17, 15));
+    });
+
     test('only for a trial that will renew, and never in the past', () {
       expect(at(DateTime(2026, 10, 19, 15), renews: false), isNull, reason: 'cancelled: nothing will be charged');
       expect(
