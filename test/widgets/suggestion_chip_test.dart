@@ -236,6 +236,26 @@ void main() {
       expect(_copy(rated.edited(), _legPress).text, 'Your numbers from here');
       expect(_copy(rated, _legPress, workDone: true, lastWorkKg: 50).text, 'Next time starts at 50 kg');
     });
+
+    test('rated on RPE, RIR or not at all: no promise of a next set, and why (F235)', () {
+      final plan = _plan(_legPress, press, const []);
+      SuggestionCopy on(EffortScale scale, {bool workDone = false}) => SuggestionCopy.of(
+          SuggestionState(plan: plan, canToggle: true, workDone: workDone, lastWorkKg: workDone ? 40 : null),
+          exercise: _legPress,
+          unit: WeightUnit.kg,
+          scale: scale);
+      for (final (scale, why) in [
+        (EffortScale.rpe, 'With RPE'),
+        (EffortScale.rir, 'With RIR'),
+        (EffortScale.off, 'With rating off'),
+      ]) {
+        final copy = on(scale);
+        expect((copy.text, copy.short), ('Your numbers from here', 'Your numbers'), reason: '$scale');
+        expect(copy.spoken, 'Finding your weight needs Easy / Good / Hard. $why, your numbers lead.');
+      }
+      expect(on(EffortScale.simple).short, 'Pick a pin for 12');
+      expect(on(EffortScale.rpe, workDone: true).text, 'Next time starts at 40 kg', reason: 'what was found stands');
+    });
   });
 
   group('reasons and the sheet', () {

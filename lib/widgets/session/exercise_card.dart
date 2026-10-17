@@ -277,7 +277,9 @@ class SessionExerciseCard extends StatelessWidget {
     if (item.switchedTo != null) return null;
     final state = c.suggestionOf(item, exercise: exercise);
     if (state == null) return null;
-    final copy = SuggestionCopy.of(state, exercise: exercise, unit: unit);
+    // Settings' scale now (build selects it): calibration waits while it isn't Easy / Good / Hard (F235).
+    final scale = context.read<SettingsController>().effortScale;
+    final copy = SuggestionCopy.of(state, exercise: exercise, unit: unit, scale: scale);
     void use() => _toggle(context, c, applied: true);
     void undo() => _toggle(context, c, applied: false);
     return _Coach(
@@ -293,6 +295,7 @@ class SessionExerciseCard extends StatelessWidget {
           exercise: exercise,
           unit: unit,
           level: context.read<TrainingProfile>().effectiveLevel,
+          scale: context.read<SettingsController>().effortScale,
           nameOf: (id) => library.find(id)?.displayName ?? id,
           onUse: use,
           onUndo: undo,
