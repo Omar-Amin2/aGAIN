@@ -1076,8 +1076,27 @@ class ActiveSessionController extends ChangeNotifier {
             choice: _choiceOf(e),
             supersetGroup: e.supersetGroup,
             plannedAtStart: e.plannedAtStart,
+            suggestionUsed: _suggestionUsed(e),
           ),
       ]);
+
+  /// Whether [e]'s suggestion was taken ([PlannedExercise.suggestionUsed]):
+  /// one that moves the numbers from last time's, as the chip offers with
+  /// Use (a hold's are last time's own), on a card done. One applied by
+  /// itself (`Feature.autoApplyProgression`) counts as taken.
+  bool? _suggestionUsed(SessionExercise e) {
+    final plan = e.progression;
+    if (plan == null || plan.calibrating || !e.sets.any((s) => s.setType.countsTowardTarget)) return null;
+    return switch (plan.suggestion.action) {
+      ProgressionAction.increase ||
+      ProgressionAction.addReps ||
+      ProgressionAction.addSet ||
+      ProgressionAction.deload ||
+      ProgressionAction.returnFromBreak =>
+        plan.applied,
+      _ => null,
+    };
+  }
 
   /// The lifter's choices about [e]'s plan, for the tables
   /// ([PlannedExercise.choice]): Use or Undo, with how many of the

@@ -151,6 +151,15 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   bool _askOwnRoutines = false;
   bool? _ownRoutinesAnswer;
 
+  /// Whether "Start workouts at the suggestions from now on?" shows (F234),
+  /// and its answer once given.
+  bool _offerAutoSuggestions = false;
+  bool? _autoSuggestionsAnswer;
+
+  /// The workouts in a row that took every suggestion with Use before the
+  /// summary offers to use them automatically (F234: "the last 2-3").
+  static const _autoSuggestionsAfter = 3;
+
   /// The level-up card's readiness, when the card shows.
   LevelReadiness? _levelUp;
 
@@ -212,10 +221,11 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
           });
         });
       }
+      _offerAutoSuggestions = _noteSuggestionsUsed(training);
       unawaited(_loadNextTime(applyTargets: _autoTargets));
     }
     // One question at a time: the level-up card waits for another summary.
-    if (!_askOwnRoutines) _levelUp = _levelUpFor(training, history, routines);
+    if (!_askOwnRoutines && !_offerAutoSuggestions) _levelUp = _levelUpFor(training, history, routines);
   }
 
   @override
@@ -330,6 +340,33 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
         if (s.setType.countsTowardTarget) s.exerciseId,
     };
     return _items.any((i) => i.progression == null && done.contains(i.exerciseId));
+  }
+
+  /// What this workout did with the suggestions it offered, noted for
+  /// the offer to use them automatically (F234), and whether to make it:
+  /// once, to an Intermediate or Advanced lifter who took every one with
+  /// Use in their last [_autoSuggestionsAfter] workouts, with it still off
+  /// (a Beginner who pressed Undo has it on), and not beside the
+  /// own-routines question (one question at a time).
+  bool _noteSuggestionsUsed(TrainingProfile training) {
+    final taken = [for (final e in _plan?.exercises ?? const <PlannedExercise>[]) ?e.suggestionUsed];
+    final all = !taken.contains(false);
+    final run = taken.isEmpty ? training.suggestionsUsedRun : (all ? training.suggestionsUsedRun + 1 : 0);
+    final offer = !_askOwnRoutines &&
+        run >= _autoSuggestionsAfter &&
+        training.effectiveLevel != ExperienceLevel.beginner &&
+        !training.isOn(Feature.autoApplyProgression) &&
+        !training.autoSuggestionsOffered;
+    // After the frame: they tell the profile's listeners.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (taken.isNotEmpty) await training.noteSuggestionsUsed(all: all);
+        if (offer) await training.markAutoSuggestionsOffered();
+      } catch (e) {
+        debugPrint('Couldn\'t note the suggestions used: $e');
+      }
+    });
+    return offer;
   }
 
   /// The level-up card's readiness when it may show now (§4.10): the rule
@@ -507,6 +544,19 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     if (on && mounted) await _loadNextTime(applyTargets: _autoTargets);
   }
 
+  /// The answer to "Start workouts at the suggestions from now on?" (F234):
+  /// Turn on is Training settings' "Use suggestions automatically", from
+  /// the next workout (this summary's targets were offered as they were).
+  Future<void> _answerAutoSuggestions(bool on) async {
+    setState(() => _autoSuggestionsAnswer = on);
+    if (!on) return;
+    try {
+      await context.read<TrainingProfile>().setFlag(Feature.autoApplyProgression, true);
+    } catch (e) {
+      debugPrint('Suggestions answer not stored: $e');
+    }
+  }
+
   /// A reached 1RM goal's "Set next target": its sheet, on the next round
   /// step above it ([StatsService.nextOneRepMaxTarget]).
   void _nextTarget(Goal reached) {
@@ -671,6 +721,14 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                         routineName: _routine!.name,
                         answer: _ownRoutinesAnswer,
                         onAnswer: _answerOwnRoutines,
+                      ),
+                    ],
+                    if (_offerAutoSuggestions) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      AutoSuggestionsCard(
+                        workouts: _autoSuggestionsAfter,
+                        answer: _autoSuggestionsAnswer,
+                        onAnswer: _answerAutoSuggestions,
                       ),
                     ],
                     if (_changes != null) ...[

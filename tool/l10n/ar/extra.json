@@ -1115,5 +1115,9 @@
   "Weekly goal met: {0} of {1}": "تحقق الهدف الأسبوعي: {0} من {1}",
   "Goal met for the week of {0}": "تحقق الهدف لأسبوع {0}",
   "{0}, at least {1}, as many as possible": "{0}، {1} على الأقل، أقصى تكرارات ممكنة",
-  "Duration {0}. Change": "المدة {0}. تغيير"
+  "Duration {0}. Change": "المدة {0}. تغيير",
+  "Start workouts at the suggestions from now on?": "هل تبدأ تمارينك بالاقتراحات من الآن؟",
+  "You used every suggestion in your last {0}.": "استخدمت كل الاقتراحات في آخر {0}.",
+  "From your next workout, suggestions are used automatically.": "من تمرينك القادم، تُستخدم الاقتراحات تلقائيًا.",
+  "You'll keep choosing them with Use.": "ستواصل اختيارها بالضغط على «استخدم»."
 }

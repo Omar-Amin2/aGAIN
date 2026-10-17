@@ -55,6 +55,8 @@ class TrainingProfile extends ChangeNotifier {
   static final _kMachineStep = _k('machineStepKg');
   static final _kSuggestOwnRoutines = _k('suggestOwnRoutines');
   static final _kSuggestOwnRoutinesAsked = _k('suggestOwnRoutinesAsked');
+  static final _kSuggestionsUsedRun = _k('suggestionsUsedRun');
+  static final _kAutoSuggestionsOffered = _k('autoSuggestionsOffered');
   static final _kEffortScale = _k('effortScale');
   static final _kGyms = _k('gyms');
   static final _kActiveGym = _k('activeGym');
@@ -440,6 +442,31 @@ class TrainingProfile extends ChangeNotifier {
   Future<void> markSuggestOwnRoutinesAsked() async {
     if (_bool(_kSuggestOwnRoutinesAsked) ?? false) return;
     await _prefs.setBool(_kSuggestOwnRoutinesAsked, true);
+    notifyListeners();
+  }
+
+  /// How many workouts in a row, to the newest, used every suggestion they
+  /// offered with the chip's Use (F234): what the summary's offer to use
+  /// them automatically waits for ([noteSuggestionsUsed]).
+  int get suggestionsUsedRun {
+    final v = _prefs.get(_kSuggestionsUsedRun);
+    return v is int && v > 0 ? v : 0;
+  }
+
+  /// A finished workout's suggestions: [all] used, or one left. The run
+  /// goes on or starts again; a workout that offered none leaves it.
+  Future<void> noteSuggestionsUsed({required bool all}) async {
+    await _prefs.setInt(_kSuggestionsUsedRun, all ? suggestionsUsedRun + 1 : 0);
+    notifyListeners();
+  }
+
+  /// Whether the summary has offered to use suggestions automatically
+  /// (F234): once, answered or not ([markAutoSuggestionsOffered]).
+  bool get autoSuggestionsOffered => _bool(_kAutoSuggestionsOffered) ?? false;
+
+  Future<void> markAutoSuggestionsOffered() async {
+    if (autoSuggestionsOffered) return;
+    await _prefs.setBool(_kAutoSuggestionsOffered, true);
     notifyListeners();
   }
 

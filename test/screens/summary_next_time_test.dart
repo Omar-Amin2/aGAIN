@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_type.dart';
@@ -490,6 +491,89 @@ void main() {
       await _open(tester, await _workout(app, {_press: _x3(45, 8)}));
       expect(find.byType(OwnRoutineSuggestionsCard), findsNothing);
       expect(app.training.suggestOwnRoutinesAsked, isFalse);
+    });
+  });
+
+  group('the offer to use suggestions automatically (F234)', () {
+    /// Workout [id]'s summary, as finishing opens it, its bench card's
+    /// suggestion taken with Use or not ([used]; null: none offered), and
+    /// a leg press card's ([press]) when given.
+    Future<void> openTaken(WidgetTester tester, String id, {bool? used = true, bool? press}) async {
+      PlannedExercise card(String exerciseId, bool? used) => PlannedExercise(
+          exerciseId: exerciseId,
+          itemId: 'item-$exerciseId',
+          rows: const [SetType.normal, SetType.normal, SetType.normal],
+          restSeconds: 90,
+          suggestionUsed: used);
+      Navigator.of(tester.element(find.byType(MainShell)))
+          .pushNamed(AppRoutes.workoutSummary,
+              arguments: WorkoutSummaryScreen.arguments(id,
+                  plan: SessionPlan([card(_bench, used), if (press != null) card(_press, press)])))
+          .ignore();
+      await tester.pumpAndSettle();
+    }
+
+    /// An Intermediate who answered the own-routines question, [run]
+    /// workouts in a row into taking every suggestion.
+    Future<AppHarness> lifter(WidgetTester tester, {int run = 2, String level = 'intermediate'}) async {
+      final app = await pumpApp(tester, prefs: {
+        'training.level': level,
+        'training.suggestOwnRoutines': true,
+        'training.suggestionsUsedRun': run,
+      });
+      await app.routines.save(_routine, [_item(_bench, 0, reps: 5, max: null, kg: 60), _item(_press, 1)]);
+      return app;
+    }
+
+    testWidgets('the third workout in a row with every suggestion used offers it; Turn on turns it on',
+        (tester) async {
+      final app = await lifter(tester);
+      await openTaken(tester, await _workout(app, {_bench: _x3(62.5, 5)}));
+      await _scrollTo(tester, find.text('Start workouts at the suggestions from now on?'));
+      expect(find.textContaining('You used every suggestion in your last 3 workouts.'), findsOneWidget);
+      expect(app.training.suggestionsUsedRun, 3);
+      expect(app.training.autoSuggestionsOffered, isTrue, reason: 'offered by showing it');
+      await tester.tap(find.text('Turn on'));
+      await tester.pumpAndSettle();
+      expect(app.training.isOn(Feature.autoApplyProgression), isTrue);
+      expect(find.text('From your next workout, suggestions are used automatically.'), findsOneWidget);
+      await tester.tap(find.text('Change in Training settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TrainingSettingsScreen), findsOneWidget);
+    });
+
+    testWidgets("a suggestion left unused starts the count again; one that offered none doesn't count",
+        (tester) async {
+      final app = await lifter(tester);
+      await openTaken(tester, await _workout(app, {_bench: _x3(62.5, 5), _press: _x3(40, 12)}), press: false);
+      expect(find.byType(AutoSuggestionsCard), findsNothing);
+      expect(app.training.suggestionsUsedRun, 0);
+      await _done(tester);
+      await app.training.noteSuggestionsUsed(all: true);
+      await app.training.noteSuggestionsUsed(all: true);
+      await openTaken(tester, await _workout(app, {_bench: _x3(62.5, 5)}), used: null);
+      expect(find.byType(AutoSuggestionsCard), findsNothing, reason: 'nothing to use: still 2');
+      expect(app.training.suggestionsUsedRun, 2);
+    });
+
+    testWidgets('No thanks keeps it off; it is offered once', (tester) async {
+      final app = await lifter(tester, level: 'advanced');
+      await openTaken(tester, await _workout(app, {_bench: _x3(62.5, 5)}));
+      await _scrollTo(tester, find.text('No thanks'));
+      await tester.tap(find.text('No thanks'));
+      await tester.pumpAndSettle();
+      expect(app.training.isOn(Feature.autoApplyProgression), isFalse);
+      expect(find.text("You'll keep choosing them with Use."), findsOneWidget);
+      await _done(tester);
+      await openTaken(tester, await _workout(app, {_bench: _x3(62.5, 5)}));
+      expect(find.byType(AutoSuggestionsCard), findsNothing);
+    });
+
+    testWidgets('not for a Beginner, whose suggestions apply by themselves (Undo pressed or not)', (tester) async {
+      final app = await lifter(tester, run: 5, level: 'beginner');
+      await openTaken(tester, await _workout(app, {_bench: _x3(62.5, 5)}));
+      expect(find.byType(AutoSuggestionsCard), findsNothing);
+      expect(app.training.autoSuggestionsOffered, isFalse);
     });
   });
 

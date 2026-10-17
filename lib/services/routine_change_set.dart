@@ -35,6 +35,7 @@ class PlannedExercise {
     this.choice,
     this.supersetGroup,
     this.plannedAtStart = false,
+    this.suggestionUsed,
   });
 
   final String exerciseId;
@@ -86,6 +87,12 @@ class PlannedExercise {
   /// (`SessionExercise.plannedAtStart`, F164). Kept as `start` only when
   /// set; older builds ignore it.
   final bool plannedAtStart;
+
+  /// Whether the lifter took its suggestion with the chip's Use (F234):
+  /// null when it offered none to take (a hold, a first time) or none of
+  /// its working sets was logged. The summary's offer to use suggestions
+  /// automatically counts it. Not kept in the layout JSON.
+  final bool? suggestionUsed;
 
   /// Rows that count toward the target ([SetType.countsTowardTarget]).
   int get workingRows => rows.where((t) => t.countsTowardTarget).length;
