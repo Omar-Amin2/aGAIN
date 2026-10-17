@@ -13402,7 +13402,7 @@ so Back returns to Settings. A stacked segmented control reads top to bottom in 
   (Masareefy lost a subscriber's Pro to a declined card with grace off).
 - **Pro needs no sign-in to buy** (App Review rejects a required account for non-account
   purchases); signing in is offered after buying, to use Pro on other phones.
-- **Built for Pro**: progress-photo backup (opt-in), live sync on several phones (free accounts back
+- **Being built for Pro** (in progress on 17 Oct): progress-photo backup (opt-in), live sync on several phones (free accounts back
   up one phone), the `top_set` rule, Insights+'s custom chart for any metric, the left/right balance
   trend (Strong and Hevy can't log sides; logging each side stays free), a PPL hypertrophy block,
   the Founder badge on the account screen. **Not built**: alternative app icons (owner: drop them),
