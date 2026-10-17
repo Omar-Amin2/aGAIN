@@ -93,6 +93,14 @@ Future<void> _logTwo(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 200));
 }
 
+/// Opens the Progress tab on [segment].
+Future<void> _progress(WidgetTester tester, ProgressSegment segment) async {
+  final inShell =
+      find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first;
+  MainShell.openProgress(tester.element(inShell), segment);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tab(WidgetTester tester, AppTab tab) async {
   final inShell =
       find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first;
@@ -187,9 +195,9 @@ void main() {
     Navigator.of(tester.element(find.byType(RoutineBuilderScreen))).pop();
     await tester.pumpAndSettle();
 
-    await _tab(tester, AppTab.history);
+    await _progress(tester, ProgressSegment.history);
     await _shot(tester, '08_history');
-    await _tab(tester, AppTab.trends);
+    await _progress(tester, ProgressSegment.trends);
     await _shot(tester, '09_trends');
     await _tab(tester, AppTab.home);
 
@@ -324,7 +332,7 @@ void main() {
     await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 4);
     await app.goals.add(
         type: GoalType.targetOneRepMax, targetValue: 150, exerciseId: 'seed-back-squat');
-    await _tab(tester, AppTab.trends);
+    await _progress(tester, ProgressSegment.trends);
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
     await _shot(tester, '30_trends_lifts');
@@ -348,14 +356,14 @@ void main() {
       tester.view.devicePixelRatio = 2;
       await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 4);
       await tester.pumpAndSettle();
-      await _tab(tester, AppTab.trends);
+      await _progress(tester, ProgressSegment.trends);
       await _shot(tester, '34_trends_ipad_$name');
     });
   }
 
   testWidgets('History: a workout\'s Change date', (tester) async {
     await _app(tester, AppPalettes.competition);
-    await _tab(tester, AppTab.history);
+    await _progress(tester, ProgressSegment.history);
     await tester.tap(find.byType(SessionTile).first);
     await tester.pumpAndSettle();
     await _shot(tester, '35_session_detail');
@@ -367,7 +375,7 @@ void main() {
   for (final mode in ['dark', 'light']) {
     testWidgets('History ($mode): the calendar and its streak', (tester) async {
       await _app(tester, AppPalettes.competition, mode: mode);
-      await _tab(tester, AppTab.history);
+      await _progress(tester, ProgressSegment.history);
       await tester.tap(find.text('Calendar'));
       await tester.pumpAndSettle();
       await _shot(tester, '42_history_calendar_$mode');

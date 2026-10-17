@@ -64,6 +64,12 @@ Future<void> _shot(WidgetTester tester, String name) async {
 BuildContext _shell(WidgetTester tester) => tester.element(
     find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first);
 
+/// Opens the Progress tab on [segment].
+Future<void> _progress(WidgetTester tester, ProgressSegment segment) async {
+  MainShell.openProgress(_shell(tester), segment);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tab(WidgetTester tester, AppTab tab) async {
   MainShell.goTo(_shell(tester), tab);
   await tester.pumpAndSettle();
@@ -107,7 +113,7 @@ void main() {
       await _tab(tester, AppTab.routines);
       await _shot(tester, 'routines_$mode');
       await _page(tester, const ExerciseLibraryScreen(), 'library_$mode');
-      await _tab(tester, AppTab.trends);
+      await _progress(tester, ProgressSegment.trends);
       await _shot(tester, 'trends_$mode');
       await _page(tester, const SettingsScreen(), 'settings_$mode');
       // The first routine's workout, before a set is logged (a running rest
