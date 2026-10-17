@@ -76,6 +76,16 @@ void main() {
           if (arCatalog[key] == arCatalog['Cancel']) alike.add('$path: $key');
         }
       }
+      // A dialog's destructive action too (the library's Keep picking /
+      // Discard / Add N): إلغاء there reads as staying.
+      for (final m in RegExp(r'\bdialogAction\(').allMatches(source)) {
+        final body = _call(source, m.end - 1);
+        if (!body.contains('isDestructiveAction: true')) continue;
+        for (final l in label.allMatches(body)) {
+          final key = _unquote(l[1]!);
+          if (arCatalog[key] == arCatalog['Cancel']) alike.add('$path: $key');
+        }
+      }
     }
     expect(alike, isEmpty, reason: 'give the button its own key, with Arabic other than إلغاء');
   });

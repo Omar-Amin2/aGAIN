@@ -676,6 +676,7 @@ const arCatalog = <String, String>{
   'Discard changes': 'إلغاء التغييرات',
   'Discard changes?': 'إلغاء التغييرات؟',
   'Discard matches': 'تجاهل المطابقات',
+  'Discard picks': 'تجاهل ما اخترته',
   'Discard program': 'إلغاء البرنامج',
   'Discard this program?': 'إلغاء هذا البرنامج؟',
   'Discard this workout?': 'إلغاء هذا التمرين؟',

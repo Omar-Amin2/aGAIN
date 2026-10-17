@@ -854,7 +854,8 @@ class _BasisRow extends StatelessWidget {
     final weighted = groups.any((g) => g.weightKg > _eps);
     final String sets;
     if (!weighted) {
-      sets = '${repsText([for (final g in groups) g.reps])} reps';
+      final reps = [for (final g in groups) g.reps];
+      sets = reps.toSet().length <= 1 ? plural(reps.firstOrNull ?? 0, 'rep') : tr('{0} reps', [repsText(reps)]);
     } else if (sameWeight) {
       sets = '${unit.format(groups.first.weightKg)} × ${groups.map((g) => g.reps).join(listComma)}';
     } else {

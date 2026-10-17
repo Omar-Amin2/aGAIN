@@ -411,7 +411,7 @@ class RoutineItemDraft extends ChangeNotifier {
   /// not.
   String? toWarmup(int index) {
     if (sets <= 1) return tr(lastSetMessage);
-    if (warmupSets >= RoutineExercise.maxWarmupSets) return maxWarmupsMessage;
+    if (warmupSets >= RoutineExercise.maxWarmupSets) return tr(maxWarmupsMessage, [RoutineExercise.maxWarmupSets]);
     _warmups.add(_work.removeAt(index));
     _dropPlanned(index);
     notifyListeners();
@@ -431,7 +431,7 @@ class RoutineItemDraft extends ChangeNotifier {
   }
 
   static const lastSetMessage = 'Keep at least one working set.';
-  static const maxWarmupsMessage = 'At most ${RoutineExercise.maxWarmupSets} warm-up sets.';
+  static const maxWarmupsMessage = 'At most {0} warm-up sets.';
 
   void setWeight(double kg) {
     if (kg == _weightKg) return;

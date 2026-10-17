@@ -238,29 +238,31 @@ class BatteryTip {
 
   /// Lower-case `Build.MANUFACTURER` / brand names it covers.
   final List<String> brands;
+
+  /// The catalog's English, the app's name as {0}: shown through `tr`.
   final String tip;
 
   static const all = [
     BatteryTip(
       maker: 'Xiaomi',
       brands: ['xiaomi', 'redmi', 'poco'],
-      tip: 'Settings › Apps › ${AppInfo.name} › Battery saver: No restrictions. Turn on Autostart too.',
+      tip: 'Settings › Apps › {0} › Battery saver: No restrictions. Turn on Autostart too.',
     ),
     BatteryTip(
       maker: 'Oppo / Realme',
       brands: ['oppo', 'realme'],
-      tip: 'Settings › Battery › App battery management › ${AppInfo.name}: allow background activity and '
+      tip: 'Settings › Battery › App battery management › {0}: allow background activity and '
           'auto launch.',
     ),
     BatteryTip(
       maker: 'Tecno, Infinix, itel',
       brands: ['tecno', 'infinix', 'itel', 'transsion'],
-      tip: 'Phone Master › App management: let ${AppInfo.name} auto-start and run in the background.',
+      tip: 'Phone Master › App management: let {0} auto-start and run in the background.',
     ),
     BatteryTip(
       maker: 'Samsung',
       brands: ['samsung'],
-      tip: 'Settings › Battery › Background usage limits: add ${AppInfo.name} to Never sleeping apps.',
+      tip: 'Settings › Battery › Background usage limits: add {0} to Never sleeping apps.',
     ),
   ];
 
@@ -425,7 +427,7 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
                 child: Text.rich(
                   TextSpan(children: [
                     TextSpan(text: '${tip.maker}: ', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
-                    TextSpan(text: tip.tip),
+                    TextSpan(text: tr(tip.tip, [AppInfo.name])),
                   ]),
                   style: small,
                 ),
