@@ -50,22 +50,25 @@ Future<void> showSetKeypad(
   required SetField field,
 }) {
   final c = context.read<ActiveSessionController>();
-  Widget keypad(BuildContext _) => ChangeNotifierProvider.value(
+  Widget keypad(BuildContext _, {VoidCallback? close}) => ChangeNotifierProvider.value(
         value: c,
-        child: SetKeypad(key: ValueKey((item, row, field)), item: item, row: row, field: field),
+        child: SetKeypad(key: ValueKey((item, row, field)), item: item, row: row, field: field, close: close),
       );
   // In the workout it sits over the screen without blocking it (owner, 12
   // Oct): the list still scrolls, and a tap on another value moves the
   // keypad there. Where there is no Scaffold (tests of the keypad alone) it
   // is a sheet. On a tablet it is as wide as the dock under it.
   if (Scaffold.maybeOf(context) != null) {
-    return showBottomSheet(
+    // Built after this returns, so the keypad's close finds its controller.
+    late final PersistentBottomSheetController sheet;
+    sheet = showBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       elevation: 0,
       constraints: const BoxConstraints(maxWidth: kDockMaxWidth),
-      builder: keypad,
-    ).closed;
+      builder: (context) => keypad(context, close: () => sheet.close()),
+    );
+    return sheet.closed;
   }
   return showModalBottomSheet<void>(
     context: context,
@@ -81,11 +84,16 @@ Future<void> showSetKeypad(
 
 /// The keypad's body ([showSetKeypad]), public for tests.
 class SetKeypad extends StatefulWidget {
-  const SetKeypad({super.key, required this.item, required this.row, required this.field});
+  const SetKeypad({super.key, required this.item, required this.row, required this.field, this.close});
 
   final SessionExercise item;
   final SetRowKey row;
   final SetField field;
+
+  /// Closes the workout's sheet it is in ([showSetKeypad]). A pop would
+  /// close whatever is on top of the workout instead, such as a question
+  /// opened while it saved. Null in a modal sheet.
+  final VoidCallback? close;
 
   /// Each key's height: a 48 dp target with room to spare. Fixed, as the
   /// phone's own number pads are, so large text never makes the keypad
@@ -164,10 +172,14 @@ class SetKeypad extends StatefulWidget {
     if (k != null && k.mounted && identical(k.widget.item, item) && k._row == row) k._close();
   }
 
-  /// Puts the newest keypad away as its Hide key does: the dock's ⌃ under it.
-  static void hide() {
+  /// Puts the newest keypad away as its Hide key does: the dock's ⌃ under it,
+  /// and Finish, which waits for it before it asks anything. Done once what it
+  /// held typed is saved and it has started to go; false when that is out of
+  /// range: it stays up with its message.
+  static Future<bool> hide() async {
     final k = _newest;
-    if (k != null && k.mounted) k._hide();
+    if (k == null || !k.mounted) return true;
+    return k._hide();
   }
 
   @override
@@ -218,7 +230,8 @@ class _SetKeypadState extends State<SetKeypad> {
   /// made room ([_reveal]).
   bool _revealPending = true;
 
-  /// Hide or a log closed it: a second pop would close the workout.
+  /// Hide or a log closed it: in a modal sheet a second pop would close the
+  /// workout.
   bool _closing = false;
 
   @override
@@ -524,18 +537,25 @@ class _SetKeypadState extends State<SetKeypad> {
     return next.setNumber == _row.setNumber && next.side != _row.side && !widget.item.isLogged(next);
   }
 
-  Future<void> _hide() async {
-    if (!await _commit() || !mounted) return;
-    _close();
+  Future<bool> _hide() async {
+    if (!await _commit()) return false;
+    if (mounted) _close();
+    return true;
   }
 
+  /// Closes its own sheet, never what is on top of it. In the workout that is
+  /// the sheet's controller: closing a sheet already going (swiped down, or
+  /// replaced by the next keypad) does nothing. In a modal sheet it pops only
+  /// while that sheet is the top route.
   void _close() {
     if (_closing || !mounted) return;
-    // In the workout its sheet is the route's last local history entry
-    // until it starts to go (swiped down, or replaced by the next keypad):
-    // a pop after that would close the workout instead.
-    final route = ModalRoute.of(context);
-    if (route != null && route is! ModalBottomSheetRoute && !route.willHandlePopInternally) return;
+    final close = widget.close;
+    if (close != null) {
+      _closing = true;
+      close();
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     _closing = true;
     Navigator.of(context).pop();
   }

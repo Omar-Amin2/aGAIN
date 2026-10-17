@@ -646,11 +646,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// since nothing reads out the label Log changed to.
   Future<void> _finish({bool fromDock = false}) async {
     if (_closing) return;
-    // What the keypad holds typed is the row's, and counted.
-    if (SetKeypad.isOpen) {
-      SetKeypad.commitTyped();
-      SetKeypad.hide();
-    }
+    // What the keypad holds typed is the row's, and counted: it is saved (a
+    // logged set's correction is written) and the keypad gone before
+    // anything is asked. A value out of range stays up with its message.
+    if (SetKeypad.isOpen && (!await SetKeypad.hide() || !mounted)) return;
     if (!_c.hasEntries) {
       final drafts = _c.draftSetCount;
       if (drafts == 0) {

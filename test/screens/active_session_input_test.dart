@@ -343,6 +343,55 @@ void main() {
     expect(s.controller.exercises.single.draftReps, 5);
   });
 
+  testWidgets("keypad: the header's Finish closes it first, and its question stays up", (tester) async {
+    final s = await pumpSession(tester);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    s.rest.skip();
+    await tester.tap(find.bySemanticsLabel('Set 2 weight'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('9'));
+    await tester.tap(key('0'));
+    await tester.tap(find.text('Finish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Finish workout?'), findsOneWidget, reason: 'closing the keypad never pops the question');
+    expect(find.byType(SetKeypad), findsNothing);
+    expect(s.controller.rowValues(s.controller.exercises.single, (setNumber: 2, side: null)).weightKg, 90,
+        reason: 'what was typed is kept');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // The keypad isn't stuck: it opens and hides again.
+    await tester.tap(find.bySemanticsLabel('Set 2 weight'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Hide keypad'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetKeypad), findsNothing);
+  });
+
+  testWidgets("keypad: with a screen reader the dock's Finish workout asks, and the keypad leaves its question up",
+      (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final s = await pumpSession(tester);
+    for (var n = 1; n <= 3; n++) {
+      await tester.tap(find.text('Log set $n'));
+      await tester.pump();
+      s.rest.skip();
+      await tester.pump();
+    }
+    await tester.pump(ActiveSessionScreen.dockFinishGuard);
+    // A logged set's weight, to correct it: the dock folds under the keypad.
+    await tester.tap(find.bySemanticsLabel('Set 3 weight'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetKeypad), findsOneWidget);
+    await tester.tap(find.text('Finish workout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Finish workout?'), findsOneWidget);
+    expect(find.byType(SetKeypad), findsNothing);
+  });
+
   testWidgets('stepper, timer and rest-chip targets are at least 48 dp', (tester) async {
     await pumpSession(tester);
     void expectTarget(String label, {double minHeight = 48}) {
