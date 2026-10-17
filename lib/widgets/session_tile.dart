@@ -24,6 +24,8 @@ import '../state/settings_controller.dart';
 import '../services/routine_change_set.dart' show RoutineChangeSet;
 import '../services/stats_service.dart';
 import '../services/supersets.dart';
+import '../services/stats/volume_rules.dart' show VolumeRules;
+import '../services/workout_summary.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
@@ -38,6 +40,7 @@ import 'exercise_details_sheet.dart' show openExerciseDetail;
 import 'glass.dart';
 import 'rename_sheet.dart';
 import 'save_as_routine.dart';
+import 'session/pr_chip.dart' show PrMedal;
 import 'session/set_table.dart' show SetTable;
 import 'superset_tag.dart';
 import 'undo_snack.dart';
@@ -54,6 +57,28 @@ String sessionTitle(BuildContext context, WorkoutSession s) {
   return context.read<RoutineStore>().find(s.routineId)?.name ?? s.name ?? tr('Workout');
 }
 
+/// How many records each finished workout set ([WorkoutSummary.recordCounts]),
+/// kept until the history or the library changes: History builds every
+/// tile at once, and one replay of the history serves them all.
+Map<String, int> _recordCounts(HistoryStore history, LibraryStore library) {
+  final key = _countsKey;
+  if (key != null &&
+      identical(key.$1, history.sessions) &&
+      identical(key.$2, history.setsBySession) &&
+      identical(key.$3, library.byId)) {
+    return _counts;
+  }
+  _countsKey = (history.sessions, history.setsBySession, library.byId);
+  return _counts = WorkoutSummary.recordCounts(
+    sessions: history.sessions,
+    setsBySession: history.setsBySession,
+    isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
+  );
+}
+
+(List<WorkoutSession>, Map<String, List<SetEntry>>, Map<String, Exercise>)? _countsKey;
+Map<String, int> _counts = const {};
+
 class SessionTile extends StatelessWidget {
   const SessionTile({super.key, required this.session, this.showDay = true, this.onTap});
 
@@ -69,7 +94,8 @@ class SessionTile extends StatelessWidget {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     context.watch<RoutineStore>();
-    final sets = context.watch<HistoryStore>().setsFor(session.id);
+    final history = context.watch<HistoryStore>();
+    final sets = history.setsFor(session.id);
     final volume = StatsService.totalVolume(sets, rules: context.watchVolumeRules(), on: session.date);
     // What was trained, as a routine's card and Home's Up next list it: a
     // freeform workout's title says nothing of it, so "the deadlift day" is
@@ -79,6 +105,9 @@ class SessionTile extends StatelessWidget {
       for (final id in {for (final card in RoutineChangeSet.cardsInGroupOrder(sets)) card.exerciseId})
         ?library.find(id)?.displayName,
     ].join(listComma);
+    // Hevy's medal on a workout that set records (ux.md §5.9), as its
+    // summary counts them.
+    final records = _recordCounts(history, library)[session.id] ?? 0;
     final when = showDay
         ? '${relativeDay(session.date)} · ${DateFormat.jm().format(session.date)}'
         : DateFormat.jm().format(session.date);
@@ -91,16 +120,31 @@ class SessionTile extends StatelessWidget {
         onTap: onTap ?? () => showSessionDetail(context, session),
         child: Row(
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: p.glassFillStrong,
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-              ),
-              child: Icon(
-                session.routineId == null ? Icons.bolt_rounded : Icons.fitness_center_rounded,
-                color: p.accent,
+            Semantics(
+              label: records == 0 ? null : records == 1 ? tr('Personal record') : tr('{0} personal records', [records]),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: p.glassFillStrong,
+                        borderRadius: BorderRadius.circular(AppRadii.sm),
+                      ),
+                      child: Icon(
+                        session.routineId == null ? Icons.bolt_rounded : Icons.fitness_center_rounded,
+                        color: p.accent,
+                      ),
+                    ),
+                    // A fixed size at its corner: the same in Arabic and at
+                    // any text size.
+                    if (records > 0) const PositionedDirectional(top: -6, end: -6, child: PrMedal(size: 18)),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.md),
@@ -189,6 +233,55 @@ class _SessionDetailState extends State<_SessionDetail> {
 
   /// The routine this workout was just saved as, from this sheet.
   Routine? _savedAs;
+
+  /// The record entries ([WorkoutSummary.recordsAndEntries]) as of the
+  /// history and library they were worked out from: the sheet rebuilds on
+  /// every change to History, and they take a replay of all of it.
+  (List<WorkoutSession>, Map<String, List<SetEntry>>, Map<String, Exercise>)? _recordsKey;
+  Set<String> _recordIds = const {};
+
+  Set<String> _recordEntries(HistoryStore history, LibraryStore library, WorkoutSession session) {
+    final key = _recordsKey;
+    if (key != null &&
+        identical(key.$1, history.sessions) &&
+        identical(key.$2, history.setsBySession) &&
+        identical(key.$3, library.byId)) {
+      return _recordIds;
+    }
+    _recordsKey = (history.sessions, history.setsBySession, library.byId);
+    final before = [
+      for (final s in history.sessions)
+        if (s.id != session.id && !s.date.isAfter(session.date)) s,
+    ];
+    return _recordIds = WorkoutSummary.recordsAndEntries(session, history.setsFor(session.id), before,
+            history.setsBySession,
+            isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted)
+        .entryIds;
+  }
+
+  /// "12 sets · 4.2k kg · +4% vs last time": the summary's totals, which
+  /// are gone once it is left (the comparison for a routine's workout only,
+  /// against its last one before this, as the summary has it).
+  String _totals(HistoryStore history, WorkoutSession session, List<SetEntry> sets, VolumeRules rules,
+      WeightUnit unit) {
+    final volume = StatsService.totalVolume(sets, rules: rules, on: session.date);
+    WorkoutSession? last;
+    if (session.routineId != null) {
+      for (final s in history.sessions) {
+        if (s.id == session.id || s.routineId != session.routineId || s.date.isAfter(session.date)) continue;
+        if (last == null || s.date.isAfter(last.date)) last = s;
+      }
+    }
+    final before =
+        last == null ? null : StatsService.totalVolume(history.setsFor(last.id), rules: rules, on: last.date);
+    final change = before == null || before <= 0 ? null : ((volume - before) / before * 100).round();
+    return [
+      plural(StatsService.setCount(sets), 'set'),
+      '${formatCompact(unit.fromKg(volume))} ${unit.label}',
+      if (change != null)
+        change == 0 ? tr('Same as last time') : tr('{0}{1}% vs last time', [change > 0 ? '+' : '−', change.abs()]),
+    ].join(' · ');
+  }
 
   /// The entries of sets swiped away and not yet deleted in the store: out
   /// of the tree on the swipe's own frame, as a dismissed Dismissible must
@@ -388,6 +481,9 @@ class _SessionDetailState extends State<_SessionDetail> {
         if (!_hiding.contains(s.id)) s,
     ];
     final canSwipe = session.isFinished && !session.isDeleted;
+    // The workout's records, marked on their sets (F53).
+    final records = session.isFinished ? _recordEntries(history, library, session) : const <String>{};
+    final rules = context.watchVolumeRules();
     // One block per card, in the order they were done: the same exercise
     // twice is two blocks, each numbered from 1; a superset's blocks
     // together in a bracket (logging.md §15.5).
@@ -436,6 +532,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                       _SetRow(
                         label: tr('Set {0}', [s.setNumber]),
                         labelWidth: labelWidth,
+                        record: records.contains(s.id),
                         side: s.side,
                         // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
                         value: exercise == null
@@ -492,6 +589,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                 ? AdaptiveTextButton(label: tr('Change date'), onPressed: () => _changeDate(session))
                 : null,
           ),
+          if (session.isFinished) Text(_totals(history, session, sets, rules, unit), style: context.secondaryText),
           if (_dateError != null) InlineError(_dateError!),
           // Do it again, or keep it as a plan (roadmap P3 item 13), at the
           // top: under a long workout's sets they were a screen away. Not
@@ -653,6 +751,7 @@ class _SetRow extends StatelessWidget {
   const _SetRow({
     required this.label,
     required this.labelWidth,
+    this.record = false,
     required this.side,
     required this.value,
     required this.effort,
@@ -663,6 +762,10 @@ class _SetRow extends StatelessWidget {
 
   /// The block's label column ([labelWidthOf] its widest label).
   final double labelWidth;
+
+  /// It broke a record: the medal in its label's place, as in the
+  /// workout's table, and "Set 1, personal record" for a screen reader.
+  final bool record;
   final Side? side;
   final String value;
 
@@ -697,11 +800,20 @@ class _SetRow extends StatelessWidget {
     ];
     final Widget row;
     if (isLargeText(context)) {
+      final named = side == null ? label : '$label · ${side!.label}';
+      final heading = Text(named, style: _labelStyle.copyWith(color: p.textTertiary));
       row = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(side == null ? label : '$label · ${side!.label}', style: _labelStyle.copyWith(color: p.textTertiary)),
+          if (record)
+            Semantics(
+              label: tr('{0}, personal record', [named]),
+              excludeSemantics: true,
+              child: Row(children: [const PrMedal(size: 18), const SizedBox(width: 4), Flexible(child: heading)]),
+            )
+          else
+            heading,
           Row(children: [Expanded(child: Text(value)), ...tail]),
         ],
       );
@@ -710,7 +822,12 @@ class _SetRow extends StatelessWidget {
         children: [
           SizedBox(
             width: labelWidth,
-            child: Text(label, maxLines: 1, softWrap: false, style: _labelStyle.copyWith(color: p.textTertiary)),
+            child: record
+                ? Semantics(
+                    label: tr('{0}, personal record', [label]),
+                    child: const Align(alignment: AlignmentDirectional.centerStart, child: PrMedal(size: 18)),
+                  )
+                : Text(label, maxLines: 1, softWrap: false, style: _labelStyle.copyWith(color: p.textTertiary)),
           ),
           if (side != null)
             SizedBox(width: 44, child: Text(side!.label, maxLines: 1, softWrap: false, style: small)),

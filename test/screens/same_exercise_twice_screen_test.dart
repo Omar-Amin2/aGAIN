@@ -78,7 +78,10 @@ void main() {
     final headings = find.text('Barbell Bench Press').evaluate();
     expect(headings.where((e) => e.findAncestorWidgetOfExactType<SessionTile>() == null), hasLength(2),
         reason: 'one heading per card');
-    expect(find.text('Set 1'), findsNWidgets(2));
+    // The second card's set (12 reps) broke a record: the medal in its
+    // number's place (F53).
+    expect(find.text('Set 1'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Set 1, personal record')), findsOneWidget);
     expect(find.text('Set 2'), findsOneWidget);
     expect(find.text('60 kg × 12'), findsOneWidget);
   });

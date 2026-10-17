@@ -127,11 +127,13 @@ void main() {
       // The record row opens the sets too.
       await tester.tap(find.bySemanticsLabel(RegExp('^Personal record, ')));
       await tester.pumpAndSettle();
-      expect(find.text('Set 2'), findsOneWidget);
+      // The typo is the record, with History's medal (F53).
+      final typo = find.bySemanticsLabel(RegExp(r'^Set 2, personal record'));
+      expect(typo, findsOneWidget);
       for (final gone in ['Repeat workout', 'Save as routine', 'Change date', 'Delete workout']) {
         expect(find.text(gone), findsNothing, reason: "$gone: the summary's or History's");
       }
-      await tester.tap(find.text('Set 2'));
+      await tester.tap(typo);
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextFormField, 'Weight (kg)'), '100');
       await tester.tap(find.text('Save set'));

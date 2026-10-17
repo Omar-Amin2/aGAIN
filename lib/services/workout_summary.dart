@@ -204,7 +204,21 @@ class WorkoutSummary {
     List<WorkoutSession> before,
     Map<String, List<SetEntry>> setsBySession, {
     bool Function(String exerciseId)? isAssisted,
+  }) =>
+      recordsAndEntries(session, sets, before, setsBySession, isAssisted: isAssisted).records;
+
+  /// [recordsOf], and the ids of the entries that broke a headline record:
+  /// the sets History's workout marks with the medal, as the workout's own
+  /// table does (`ActiveSessionController.prEntryIds`; rep maxes stay
+  /// quiet).
+  static ({List<ExerciseRecord> records, Set<String> entryIds}) recordsAndEntries(
+    WorkoutSession session,
+    List<SetEntry> sets,
+    List<WorkoutSession> before,
+    Map<String, List<SetEntry>> setsBySession, {
+    bool Function(String exerciseId)? isAssisted,
   }) {
+    final entryIds = <String>{};
     final ids = {for (final s in sets) s.exerciseId};
     final baseline = PrBaseline.fromHistory(
       sessions: before,
@@ -226,6 +240,7 @@ class WorkoutSummary {
           s.exerciseId, () => baseline.forExercise(s.exerciseId)?.copy() ?? PrRecords());
       for (final hit in book.record(s, at(s), assisted: isAssisted?.call(s.exerciseId) ?? false)) {
         if (!hit.kind.headline) continue;
+        entryIds.add(s.id);
         final kinds = best.putIfAbsent(s.exerciseId, () {
           order.add(s.exerciseId);
           return {};
@@ -236,7 +251,7 @@ class WorkoutSummary {
         }
       }
     }
-    return [
+    final records = [
       for (final id in order)
         () {
           final kinds = best[id]!;
@@ -244,5 +259,42 @@ class WorkoutSummary {
           return ExerciseRecord(exerciseId: id, hit: top, others: kinds.length - 1);
         }(),
     ];
+    return (records: records, entryIds: entryIds);
+  }
+
+  /// How many records each finished workout of [sessions] set, by id: one
+  /// per exercise in which a set broke a headline record, as its summary's
+  /// [records] and Trends' count them (`StatsService.personalRecords`).
+  /// One replay of the whole history, oldest first, for History's tiles.
+  static Map<String, int> recordCounts({
+    required List<WorkoutSession> sessions,
+    required Map<String, List<SetEntry>> setsBySession,
+    bool Function(String exerciseId)? isAssisted,
+  }) {
+    final chronological = [
+      for (final s in sessions)
+        if (s.isFinished && !s.isDeleted) s,
+    ]..sort((a, b) => a.date.compareTo(b.date));
+    final books = <String, PrRecords>{};
+    final counts = <String, int>{};
+    for (final s in chronological) {
+      DateTime at(SetEntry e) => e.loggedAt ?? s.date;
+      final sets = [
+        for (final e in setsBySession[s.id] ?? const <SetEntry>[])
+          if (PrRecords.counts(e)) e,
+      ]..sort((a, b) {
+          final byTime = at(a).compareTo(at(b));
+          return byTime != 0 ? byTime : a.setNumber.compareTo(b.setNumber);
+        });
+      final broke = <String>{};
+      for (final e in sets) {
+        final hits = books
+            .putIfAbsent(e.exerciseId, PrRecords.new)
+            .record(e, at(e), assisted: isAssisted?.call(e.exerciseId) ?? false);
+        if (hits.any((h) => h.kind.headline)) broke.add(e.exerciseId);
+      }
+      if (broke.isNotEmpty) counts[s.id] = broke.length;
+    }
+    return counts;
   }
 }
