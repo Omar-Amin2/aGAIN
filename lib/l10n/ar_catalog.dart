@@ -17,6 +17,7 @@ const arCatalog = <String, String>{
   '+1 rep': '+1 تكرار',
   '+1 rep a set': '+1 تكرار لكل مجموعة',
   '+1 set': '+1 مجموعة',
+  '+{0} more': '+{0} أخرى',
   ', RPE {0}': '، RPE {0}',
   ', and {0}': '، و{0}',
   ', as many as possible': '، بأقصى تكرارات ممكنة',

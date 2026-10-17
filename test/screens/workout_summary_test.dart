@@ -110,6 +110,83 @@ void main() {
     expect(find.byType(MainShell), findsOneWidget);
   });
 
+  group('leaving with ticked routine changes unanswered (F189)', () {
+    /// Today's Legs with a curl the routine doesn't have: "Add Dumbbell
+    /// Bicep Curl" starts ticked. Its summary, over the tabs.
+    Future<AppHarness> withAddedCurl(WidgetTester tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(testRoutine, testRoutineItems);
+      await finished(app, 'today', [
+        for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5),
+        ('seed-bicep-curl', 12.5, 12),
+      ]);
+      await openSummary(tester, 'today');
+      return app;
+    }
+
+    List<String> exercises(AppHarness app) => [for (final i in app.routines.itemsFor('routine-legs')) i.exerciseId];
+
+    testWidgets('Done asks first; closing the question stays, Update saves and goes Home', (tester) async {
+      final app = await withAddedCurl(tester);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Update Legs?'), findsNWidgets(2), reason: "the card's and the question's");
+      expect(find.textContaining('Add Dumbbell Bicep Curl'), findsOneWidget, reason: 'what is ticked');
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsOneWidget, reason: 'closing it stays');
+      expect(exercises(app), ['seed-back-squat']);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(20, 20)); // the barrier
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update Legs').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(exercises(app), ['seed-back-squat', 'seed-bicep-curl']);
+    });
+
+    testWidgets('Back asks the same; Keep original goes Home with the routine as it was', (tester) async {
+      final app = await withAddedCurl(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Keep original'), findsNWidgets(2), reason: "the card's and the question's");
+      await tester.tap(find.text('Keep original').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
+      expect(exercises(app), ['seed-back-squat']);
+    });
+
+    testWidgets('nothing ticked, or the card answered: Done just goes Home', (tester) async {
+      final app = await withAddedCurl(tester);
+      await tester.scrollUntilVisible(find.text('Update Legs?'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('Update Legs?'));
+      await tester.pumpAndSettle();
+      final curl = find.textContaining('Add Dumbbell Bicep Curl');
+      await tester.scrollUntilVisible(curl, 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(curl);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'nothing ticked: nothing to ask');
+
+      await openSummary(tester, 'today');
+      await tester.scrollUntilVisible(find.text('Update Legs'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('Update Legs'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'answered on the card');
+      expect(exercises(app), ['seed-back-squat', 'seed-bicep-curl']);
+    });
+  });
+
   testWidgets('the score is weighted by planned sets, with its band and the scale of every band', (tester) async {
     final app = await pumpApp(tester);
     await app.routines.save(testRoutine, [

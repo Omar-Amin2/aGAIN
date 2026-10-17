@@ -133,6 +133,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   /// one before left it.
   Future<void> _writes = Future.value();
 
+  /// The routine's change-set card, asked when leaving ([_leave]).
+  final _changeSet = GlobalKey<_ChangeSetCardState>();
+
+  /// "Next time" worked out again after the change set was answered, and
+  /// the targets it moves: leaving waits for it.
+  Future<void> _nextTimeRun = Future.value();
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -302,7 +309,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
           if (_heldBack.contains(i.id)) i.id: i.exerciseId,
     };
     _heldBack = const {};
-    unawaited(_loadNextTime(applyTargets: kept.isNotEmpty, only: kept));
+    _nextTimeRun = _loadNextTime(applyTargets: kept.isNotEmpty, only: kept);
   }
 
   /// Runs [write] after the summary's other writes to the routine.
@@ -399,95 +406,208 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   /// Lab 2's restart: back to Home, with everything above it closed.
   void _done() => Navigator.of(context).popUntil(ModalRoute.withName('/'));
 
+  /// Leaving would drop changes ticked on the routine's card that were
+  /// neither saved nor kept.
+  bool get _pendingChanges =>
+      _changeSet.currentState?.pending ?? (_changes?.defaultSelection.isNotEmpty ?? false);
+
+  /// Done, and Back: Home ([_done]). The routine's ticked changes, when
+  /// nobody answered them, are asked about first: the card is shown once
+  /// and sits far down the summary, so leaving never drops them unseen.
+  /// Update or Keep original, then Home; closing the question stays here.
+  /// An update already saving is waited for instead; one that fails stays
+  /// here, its card in view with its error.
+  Future<void> _leave() async {
+    final card = _changeSet.currentState;
+    if (card != null && card.pending) {
+      var ok = true;
+      if (card.saving) {
+        ok = await card.update();
+      } else {
+        final update = await showGlassSheet<bool>(
+          context,
+          builder: (_) => _LeaveQuestion(routine: card.routineName, lines: card.selectedLines),
+        );
+        if (update == null || !mounted) return;
+        if (update) {
+          ok = await card.update();
+        } else {
+          card.keep();
+        }
+      }
+      if (!mounted) return;
+      if (!ok) {
+        unawaited(Scrollable.ensureVisible(card.context, alignment: 0.5, duration: const Duration(milliseconds: 250)));
+        return;
+      }
+      // What the answer moves ("Next time"'s targets) before the summary goes.
+      await _nextTimeRun;
+      if (!mounted) return;
+    }
+    _done();
+  }
+
   @override
   Widget build(BuildContext context) {
     final summary = _summary;
     final banded = context.select<TrainingProfile, bool>(
         (t) => LevelPresets.defaultsFor(t.effectiveLevel).summaryScore);
-    return GlassScaffold(
-      // Not a lazy list: the cards keep their state (a routine saved, the
-      // changes ticked) however far they scroll away.
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: summary == null
-              ? [_Headline(title: tr('Workout saved'), subtitle: null, number: null)]
-              : [
-                  _Headline(
-                    title: sessionTitle(context, summary.session),
-                    subtitle: DateFormat('EEEE, MMM d · h:mm a').format(summary.session.date),
-                    number: summary.workoutNumber,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  if (summary.score != null && banded) ...[
-                    _ScoreHero(score: summary.score!),
+    // Back (and iOS's swipe) asks about ticked changes as Done does
+    // ([_leave]), as the routine builder's Back does about its edits.
+    return PopScope(
+      canPop: !_pendingChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leave());
+      },
+      child: GlassScaffold(
+        // Not a lazy list: the cards keep their state (a routine saved, the
+        // changes ticked) however far they scroll away.
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: summary == null
+                ? [_Headline(title: tr('Workout saved'), subtitle: null, number: null)]
+                : [
+                    _Headline(
+                      title: sessionTitle(context, summary.session),
+                      subtitle: DateFormat('EEEE, MMM d · h:mm a').format(summary.session.date),
+                      number: summary.workoutNumber,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (summary.score != null && banded) ...[
+                      _ScoreHero(score: summary.score!),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    _Stats(summary: summary),
                     const SizedBox(height: AppSpacing.md),
+                    _SummaryNotes(sessionId: summary.session.id),
+                    if (summary.records.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      _Records(records: summary.records),
+                    ],
+                    if (_nextTime case final entries? when entries.isNotEmpty)
+                      NextTimeList(
+                        entries: entries,
+                        footer: _targets == null
+                            ? null
+                            : TargetsLine(
+                                state: _targets!,
+                                updates: _updates,
+                                onUndo: _undoTargets,
+                                onRetry: () => _applyTargets(_pending),
+                              ),
+                      ),
+                    if (_askOwnRoutines) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      OwnRoutineSuggestionsCard(
+                        routineName: _routine!.name,
+                        answer: _ownRoutinesAnswer,
+                        onAnswer: _answerOwnRoutines,
+                      ),
+                    ],
+                    if (_changes != null) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      _ChangeSetCard(
+                        key: _changeSet,
+                        changes: _changes!,
+                        serial: _serial,
+                        onSaved: _changesUpdated,
+                        onPendingChanged: () {
+                          if (mounted) setState(() {});
+                        },
+                        // The exercises it put back follow "Next time" again,
+                        // as a replace left unticked does.
+                        onUndone: (replaced) {
+                          _heldBack = replaced;
+                          _changesUpdated();
+                        },
+                      ),
+                    ],
+                    if (summary.isFreeform) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      _SaveAsRoutineCard(session: summary.session),
+                    ],
+                    if (_levelUp case final readiness?) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      LevelUpCard(
+                        readiness: readiness,
+                        nameOf: (id) => context.read<LibraryStore>().find(id)?.displayName ?? tr('Exercise'),
+                      ),
+                    ],
+                    if (_levelUp == null) const LateRestAlertsCard(),
                   ],
-                  _Stats(summary: summary),
-                  const SizedBox(height: AppSpacing.md),
-                  _SummaryNotes(sessionId: summary.session.id),
-                  if (summary.records.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.xl),
-                    _Records(records: summary.records),
-                  ],
-                  if (_nextTime case final entries? when entries.isNotEmpty)
-                    NextTimeList(
-                      entries: entries,
-                      footer: _targets == null
-                          ? null
-                          : TargetsLine(
-                              state: _targets!,
-                              updates: _updates,
-                              onUndo: _undoTargets,
-                              onRetry: () => _applyTargets(_pending),
-                            ),
-                    ),
-                  if (_askOwnRoutines) ...[
-                    const SizedBox(height: AppSpacing.xl),
-                    OwnRoutineSuggestionsCard(
-                      routineName: _routine!.name,
-                      answer: _ownRoutinesAnswer,
-                      onAnswer: _answerOwnRoutines,
-                    ),
-                  ],
-                  if (_changes != null) ...[
-                    const SizedBox(height: AppSpacing.xl),
-                    _ChangeSetCard(
-                      changes: _changes!,
-                      serial: _serial,
-                      onSaved: _changesUpdated,
-                      // The exercises it put back follow "Next time" again,
-                      // as a replace left unticked does.
-                      onUndone: (replaced) {
-                        _heldBack = replaced;
-                        _changesUpdated();
-                      },
-                    ),
-                  ],
-                  if (summary.isFreeform) ...[
-                    const SizedBox(height: AppSpacing.xl),
-                    _SaveAsRoutineCard(session: summary.session),
-                  ],
-                  if (_levelUp case final readiness?) ...[
-                    const SizedBox(height: AppSpacing.xl),
-                    LevelUpCard(
-                      readiness: readiness,
-                      nameOf: (id) => context.read<LibraryStore>().find(id)?.displayName ?? tr('Exercise'),
-                    ),
-                  ],
-                  if (_levelUp == null) const LateRestAlertsCard(),
-                ],
+          ),
+        ),
+        bottom: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: PrimaryButton(label: tr('Done'), icon: Icons.check_rounded, onPressed: _leave),
         ),
       ),
-      bottom: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          AppSpacing.md,
-        ),
-        child: PrimaryButton(label: tr('Done'), icon: Icons.check_rounded, onPressed: _done),
+    );
+  }
+}
+
+/// Leaving the summary with the routine's ticked changes unanswered
+/// ([_WorkoutSummaryScreenState._leave]): "Update Legs?", what is ticked,
+/// and the card's two answers. Completes with true for Update, false for
+/// Keep original; closing it (its X, a drag, a tap outside) stays on the
+/// summary, changing nothing.
+class _LeaveQuestion extends StatelessWidget {
+  const _LeaveQuestion({required this.routine, required this.lines});
+
+  final String routine;
+
+  /// The ticked changes, as the card words them.
+  final List<String> lines;
+
+  static const _shown = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Update {0}?', [routine]), style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.md),
+          for (final line in lines.take(_shown))
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: Text(line, style: TextStyle(color: p.textPrimary)),
+            ),
+          if (lines.length > _shown)
+            Text(tr('+{0} more', [lines.length - _shown]), style: TextStyle(color: p.textSecondary)),
+          const SizedBox(height: AppSpacing.lg),
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: AppSpacing.sm,
+            overflowSpacing: AppSpacing.sm,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                child: Text(tr('Keep original'), style: TextStyle(color: p.textSecondary)),
+              ),
+              FilledButton.tonal(
+                onPressed: () => Navigator.pop(context, true),
+                style: summaryActionStyle(p),
+                child: Text(
+                  tr('Update {0}', [routine]),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -833,7 +953,14 @@ enum _ChangeSetState { open, saving, updated, kept, undone }
 /// again. An update can be undone, as the targets line's can: Undo puts
 /// back only what it wrote.
 class _ChangeSetCard extends StatefulWidget {
-  const _ChangeSetCard({required this.changes, required this.serial, this.onSaved, this.onUndone});
+  const _ChangeSetCard({
+    super.key,
+    required this.changes,
+    required this.serial,
+    this.onSaved,
+    this.onUndone,
+    this.onPendingChanged,
+  });
 
   final RoutineChangeSet changes;
 
@@ -849,6 +976,9 @@ class _ChangeSetCard extends StatefulWidget {
   /// Once an update is undone, with the items whose replace it undid (by
   /// id): they have their own exercise again.
   final ValueChanged<Set<String>>? onUndone;
+
+  /// When [_ChangeSetCardState.pending] may have changed.
+  final VoidCallback? onPendingChanged;
 
   @override
   State<_ChangeSetCard> createState() => _ChangeSetCardState();
@@ -869,8 +999,49 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
 
   Routine get _routine => widget.changes.routine;
 
-  Future<void> _update() async {
-    if (_selected.isEmpty || _state != _ChangeSetState.open) return;
+  /// The update under way, while it saves.
+  Future<bool>? _saving;
+
+  String get routineName => _routine.name;
+
+  /// Changes are ticked and neither saved nor kept (one saving counts):
+  /// leaving the summary would drop them.
+  bool get pending =>
+      (_state == _ChangeSetState.open || _state == _ChangeSetState.saving) && _selected.isNotEmpty;
+
+  bool get saving => _state == _ChangeSetState.saving;
+
+  /// The ticked changes, worded as the card lists them.
+  List<String> get selectedLines {
+    final unit = context.read<SettingsController>().unit;
+    final library = context.read<LibraryStore>();
+    String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
+    return [
+      for (final c in widget.changes.changes)
+        if (_selected.contains(c.id)) _describe(c, name, unit),
+    ];
+  }
+
+  /// Update: the ticked changes saved. Completes with whether they are
+  /// (an update already saving is the one waited for).
+  Future<bool> update() {
+    if (_saving case final run?) return run;
+    if (_selected.isEmpty || _state != _ChangeSetState.open) {
+      return Future.value(_state == _ChangeSetState.updated);
+    }
+    final run = _update();
+    _saving = run;
+    return run.whenComplete(() => _saving = null);
+  }
+
+  /// Keep original: the routine stays as it is.
+  void keep() {
+    setState(() => _state = _ChangeSetState.kept);
+    widget.onSaved?.call();
+    widget.onPendingChanged?.call();
+  }
+
+  Future<bool> _update() async {
     final store = context.read<RoutineStore>();
     setState(() {
       _state = _ChangeSetState.saving;
@@ -885,20 +1056,24 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
         return note;
       });
       _applied = selected;
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() {
         _saved = _selected.length;
         _state = _ChangeSetState.updated;
       });
       widget.onSaved?.call();
+      widget.onPendingChanged?.call();
       // The rest times had nowhere to go (the routine was edited).
       if (note != null) showSnack(context, note);
+      return true;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _state = _ChangeSetState.open;
         _error = tr('Couldn\'t update {0}. Please try again.', [_routine.name]);
       });
+      widget.onPendingChanged?.call();
+      return false;
     }
   }
 
@@ -1094,13 +1269,16 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                       value: _selected.contains(c.id),
                       onChanged: saving
                           ? null
-                          : (on) => setState(() {
-                              if (on ?? false) {
-                                _selected.add(c.id);
-                              } else {
-                                _selected.remove(c.id);
-                              }
-                            }),
+                          : (on) {
+                              setState(() {
+                                if (on ?? false) {
+                                  _selected.add(c.id);
+                                } else {
+                                  _selected.remove(c.id);
+                                }
+                              });
+                              widget.onPendingChanged?.call();
+                            },
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
                       // P2's checkbox theme: the selection edge, which reads on
@@ -1146,17 +1324,12 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
               overflowAlignment: OverflowBarAlignment.end,
               children: [
                 TextButton(
-                  onPressed: saving
-                      ? null
-                      : () {
-                          setState(() => _state = _ChangeSetState.kept);
-                          widget.onSaved?.call();
-                        },
+                  onPressed: saving ? null : keep,
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   child: Text(tr('Keep original'), style: TextStyle(color: p.textSecondary)),
                 ),
                 FilledButton.tonal(
-                  onPressed: saving || _selected.isEmpty ? null : _update,
+                  onPressed: saving || _selected.isEmpty ? null : update,
                   style: summaryActionStyle(p),
                   child: Text(
                     tr('Update {0}', [_routine.name]),

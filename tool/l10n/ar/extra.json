@@ -847,5 +847,6 @@
   "Couldn't rename the workout. Try again.": "تعذّرت إعادة تسمية التمرين. حاول مجددًا.",
   "Undo the routine update": "التراجع عن تحديث الروتين",
   "{0} back as it was": "عاد {0} كما كان",
-  "Couldn't undo the changes to {0}. Please try again.": "تعذّر التراجع عن التغييرات على {0}. حاول مجددًا."
+  "Couldn't undo the changes to {0}. Please try again.": "تعذّر التراجع عن التغييرات على {0}. حاول مجددًا.",
+  "+{0} more": "+{0} أخرى"
 }
