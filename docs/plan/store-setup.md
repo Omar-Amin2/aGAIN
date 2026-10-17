@@ -13,6 +13,19 @@ Claude in Chrome extension, **with the owner sitting next to it**. A person can 
 Work top to bottom: the sections are in the order things depend on each other. Tick each box
 (`[x]`) in your own notes as you go, and at every **STOP** hand the keyboard to the owner and wait.
 
+### When to run what
+
+The app's Pro code is still being finished on branch `claude/cool-wright-v47o0m`: the store
+trial replaces the no-card preview, and progress-photo backup and the one-phone sync rule are
+being built. So:
+
+- **Now:** sections 1–4 (App Store Connect, Play Console, RevenueCat; for 3.3 any build of the
+  branch will do), 8.1 (turn on Cloud Storage) and 8.4 (hosting, for the terms page).
+- **After the owner says the Pro build is merged:** run `git pull` on the branch first, then
+  sections 5–7 (builds, submitting, device testing) and 8.2, 8.3 and 8.5 (Firestore rules,
+  Storage rules, functions). Deploying rules from an older checkout would leave out the rules
+  the photo backup and the device registry need.
+
 ### Accounts and ids
 
 | What | Value |
