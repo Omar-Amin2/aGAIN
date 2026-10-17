@@ -590,6 +590,7 @@ class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAl
         items: [for (final (_, i) in items) i],
         library: context.read<LibraryStore>().byId,
         settings: settings,
+        deloadDays: SessionPlanner.deloadDaysIn(context.read<RoutineStore>()),
       );
       return [
         for (final (r, i) in items)

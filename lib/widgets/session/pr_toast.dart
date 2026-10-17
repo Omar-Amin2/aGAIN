@@ -137,10 +137,11 @@ class PrToaster {
   /// more: undone, deleted, corrected, or its save failed, on screen or
   /// while it waits; [note] alone, as soon as that set is gone. [note] is
   /// what a "+" set did ([plusSetText], F252): under the record, or with no
-  /// records a lighter pill of its own. Nothing for neither. [check] asks
-  /// about a record that looks like a slip of the keypad (F267), in words
-  /// worked out when the toast shows: one that waits its turn can show
-  /// after a newer set has taken the dock's Undo.
+  /// records a lighter pill of its own. [check] asks about a record that
+  /// looks like a slip of the keypad (F267), in words worked out when the
+  /// toast shows: one that waits its turn can show after a newer set has
+  /// taken the dock's Undo. With no records (an exercise's first workout,
+  /// F266) it is the lighter pill's. Nothing for none of them.
   void show(
     BuildContext context, {
     required Exercise exercise,
@@ -152,7 +153,7 @@ class PrToaster {
     String? note,
     String Function()? check,
   }) {
-    if (_disposed || (records.isEmpty && note == null)) return;
+    if (_disposed || (records.isEmpty && note == null && check == null)) return;
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
     final followed = entryId != null && session != null;
@@ -285,7 +286,8 @@ class _Toast {
   final String Function()? check;
 
   /// Whether one of its sets is still a record (always, following none);
-  /// a "+" set's [note] alone, whether its set is still logged.
+  /// a "+" set's [note] or a first workout's [check] alone, whether its set
+  /// is still logged.
   bool get stillRecord {
     final ids = entryIds;
     final s = session;

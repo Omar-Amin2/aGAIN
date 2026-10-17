@@ -421,9 +421,11 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     final items = _changesSaved
         ? context.read<RoutineStore>().itemsFor(routine.id)
         : [for (final i in _items) replaces[i.id]?.applyTo(i) ?? i];
+    final deloadDays = SessionPlanner.deloadDaysIn(context.read<RoutineStore>());
     final List<NextTimeEntry> entries;
     try {
-      final plans = await SessionPlanner.load(repo, items: items, library: library.byId, settings: settings);
+      final plans = await SessionPlanner.load(repo,
+          items: items, library: library.byId, settings: settings, deloadDays: deloadDays);
       entries = NextTime.entries(items: items, plans: plans, sessionId: summary.session.id);
     } catch (e) {
       debugPrint('No "Next time" for ${summary.session.id}: $e');

@@ -106,6 +106,18 @@ void main() {
     expect(c.exercises.single.prHits, isEmpty, reason: 'no quiet rep max either');
   });
 
+  test("a first workout's slip of the keypad is still asked about, though it is no record (F266, F267)", () async {
+    final c = await start();
+    expect((await log(c, 60, 5)).recordCheck, isNull);
+    expect((await log(c, 70, 5)).recordCheck, isNull, reason: 'a real step up');
+    // A doubled 0: saved, it would be the best every later squat is measured against.
+    final slip = await log(c, 600, 5);
+    expect(slip.records, isEmpty, reason: "still the squat's first workout");
+    expect(slip.recordCheck, 'Typo? Check the weight.', reason: "today's earlier sets are no best to name");
+    expect(medals(c), isEmpty);
+    expect(c.exercises.single.prHits, isEmpty);
+  });
+
   test('beside an exercise in its first workout, one done before still has its records (F266)', () async {
     await history([(100, 5)]);
     const benchItem = RoutineExercise(

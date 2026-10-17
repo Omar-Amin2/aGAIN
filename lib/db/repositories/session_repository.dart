@@ -383,22 +383,29 @@ class SessionRepository {
 
   /// The sets of each exercise in [exerciseIds] from the [maxSessions] most
   /// recent finished, non-deleted workouts that include it: "last time"
-  /// for prefill. With [routineId], only workouts of that routine count.
-  /// Each list is newest workout first, and within a workout in the order
-  /// the sets were logged. Exercises with no such history are left out.
+  /// for prefill. With [routineId], only workouts of that routine count;
+  /// without it, none of [skipRoutines]' (a program's deload days,
+  /// `SessionPlanner.load`). Each list is newest workout first, and within
+  /// a workout in the order the sets were logged. Exercises with no such
+  /// history are left out.
   ///
   /// Reads only those workouts' rows of the exercise, through
   /// `idx_set_entries_exercise_logged`, so the cost doesn't grow with the
   /// length of the history.
   Future<Map<String, List<SetEntry>>> recentSetsFor(Set<String> exerciseIds,
-      {int maxSessions = 6, String? routineId}) async {
+      {int maxSessions = 6, String? routineId, Set<String> skipRoutines = const {}}) async {
     final result = <String, List<SetEntry>>{};
     if (maxSessions <= 0) return result;
+    final skip = routineId == null ? [...skipRoutines] : const <String>[];
     for (final exerciseId in exerciseIds) {
       final recent = [
         for (final r in await _db.rawQuery(
-          routineId == null ? recentSessionsSql : recentRoutineSessionsSql,
-          [exerciseId, ?routineId, maxSessions],
+          routineId != null
+              ? recentRoutineSessionsSql
+              : skip.isEmpty
+                  ? recentSessionsSql
+                  : recentSessionsSkippingSql(skip.length),
+          [exerciseId, ?routineId, ...skip, maxSessions],
         ))
           r['id'] as String,
       ];
@@ -430,6 +437,15 @@ class SessionRepository {
       'AND routine_id = ? '
       'ORDER BY date DESC, id LIMIT ?';
 
+  /// [recentSessionsSql] without the workouts of [skipCount] routines.
+  /// Arguments: the exercise id, the routine ids, then the limit.
+  @visibleForTesting
+  static String recentSessionsSkippingSql(int skipCount) => 'SELECT id FROM $sessions '
+      'WHERE finished_at IS NOT NULL AND deleted_at IS NULL '
+      'AND id IN (SELECT session_id FROM $sets WHERE exercise_id = ?) '
+      'AND (routine_id IS NULL OR routine_id NOT IN (${List.filled(skipCount, '?').join(', ')})) '
+      'ORDER BY date DESC, id LIMIT ?';
+
   /// [recentSetsFor]'s read of one exercise's sets in [sessionCount]
   /// workouts. Arguments: the exercise id, then the session ids.
   @visibleForTesting
@@ -439,15 +455,18 @@ class SessionRepository {
 
   /// What personal records are measured against (`PrBaseline.load`): per
   /// exercise in [exerciseIds], its sets of [types] in finished, non-deleted
-  /// workouts, grouped by side, reps and load, each with the date of the
-  /// first such workout and how many sets there were. Years of history come
-  /// back as a few dozen rows per exercise.
-  Future<Map<String, List<SetBest>>> setBestsFor(Set<String> exerciseIds, {required Set<SetType> types}) async {
+  /// workouts (dated [until] or before, when given), grouped by side, reps
+  /// and load, each with the date of the first such workout and how many
+  /// sets there were. Years of history come back as a few dozen rows per
+  /// exercise.
+  Future<Map<String, List<SetBest>>> setBestsFor(Set<String> exerciseIds,
+      {required Set<SetType> types, DateTime? until}) async {
     final result = <String, List<SetBest>>{};
     if (types.isEmpty) return result;
     final names = [for (final t in types) t.dbName];
     for (final exerciseId in exerciseIds) {
-      final rows = await _db.rawQuery(setBestsSql(names.length), [exerciseId, ...names]);
+      final rows = await _db.rawQuery(setBestsSql(names.length, until: until != null),
+          [exerciseId, ...names, ?until?.millisecondsSinceEpoch]);
       if (rows.isEmpty) continue;
       result[exerciseId] = [
         for (final r in rows)
@@ -466,14 +485,15 @@ class SessionRepository {
   }
 
   /// [setBestsFor]'s read of one exercise. Arguments: the exercise id, then
-  /// [typeCount] set type names.
+  /// [typeCount] set type names, then with [until] the latest date.
   @visibleForTesting
-  static String setBestsSql(int typeCount) =>
+  static String setBestsSql(int typeCount, {bool until = false}) =>
       'SELECT s.side, s.actual_reps, s.actual_weight, MIN(w.date) AS first_done, COUNT(*) AS n, '
       'MAX(s.duration_seconds) AS max_seconds, MAX(s.distance_m) AS max_m '
       'FROM $sets s JOIN $sessions w ON w.id = s.session_id '
       'WHERE s.exercise_id = ? AND w.finished_at IS NOT NULL AND w.deleted_at IS NULL '
       'AND s.set_type IN (${List.filled(typeCount, '?').join(', ')}) '
+      '${until ? 'AND w.date <= ? ' : ''}'
       'GROUP BY s.side, s.actual_reps, s.actual_weight';
 
   /// How long a workout with nothing logged is kept before

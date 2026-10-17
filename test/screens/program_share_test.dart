@@ -9,6 +9,7 @@ import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 
 import '../support/harness.dart';
 import '../support/routines_tab.dart';
@@ -202,6 +203,52 @@ void main() {
       expect(find.textContaining('Left out, as days of $name'), findsOneWidget);
       await tap(tester, find.text('Share as a message'));
       expect(SharedRoutine.decodeAll(app.sharer.sharedText.last).map((r) => r.name), ['Push']);
+    });
+
+    testWidgets("moved into a program of the lifter's own: its Share is the note, or sends only their own days",
+        (tester) async {
+      final (app, name) = await phul(tester);
+      final days = [for (final d in app.routines.routinesIn(app.routines.programs.single.id)) d.id];
+      final mine = await app.routines.createProgram('Mine', days);
+      await openRoutinesTab(tester);
+      await tap(tester, find.byTooltip('Mine options'));
+      await tap(tester, find.text('Share'));
+      expect(find.textContaining('advanced programs, so its days'), findsOneWidget);
+      await tap(tester, find.text('Share as a message'));
+      expect(app.sharer.sharedText.single, contains('Starter plan › $name'));
+      expect(app.sharer.sharedText.single, isNot(contains(SharedRoutine.textPrefix)));
+      Navigator.of(tester.element(find.text('Share as a message'))).pop();
+      await tester.pumpAndSettle();
+
+      // With a day of the lifter's own after them, that one goes alone, as day 0.
+      await savePushPullLegs(app);
+      await app.routines.updateProgram(mine, [...days, 'push']);
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('Mine options'));
+      await tap(tester, find.text('Share'));
+      expect(find.textContaining('Left out, as days of $name'), findsOneWidget);
+      await tap(tester, find.text('Share as a message'));
+      final back = SharedRoutine.decodeAll(app.sharer.sharedText.last);
+      expect(back.map((r) => (r.name, r.program?.name, r.program?.day)), [('Push', 'Mine', 0)]);
+    });
+
+    testWidgets("a folder of two Pro programs' days names both as left out, and sends nothing", (tester) async {
+      final (app, name) = await phul(tester);
+      final installer = ProgramInstaller(routines: app.routines, findExercise: app.library.find);
+      for (final template in [null, StarterPrograms.gzclp]) {
+        if (template != null) await installer.install(template, WeightUnit.kg);
+        final program = app.routines.activeProgram!;
+        final days = app.routines.routinesIn(program.id);
+        await app.routines.endProgram(program.id);
+        await app.routines.moveToFolder([for (final d in days) d.id], 'Old plans');
+      }
+      final gzclp = app.routines.programs.firstWhere((p) => p.templateId == StarterPrograms.gzclp.id).name;
+      await openRoutinesTab(tester);
+      await tap(tester, find.byTooltip('Old plans options'));
+      await tap(tester, find.text('Share'));
+      expect(find.textContaining('Left out, as days of $name'), findsOneWidget);
+      expect(find.textContaining('Left out, as days of $gzclp'), findsOneWidget);
+      expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Share as a message')).onPressed, isNull);
     });
 
     testWidgets('a copy reads as the day; changed, or made in the builder, it is the lifter\'s own',

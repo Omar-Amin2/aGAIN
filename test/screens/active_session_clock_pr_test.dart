@@ -334,6 +334,62 @@ void main() {
           reason: "Undo would take the whole set back, not the correction");
     });
 
+    testWidgets("in an exercise's first workout, which has no records, a slip is still asked about (F266, F267)",
+        (tester) async {
+      final haptics = recordHaptics(tester);
+      final s = await pumpSession(tester);
+      final squat = s.controller.exercises.single;
+      Finder key(String label) => find.descendant(of: find.byType(SetKeypad), matching: find.text(label));
+      Future<void> logIt() async {
+        await tester.tap(find.byType(LogSetButton));
+        await tester.pump();
+      }
+
+      // 100 × 5 twice, then a doubled 0 corrected into set 2.
+      await logIt();
+      await logIt();
+      expect(find.byType(PrToast), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Set 2 weight'));
+      await tester.pumpAndSettle();
+      for (final k in ['1', '0', '0', '0']) {
+        await tester.tap(key(k).last);
+      }
+      await tester.tap(find.bySemanticsLabel('Hide keypad'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(squat.sets.last.actualWeight, 1000);
+      expect(find.byType(PrMedal), findsNothing, reason: "the squat's first workout");
+      expect(find.text('Typo? Check the weight. Tap the set to fix it.'), findsOneWidget,
+          reason: "today's earlier sets are no best to name");
+      await tester.pumpAndSettle(PrToast.hold + PrToast.slide * 2);
+
+      // Fixed back to 100: nothing to ask.
+      await tester.tap(find.bySemanticsLabel('Set 2 weight'));
+      await tester.pumpAndSettle();
+      for (final k in ['1', '0', '0']) {
+        await tester.tap(key(k).last);
+      }
+      await tester.tap(find.bySemanticsLabel('Hide keypad'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(squat.sets.last.actualWeight, 100);
+      expect(find.byType(PrToast), findsNothing);
+
+      // Logged as 1000: asked, with the dock's Undo.
+      haptics.clear();
+      announced(tester);
+      s.controller.updateDraft(squat, weight: 1000);
+      await tester.pump();
+      await logIt();
+      expect(find.byType(PrMedal), findsNothing);
+      expect(haptics, isNot(contains('HapticFeedbackType.heavyImpact')));
+      expect(haptics, contains('HapticFeedbackType.lightImpact'));
+      expect(find.text('Typo? Check the weight. Undo it if so.'), findsOneWidget);
+      expect(announced(tester), contains('Back Squat. Typo? Check the weight. Undo it if so.'));
+      await tester.pumpAndSettle(PrToast.hold + PrToast.slide * 2);
+      s.rest.skip();
+    });
+
     testWidgets("PREVIOUS's long press reads the best from the records", (tester) async {
       await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (90, 8)]));
       await tester.longPress(find.textContaining('100 × 5').first);

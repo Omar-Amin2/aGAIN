@@ -44,19 +44,25 @@ Future<void> shareRoutine(BuildContext context, Routine routine) {
 /// or as one file each, without the lifter's weights unless they include
 /// them. Each carries the folder's name, so they can be added into a folder
 /// of that name. Days of a Pro program filed there ([proProgramOf]) stay
-/// out, said under the list; a folder of nothing else sends the program's
-/// note, as the program's Share does.
+/// out, said under the list; a folder of one Pro program's days and nothing
+/// else sends the program's note, as the program's Share does.
 Future<void> shareFolder(BuildContext context, String folder) {
   final store = context.read<RoutineStore>();
-  final names = {
-    for (final r in store.routinesInFolder(folder))
-      if (store.itemsFor(r.id).isNotEmpty) r.id: proProgramOf(store, r),
-  };
-  final pro = names.values.firstOrNull;
+  final pro = _onlyProProgram(store, store.routinesInFolder(folder));
   return showGlassSheet<void>(context,
-      builder: (_) => pro != null && names.values.every((n) => n != null)
-          ? _ShareProProgramSheet(name: pro)
-          : _ShareFolderSheet(folder: folder));
+      builder: (_) => pro != null ? _ShareProProgramSheet(name: pro) : _ShareFolderSheet(folder: folder));
+}
+
+/// The Pro program every routine of [routines] with exercises is a day of
+/// ([proProgramOf]), or null: with any of the lifter's own, or days of two
+/// Pro programs, the folder's sheet goes instead, naming each program whose
+/// days stay out.
+String? _onlyProProgram(RoutineStore store, Iterable<Routine> routines) {
+  final programs = {
+    for (final r in routines)
+      if (store.itemsFor(r.id).isNotEmpty) proProgramOf(store, r),
+  };
+  return programs.length == 1 ? programs.single : null;
 }
 
 /// The Pro program [routine] is a day of, by name, or null: its program's
@@ -79,11 +85,17 @@ bool _isProProgram(String templateId) =>
 /// of, so whoever adds them can run it as a program of their own. A Pro
 /// starter program ([EarlyAccess.advancedPrograms], [ProPrograms]) goes as a note naming
 /// it instead: the other person starts it from the app, so Pro's programs
-/// aren't handed over as routines.
-Future<void> shareProgram(BuildContext context, Program program) => showGlassSheet<void>(context,
-    builder: (_) => _isProProgram(program.templateId)
-        ? _ShareProProgramSheet(name: program.name)
-        : _ShareFolderSheet(folder: program.name, program: program));
+/// aren't handed over as routines. So do the lifter's own program's days of
+/// a Pro program ([proProgramOf], moved in from it): they stay out, said
+/// under the list, and a program of one Pro program's days alone is its
+/// note.
+Future<void> shareProgram(BuildContext context, Program program) {
+  final store = context.read<RoutineStore>();
+  final pro = _isProProgram(program.templateId) ? program.name : _onlyProProgram(store, store.routinesIn(program.id));
+  return showGlassSheet<void>(context,
+      builder: (_) =>
+          pro != null ? _ShareProProgramSheet(name: pro) : _ShareFolderSheet(folder: program.name, program: program));
+}
 
 /// "Add a shared routine" (Settings › Data, and the Routines tab's Create ›
 /// Shared routine): paste the message or choose the file, see how its
@@ -276,7 +288,11 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
     final store = context.read<RoutineStore>();
     final library = context.read<LibraryStore>().byId;
     if (widget.program case final program?) {
-      final days = store.routinesIn(program.id);
+      // A Pro program's days stay out ([_proDays]).
+      final days = [
+        for (final r in store.routinesIn(program.id))
+          if (store.itemsFor(r.id).isEmpty || proProgramOf(store, r) == null) r,
+      ];
       final withExercises = [
         for (final r in days)
           if (store.itemsFor(r.id).isNotEmpty) r,
@@ -306,13 +322,16 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
     ];
   }
 
-  /// A folder's days of Pro programs, which stay out ([shareFolder]): their
-  /// names by program.
+  /// A folder's or program's days of Pro programs, which stay out
+  /// ([shareFolder], [shareProgram]): their names by program.
   Map<String, List<String>> _proDays() {
-    if (_isProgram) return const {};
     final store = context.read<RoutineStore>();
     final out = <String, List<String>>{};
-    for (final r in store.routinesInFolder(widget.folder)) {
+    final routines = switch (widget.program) {
+      null => store.routinesInFolder(widget.folder),
+      final p => store.routinesIn(p.id),
+    };
+    for (final r in routines) {
       if (store.itemsFor(r.id).isEmpty) continue;
       if (proProgramOf(store, r) case final program?) (out[program] ??= []).add(r.name);
     }

@@ -1075,8 +1075,9 @@ class _CountingPlans extends SessionRepository {
 
   @override
   Future<Map<String, List<SetEntry>>> recentSetsFor(Set<String> exerciseIds,
-      {int maxSessions = 6, String? routineId}) {
+      {int maxSessions = 6, String? routineId, Set<String> skipRoutines = const {}}) {
     reads++;
-    return super.recentSetsFor(exerciseIds, maxSessions: maxSessions, routineId: routineId);
+    return super.recentSetsFor(exerciseIds,
+        maxSessions: maxSessions, routineId: routineId, skipRoutines: skipRoutines);
   }
 }

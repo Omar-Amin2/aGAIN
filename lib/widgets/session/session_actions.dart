@@ -58,7 +58,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
   if (entry != null) {
     SetKeypad.closeOn(item, (setNumber: entry.setNumber, side: entry.side));
     final plus = PlusSetResult.of(item.target, item.slotFor(entry.setNumber, side: entry.side), entry, item.previous);
-    if (records.isEmpty) {
+    if (records.isEmpty && outcome.recordCheck == null) {
       HapticFeedback.lightImpact();
       if (plus != null) _plusSet(context, item, entry, plus);
     } else {
@@ -80,7 +80,9 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 /// [ActiveSessionController.recordCheck]) is asked about instead (F267): a
 /// light haptic, and the toast and the announcement say how to fix it: the
 /// dock's Undo while it can still take the set back, else the set itself
-/// (always for a [corrected] set, which Undo would take back whole).
+/// (always for a [corrected] set, which Undo would take back whole). In an
+/// exercise's first workout there are no [records] (F266), and a slip is
+/// asked about alone, in the toast's lighter pill.
 ///
 /// [controller] and [toaster] are for a caller above the workout screen's
 /// providers: the screen itself.
@@ -115,7 +117,7 @@ void celebrateRecords(BuildContext context, SessionExercise item, SetEntry entry
   // A single-side set's record names its side, as the toast does.
   final side = entry.side;
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);
-  final record = tr('Personal record, {0}: {1}', [what, spokenRecord(named.first, unit)]);
+  final record = named.isEmpty ? what : tr('Personal record, {0}: {1}', [what, spokenRecord(named.first, unit)]);
   _announce(context, [record, if (plus != null) spokenPlusSet(plus, unit), ?fix].join('. '));
 }
 
@@ -150,6 +152,11 @@ void celebrateCorrection(BuildContext context, SessionExercise item, SetEntry en
   } else if (wasRecord && !isRecord) {
     final name = rowName(item, (setNumber: entry.setNumber, side: entry.side), spoken: true);
     _announce(context, tr('{0}: no longer a personal record', [capitalized(name)]));
+  } else if (!isRecord) {
+    // An exercise's first workout, which has no records (F266): a slip
+    // corrected into it is asked about all the same.
+    final check = c.recordCheck(item, entry.id, fromKg: entry.actualWeight, fromReps: entry.actualReps);
+    if (check != null) celebrateRecords(context, item, entry, const [], check: check, corrected: true);
   }
 }
 

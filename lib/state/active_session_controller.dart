@@ -224,6 +224,13 @@ class SessionExercise {
   /// Every record each logged entry broke, rep maxes included, by entry id.
   final Map<String, List<PrHit>> prHits = {};
 
+  /// In an exercise's first workout, which breaks no records (F266): what
+  /// each entry would have broken against that workout's earlier sets, by
+  /// entry id. Only [ActiveSessionController.recordCheck] reads it, so a
+  /// slip of the keypad there is still asked about before it is the best
+  /// the next workout must beat.
+  final Map<String, List<PrHit>> _firstWorkoutHits = {};
+
   /// Values the lifter set on rows not logged yet. A row keeps them until
   /// it is logged, whichever row is current meanwhile.
   final Map<SetRowKey, RowEdit> _edits = {};
@@ -606,7 +613,8 @@ class LogOutcome {
   List<PrHit> get prHits => records;
 
   /// What the toast asks about [records] instead of cheering them, when they
-  /// look like a slip of the keypad ([ActiveSessionController.recordCheck]).
+  /// look like a slip of the keypad ([ActiveSessionController.recordCheck]);
+  /// in an exercise's first workout, with no [records], about the set.
   final String? recordCheck;
 
   /// The workout was paused, and logging resumed it.
@@ -1879,11 +1887,15 @@ class ActiveSessionController extends ChangeNotifier {
     for (final x in cards) {
       x.prHits.clear();
       x.prEntryIds.clear();
+      x._firstWorkoutHits.clear();
       if (!identical(x, e)) x.revision++;
     }
     final known = cards.where((x) => x.recordsReady).firstOrNull;
     if (known == null) return;
     final book = PrRecords.forWorkout(known.records);
+    // A first workout's book: today's sets on a plain one too, for
+    // [recordCheck] alone (F267 there; [SessionExercise._firstWorkoutHits]).
+    final today = book.isEmpty ? PrRecords() : null;
     DateTime at(SetEntry s) => s.loggedAt ?? _timing.start;
     final cardOf = <String, SessionExercise>{
       for (final x in cards)
@@ -1898,7 +1910,9 @@ class ActiveSessionController extends ChangeNotifier {
     final assisted = exerciseOf(e).tracking == ExerciseTracking.assisted;
     for (final s in ordered) {
       final hits = book.record(s, at(s), assisted: assisted);
+      final would = today?.record(s, at(s), assisted: assisted) ?? const <PrHit>[];
       final x = cardOf[s.id]!;
+      if (would.isNotEmpty && x.recordsReady) x._firstWorkoutHits[s.id] = would;
       if (hits.isEmpty || !x.recordsReady) continue;
       x.prHits[s.id] = hits;
       if (PrService.headline(hits) != null) x.prEntryIds.add(s.id);
@@ -1925,19 +1939,28 @@ class ActiveSessionController extends ChangeNotifier {
   /// - a weight or reps that is a keypad slip ([TrainingLimits.isKeypadSlip])
   ///   of what was typed over ([fromKg], [fromReps]: the row as planned, or
   ///   the set before a correction), of last time's set, or of the best.
+  ///
+  /// An exercise's first workout breaks no records (F266), yet its sets are
+  /// the bests the next workout must beat: there a set is measured against
+  /// the workout's earlier sets ([SessionExercise._firstWorkoutHits]), and
+  /// asked about with no best named ("Typo? Check the weight.").
   String? recordCheck(SessionExercise e, String entryId, {double? fromKg, int? fromReps}) {
     final records = recordsOf(e, entryId);
     final entry = e.sets.where((s) => s.id == entryId).firstOrNull;
-    if (records.isEmpty || entry == null) return null;
+    final today = records.isEmpty ? e._firstWorkoutHits[entryId] : null;
+    if ((records.isEmpty && PrService.headline(today ?? const []) == null) || entry == null) return null;
+    final first = today != null;
     final ex = exerciseOf(e);
     final unit = unitFor(ex);
     final step = TrainingLimits.stepFor(ex, WeightUnit.kg) ?? TrainingLimits.fineStep(WeightUnit.kg);
-    PrHit? hit(PrKind kind) => e.prHits[entryId]?.where((h) => h.kind == kind).firstOrNull;
+    PrHit? hit(PrKind kind) => (today ?? e.prHits[entryId])?.where((h) => h.kind == kind).firstOrNull;
     bool far(PrHit? h) => h != null && h.value >= 2 * h.previous && h.value - h.previous >= math.min(20, 4 * step);
     final weight = hit(PrKind.weight), e1rm = hit(PrKind.e1rm), reps = hit(PrKind.reps);
+    if (first && (far(weight) || far(e1rm))) return tr('Typo? Check the weight.');
     if (far(weight)) return tr('Typo? Your best was {0}.', [unit.format(weight!.previous)]);
     if (far(e1rm)) return tr('Typo? Your best e1RM was {0}.', [unit.format(e1rm!.previous)]);
     if (reps != null && reps.value >= 2 * reps.previous + 5) {
+      if (first) return tr('Typo? Check the reps.');
       final best = reps.previous.round();
       return tr('Typo? Your best was {0}.', [plural(best, 'rep')]);
     }
@@ -3490,8 +3513,8 @@ class ActiveSessionController extends ChangeNotifier {
     _rateTargetId = entry.id;
     _recomputePrs(e);
     final records = recordsOf(e, entry.id);
-    final check =
-        records.isEmpty ? null : recordCheck(e, entry.id, fromKg: typedOver?.weightKg, fromReps: typedOver?.reps);
+    // With no records too: an exercise's first workout's set is asked about.
+    final check = recordCheck(e, entry.id, fromKg: typedOver?.weightKg, fromReps: typedOver?.reps);
     final edit = e._edits.remove(row);
     _inFlight.add(e);
     _advanceFrom(e, row, ex);

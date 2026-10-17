@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
@@ -26,6 +27,7 @@ import '../state/settings_controller.dart';
 import '../state/training_defaults.dart';
 import '../state/training_profile.dart';
 import '../state/workout_hooks.dart';
+import '../utils/date_grouping.dart' show movedSessionStart;
 import '../utils/units.dart';
 import '../widgets/common.dart';
 import '../widgets/workout_bar.dart';
@@ -188,14 +190,21 @@ Future<_Opened?> _start(
   final freeExercises = [for (final c in cards) c.exerciseId];
 
   final lookup = _previousLookup(repo, routine?.id);
-  final lookupRecords = _recordsLookup(repo);
+  final now = clock.now();
+  // A past workout is dated at this time of day on its day when it is saved.
+  final lookupRecords = _recordsLookup(repo,
+      until: loggedFor == null
+          ? null
+          : DateTime(loggedFor.year, loggedFor.month, loggedFor.day, now.hour, now.minute, now.second, now.millisecond));
   final ids = {for (final i in items) i.exerciseId, ...freeExercises};
   final previous = _orNothing(repeat == null ? lookup(ids) : _repeating(repo, repeated));
   final records = _noRecords(lookupRecords(ids));
   // Progression's one history read, beside last time's and the records.
   final progression = training.progressionSettings(settings.unit);
-  final plans =
-      loggedFor != null ? Future.value(const <String, ExercisePlan>{}) : _plans(repo, items, library, progression);
+  final deloadDays = SessionPlanner.deloadDaysIn(routines);
+  final plans = loggedFor != null
+      ? Future.value(const <String, ExercisePlan>{})
+      : _plans(repo, items, library, progression, deloadDays);
 
   // Rest alerts are asked for by the workout's own card, before its first
   // set (`RestPermissionCard`), never here: no prompt stands between Start
@@ -223,7 +232,7 @@ Future<_Opened?> _start(
       prefillFrom: settings.prefillFrom,
       freshDraft: _freshDraft(training),
       plans: await plans,
-      lookupPlans: loggedFor != null ? null : _planLookup(repo, library, progression),
+      lookupPlans: loggedFor != null ? null : _planLookup(repo, library, progression, deloadDays),
       progression: progression,
       layouts: settings.sessionLayouts,
       rests: settings.rest,
@@ -259,17 +268,19 @@ Future<PreviousPerformance> _repeating(SessionRepository repo, List<SetEntry> se
 }
 
 /// The progression plans of [items] (`SessionPlanner.load`): one read of
-/// their exercises' last workouts. A workout still starts when it fails,
-/// with no suggestions.
+/// their exercises' last workouts, [deloadDays]' left out for the other
+/// days. A workout still starts when it fails, with no suggestions.
 Future<Map<String, ExercisePlan>> _plans(
   SessionRepository repo,
   List<RoutineExercise> items,
   LibraryStore library,
   ProgressionSettings settings,
+  Set<String> deloadDays,
 ) async {
   if (items.isEmpty) return const {};
   try {
-    return await SessionPlanner.load(repo, items: items, library: library.byId, settings: settings);
+    return await SessionPlanner.load(repo,
+        items: items, library: library.byId, settings: settings, deloadDays: deloadDays);
   } catch (e) {
     debugPrint('Couldn\'t work out the suggestions: $e');
     return const {};
@@ -279,8 +290,10 @@ Future<Map<String, ExercisePlan>> _plans(
 /// The plans of exercises switched in for a routine item mid-workout
 /// ("Replace exercise"): the same read and settings as the workout's own,
 /// with the library as it is then (an exercise made in the picker too).
-PlanLookup _planLookup(SessionRepository repo, LibraryStore library, ProgressionSettings settings) =>
-    (items) => SessionPlanner.load(repo, items: items, library: library.byId, settings: settings);
+PlanLookup _planLookup(
+        SessionRepository repo, LibraryStore library, ProgressionSettings settings, Set<String> deloadDays) =>
+    (items) =>
+        SessionPlanner.load(repo, items: items, library: library.byId, settings: settings, deloadDays: deloadDays);
 
 /// A workout still starts when history can't be read; it just isn't
 /// pre-filled from last time.
@@ -291,9 +304,12 @@ Future<PreviousPerformance> _orNothing(Future<PreviousPerformance> reading) =>
     });
 
 /// Personal records to measure the workout's sets against, read from the
-/// database (finished workouts only).
-PrLookup _recordsLookup(SessionRepository repo) =>
-    (ids) => PrBaseline.load(repo, exerciseIds: ids);
+/// database (finished workouts only). A past workout's are those of the
+/// workouts dated [until] (when it will be dated) or before, as its
+/// summary, History and Trends measure it: one that becomes an exercise's
+/// earliest is its baseline in the workout too (F266).
+PrLookup _recordsLookup(SessionRepository repo, {DateTime? until}) =>
+    (ids) => PrBaseline.load(repo, exerciseIds: ids, until: until);
 
 /// A workout still starts when records can't be read; its sets just can't
 /// set a PR.
@@ -355,7 +371,9 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   // As its tables were left: order, rows, rest, exercises added.
   final layout = settings.sessionLayouts.load(session.id);
   final lookup = _previousLookup(repo, routine?.id);
-  final lookupRecords = _recordsLookup(repo);
+  final day = layout?.loggedFor;
+  final lookupRecords =
+      _recordsLookup(repo, until: day == null ? null : movedSessionStart(session, day, now: clock.now()));
   final ids = {
     for (final i in items) i.exerciseId,
     for (final s in sets) s.exerciseId,
@@ -367,7 +385,8 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   // The suggestions it started with (finished workouts only), for every
   // routine exercise: one with sets still has sets to do that follow it.
   final progression = training.progressionSettings(settings.unit);
-  final plans = _plans(repo, items, library, progression);
+  final deloadDays = SessionPlanner.deloadDaysIn(routines);
+  final plans = _plans(repo, items, library, progression, deloadDays);
   // The clock as stored now: History's copy is from when it last loaded,
   // before any pause or touch since.
   final stored = repo.getSession(session.id).then<WorkoutSession?>(
@@ -395,7 +414,7 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
     prefillFrom: settings.prefillFrom,
     freshDraft: _freshDraft(training),
     plans: await plans,
-    lookupPlans: _planLookup(repo, library, progression),
+    lookupPlans: _planLookup(repo, library, progression, deloadDays),
     progression: progression,
     layout: layout,
     layouts: settings.sessionLayouts,
