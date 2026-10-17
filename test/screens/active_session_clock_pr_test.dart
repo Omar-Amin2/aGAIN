@@ -111,6 +111,7 @@ void main() {
       expect(find.text('New best e1RM · 122.5 kg'), findsOneWidget);
       expect(find.text('Heaviest weight · 105 kg'), findsOneWidget);
       expect(find.text('was 100 kg'), findsOneWidget);
+      expect(find.text('See all sets'), findsNothing, reason: "the summary's: here the sets are in view");
       await tester.tap(find.text('Change set type'));
       await tester.pumpAndSettle();
       expect(find.text('Warm-up'), findsWidgets, reason: 'the set type sheet');

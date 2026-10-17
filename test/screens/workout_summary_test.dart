@@ -11,6 +11,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/routine_change_set.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/session/pr_chip.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
@@ -232,6 +233,26 @@ void main() {
       expect(find.text('Same as last time'), findsOneWidget);
       expect(find.text('Personal record'), findsNothing, reason: '100 kg × 5 is no record');
       expect(app.history.setsFor('today').map((s) => s.actualWeight), [100, 100, 100]);
+    });
+
+    testWidgets("a record's sheet offers See all sets too, where the typo is fixed", (tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(testRoutine, testRoutineItems);
+      await finished(app, 'last', [for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5)], daysAgo: 7);
+      await finished(app, 'today', [('seed-back-squat', 1000, 5)]);
+      await openSummary(tester, 'today');
+      final record = find.byType(PrMedal);
+      await tester.scrollUntilVisible(record, 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(record);
+      await tester.pumpAndSettle();
+      expect(find.text('was 100 kg'), findsOneWidget, reason: 'what it beat (F261)');
+      final seeAll = find.descendant(of: find.byType(GlassButton), matching: find.text('See all sets')).last;
+      expect(tester.getSize(find.ancestor(of: seeAll, matching: find.byType(GlassButton))).height,
+          greaterThanOrEqualTo(48));
+      await tester.tap(seeAll);
+      await tester.pumpAndSettle();
+      expect(find.text('was 100 kg'), findsNothing, reason: 'the record sheet closed');
+      expect(find.bySemanticsLabel(RegExp(r'^Set 1, personal record')), findsOneWidget, reason: "the workout's sets");
     });
 
     testWidgets("deleting the workout's only set from there goes Home, with Undo", (tester) async {

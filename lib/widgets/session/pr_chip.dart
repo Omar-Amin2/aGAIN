@@ -31,6 +31,8 @@ class PrMedal extends StatelessWidget {
 /// the summary's record open it, so the toast's "+2 more" and the old
 /// bests are there after its 3 seconds. [onSetType], while the set type
 /// picker is on, is the SET cell's own sheet, which the medal stands on.
+/// [onSeeAllSets] is the summary's "See all sets" (F52), so a record that
+/// is a typo is fixed from where the eye lands.
 Future<void> showPrSheet(
   BuildContext context, {
   required String exerciseName,
@@ -39,6 +41,7 @@ Future<void> showPrSheet(
   required bool estimates,
   String? setName,
   VoidCallback? onSetType,
+  VoidCallback? onSeeAllSets,
 }) {
   final named = PrService.toName(hits, estimates: estimates);
   return showGlassSheet<void>(
@@ -88,6 +91,18 @@ Future<void> showPrSheet(
                 onPressed: () {
                   Navigator.pop(ctx);
                   onSetType();
+                },
+              ),
+            ],
+            if (onSeeAllSets != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              GlassButton(
+                label: tr('See all sets'),
+                icon: Icons.format_list_bulleted_rounded,
+                expand: true,
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  onSeeAllSets();
                 },
               ),
             ],

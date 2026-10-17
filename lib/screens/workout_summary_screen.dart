@@ -620,6 +620,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                         records: summary.records,
                         goals: _oneRepMaxGoals(summary),
                         onNextTarget: _nextTarget,
+                        onSeeAllSets: () => _showSets(summary.session),
                       ),
                     ],
                     // Earned, as the records are: not a nudge, so the summary
@@ -1035,15 +1036,16 @@ class _Stat extends StatelessWidget {
 
 /// One personal record per exercise, each with Hevy's medal. A tap shows
 /// every record it broke and what each beat (F261); a record that is a
-/// typo is fixed from "See all sets" above.
+/// typo is fixed from "See all sets" above, or in that sheet ([onSeeAllSets]).
 /// A record that reached a 1RM goal ([goals], by exercise) says so, with
 /// "Set next target" (F96).
 class _Records extends StatelessWidget {
-  const _Records({required this.records, this.goals = const {}, this.onNextTarget});
+  const _Records({required this.records, this.goals = const {}, this.onNextTarget, this.onSeeAllSets});
 
   final List<ExerciseRecord> records;
   final Map<String, Goal> goals;
   final ValueChanged<Goal>? onNextTarget;
+  final VoidCallback? onSeeAllSets;
 
   @override
   Widget build(BuildContext context) {
@@ -1119,6 +1121,7 @@ class _Records extends StatelessWidget {
         hits: r.hits.isEmpty ? [r.hit] : r.hits,
         unit: unit,
         estimates: estimates,
+        onSeeAllSets: onSeeAllSets,
       );
 }
 
