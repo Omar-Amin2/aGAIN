@@ -949,7 +949,8 @@ class _SetRow extends StatelessWidget {
             width: labelWidth,
             child: record
                 ? Semantics(
-                    label: tr('{0}, personal record', [label]),
+                    // A pair's second side has no number to name (F247).
+                    label: label.isEmpty ? tr('Personal record') : tr('{0}, personal record', [label]),
                     child: const Align(alignment: AlignmentDirectional.centerStart, child: PrMedal(size: 18)),
                   )
                 : Text(label, maxLines: 1, softWrap: false, style: _labelStyle.copyWith(color: p.textTertiary)),

@@ -27,8 +27,12 @@ import '../l10n/l10n.dart';
 class RoutineShareException implements Exception {
   const RoutineShareException(this.message, {this.tooNew = false, this.noRoutine = false});
 
-  /// For the lifter, in English: the key of its Arabic (`tr(message)`).
+  /// For the lifter, in English: the key of its Arabic. Shown as [text]:
+  /// a `{0}` in it is the app's name.
   final String message;
+
+  /// [message] in the app's language, with the app's name in its `{0}`.
+  String get text => tr(message, [AppInfo.name]);
 
   /// Made by a newer version of the app.
   final bool tooNew;
@@ -535,7 +539,7 @@ class SharedRoutine {
     if (v is! int || v < 1) throw const RoutineShareException('This shared routine is damaged.');
     if (v > version) {
       throw const RoutineShareException(
-          'This routine was shared from a newer version of ${AppInfo.name}. Update the app, '
+          'This routine was shared from a newer version of {0}. Update the app, '
           'then add it.',
           tooNew: true);
     }
@@ -615,7 +619,7 @@ class SharedRoutine {
     // reps would plan a 45 s plank as 1 rep.
     if (r == 0 && !TimedSets.enabled) {
       throw const RoutineShareException(
-          'This routine has timed or distance targets, which this version of ${AppInfo.name} '
+          'This routine has timed or distance targets, which this version of {0} '
           "can't plan yet. Update the app, then add it.",
           tooNew: true);
     }

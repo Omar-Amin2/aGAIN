@@ -120,7 +120,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
-    final records = find.ancestor(of: find.text('Back Squat'), matching: find.byType(Row)).first;
+    // The record's row, the one tapped: the lift picker above it reads
+    // "Back Squat" too, and every tab's body sits in a Row (F281).
+    final records = find.ancestor(of: find.text('Back Squat'), matching: find.byType(InkWell)).first;
     final thumb = find.descendant(of: records, matching: find.byType(ExerciseThumb));
     expect(thumb, findsOneWidget);
     expect(_frameOf(tester, thumb), 'assets/demos/Barbell_Squat_0.webp');

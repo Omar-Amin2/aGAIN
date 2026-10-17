@@ -572,7 +572,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         for (final shared in SharedRoutine.decodeAll(input)) RoutineShareImport.plan(shared, library),
       ];
     } on RoutineShareException catch (e) {
-      _error = tr(e.message);
+      _error = e.text;
     }
   }
 

@@ -192,7 +192,14 @@ void main() {
     await openDetail(tester, app.history.sessions.single);
     expect(find.text('W'), findsOneWidget);
     expect(find.text('Set 1'), findsOneWidget, reason: 'the first working set, as the table numbers it');
-    expect(find.text('Set 2'), findsOneWidget);
+    // Set 2's sides broke their records (the most reps): the medal in its
+    // number's place (F53), as in the workout's table.
+    Finder medal(String label) => find.byElementPredicate((e) =>
+        e.widget is Semantics &&
+        (e.widget as Semantics).properties.label == label &&
+        e.findAncestorWidgetOfExactType<SessionTile>() == null);
+    expect(medal('Set 2, personal record'), findsOneWidget);
+    expect(medal('Personal record'), findsOneWidget, reason: 'its second side, no number');
     expect(find.text('Set 3'), findsNothing);
     final rights = find.text('Right'), lefts = find.text('Left');
     expect(tester.getTopLeft(rights.at(1)).dy, lessThan(tester.getTopLeft(lefts.at(1)).dy),

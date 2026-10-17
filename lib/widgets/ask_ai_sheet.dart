@@ -78,7 +78,7 @@ class _AskAiSheetState extends State<_AskAiSheet> {
       setState(() => _error = e.noRoutine
           ? tr('That\'s not the plan yet. Answer the AI\'s questions there. When it writes your routines in a code box, copy that whole answer.')
           : e.tooNew
-              ? tr(e.message)
+              ? e.text
               : tr('The AI\'s plan has a mistake the app can\'t read. Ask it to write the code again, as the prompt shows.'));
       return;
     }
