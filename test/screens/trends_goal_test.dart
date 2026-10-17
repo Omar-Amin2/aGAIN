@@ -5,6 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/repositories/goal_repository.dart';
 import 'package:workout_tracker/models/goal.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/state/goal_store.dart';
 import 'package:workout_tracker/utils/validators.dart';
 
@@ -242,6 +244,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Choose an exercise'), findsOneWidget);
     expect(app.goals.goals, isEmpty);
+  });
+
+  testWidgets("a reached 1RM goal offers its next target in view, rounded and saved in place (F96)", (tester) async {
+    final app = await pumpApp(tester);
+    await app.sessions.insertSession(WorkoutSession(id: 'w', date: DateTime.now(), durationSeconds: 60));
+    await app.sessions.insertSet(const SetEntry(
+        id: 'w-1', sessionId: 'w', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1));
+    await app.sessions.finishSession('w', 60, DateTime.now());
+    await app.history.load();
+    await app.goals.add(type: GoalType.targetOneRepMax, targetValue: 110, exerciseId: 'seed-back-squat');
+    await _openGoals(tester);
+
+    // 100 × 5 is 116.7 kg est.: 2.5% above it, on the 2.5 kg step.
+    await tester.tap(find.text('Reached · Set next target'));
+    await tester.pumpAndSettle();
+    expect(find.text('Next target'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '120'), findsOneWidget);
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    final goal = app.goals.goals.single;
+    expect((goal.type, goal.targetValue), (GoalType.targetOneRepMax, 120));
+    expect(find.text('Reached · Set next target'), findsNothing, reason: 'not reached yet');
   });
 
   testWidgets('a goal\'s menu edits it in place, and deletes it with Undo', (tester) async {

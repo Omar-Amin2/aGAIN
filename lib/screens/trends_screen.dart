@@ -1692,6 +1692,21 @@ class _GoalCard extends StatelessWidget {
               ),
             ),
           ),
+          // A reached 1RM stays reached: its next step in view, not in ⋯
+          // (F96). A weekly goal starts again each week.
+          if (isOneRm && prog.achieved)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AdaptiveTextButton(
+                label: tr('Reached · Set next target'),
+                semanticsLabel: tr('Reached. Set the next target for {0}', [title]),
+                onPressed: () => showGoalForm(
+                  context,
+                  goal: goal,
+                  suggestedTarget: StatsService.nextOneRepMaxTarget(goal.targetValue, prog.current, unit),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1704,14 +1719,18 @@ class _GoalCard extends StatelessWidget {
 final _goalDrafts = Expando<({GoalType type, String? exerciseId, String value, double perWeek})>('goal drafts');
 
 /// Opens the goal sheet: a new goal, or [goal] to edit.
-Future<void> showGoalForm(BuildContext context, {Goal? goal}) =>
-    showGlassSheet<void>(context, builder: (_) => _GoalForm(goal: goal));
+/// A reached 1RM goal's "Set next target" (F96) passes [suggestedTarget]
+/// (kg, `StatsService.nextOneRepMaxTarget`): the field starts on it, under
+/// "Next target", still to change.
+Future<void> showGoalForm(BuildContext context, {Goal? goal, double? suggestedTarget}) =>
+    showGlassSheet<void>(context, builder: (_) => _GoalForm(goal: goal, suggestedTarget: suggestedTarget));
 
 class _GoalForm extends StatefulWidget {
-  const _GoalForm({this.goal});
+  const _GoalForm({this.goal, this.suggestedTarget});
 
   /// The goal being edited; null for a new one.
   final Goal? goal;
+  final double? suggestedTarget;
 
   @override
   State<_GoalForm> createState() => _GoalFormState();
@@ -1765,7 +1784,7 @@ class _GoalFormState extends State<_GoalForm> {
       _value.text = _draft.value;
     } else if (goal != null && goal.type == GoalType.targetOneRepMax) {
       final unit = context.read<SettingsController>().unit;
-      _value.text = formatNumber(unit.fromKg(goal.targetValue));
+      _value.text = formatNumber(unit.fromKg(widget.suggestedTarget ?? goal.targetValue));
     }
     _opened = _fields;
   }
@@ -1912,7 +1931,12 @@ class _GoalFormState extends State<_GoalForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.goal == null ? tr('New goal') : tr('Edit goal'),
+            Text(
+                widget.goal == null
+                    ? tr('New goal')
+                    : widget.suggestedTarget != null
+                        ? tr('Next target')
+                        : tr('Edit goal'),
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppSpacing.lg),
             GlassSegmented<GoalType>(

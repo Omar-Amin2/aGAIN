@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -24,10 +25,10 @@ void main() {
   final start = FakeClock.defaultStart;
 
   /// A finished workout [id] of [sets] `(exercise, kg, reps)`, [daysAgo]
-  /// days before the default start.
+  /// days before the default start, or at [at].
   Future<WorkoutSession> finished(AppHarness app, String id, List<(String, double, int)> sets,
-      {String? routineId = 'routine-legs', int daysAgo = 0}) async {
-    final date = start.subtract(Duration(days: daysAgo));
+      {String? routineId = 'routine-legs', int daysAgo = 0, DateTime? at}) async {
+    final date = at ?? start.subtract(Duration(days: daysAgo));
     final session = WorkoutSession(
       id: id,
       date: date,
@@ -123,6 +124,75 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'nothing to ask');
+  });
+
+  group('a goal met says so (F96)', () {
+    final now = DateTime.now();
+    const squat = [('seed-back-squat', 100.0, 5)];
+
+    testWidgets("the weekly goal's 4th workout of 4 says so; the 5th doesn't", (tester) async {
+      final app = await pumpApp(tester);
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 4);
+      for (var i = 1; i <= 4; i++) {
+        await finished(app, 'w$i', squat, routineId: null, at: now.subtract(Duration(seconds: 6 - i)));
+      }
+      await openSummary(tester, 'w4');
+      expect(find.text('Weekly goal met: 4 of 4 workouts'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await finished(app, 'w5', squat, routineId: null, at: now.subtract(const Duration(seconds: 1)));
+      await openSummary(tester, 'w5');
+      expect(find.textContaining('goal met'), findsNothing, reason: 'met already');
+    });
+
+    testWidgets('a past week\'s workout says which week it met', (tester) async {
+      final app = await pumpApp(tester);
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 2);
+      final then = now.subtract(const Duration(days: 14));
+      await finished(app, 'p1', squat, routineId: null, at: then);
+      await finished(app, 'p2', squat, routineId: null, at: then.add(const Duration(seconds: 1)));
+      await openSummary(tester, 'p2');
+      expect(find.textContaining('Goal met for the week of '), findsOneWidget);
+    });
+
+    testWidgets('a 1RM goal reached shows on its record, with Set next target; past it, nothing', (tester) async {
+      final app = await pumpApp(tester);
+      await finished(app, 'old', [('seed-back-squat', 100, 1)],
+          routineId: null, at: now.subtract(const Duration(days: 7)));
+      await app.goals.add(type: GoalType.targetOneRepMax, targetValue: 110, exerciseId: 'seed-back-squat');
+      await finished(app, 'today', squat, routineId: null, at: now.subtract(const Duration(hours: 1)));
+      await openSummary(tester, 'today');
+      expect(find.text('Goal reached: 110 kg est. 1RM'), findsOneWidget);
+      await tester.tap(find.text('Set next target'));
+      await tester.pumpAndSettle();
+      expect(find.text('Next target'), findsOneWidget);
+      // The best is 100 × 5 (116.7 kg est.): 2.5% above, on the 2.5 kg step.
+      expect(find.widgetWithText(TextFormField, '120'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      await finished(app, 'later', [('seed-back-squat', 105, 5)], routineId: null, at: now);
+      await openSummary(tester, 'later');
+      expect(find.textContaining('Goal reached'), findsNothing, reason: 'reached before');
+    });
+
+    testWidgets('fits a 360 dp phone at 200% text with a goal line', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester, size: const Size(360, 640));
+      await finished(app, 'old', [('seed-back-squat', 100, 1)],
+          routineId: null, at: now.subtract(const Duration(days: 7)));
+      await app.goals.add(type: GoalType.targetOneRepMax, targetValue: 110, exerciseId: 'seed-back-squat');
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 1);
+      await finished(app, 'today', squat, routineId: null, at: now);
+      await openSummary(tester, 'today');
+      await tester.scrollUntilVisible(find.text('Set next target'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.scrollUntilVisible(find.textContaining('Weekly goal met'), 200,
+          scrollable: find.byType(Scrollable).last);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('See all sets (F52)', () {

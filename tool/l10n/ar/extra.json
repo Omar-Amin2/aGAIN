@@ -857,5 +857,12 @@
   "from the exercise library": "من مكتبة التمارين",
   "Which workout was it?": "أيّ تمرين كان؟",
   "Earlier today": "في وقت سابق اليوم",
-  "{0} · earlier today": "{0} · في وقت سابق اليوم"
+  "{0} · earlier today": "{0} · في وقت سابق اليوم",
+  "Next target": "الهدف التالي",
+  "Reached · Set next target": "تحقق · حدّد الهدف التالي",
+  "Reached. Set the next target for {0}": "تحقق. حدّد الهدف التالي لـ {0}",
+  "Goal reached: {0} est. 1RM": "تحقق الهدف: {0} أقصى تكرار تقديري",
+  "Set next target": "حدّد الهدف التالي",
+  "Weekly goal met: {0} of {1}": "تحقق الهدف الأسبوعي: {0} من {1}",
+  "Goal met for the week of {0}": "تحقق الهدف لأسبوع {0}"
 }

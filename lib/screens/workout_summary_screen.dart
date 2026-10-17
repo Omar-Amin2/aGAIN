@@ -12,6 +12,7 @@ import '../data/summary_bands.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/experience_level.dart';
 import '../models/feature.dart';
+import '../models/goal.dart';
 import '../models/rest_plan.dart';
 import '../models/routine.dart';
 import '../models/exercise_tracking.dart';
@@ -24,7 +25,9 @@ import '../services/nudge_queue.dart';
 import '../services/progression_service.dart';
 import '../services/routine_change_set.dart';
 import '../services/session_planner.dart';
+import '../services/stats_service.dart';
 import '../services/workout_summary.dart';
+import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
@@ -33,6 +36,7 @@ import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
@@ -46,6 +50,7 @@ import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
 import '../widgets/workout_notes.dart';
 import '../l10n/l10n.dart';
+import 'trends_screen.dart' show showGoalForm;
 
 /// The workout summary (roadmap P3 item 7, Lab 2's result screen): it takes
 /// the finished workout's place, so Back and Done both go Home.
@@ -100,6 +105,10 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   SessionPlan? _plan;
   List<SetEntry> _builtFrom = const [];
   HistoryStore? _history;
+
+  /// The goals this workout met (F96): a weekly one's line, a 1RM one's on
+  /// its exercise's record. Worked out once, as the rest is.
+  List<Goal> _goalsMet = const [];
 
   /// The routine has a finished workout dated after this one (a past
   /// workout logged after a later one, F58): its change set would rewrite
@@ -174,6 +183,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     _plan = plan is SessionPlan ? plan : null;
     _items = [...items];
     _summary = _summaryOf(session, sets);
+    _goalsMet = StatsService.goalsMetBy(
+      goals: context.read<GoalStore?>()?.goals ?? const [],
+      session: session,
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
+      firstWeekday: context.read<SettingsController>().weekStart,
+    );
     _builtFrom = sets;
     _history = history..addListener(_onHistory);
     final training = context.read<TrainingProfile>();
@@ -475,8 +491,33 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     if (on && mounted) await _loadNextTime(applyTargets: _autoTargets);
   }
 
+  /// A reached 1RM goal's "Set next target": its sheet, on the next round
+  /// step above it ([StatsService.nextOneRepMaxTarget]).
+  void _nextTarget(Goal reached) {
+    final history = context.read<HistoryStore>();
+    final unit = context.read<SettingsController>().unit;
+    final goal = context.read<GoalStore>().goals.where((g) => g.id == reached.id).firstOrNull ?? reached;
+    final best = StatsService.goalProgress(
+      goal: goal,
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
+      now: clock.now(),
+    ).current;
+    unawaited(showGoalForm(context,
+        goal: goal, suggestedTarget: StatsService.nextOneRepMaxTarget(goal.targetValue, best, unit)));
+  }
+
   /// "See all sets": the workout's sheet, its sets to correct.
   void _showSets(WorkoutSession session) => unawaited(showSessionDetail(context, session, fromSummary: true));
+
+  /// The 1RM goals met, by the exercise whose record row says so.
+  Map<String, Goal> _oneRepMaxGoals(WorkoutSummary summary) {
+    final recorded = {for (final r in summary.records) r.exerciseId};
+    return {
+      for (final g in _goalsMet)
+        if (g.type == GoalType.targetOneRepMax && recorded.contains(g.targetExerciseId)) g.targetExerciseId!: g,
+    };
+  }
 
   /// Lab 2's restart: back to Home, with everything above it closed.
   void _done() => Navigator.of(context).popUntil(ModalRoute.withName('/'));
@@ -568,7 +609,19 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     _SummaryNotes(sessionId: summary.session.id),
                     if (summary.records.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.xl),
-                      _Records(records: summary.records, onOpen: () => _showSets(summary.session)),
+                      _Records(
+                        records: summary.records,
+                        onOpen: () => _showSets(summary.session),
+                        goals: _oneRepMaxGoals(summary),
+                        onNextTarget: _nextTarget,
+                      ),
+                    ],
+                    // Earned, as the records are: not a nudge, so the summary
+                    // keeps its one (roadmap P3 item 10).
+                    if (_goalsMet.where((g) => !_oneRepMaxGoals(summary).containsValue(g)).toList()
+                        case final goals when goals.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _GoalsMet(goals: goals, session: summary.session, onNextTarget: _nextTarget),
                     ],
                     if (_nextTime case final entries? when entries.isNotEmpty)
                       NextTimeList(
@@ -971,11 +1024,15 @@ class _Stat extends StatelessWidget {
 
 /// One personal record per exercise, each with Hevy's medal. A tap opens
 /// the workout's sets ([onOpen]), where a record that is a typo is fixed.
+/// A record that reached a 1RM goal ([goals], by exercise) says so, with
+/// "Set next target" (F96).
 class _Records extends StatelessWidget {
-  const _Records({required this.records, this.onOpen});
+  const _Records({required this.records, this.onOpen, this.goals = const {}, this.onNextTarget});
 
   final List<ExerciseRecord> records;
   final VoidCallback? onOpen;
+  final Map<String, Goal> goals;
+  final ValueChanged<Goal>? onNextTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -1026,6 +1083,132 @@ class _Records extends StatelessWidget {
               ),
             ),
           ),
+          if (goals[r.exerciseId] case final goal?) ...[
+            const SizedBox(height: AppSpacing.xs),
+            _GoalReached(goal: goal, onNextTarget: onNextTarget),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+/// A 1RM goal this workout reached (F96): "Goal reached: 140 kg est. 1RM"
+/// and its next step, "Set next target", under the words at large text (an
+/// iOS button doesn't shrink at 200%).
+class _GoalReached extends StatelessWidget {
+  const _GoalReached({required this.goal, this.onNextTarget, this.name});
+
+  final Goal goal;
+  final ValueChanged<Goal>? onNextTarget;
+
+  /// The exercise, when no record row above names it.
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final reached = tr('Goal reached: {0} est. 1RM', [unit.format(goal.targetValue)]);
+    final words = Row(
+      children: [
+        Icon(Icons.verified_rounded, size: 20, color: p.success),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            name == null ? reached : tr('{0}: {1}', [name!, reached]),
+            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+    final button = onNextTarget == null
+        ? null
+        : AdaptiveTextButton(label: tr('Set next target'), onPressed: () => onNextTarget!(goal));
+    return GlassPanel(
+      radius: AppRadii.md,
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.md, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
+      child: button == null
+          ? words
+          : isLargeText(context)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [words, Align(alignment: AlignmentDirectional.centerEnd, child: button)],
+                )
+              : Row(children: [Expanded(child: words), button]),
+    );
+  }
+}
+
+/// A weekly goal this workout met: "Weekly goal met: 4 of 4 workouts" ([done]
+/// of [target], counted), or for a past week's workout "Goal met for the
+/// week of Oct 5".
+class _WeeklyGoalMet extends StatelessWidget {
+  const _WeeklyGoalMet({required this.thisWeek, required this.done, required this.target, required this.week});
+
+  final bool thisWeek;
+  final int done;
+  final String target;
+  final DateTime week;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      radius: AppRadii.md,
+      child: Row(
+        children: [
+          Icon(Icons.verified_rounded, color: p.success),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              thisWeek
+                  ? tr('Weekly goal met: {0} of {1}', [done, target])
+                  : tr('Goal met for the week of {0}', [DateFormat.MMMd().format(week)]),
+              style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The goals this workout met that no record row shows (F96): a weekly
+/// goal ("Weekly goal met: 4 of 4 workouts", or the week a past workout
+/// counts toward), or a 1RM goal whose exercise has no row.
+class _GoalsMet extends StatelessWidget {
+  const _GoalsMet({required this.goals, required this.session, this.onNextTarget});
+
+  final List<Goal> goals;
+  final WorkoutSession session;
+  final ValueChanged<Goal>? onNextTarget;
+
+  @override
+  Widget build(BuildContext context) {
+    final history = context.read<HistoryStore>();
+    final library = context.read<LibraryStore>();
+    final firstWeekday = context.select<SettingsController, int>((s) => s.weekStart);
+    final week = StatsService.startOfWeek(session.date, firstWeekday: firstWeekday);
+    final thisWeek = DateUtils.isSameDay(week, StatsService.startOfWeek(clock.now(), firstWeekday: firstWeekday));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, g) in goals.indexed) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.sm),
+          if (g.type == GoalType.weeklySessionCount)
+            _WeeklyGoalMet(
+              thisWeek: thisWeek,
+              done: StatsService.sessionsInWeekOf(history.sessions, session.date, firstWeekday: firstWeekday),
+              target: plural(g.targetValue.round(), 'workout'),
+              week: week,
+            )
+          else
+            _GoalReached(
+              goal: g,
+              onNextTarget: onNextTarget,
+              name: library.find(g.targetExerciseId ?? '')?.displayName ?? tr('Exercise'),
+            ),
         ],
       ],
     );
