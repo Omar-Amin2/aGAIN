@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage, ListResult, Reference;
@@ -152,6 +153,19 @@ void main() {
       throwsA(isA<AuthFailure>()),
     );
     expect(docs.left, 2);
+  });
+
+  // That refusal is what the bucket's production-mode rules (store-setup.md §8.1) answer every account until
+  // §8.3 deploys storage.rules, so the runbook deploys them before a build reaches testers or App Review, which
+  // checks deleting an account in the app (5.1.1(v)).
+  test('the store runbook deploys the Storage rules before the first build', () {
+    final doc = File('docs/plan/store-setup.md').readAsStringSync();
+    String part(String from, String to) => doc.substring(doc.indexOf(from), doc.indexOf(to, doc.indexOf(from)));
+    final after = part('- **After the owner says', '### Accounts and ids');
+    expect(after.indexOf('8.3'), allOf(isNonNegative, lessThan(after.indexOf('sections 5'))));
+    final builds = part('## 5. Builds with the keys', '## 6. Submitting');
+    expect(builds.indexOf('8.3'), allOf(isNonNegative, lessThan(builds.indexOf('- [ ] Android: `flutter build'))));
+    expect(part('### 8.3 Storage rules', '### 8.4'), contains('Delete account fails'));
   });
 }
 
