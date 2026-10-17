@@ -107,7 +107,7 @@ String? spokenRating(SetEntry s, {EffortScale scale = EffortScale.rpe}) {
   if (rpe != null) {
     if (scale != EffortScale.rir) return tr(', RPE {0}', [formatRpe(rpe)]);
     final rir = _rir(rpe);
-    return tr(', {0} reps in reserve', [rir == '4+' ? '4 or more' : rir]);
+    return tr(', {0} reps in reserve', [rir == '4+' ? tr('4 or more') : rir]);
   }
   final effort = s.effort;
   return effort == null ? null : tr(', {0}', [effort.label.toLowerCase()]);

@@ -7,7 +7,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
@@ -21,6 +20,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -34,8 +34,13 @@ import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/exercise_merge_sheet.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/level_up_card.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
+import 'package:workout_tracker/widgets/session/exercise_card.dart';
+import 'package:workout_tracker/widgets/session/session_actions.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
+import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -408,6 +413,57 @@ void main() {
     await tester.tap(find.text(tr('Delete program')).last);
     await tester.pumpAndSettle();
     screen('Delete program, its snackbar');
+    expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  testWidgets("a set's removal, the minimised bar, History's delete and End program show Arabic (F171, F176)",
+      (tester) async {
+    final s = await pumpSession(tester, prefs: _arabic);
+    await tester.tap(find.byType(LogSetButton));
+    await tester.pump();
+    s.rest.skip();
+    await tester.pumpAndSettle();
+    // A set taken out of the table: its Undo snackbar.
+    removeSetWithUndo(tester.element(find.byType(SessionExerciseCard).first), s.controller.exercises.single, 3);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('تمت إزالة المجموعة 3'), findsOneWidget);
+    await look(tester, 'set removed');
+
+    // Minimised, a set saved: no "started today" on the bar.
+    await tester.tap(find.byTooltip(tr('Minimise workout')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('بدأ اليوم'), findsNothing, reason: 'started today');
+    await look(tester, 'workout bar');
+
+    // End program: its question and its snackbar.
+    final [push, pull, legs] = await savePushPullLegs(s.app);
+    // Named with the seed's own words, which stay as typed.
+    final program = await s.app.routines.createProgram('Push Pull Legs', [push.id, pull.id, legs.id]);
+    await tester.pumpAndSettle();
+    unawaited(confirmEndProgram(tester.element(find.byType(HomeScreen)), program));
+    await tester.pumpAndSettle();
+    await look(tester, 'End program?');
+    await tester.tap(find.text(tr('End program')).last);
+    await tester.pump(const Duration(milliseconds: 600));
+    await look(tester, 'program ended');
+    await tester.pumpAndSettle();
+
+    // History's Delete workout: a finished one goes with no question
+    // (Undo and Recently deleted bring it back), so its snackbar is read.
+    // A question's default Delete is checked above.
+    await logFinished(s.app, push, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr('History'))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SessionTile).first);
+    await tester.pumpAndSettle();
+    final delete = find.text(tr('Delete workout'));
+    await tester.ensureVisible(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text(tr('Workout moved to Recently deleted.')), findsOneWidget);
+    await look(tester, 'workout deleted');
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 }

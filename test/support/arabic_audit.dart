@@ -11,7 +11,9 @@ const keptInArabic = {
   'ChatGPT', 'Claude', 'Gemini', 'MCP', 'PHUL', 'GZCLP', 'Insights', 'EZ', 'iOS', 'Android',
   'Google', 'Apple', 'Dynamic', 'Island', 'Live', 'Activity', 'Health', 'Connect', 'iCloud',
   'Drive', 'Samsung', 'Xiaomi', 'Oppo', 'Realme', 'Tecno', 'Infinix', 'itel', 'Phone', 'Master',
-  'Wear', 'Play', 'JSON', 'Firebase', 'Gmail', 'max', 'RM', 'PRO', 'wtroutine', 'wtbackup', 'KG',
+  'Wear', 'Play', 'JSON', 'Firebase', 'Gmail', 'max', 'RM', 'PRO', 'wtroutine', 'wtbackup',
+  // The set table's unit columns.
+  'KG', 'LB', 'KM', 'MI',
   // Settings › Language names each language in its own words.
   'English',
 };
@@ -21,7 +23,9 @@ const liftersOwnWords = {'Push', 'Pull', 'Legs', 'Lifter', 'Test', 'TL'};
 
 /// Every text on screen with an English word outside [keptInArabic], [liftersOwnWords] and
 /// [alsoKept] (a test's own data: an imported file's exercise names). Two letters
-/// count: "3 of 6 weeks" glued into an Arabic line is English.
+/// count ("3 of 6 weeks" glued into an Arabic line is English, and so are "of"
+/// and "up"), and what a screen reader says counts as text (a [Semantics]
+/// label, value or hint, and its custom actions).
 List<String> englishOnScreen(WidgetTester tester, {Set<String> alsoKept = const {}}) {
   final word = RegExp(r'[A-Za-z]{2,}');
   final found = <String>{};
@@ -40,6 +44,15 @@ List<String> englishOnScreen(WidgetTester tester, {Set<String> alsoKept = const 
   }
   for (final e in find.byType(EditableText).evaluate()) {
     check((e.widget as EditableText).controller.text);
+  }
+  for (final e in find.byType(Semantics).evaluate()) {
+    final p = (e.widget as Semantics).properties;
+    check(p.label);
+    check(p.value);
+    check(p.hint);
+    for (final a in p.customSemanticsActions?.keys ?? const <CustomSemanticsAction>[]) {
+      check(a.label);
+    }
   }
   return found.toList()..sort();
 }

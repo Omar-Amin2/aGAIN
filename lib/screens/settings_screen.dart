@@ -403,6 +403,8 @@ class _LoggingCard extends StatelessWidget {
             values: WeightUnit.values,
             selected: settings.unit,
             labelOf: (u) => u == WeightUnit.kg ? tr('Kilograms (kg)') : tr('Pounds (lb)'),
+            // "kg" and "lb" when the names don't fit.
+            shortLabelOf: (u) => u.label,
             onChanged: settings.setUnit,
           ),
           const SizedBox(height: AppSpacing.lg),

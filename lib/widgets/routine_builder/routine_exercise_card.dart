@@ -817,7 +817,7 @@ class _HiddenRestLine extends StatelessWidget {
                 Semantics(
                   button: true,
                   expanded: shown,
-                  label: tr('{0} the custom rest on {1}', [shown ? 'Hide' : 'Show', exercise.displayName]),
+                  label: tr('{0} the custom rest on {1}', [shown ? tr('Hide') : tr('Show'), exercise.displayName]),
                   onTap: toggle,
                   excludeSemantics: true,
                   child: TextButton(onPressed: toggle, child: Text(shown ? tr('Hide') : tr('Show'))),
@@ -1274,7 +1274,7 @@ class _Row extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: tr('{0}. Change set type', [row.warmup ? name : '$name, normal']),
+      label: tr('{0}. Change set type', [row.warmup ? name : tr('{0}, normal', [name])]),
       onTap: open,
       excludeSemantics: true,
       child: InkWell(

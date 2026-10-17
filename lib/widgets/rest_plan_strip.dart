@@ -338,9 +338,9 @@ class RestPlanStrip extends StatelessWidget {
     final kind = switch (style) {
       RestBoxStyle.standard => sets <= 1 ? tr('the default') : tr('the default for every set'),
       RestBoxStyle.ghost => k == null ? tr('from Settings') : tr('same as set 1'),
-      RestBoxStyle.custom => 'custom',
+      RestBoxStyle.custom => tr('custom'),
     };
-    return [what, spokenRest(seconds), kind, if (done) 'done', if (next) 'next'].join(listComma);
+    return [what, spokenRest(seconds), kind, if (done) tr('done'), if (next) tr('next')].join(listComma);
   }
 
   @override

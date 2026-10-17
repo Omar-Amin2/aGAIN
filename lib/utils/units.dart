@@ -11,6 +11,9 @@ enum WeightUnit {
 
   String get label => name;
 
+  /// The unit as a screen reader says it: "kilograms", "pounds".
+  String get spokenName => this == WeightUnit.kg ? tr('kilograms') : tr('pounds');
+
   /// kg (storage) -> display unit.
   double fromKg(double kilograms) =>
       this == WeightUnit.kg ? kilograms : kilograms * _lbPerKg;

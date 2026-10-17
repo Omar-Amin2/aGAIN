@@ -37,12 +37,14 @@ class WorkoutTrackerApp extends StatelessWidget {
         context.select<SettingsController, String>((s) => s.palette.id), hasPro: hasPro);
     final backdrop = context.select<SettingsController, BackdropStyle>((s) => s.backdrop);
     final themeMode = context.select<SettingsController, ThemeMode>((s) => s.themeMode);
-    // Its key is the language: switching it builds every screen again, so
-    // each string is read in the new one (Settings › Language).
-    final language = context.select<SettingsController, AppLanguage>((s) => s.language);
-    return MaterialApp(
-      key: ValueKey(language),
-      locale: L10n.locale,
+    // The language shown (Settings › Language, or the phone's): a change
+    // flips the locale in place and every screen reads its strings again
+    // ([_Relocalize]), so the lifter stays where they are (F17: keyed by the
+    // language, the app was built again and Settings closed back to Home).
+    // "Phone" on an English phone is the same English: nothing changes.
+    final locale = context.select<SettingsController, Locale>((_) => L10n.locale);
+    final app = MaterialApp(
+      locale: locale,
       supportedLocales: L10n.supportedLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       title: AppInfo.name,
@@ -66,7 +68,43 @@ class WorkoutTrackerApp extends StatelessWidget {
         ),
       ),
     );
+    return _Relocalize(locale: locale, child: app);
   }
+}
+
+/// Reads every string again when the language changes: each widget under
+/// it builds once more, in the same frame, so the pages open, the tab, the
+/// scroll positions and any open sheet all stay, now in the new language
+/// (Localizations and Directionality flip with the app's locale). A State
+/// that kept a string from its initState keeps it; the Arabic audits read
+/// the screens after a switch for that.
+class _Relocalize extends StatefulWidget {
+  const _Relocalize({required this.locale, required this.child});
+
+  final Locale locale;
+  final Widget child;
+
+  @override
+  State<_Relocalize> createState() => _RelocalizeState();
+}
+
+class _RelocalizeState extends State<_Relocalize> {
+  @override
+  void didUpdateWidget(_Relocalize old) {
+    super.didUpdateWidget(old);
+    if (old.locale == widget.locale) return;
+    // As hot reload does. Allowed mid-build: they are all below the app
+    // being built now.
+    void rebuild(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(rebuild);
+    }
+
+    (context as Element).visitChildren(rebuild);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The main tabs once the lifter is past Welcome; Welcome before that. No

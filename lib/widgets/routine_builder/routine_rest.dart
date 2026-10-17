@@ -40,7 +40,7 @@ Future<void> showRoutineRestSheet(
 /// "Use app setting (Same as sets)", or with Settings' own value: what
 /// "→ Next" goes back to.
 String appNextLabel(int? nextFallback) =>
-    tr('Use app setting ({0})', [nextFallback == null ? 'Same as sets' : restText(nextFallback)]);
+    tr('Use app setting ({0})', [nextFallback == null ? tr('Same as sets') : restText(nextFallback)]);
 
 class _RoutineRestSheet extends StatelessWidget {
   const _RoutineRestSheet({required this.draft, required this.exerciseName, required this.nextFallback});

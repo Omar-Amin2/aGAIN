@@ -117,7 +117,7 @@ class _EffortPickerState extends State<EffortPicker> {
           for (final r in const [0, 1, 2, 3, 4])
             _chip(
               label: r == 4 ? '4+' : '$r',
-              semantic: tr('Reps in reserve for {0}: {1}', [widget.setName, r == 4 ? '4 or more' : '$r']),
+              semantic: tr('Reps in reserve for {0}: {1}', [widget.setName, r == 4 ? tr('4 or more') : '$r']),
               selected: rpe != null && (r == 4 ? 10 - rpe >= 4 : 10 - rpe == r),
               onTap: () {
                 final selected = rpe != null && (r == 4 ? 10 - rpe >= 4 : 10 - rpe == r);

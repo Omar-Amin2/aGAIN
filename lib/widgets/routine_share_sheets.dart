@@ -738,7 +738,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     nav.pop();
     final what = added.length == 1 ? added.single.name : plural(added.length, 'routine');
     if (shared != null && into == null) {
-      say(tr('Added {0}, but couldn\'t put {1} in {2}.', [what, added.length == 1 ? 'it' : 'them', shared]));
+      say(tr('Added {0}, but couldn\'t put {1} in {2}.', [what, added.length == 1 ? tr('it') : tr('them'), shared]));
     } else {
       say(into == null ? tr('Added {0} to your routines.', [what]) : tr('Added {0} to {1}.', [what, into]));
     }
@@ -857,7 +857,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
               const SizedBox(height: AppSpacing.sm),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: Text(tr('Put {0} in {1}', [plans.length == 1 ? 'it' : 'them', existing ?? folder])),
+                title: Text(tr('Put {0} in {1}', [plans.length == 1 ? tr('it') : tr('them'), existing ?? folder])),
                 subtitle: Text(
                     existing != null ? tr('Your folder of that name.') : tr('A new folder.'),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),

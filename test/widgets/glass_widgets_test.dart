@@ -1,6 +1,7 @@
 // The glass widgets are the Material widgets underneath (P2 #1, #2): the
 // right widget, role and state, with the look coming from the theme.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
@@ -145,6 +146,41 @@ void main() {
     expect(picked, 'Week');
     expect(tester.getSemantics(find.text('Week')), isSemantics(label: 'Week', isSelected: true));
     semantics.dispose();
+  });
+
+  testWidgets("GlassSegmented never cuts a label: its short labels, then one row each (F123)", (tester) async {
+    Future<SegmentedButton<String>> pumpAt(double width, {bool short = false}) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(_p),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: width,
+              child: GlassSegmented<String>(
+                values: const ['Beginner', 'Intermediate', 'Advanced'],
+                selected: 'Beginner',
+                labelOf: (v) => v,
+                shortLabelOf: short ? (v) => v.substring(0, 3) : null,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ));
+      // Measured at its own width a frame after the first.
+      await tester.pumpAndSettle();
+      return tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>));
+    }
+
+    expect((await pumpAt(1000)).direction, Axis.horizontal, reason: 'room for all three');
+    expect(find.text('Intermediate'), findsOneWidget);
+    expect((await pumpAt(300, short: true)).direction, Axis.horizontal);
+    expect(find.text('Int'), findsOneWidget, reason: 'the short labels fit');
+    expect((await pumpAt(300)).direction, Axis.vertical, reason: 'no short labels: one row each');
+    final texts = find.descendant(of: find.byType(SegmentedButton<String>), matching: find.byType(RichText));
+    for (final e in texts.evaluate()) {
+      expect((e.renderObject! as RenderParagraph).didExceedMaxLines, isFalse);
+    }
   });
 
   testWidgets('GlassChip is a ChoiceChip, FilterChip or ActionChip with a 48 dp target',

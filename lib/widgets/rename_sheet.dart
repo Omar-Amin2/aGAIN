@@ -26,7 +26,7 @@ Future<String?> showRenameSheet(
   required String initial,
   required String? Function(String raw) problem,
   required Future<void> Function(String name) save,
-  String failed = "Couldn't rename it. Try again.",
+  String? failed,
   int? maxLength,
 }) => showGlassSheet<String>(
   context,
@@ -48,7 +48,7 @@ class _RenameSheet extends StatefulWidget {
     required this.initial,
     required this.problem,
     required this.save,
-    required this.failed,
+    this.failed,
     required this.maxLength,
   });
 
@@ -57,7 +57,7 @@ class _RenameSheet extends StatefulWidget {
   final String initial;
   final String? Function(String raw) problem;
   final Future<void> Function(String name) save;
-  final String failed;
+  final String? failed;
   final int? maxLength;
 
   @override
@@ -106,7 +106,7 @@ class _RenameSheetState extends State<_RenameSheet> {
     }
     final initial = widget.initial;
     final save = widget.save;
-    final failed = widget.failed;
+    final failed = widget.failed ?? tr('Couldn\'t rename it. Try again.');
     // After this frame: the tree is locked while the sheet goes.
     Future.microtask(() => save(name)).then((_) {
       if (!messenger.mounted) return;
@@ -142,7 +142,7 @@ class _RenameSheetState extends State<_RenameSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _failed = widget.failed;
+          _failed = widget.failed ?? tr('Couldn\'t rename it. Try again.');
         });
       }
     }

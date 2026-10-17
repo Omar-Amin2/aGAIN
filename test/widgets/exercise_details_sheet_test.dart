@@ -143,6 +143,8 @@ void main() {
     await tester.enterText(_notes, 'Left leg first');
     await tester.tap(find.text('Single side'));
     await tester.pump(const Duration(milliseconds: 700));
+    // The side picker it shows measures itself a frame later (F123).
+    await tester.pumpAndSettle();
     var stored = await _stored(app);
     expect(stored.notes, 'Left leg first');
     expect(stored.isUnilateral, isTrue);

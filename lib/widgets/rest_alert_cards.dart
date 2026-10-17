@@ -498,7 +498,7 @@ class _BlockedRestAlertsCardState extends State<BlockedRestAlertsCard> {
     if (!_visible) return const SizedBox.shrink();
     final p = context.palette;
     final card = GlassPanel(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

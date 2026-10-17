@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app.dart';
 import 'package:workout_tracker/app_routes.dart';
@@ -19,10 +21,12 @@ import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/recently_deleted_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
@@ -273,4 +277,53 @@ void main() {
     expect(start.bottom, lessThan(tester.getRect(find.byType(GlassNavBar)).top));
     expect(onHome(find.textContaining('Leg Press')), findsNothing, reason: 'no exercise list at large text');
   }, variant: platforms);
+
+  // F123: an ellipsis is no overflow, so the layout tests above miss a cut
+  // label; this reads every segment's text instead.
+  for (final scale in [1.15, 2.0]) {
+    testWidgets('no segmented control cuts a label short at ${(scale * 100).round()}% on a 360 × 640 phone (F123)',
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, size: small, seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
+      final cut = <String>{};
+      void read(String where) {
+        final segmented = find.byWidgetPredicate((w) => w is GlassSegmented);
+        for (final e in find.descendant(of: segmented, matching: find.byType(RichText)).evaluate()) {
+          final paragraph = e.renderObject! as RenderParagraph;
+          if (paragraph.didExceedMaxLines) cut.add('$where: ${paragraph.text.toPlainText()}');
+        }
+      }
+
+      // Each list from top to end, a screen at a time, so every control is
+      // built and laid out.
+      Future<void> look(String where) async {
+        await tester.pumpAndSettle();
+        read(where);
+        for (final list in tester.stateList<ScrollableState>(find.byType(Scrollable)).toList()) {
+          if (!list.mounted || list.position.axis != Axis.vertical) continue;
+          while (list.mounted && list.position.pixels < list.position.maxScrollExtent) {
+            list.position.jumpTo(math.min(list.position.pixels + 300, list.position.maxScrollExtent));
+            await tester.pumpAndSettle();
+            read(where);
+          }
+        }
+      }
+
+      final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+      for (final (name, page) in <(String, Widget)>[
+        ('Training', const TrainingSettingsScreen()),
+        ('Workout', const SettingsGroupScreen(group: SettingsGroup.workout)),
+        ('Appearance', const SettingsGroupScreen(group: SettingsGroup.appearance)),
+      ]) {
+        unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => page)));
+        await look(name);
+        nav.pop();
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('History').last);
+      await look('History');
+      expect(cut, isEmpty, reason: 'labels cut short:\n${cut.join('\n')}');
+    });
+  }
 }

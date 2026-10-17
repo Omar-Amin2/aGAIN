@@ -31,4 +31,14 @@ void main() {
       }
     }
   });
+
+  test("no shown word is compared with English: relativeDay() is Arabic in Arabic (F176)", () {
+    // "day == 'Today'" was never true in Arabic, so every workout read
+    // "started today"; compare dates (calendarDaysBetween) instead.
+    final compare = RegExp(r"==\s*'(Today|Yesterday|Tomorrow)'|'(Today|Yesterday|Tomorrow)'\s*==");
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart') || f.path.contains('lib/l10n/')) continue;
+      expect(compare.hasMatch(f.readAsStringSync()), isFalse, reason: f.path);
+    }
+  });
 }
