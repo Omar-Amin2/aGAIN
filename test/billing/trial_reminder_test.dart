@@ -29,16 +29,22 @@ void main() {
   // Monday 12 Oct 2026, noon; a 7-day trial bought now ends Monday 19th.
   final now = DateTime(2026, 10, 12, 12);
 
-  StoreEntitlement trial({required DateTime ends, bool renews = true, bool isTrial = true, String? customer}) =>
-      StoreEntitlement(
-        source: ProSource.subscription,
-        verifiedAt: now,
-        expiresAt: ends,
-        willRenew: renews,
-        trial: isTrial,
-        customerId: customer,
-        plan: ProPlan.yearly,
-      );
+  StoreEntitlement trial({
+    required DateTime ends,
+    bool renews = true,
+    bool isTrial = true,
+    String? customer,
+    BillingStore? boughtIn,
+  }) => StoreEntitlement(
+    source: ProSource.subscription,
+    verifiedAt: now,
+    expiresAt: ends,
+    willRenew: renews,
+    trial: isTrial,
+    customerId: customer,
+    plan: ProPlan.yearly,
+    boughtIn: boughtIn,
+  );
 
   group('when', () {
     DateTime? at(DateTime ends, {bool renews = true}) => TrialReminder.timeFor(trial(ends: ends, renews: renews), now: now);
@@ -138,7 +144,36 @@ void main() {
       expect(notifications.pending, hasLength(1));
       await relaunched.follow(none('uid-1'));
       expect(notifications.pending, isEmpty, reason: 'cancelled in the store, signed in again');
-      expect(prefs.getString(TrialReminder.kCustomer), isNull);
+      expect(prefs.getString(TrialReminder.kTrial), isNull);
+    });
+
+    // Kept for another customer, it can't send the lifter to Settings › Pro:
+    // signed out or in another account, the free Pro screen shows no trial
+    // and no Manage. It names the store that bills the trial, on the next
+    // launch too, and its own customer's word brings Settings › Pro back.
+    test('kept after a sign-out, it names the store that bills the trial', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final mine = trial(ends: DateTime(2026, 10, 19, 15), customer: 'uid-1', boughtIn: BillingStore.appStore);
+      String body() => notifications.pending[TrialReminder.id]!.body;
+      reminder = TrialReminder(notifications, clock: () => now, prefs: prefs);
+      await reminder.follow(mine);
+      expect(body(), endsWith('You can see or change it in Settings, under Pro.'));
+
+      await reminder.follow(null);
+      final kept = notifications.pending[TrialReminder.id]!;
+      expect((kept.at, kept.title), (DateTime(2026, 10, 17, 15), 'Your Pro free trial ends on Monday'));
+      expect(kept.body, endsWith('You can see or change it in the App Store.'));
+      expect(kept.body, isNot(contains('Settings')));
+
+      // An earlier run's sign-out that couldn't reach the phone: set right.
+      notifications.pending[TrialReminder.id] = (at: kept.at, title: kept.title, body: 'Settings, under Pro.');
+      final relaunched = TrialReminder(notifications, clock: () => now, prefs: prefs);
+      await relaunched.follow(StoreEntitlement.none(verifiedAt: now, customerId: r'$RCAnonymousID:2'));
+      expect(body(), endsWith('You can see or change it in the App Store.'), reason: 'the next launch, as a guest');
+
+      await relaunched.follow(mine);
+      expect(body(), endsWith('You can see or change it in Settings, under Pro.'), reason: 'signed in again');
     });
 
     test("a run's first word always reaches the phone, so an earlier run's reminder is set right", () async {

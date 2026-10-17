@@ -1086,6 +1086,7 @@ const arCatalog = <String, String>{
   'If you agreed on another phone, backup turns on by itself.': 'إذا وافقت على هاتف آخر، يعمل النسخ الاحتياطي تلقائيًا.',
   'If you buy Pro, Google Play or the App Store and RevenueCat (in the US) handle the purchase. They see the purchase and an account number, never your workouts.': 'إذا اشتريت Pro، يتولى Google Play أو App Store وRevenueCat (في الولايات المتحدة) عملية الشراء. يرون الشراء ورقم حساب، ولا يرون تمارينك أبدًا.',
   'If you don\'t cancel, your subscription then carries on by itself. You can see or change it in Settings, under Pro.': 'إن لم تلغِه، يستمر اشتراكك بعدها تلقائيًا. يمكنك رؤيته أو تغييره من الإعدادات، تحت Pro.',
+  'If you don\'t cancel, your subscription then carries on by itself. You can see or change it in {0}.': 'إن لم تلغِه، يستمر اشتراكك بعدها تلقائيًا. يمكنك رؤيته أو تغييره من {0}.',
   'If {0} has an account, a reset link is on its way.': 'إذا كان لـ {0} حساب، فرابط إعادة التعيين في الطريق.',
   'Image provider': 'Image provider',
   'Import from Strong or Hevy': 'استيراد من Strong أو Hevy',

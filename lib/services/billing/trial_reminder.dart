@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -7,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../l10n/l10n.dart';
+import 'billing_config.dart';
 import 'entitlements.dart';
 
 /// The one local notification before a store trial turns into a payment
@@ -17,7 +19,8 @@ import 'entitlements.dart';
 /// Only its own customer's answers take it down: the trial is billed to the
 /// phone's store account whatever the app's account, so a sign-out or a
 /// deleted account (the cache cleared, then a guest's new customer) leaves
-/// it on.
+/// it on. Kept so, it names the store that bills the trial instead of
+/// Settings › Pro, where the free screen then shows no trial and no Manage.
 ///
 /// It asks for nothing: like the rest alerts' notifications it shows only
 /// if the lifter allowed the app's notifications, and the only prompt stays
@@ -28,10 +31,10 @@ class TrialReminder {
   TrialReminder(this._notifications, {DateTime Function()? clock, SharedPreferences? prefs})
     : _now = clock ?? DateTime.now,
       _prefs = prefs,
-      _owner = prefs?.getString(kCustomer);
+      _trial = _read(prefs);
 
-  /// The store customer whose trial the reminder on the phone is for.
-  static const kCustomer = 'pro.trialReminder.customer';
+  /// The store answer whose trial the reminder on the phone is for.
+  static const kTrial = 'pro.trialReminder.trial';
 
   /// Beside the rest alerts' 1114-1116.
   static const id = 1117;
@@ -48,15 +51,15 @@ class TrialReminder {
   final DateTime Function() _now;
   final SharedPreferences? _prefs;
 
-  /// Whose trial the reminder on the phone is for (null: none known), kept
-  /// across launches in [kCustomer].
-  String? _owner;
+  /// Whose trial the reminder on the phone is for, and when it charges
+  /// (null: none known), kept across launches in [kTrial].
+  StoreEntitlement? _trial;
 
   /// Changes one at a time, in order.
   Future<void> _last = Future.value();
 
   /// What this run last put on the phone (null: nothing), once [_synced].
-  ({DateTime at, String title})? _shown;
+  ({DateTime at, String title, String body})? _shown;
   var _synced = false;
 
   /// When to remind about [store]'s trial: [lead] before it ends, moved into
@@ -78,29 +81,36 @@ class TrialReminder {
 
   /// Puts the reminder on, moves it or takes it down to match [store], the
   /// app's latest word from the store. The first call of a run always
-  /// reaches the phone, so a reminder an earlier run left is set right,
-  /// unless it is another customer's trial (above).
+  /// reaches the phone, so a reminder an earlier run left is set right, for
+  /// the trial another customer's word keeps (above) too.
   Future<void> follow(StoreEntitlement? store) => _last = _last.then((_) => _apply(store));
 
   Future<void> _apply(StoreEntitlement? store) async {
-    final at = timeFor(store, now: _now());
-    if (at == null && !_isOwner(store)) return;
+    final now = _now();
+    // Another customer's word, or none, keeps the trial it is for (above).
+    final kept = timeFor(store, now: now) == null && !_isOwner(store);
+    final trial = kept ? _trial : store;
+    final at = timeFor(trial, now: now);
+    if (kept && at == null) return;
     // The weekday on the lifter's clock and in the app's language.
     final want = at == null
         ? null
-        : (at: at, title: tr('Your Pro free trial ends on {0}', [DateFormat.EEEE().format(store!.trialChargesAt!.toLocal())]));
-    final owner = want == null ? null : store!.customerId;
+        : (
+            at: at,
+            title: tr('Your Pro free trial ends on {0}', [DateFormat.EEEE().format(trial!.trialChargesAt!.toLocal())]),
+            body: kept
+                ? tr('If you don\'t cancel, your subscription then carries on by itself. You can see or change it in {0}.', [
+                    BillingConfig.storeName(defaultTargetPlatform, boughtIn: trial.billedBy),
+                  ])
+                : tr('If you don\'t cancel, your subscription then carries on by itself. You can see or change it in Settings, under Pro.'),
+          );
+    final owner = want == null ? null : trial;
     if (_synced && want == _shown) return _remember(owner);
     try {
       if (want == null) {
         await _notifications.cancel(id);
       } else {
-        await _notifications.schedule(
-          id: id,
-          at: want.at,
-          title: want.title,
-          body: tr('If you don\'t cancel, your subscription then carries on by itself. You can see or change it in Settings, under Pro.'),
-        );
+        await _notifications.schedule(id: id, at: want.at, title: want.title, body: want.body);
       }
       _shown = want;
       _synced = true;
@@ -116,20 +126,34 @@ class TrialReminder {
   /// customer whose trial it is (or with no customer), or any answer once
   /// no trial is known. No answer at all (a cleared cache) never does.
   bool _isOwner(StoreEntitlement? store) {
-    final owner = _owner;
+    final owner = _trial?.customerId;
     if (owner == null) return true;
     return store != null && (store.customerId == null || store.customerId == owner);
   }
 
-  Future<void> _remember(String? customer) async {
-    if (customer == _owner) return;
-    _owner = customer;
+  Future<void> _remember(StoreEntitlement? trial) async {
+    if (trial == _trial) return;
+    _trial = trial;
     final prefs = _prefs;
     if (prefs == null) return;
-    if (customer == null) {
-      await prefs.remove(kCustomer);
+    if (trial == null) {
+      await prefs.remove(kTrial);
     } else {
-      await prefs.setString(kCustomer, customer);
+      await prefs.setString(kTrial, jsonEncode(trial.toJson()));
+    }
+  }
+
+  static StoreEntitlement? _read(SharedPreferences? prefs) {
+    final raw = prefs?.getString(kTrial);
+    if (raw == null) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map<String, Object?>) throw FormatException('not an object', raw);
+      return StoreEntitlement.fromJson(json);
+    } catch (e) {
+      // Only an app bug writes it broken; the next trial answer replaces it.
+      debugPrint('Ignoring a broken trial reminder pref: $e');
+      return null;
     }
   }
 }

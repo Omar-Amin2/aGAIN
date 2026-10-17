@@ -16,10 +16,13 @@ import 'package:workout_tracker/state/pro_controller.dart';
 /// The trial reminder's notifications: the one pending, if any.
 class _Notifications implements TrialReminderNotifications {
   DateTime? pending;
+  String? body;
 
   @override
-  Future<void> schedule({required int id, required DateTime at, required String title, required String body}) async =>
-      pending = at;
+  Future<void> schedule({required int id, required DateTime at, required String title, required String body}) async {
+    pending = at;
+    this.body = body;
+  }
 
   @override
   Future<void> cancel(int id) async => pending = null;
@@ -595,22 +598,27 @@ void main() {
   });
 
   // The trial is billed to the phone's store account, so signing out (or
-  // deleting the account) leaves its reminder on, across launches.
+  // deleting the account) leaves its reminder on, across launches. The
+  // guest's free Pro screen has no Manage, so it then names the store.
   test('signing out during the trial keeps the reminder', () async {
     final notifications = _Notifications();
     final pro = make(reminder: TrialReminder(notifications, clock: () => now, prefs: prefs));
     await pro.start();
     await pro.setUser('uid-1');
-    store.grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    store
+      ..boughtIn = BillingStore.appStore
+      ..grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
     await pro.refresh();
     await pumpEventQueue();
     expect(notifications.pending, DateTime(2026, 10, 11, 12));
+    expect(notifications.body, endsWith('in Settings, under Pro.'));
 
     now = now.add(const Duration(minutes: 1));
     await pro.setUser(null);
     await pumpEventQueue();
     expect(pro.isPro, isFalse, reason: 'Pro stays with the account');
     expect(notifications.pending, DateTime(2026, 10, 11, 12));
+    expect(notifications.body, endsWith('You can see or change it in the App Store.'));
 
     final guest = make(
       billing: FakeBilling(countryCode: 'EG', clock: () => now),
@@ -620,6 +628,7 @@ void main() {
     await guest.setUser(null);
     await pumpEventQueue();
     expect(notifications.pending, DateTime(2026, 10, 11, 12), reason: 'the next launch, as a guest');
+    expect(notifications.body, endsWith('You can see or change it in the App Store.'));
   });
 
   // Buying lifetime cancels no subscription: the trial still turns into a
