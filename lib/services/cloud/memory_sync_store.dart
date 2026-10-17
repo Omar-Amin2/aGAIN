@@ -399,6 +399,9 @@ class _MemTxn implements SyncTxn {
       _db.tombstones[SyncKey(entity, id)] = deletedAt;
 
   @override
+  Future<void> removeTombstone(SyncEntity entity, String id) async => _db.tombstones.remove(SyncKey(entity, id));
+
+  @override
   Future<List<OutboxEntry>> outbox({required int limit, int afterSeq = 0, int? dueAt}) async => [
     for (final e in _db.sortedOutbox())
       if (e.seq > afterSeq && (dueAt == null || e.retryAt == null || e.retryAt! <= dueAt)) e,

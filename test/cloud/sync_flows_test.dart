@@ -17,10 +17,12 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
+import 'package:workout_tracker/widgets/routine_actions.dart';
 import 'package:workout_tracker/widgets/sync_widgets.dart';
 
 import '../support/harness.dart';
@@ -236,6 +238,101 @@ void main() {
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(2));
+  });
+
+  // A routine deleted and its Undo tapped stays, as a workout does: a sync
+  // before the Undo (its delete already in the account) or after it never
+  // takes it away again, here or on another phone.
+  group("a deleted routine's Undo wins", () {
+    Future<AppHarness> synced(WidgetTester tester) async {
+      final app = await pumpApp(tester);
+      await signIn(tester, app);
+      await app.routines.save(Routine(id: 'push', name: 'Push', createdAt: clock.now()), const [
+        RoutineExercise(
+          id: 'push-item-0',
+          routineId: 'push',
+          exerciseId: 'seed-bench-press',
+          targetSets: 3,
+          targetReps: 8,
+          targetWeight: 60,
+          orderInRoutine: 0,
+        ),
+      ]);
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'routines', 'push')?['deleted'], isFalse);
+      return app;
+    }
+
+    Future<void> deleteAndUndo(WidgetTester tester, AppHarness app, {required bool syncFirst}) async {
+      unawaited(deleteRoutineWithUndo(tester.element(find.byType(MainShell)), app.routines.find('push')!));
+      await tester.pumpAndSettle();
+      expect(app.routines.find('push'), isNull);
+      if (syncFirst) {
+        await syncHere(tester, app);
+        expect(app.remote.doc('uid-1', 'routines', 'push')?['deleted'], isTrue, reason: 'the delete went up');
+      }
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(app.routines.routines.map((r) => r.name), ['Push']);
+      await syncHere(tester, app);
+      await syncHere(tester, app);
+    }
+
+    Future<void> expectOnAnotherPhone(WidgetTester tester, AppHarness app) async {
+      final other = await SyncPhone.open('B', remote: app.remote);
+      try {
+        await other.signIn(tester);
+        await drive(tester, other.sync.syncNow());
+        await SyncPhone.settle(tester);
+        expect(other.routines.routines.map((r) => r.name), ['Push']);
+        expect(other.routines.itemsFor(other.routines.routines.single.id).map((i) => i.exerciseId),
+            ['seed-bench-press']);
+      } finally {
+        await other.close();
+      }
+    }
+
+    testWidgets('undone before any sync: back as it was', (tester) async {
+      final app = await synced(tester);
+      await deleteAndUndo(tester, app, syncFirst: false);
+      expect(app.routines.routines.map((r) => r.name), ['Push'], reason: 'the next sync kept it');
+      expect(app.routines.find('push'), isNotNull, reason: 'the delete never left the phone');
+      expect(app.remote.doc('uid-1', 'routines', 'push')?['deleted'], isFalse);
+      await expectOnAnotherPhone(tester, app);
+    });
+
+    testWidgets('undone after its delete reached the account: back under a new id', (tester) async {
+      final app = await synced(tester);
+      await deleteAndUndo(tester, app, syncFirst: true);
+      expect(app.routines.routines.map((r) => r.name), ['Push'], reason: 'the next sync kept it');
+      final copy = app.routines.routines.single.id;
+      expect(copy, isNot('push'), reason: 'a delete in the account is final');
+      expect(app.remote.doc('uid-1', 'routines', copy)?['deleted'], isFalse);
+      await expectOnAnotherPhone(tester, app);
+    });
+
+    testWidgets('undone as a guest: signing in later keeps it', (tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(Routine(id: 'push', name: 'Push', createdAt: clock.now()), const [
+        RoutineExercise(
+          id: 'push-item-0',
+          routineId: 'push',
+          exerciseId: 'seed-bench-press',
+          targetSets: 3,
+          targetReps: 8,
+          targetWeight: 60,
+          orderInRoutine: 0,
+        ),
+      ]);
+      unawaited(deleteRoutineWithUndo(tester.element(find.byType(MainShell)), app.routines.find('push')!));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      await signIn(tester, app);
+      await syncHere(tester, app);
+      expect(app.routines.find('push'), isNotNull);
+      expect(app.remote.doc('uid-1', 'routines', 'push')?['deleted'], isFalse);
+    });
   });
 
   testWidgets('a routine twice after joining: "Keep them" closes the offer for good', (tester) async {

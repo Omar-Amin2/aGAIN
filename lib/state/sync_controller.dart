@@ -452,6 +452,12 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     account.addListener(_onAccount);
     _routines.addListener(_onRoutines);
+    // A routine's (or program's) Undo wins over its own delete, signed in
+    // or not yet (its tombstone would go up at sign-in), as a workout's does.
+    _routines.forgetDeletes = (removed) => engine.forgetUnsentDeletes([
+          for (final r in removed.routines) SyncKey(SyncEntity.routine, r['id'] as String),
+          if (removed.program?['id'] case final String id) SyncKey(SyncEntity.program, id),
+        ]);
     final network = _network;
     if (network != null) {
       unawaited(network.isOnline().then((on) => _online ??= on));
@@ -1143,6 +1149,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       WidgetsBinding.instance.removeObserver(this);
       account.removeListener(_onAccount);
       _routines.removeListener(_onRoutines);
+      _routines.forgetDeletes = null;
     }
     _stopTimers();
     _pausedTimer?.cancel();

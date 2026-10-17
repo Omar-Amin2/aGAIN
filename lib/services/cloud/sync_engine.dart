@@ -157,6 +157,35 @@ class SyncEngine {
     }),
   );
 
+  /// An Undo of deletes made here, before the records [keys] are written
+  /// back as they were (a routine's, a program's): deletes that haven't
+  /// left this phone (still queued, or no account bound) are forgotten, so
+  /// the records put back go up as edits newer than the account's copies
+  /// and win, as a workout's Undo does. Otherwise the next push would take
+  /// them away again ("a restored row came back under a deleted id").
+  /// Returns false, forgetting none, when one of them already reached the
+  /// account: final there, so the caller writes them back under new ids.
+  /// In the sync's turn, so no push under way sends a delete this forgets.
+  Future<bool> forgetUnsentDeletes(Iterable<SyncKey> keys) => _exclusive(
+    () => store.transaction((t) async {
+      final bound = (await t.state()).ownerUid != null;
+      final deleted = [
+        for (final k in keys)
+          if (await t.tombstone(k.entity, k.id) != null) k,
+      ];
+      final queued = {
+        for (final k in deleted)
+          if (await t.outboxEntry(k.entity, k.id) != null) k,
+      };
+      if (bound && queued.length < deleted.length) return false;
+      for (final k in deleted) {
+        await t.removeTombstone(k.entity, k.id);
+        if (queued.contains(k)) await t.dequeue(k.entity, k.id);
+      }
+      return true;
+    }),
+  );
+
   /// Queues the body data after the user turns its consent on (it is held
   /// back while the consent is off).
   Future<int> enqueueBodyData() => _exclusive(
