@@ -274,7 +274,6 @@ For `pro_yearly`, `pro_monthly` and `pro_lifetime`:
   The plans load from the App Store. Pro Yearly starts with a free week for new subscribers; Pro Monthly has none; Pro Lifetime is one payment.
   If the sandbox account already owns a plan from an earlier review, tap "Restore purchases" under the plans: Pro comes back without a new purchase.
   Terms of use and the privacy policy are linked right under the buy button.
-  The 14-day "Try Pro free" preview needs no purchase and no card.
   ```
 - Check: each product's status moves to **Ready to Submit** once price, localization and
   screenshot are in.

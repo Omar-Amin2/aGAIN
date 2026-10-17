@@ -64,11 +64,13 @@ refunds under their own rules; a refunded purchase ends Pro, and nothing you mad
 If we ever raise a subscription's price, Apple or Google tells you first and, where their rules
 or the law require it, asks you to agree before you are charged the new price.
 
-## The free preview
+## The free trial
 
-You can try Pro free for 14 days, once per phone and, when you are signed in, once per account.
-It needs no card, there is nothing to cancel, and it can never turn into a charge: it simply
-ends.
+Pro Yearly starts with a 7-day free trial for new subscribers, where the App Store or Google
+Play offers one; Pro Monthly and Lifetime have none. When the trial ends, the yearly price is
+charged and the subscription renews like any other, unless you cancel before then (on the App
+Store at least 24 hours before the trial ends). The app reminds you two days before the trial
+turns into a charge.
 
 ## Lifetime
 
@@ -81,7 +83,7 @@ does, and if we ever shut down, the final update below keeps it working.
 
 ## If Pro ends
 
-If a subscription or the preview ends, nothing you made is deleted, locked or blurred. You keep
+If a subscription or a trial ends, nothing you made is deleted, locked or blurred. You keep
 seeing and exporting everything you recorded, and blocks carry on as ordinary routines.
 
 ## If we ever shut down
