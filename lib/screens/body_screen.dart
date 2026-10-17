@@ -119,7 +119,8 @@ class BodyScreenState extends State<BodyScreen> {
         ? const SizedBox.shrink()
         : body.isEmpty
             ? ListView(
-                padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, widget.inTab ? end : AppSpacing.lg),
+                padding: EdgeInsets.fromLTRB(
+                    AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, widget.inTab ? end : AppSpacing.lg),
                 children: [
                   EmptyState(
                     icon: AppIcons.measures,

@@ -328,7 +328,8 @@ void main() {
       await pumpApp(tester, seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
       await openProgress(tester, ProgressSegment.history);
       final history = tester
-          .stateList<ScrollableState>(find.descendant(of: find.byType(HistoryScreen), matching: find.byType(Scrollable)))
+          .stateList<ScrollableState>(
+              find.descendant(of: find.byType(HistoryScreen), matching: find.byType(Scrollable)))
           .firstWhere((s) => s.position.axis == Axis.vertical);
       history.position.jumpTo(500);
       await tester.tap(segment('Trends'));

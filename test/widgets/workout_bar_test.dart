@@ -18,6 +18,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/body_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_view.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
@@ -69,6 +70,9 @@ void main() {
   }
 
   Future<void> openTab(WidgetTester tester, String tab) async {
+    // History, Trends and Measures are the Progress tab's pages.
+    final page = ProgressSegment.values.asNameMap()[tab.toLowerCase()];
+    if (page != null) return openProgress(tester, page);
     await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tab)));
     await tester.pumpAndSettle();
   }
@@ -103,6 +107,7 @@ void main() {
         ('Routines', RoutinesScreen),
         ('History', HistoryScreen),
         ('Trends', TrendsScreen),
+        ('Measures', BodyScreen),
         ('Home', HomeScreen),
       ]) {
         await openTab(tester, tab);

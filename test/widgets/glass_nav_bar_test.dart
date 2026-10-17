@@ -48,7 +48,11 @@ void main() {
     expect(find.byType(TrendsScreen), findsOneWidget);
     // The tab's button, and the header's title, now on screen.
     expect(
-      find.semantics.byLabel('Progress').evaluate().where((n) => n.getSemanticsData().hasAction(SemanticsAction.tap)).single,
+      find.semantics
+          .byLabel('Progress')
+          .evaluate()
+          .where((n) => n.getSemanticsData().hasAction(SemanticsAction.tap))
+          .single,
       isSemantics(isButton: true, isSelected: true, hasTapAction: true),
     );
     expect(find.semantics.byLabel('Home').evaluate().single, isSemantics(isSelected: false));

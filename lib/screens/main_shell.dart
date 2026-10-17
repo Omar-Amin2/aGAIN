@@ -52,11 +52,11 @@ enum AppTab {
 /// it: Home's and History's banners, and History's badge, went with it.
 ///
 /// Android's Back on Routines or Progress (any of its pages) goes to Home
-/// first; from Home it leaves the app (the start tab first, as most bottom-tab apps
-/// do). Screens pushed over the tabs pop first as ever. Should the shell's
-/// route ever get a drawer or a persistent bottom sheet, its open state has
-/// to go into the [PopScope]'s `canPop`: a blocked pop is decided before
-/// the route's local history, so Back wouldn't close it.
+/// first; from Home it leaves the app (the start tab first, as most
+/// bottom-tab apps do). Screens pushed over the tabs pop first as ever.
+/// Should the shell's route ever get a drawer or a persistent bottom sheet,
+/// its open state has to go into the [PopScope]'s `canPop`: a blocked pop
+/// is decided before the route's local history, so Back wouldn't close it.
 ///
 /// A tap on the tab already shown scrolls it to its top (Routines and
 /// Progress: the page shown, Routines or Exercises, History, Trends or

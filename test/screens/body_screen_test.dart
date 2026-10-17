@@ -956,7 +956,8 @@ void main() {
       expect(find.byType(BodyScreen), findsOneWidget);
       expect(page(), ProgressSegment.measures);
       await _tap(tester, find.descendant(of: segments, matching: find.text('Trends')));
-      final measures = find.descendant(of: find.byType(TrendsScreen), matching: find.widgetWithText(TextButton, 'Measures'));
+      final measures =
+          find.descendant(of: find.byType(TrendsScreen), matching: find.widgetWithText(TextButton, 'Measures'));
       await _tap(tester, measures);
       expect(find.byType(BodyScreen), findsOneWidget);
       expect(page(), ProgressSegment.measures);

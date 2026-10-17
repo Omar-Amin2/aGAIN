@@ -55,10 +55,14 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator).first).popUntil((r) => r.isFirst);
     await tester.pumpAndSettle();
     expect(find.byType(MainShell), findsOneWidget);
-    for (final tab in ['Home', 'Routines', 'History', 'Trends']) {
+    for (final tab in ['Home', 'Routines', 'Progress']) {
       await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr(tab))));
       await tester.pumpAndSettle();
       expect(englishOnScreen(tester), isEmpty, reason: tab);
+    }
+    for (final page in ProgressSegment.values) {
+      await openProgress(tester, page);
+      expect(englishOnScreen(tester), isEmpty, reason: page.name);
     }
     expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
   });

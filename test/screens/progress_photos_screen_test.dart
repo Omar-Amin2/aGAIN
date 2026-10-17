@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/progress_photos_screen.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
@@ -130,9 +131,7 @@ void main() {
         await tester.binding.setSurfaceSize(Size(width, 800));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await pumpApp(tester);
-        final shell = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'MainShell');
-        await tester.tap(find.descendant(of: shell, matching: find.text('Trends')).last);
-        await tester.pumpAndSettle();
+        await openProgress(tester, ProgressSegment.trends);
         await tester.scrollUntilVisible(find.text('Photos'), 300, scrollable: find.byType(Scrollable).last);
         await tester.pumpAndSettle();
         expect(find.byType(EarlyAccessBadge), findsOneWidget);
@@ -143,9 +142,7 @@ void main() {
 
     testWidgets('once Pro is on sale: the PRO badge alone', (tester) async {
       await pumpApp(tester, proOnSale: true);
-      final shell = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'MainShell');
-      await tester.tap(find.descendant(of: shell, matching: find.text('Trends')).last);
-      await tester.pumpAndSettle();
+      await openProgress(tester, ProgressSegment.trends);
       await tester.scrollUntilVisible(find.text('Photos'), 300, scrollable: find.byType(Scrollable).last);
       await tester.pumpAndSettle();
       expect(find.byType(EarlyAccessBadge), findsOneWidget);

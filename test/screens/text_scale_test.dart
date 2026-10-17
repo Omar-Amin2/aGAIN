@@ -79,18 +79,24 @@ void main() {
 
     Future<void> toEnd() => scrollAll(toEnd: true);
 
-    // The tabs share an IndexedStack, which lays out all four; each is
-    // brought up and scrolled to its end so every row is built. P2's pages
-    // inside them (Routines | Exercises, History's Calendar, Trends' Lifts
-    // and Goals) too.
+    // The tabs share an IndexedStack, which lays out all three, and
+    // Progress's pages theirs; each is brought up and scrolled to its end so
+    // every row is built. P2's pages inside them (Routines | Exercises,
+    // History's Calendar, Trends' Lifts and Goals) too.
     for (final (tab, pages) in [
       ('Home', const <String>[]),
       ('Routines', ['Exercises']),
       ('History', ['Calendar']),
       ('Trends', ['Lifts', 'Goals']),
+      ('Measures', const <String>[]),
     ]) {
-      await tester.tap(find.text(tab).last);
-      await tester.pumpAndSettle();
+      final progressPage = ProgressSegment.values.asNameMap()[tab.toLowerCase()];
+      if (progressPage != null) {
+        await openProgress(tester, progressPage);
+      } else {
+        await tester.tap(find.text(tab).last);
+        await tester.pumpAndSettle();
+      }
       if (tab == 'History') expect(find.byType(SessionTile), findsWidgets);
       await toEnd();
       for (final page in pages) {
@@ -347,7 +353,7 @@ void main() {
         nav.pop();
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('History').last);
+      await openProgress(tester, ProgressSegment.history);
       await look('History');
       expect(cut, isEmpty, reason: 'labels cut short:\n${cut.join('\n')}');
     });

@@ -175,8 +175,19 @@ late RoutineStore _routines;
 late LiveWorkout _live;
 late HistoryStore _history;
 
-Future<void> _tab(String label) =>
-    _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(label)));
+/// A tab by its label. History, Trends and Measures are the Progress tab's
+/// pages (owner, 17 Oct): Progress, then the page's segment.
+Future<void> _tab(String label) async {
+  final page = ProgressSegment.values.any((s) => s.label == label);
+  await _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(page ? 'Progress' : label)));
+  if (page) {
+    await _tap(find
+        .descendant(
+            of: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'ProgressScreen'),
+            matching: find.text(label))
+        .first);
+  }
+}
 
 Finder _routineCard(String name) => find.ancestor(
   of: find.text(name),
