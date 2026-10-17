@@ -140,5 +140,5 @@ abstract final class EarlyAccess {
 /// One already installed keeps running as ordinary routines if Pro ends.
 abstract final class ProPrograms {
   /// `ProgramTemplate.id`s.
-  static const ids = {'pro_strength_wave'};
+  static const ids = {'pro_strength_wave', 'pro_ppl_hypertrophy'};
 }

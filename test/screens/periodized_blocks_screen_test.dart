@@ -80,6 +80,7 @@ void main() {
     await tester.pumpAndSettle();
     await _showAllPlans(tester);
     expect(find.text('Strength Wave', skipOffstage: false), findsNothing);
+    expect(find.text('Hypertrophy PPL', skipOffstage: false), findsNothing);
   });
 
   testWidgets('on sale: Strength Wave shows PRO; free opens Pro, with Pro it is chosen', (tester) async {
@@ -101,6 +102,24 @@ void main() {
     await tester.tap(await _wave(tester));
     await tester.pumpAndSettle();
     expect(await picked, same(StarterPrograms.strengthWave));
+  });
+
+  testWidgets('on sale: Hypertrophy PPL is with Strength Wave under Periodized blocks, PRO; free opens Pro',
+      (tester) async {
+    await pumpApp(tester, librarySeed: bundledLibrary, proOnSale: true);
+    _nav(tester).pushNamed(AppRoutes.programs);
+    await tester.pumpAndSettle();
+    await _showAllPlans(tester);
+    final tile = find.text('Hypertrophy PPL');
+    await tester.scrollUntilVisible(tile, 300, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Periodized blocks')).dy, lessThan(tester.getTopLeft(tile).dy));
+    expect(tester.getTopLeft(find.text('Strength Wave')).dy, lessThan(tester.getTopLeft(tile).dy));
+    expect(find.descendant(of: find.ancestor(of: tile, matching: find.byType(Column)).first, matching: find.byType(ProBadge)),
+        findsOneWidget);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProScreen), findsOneWidget);
   });
 
   testWidgets('before sale, a running 5/3/1 has no Raise training maxes', (tester) async {

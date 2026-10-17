@@ -1136,5 +1136,14 @@
   "Unsaved program discarded.": "أُلغي البرنامج غير المحفوظ.",
   "A goal is here twice after joining your account.": "هدف مكرر بعد الانضمام إلى حسابك.",
   "Discard picks": "تجاهل ما اخترته",
-  "Left out, as days of {0}, one of {1}'s advanced programs: {2}.": "مستبعدة لأنها أيام {0}، أحد البرامج المتقدمة في {1}: {2}."
+  "Left out, as days of {0}, one of {1}'s advanced programs: {2}.": "مستبعدة لأنها أيام {0}، أحد البرامج المتقدمة في {1}: {2}.",
+  "Hypertrophy PPL": "دفع سحب أرجل للتضخيم",
+  "PPL {0} Push A": "PPL {0} دفع A",
+  "PPL {0} Pull A": "PPL {0} سحب A",
+  "PPL {0} Legs A": "PPL {0} أرجل A",
+  "PPL {0} Push B": "PPL {0} دفع B",
+  "PPL {0} Pull B": "PPL {0} سحب B",
+  "PPL {0} Legs B": "PPL {0} أرجل B",
+  "A four-week muscle-building block: push, pull and legs twice a week, a set more on each main lift every week, and a deload to finish.": "كتلة بناء عضلات من أربعة أسابيع: دفع وسحب وأرجل مرتين أسبوعيًا، ومجموعة إضافية في كل تمرين رئيسي كل أسبوع، وأسبوع تخفيف في النهاية.",
+  "Each main lift adds a set a week as its weight climbs; the rest add reps up the range, then weight. After the deload, your training maxes go up and the next block starts.": "يضيف كل تمرين رئيسي مجموعة كل أسبوع مع ارتفاع وزنه؛ وتزيد البقية التكرارات حتى أعلى النطاق ثم الوزن. بعد التخفيف ترتفع حدودك التدريبية وتبدأ الكتلة التالية."
 }
