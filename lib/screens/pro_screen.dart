@@ -585,7 +585,7 @@ class _StatusPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              const ProBadge(),
+              const ProBadge(alsoForPro: true),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(

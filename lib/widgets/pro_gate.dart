@@ -162,11 +162,25 @@ class _LockedControl extends StatelessWidget {
 }
 
 /// The small "PRO" tag: yellow plate, dark text (about 8:1 contrast).
+///
+/// It marks what Pro adds for someone without it, so it hides for a lifter
+/// who has Pro (audit D8), except where [alsoForPro] says it is their own
+/// (the Pro screen's plan).
 class ProBadge extends StatelessWidget {
-  const ProBadge({super.key});
+  const ProBadge({super.key, this.alsoForPro = false});
+
+  /// Shown with Pro too: the Pro screen's status says which Pro this is.
+  final bool alsoForPro;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) {
+    if (!alsoForPro && context.select<ProController?, bool>((p) => p?.isPro ?? false)) {
+      return const SizedBox.shrink();
+    }
+    return _badge();
+  }
+
+  Widget _badge() => Semantics(
     label: tr('Pro'),
     excludeSemantics: true,
     child: DecoratedBox(
@@ -191,12 +205,15 @@ class ProBadge extends StatelessWidget {
 }
 
 /// A Pro feature that is free until Pro goes on sale ([EarlyAccess]): the
-/// PRO badge and "Free for now"; once sales open, the PRO badge alone.
+/// PRO badge and "Free for now"; once sales open, the PRO badge alone. With
+/// Pro, nothing (D8).
 class EarlyAccessBadge extends StatelessWidget {
   const EarlyAccessBadge({super.key});
 
   @override
-  Widget build(BuildContext context) => context.select<ProController, bool>((p) => p.salesOpen)
+  Widget build(BuildContext context) => context.select<ProController, bool>((p) => p.isPro)
+      ? const SizedBox.shrink()
+      : context.select<ProController, bool>((p) => p.salesOpen)
       ? const ProBadge()
       : Semantics(
     label: tr('Pro, {0}', [tr(EarlyAccess.badge).toLowerCase()]),

@@ -138,6 +138,17 @@ void main() {
     expect(pressed, 1);
   });
 
+  // D8: PRO marks what Pro adds for someone without it; the Pro screen's
+  // status keeps its own.
+  testWidgets('PRO badges hide for a lifter with Pro, except the one that says so', (tester) async {
+    const badges = Column(children: [ProBadge(), EarlyAccessBadge(), ProBadge(alsoForPro: true)]);
+    await pump(tester, badges);
+    expect(find.text('PRO'), findsNWidgets(3), reason: 'free: all three');
+    await pump(tester, badges, lifetime: true);
+    expect(find.text('PRO'), findsOneWidget);
+    expect(find.text('Free for now'), findsNothing);
+  });
+
   testWidgets('the locked panel lists what the feature does, never the user data', (tester) async {
     await pump(
       tester,
