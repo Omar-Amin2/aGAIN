@@ -274,6 +274,12 @@ void main() {
     await tester.scrollUntilVisible(find.text('Keep original'), 200, scrollable: find.byType(Scrollable).last);
     expect(tester.takeException(), isNull);
     expect(find.text('Done'), findsOneWidget);
+    // Updated, with its Undo under the words.
+    await tester.tap(find.text('Update Legs'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.bySemanticsLabel('Undo the routine update'), 200,
+        scrollable: find.byType(Scrollable).last);
+    expect(tester.takeException(), isNull);
   });
 
   group('the finish flow', () {

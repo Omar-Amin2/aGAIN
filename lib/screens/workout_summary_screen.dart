@@ -453,7 +453,17 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                   ],
                   if (_changes != null) ...[
                     const SizedBox(height: AppSpacing.xl),
-                    _ChangeSetCard(changes: _changes!, serial: _serial, onSaved: _changesUpdated),
+                    _ChangeSetCard(
+                      changes: _changes!,
+                      serial: _serial,
+                      onSaved: _changesUpdated,
+                      // The exercises it put back follow "Next time" again,
+                      // as a replace left unticked does.
+                      onUndone: (replaced) {
+                        _heldBack = replaced;
+                        _changesUpdated();
+                      },
+                    ),
                   ],
                   if (summary.isFreeform) ...[
                     const SizedBox(height: AppSpacing.xl),
@@ -814,15 +824,16 @@ class _Records extends StatelessWidget {
   }
 }
 
-enum _ChangeSetState { open, saving, updated, kept }
+enum _ChangeSetState { open, saving, updated, kept, undone }
 
 /// "Update Legs? 3 changes" (roadmap P3 item 8): Hevy's choice, Update or
 /// Keep original, over a collapsed list of the changes as
 /// `CheckboxListTile`s. The lifter's own edits start ticked, derived ones
 /// (today's weight × reps) don't. Shown once: the workout is never offered
-/// again.
+/// again. An update can be undone, as the targets line's can: Undo puts
+/// back only what it wrote.
 class _ChangeSetCard extends StatefulWidget {
-  const _ChangeSetCard({required this.changes, required this.serial, this.onSaved});
+  const _ChangeSetCard({required this.changes, required this.serial, this.onSaved, this.onUndone});
 
   final RoutineChangeSet changes;
 
@@ -835,6 +846,10 @@ class _ChangeSetCard extends StatefulWidget {
   /// follows it.
   final VoidCallback? onSaved;
 
+  /// Once an update is undone, with the items whose replace it undid (by
+  /// id): they have their own exercise again.
+  final ValueChanged<Set<String>>? onUndone;
+
   @override
   State<_ChangeSetCard> createState() => _ChangeSetCardState();
 }
@@ -844,6 +859,13 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
   _ChangeSetState _state = _ChangeSetState.open;
   int _saved = 0;
   String? _error;
+
+  /// The routine's items just before and just after the update, and the
+  /// changes it made: what Undo puts back.
+  List<RoutineExercise> _before = const [];
+  List<RoutineExercise> _after = const [];
+  Set<String> _applied = const {};
+  bool _undoing = false;
 
   Routine get _routine => widget.changes.routine;
 
@@ -856,7 +878,13 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     });
     try {
       final selected = {..._selected};
-      final note = await widget.serial(() => widget.changes.save(store, selected));
+      final note = await widget.serial(() async {
+        _before = store.itemsFor(_routine.id);
+        final note = await widget.changes.save(store, selected);
+        _after = store.itemsFor(_routine.id);
+        return note;
+      });
+      _applied = selected;
       if (!mounted) return;
       setState(() {
         _saved = _selected.length;
@@ -871,6 +899,36 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
         _state = _ChangeSetState.open;
         _error = tr('Couldn\'t update {0}. Please try again.', [_routine.name]);
       });
+    }
+  }
+
+  /// The updated card's Undo: what the update wrote goes back, where
+  /// nothing changed it since ([RoutineChangeSet.undo]).
+  Future<void> _undo() async {
+    if (_state != _ChangeSetState.updated || _undoing) return;
+    final store = context.read<RoutineStore>();
+    final view = View.maybeOf(context);
+    final direction = Directionality.of(context);
+    setState(() => _undoing = true);
+    try {
+      await widget.serial(() => widget.changes.undo(store, _before, _after));
+      if (!mounted) return;
+      setState(() {
+        _undoing = false;
+        _state = _ChangeSetState.undone;
+      });
+      widget.onUndone?.call({
+        for (final c in widget.changes.changes)
+          if (c.kind == RoutineChangeKind.replace && _applied.contains(c.id) && c.itemId != null) c.itemId!,
+      });
+      if (view != null) {
+        unawaited(SemanticsService.sendAnnouncement(view, tr('{0} back as it was', [_routine.name]), direction));
+      }
+    } catch (e) {
+      debugPrint('Changes to ${_routine.id} not undone: $e');
+      if (!mounted) return;
+      setState(() => _undoing = false);
+      showSnack(context, tr('Couldn\'t undo the changes to {0}. Please try again.', [_routine.name]));
     }
   }
 
@@ -943,30 +1001,59 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
     final changes = widget.changes.changes;
 
-    if (_state == _ChangeSetState.updated || _state == _ChangeSetState.kept) {
+    if (_state case _ChangeSetState.updated || _ChangeSetState.kept || _ChangeSetState.undone) {
       final updated = _state == _ChangeSetState.updated;
+      // As the targets line's Undo: beside the words, or under them at
+      // large text.
+      final undo = !updated
+          ? null
+          : Semantics(
+              button: true,
+              label: tr('Undo the routine update'),
+              excludeSemantics: true,
+              onTap: _undoing ? null : _undo,
+              child: TextButton(
+                onPressed: _undoing ? null : _undo,
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                child: Text(tr('Undo'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w800)),
+              ),
+            );
+      final large = isLargeText(context);
+      final line = Row(
+        children: [
+          Icon(
+            switch (_state) {
+              _ChangeSetState.updated => Icons.check_circle_rounded,
+              _ChangeSetState.undone => Icons.undo_rounded,
+              _ => Icons.bookmark_rounded,
+            },
+            color: updated ? p.successText : p.textSecondary,
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                switch (_state) {
+                  _ChangeSetState.updated => tr('{0} updated · {1} saved', [_routine.name, plural(_saved, 'change')]),
+                  _ChangeSetState.undone => tr('{0} back as it was', [_routine.name]),
+                  _ => tr('{0} kept as it was', [_routine.name]),
+                },
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+          if (undo != null && !large) undo,
+        ],
+      );
       return GlassPanel(
         radius: AppRadii.md,
-        child: Semantics(
-          liveRegion: true,
-          child: Row(
-            children: [
-              Icon(
-                updated ? Icons.check_circle_rounded : Icons.bookmark_rounded,
-                color: updated ? p.successText : p.textSecondary,
+        child: undo == null || !large
+            ? line
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [line, Align(alignment: AlignmentDirectional.centerEnd, child: undo)],
               ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  updated
-                      ? tr('{0} updated · {1} saved', [_routine.name, plural(_saved, 'change')])
-                      : tr('{0} kept as it was', [_routine.name]),
-                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-        ),
       );
     }
 
