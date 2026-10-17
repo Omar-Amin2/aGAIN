@@ -21,6 +21,7 @@ import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/lift_chart_store.dart';
 import '../state/pro_controller.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
@@ -39,6 +40,7 @@ import '../widgets/common.dart';
 import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/lift_picker.dart';
 import '../widgets/measurement_sheet.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/muscle_pictogram.dart';
@@ -134,9 +136,28 @@ class TrendsScreen extends StatefulWidget {
 }
 
 class _TrendsScreenState extends State<TrendsScreen> {
-  /// The lift on the 1RM chart. Null (or a lift with no sets any more)
-  /// charts the strongest.
-  String? _exerciseId;
+  /// The lift on the 1RM chart: the one the lifter follows, kept on this
+  /// phone (Home's Up next pick is kept the same way) and shared with
+  /// Insights+'s custom chart. None yet, or one with no weighted sets any
+  /// more, charts the default ([defaultLift]); the saved one stays, for
+  /// when its sets come back.
+  late final LiftChartStore _charts = context.read<SettingsController>().liftCharts;
+
+  @override
+  void initState() {
+    super.initState();
+    _charts.addListener(_liftChanged);
+  }
+
+  void _liftChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _charts.removeListener(_liftChanged);
+    super.dispose();
+  }
 
   /// How far back the 1RM chart reaches. Null until the lifter picks one:
   /// then 3 months, or all time for a lift not done in them (as an
@@ -161,15 +182,19 @@ class _TrendsScreenState extends State<TrendsScreen> {
         now: clock.now(),
         firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
         rules: rules);
-    final selected =
-        data.trackedIds.contains(_exerciseId) ? _exerciseId : data.trackedIds.firstOrNull;
+    final saved = _charts.liftId;
+    final selected = data.trackedIds.contains(saved)
+        ? saved
+        : defaultLift(
+            lifts: data.trackedIds, sessions: history.sessions, setsBySession: history.setsBySession, now: clock.now());
     final parts = _Parts(
       data: data,
       unit: unit,
       strengthCharts: context.feature(Feature.strengthCharts),
       countsBodyweight: rules.countBodyweight,
       selectedId: selected,
-      onSelect: (id) => setState(() => _exerciseId = id),
+      // A record row's tap charts its lift too, so it is saved the same way.
+      onSelect: _charts.setLiftId,
       range: _range,
       onRange: (r) => setState(() => _range = r),
       metric: _metric,
@@ -732,7 +757,7 @@ class _Parts {
       child: (fill) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _LiftPicker(
+          LiftPicker(
             names: data.liftNames,
             selectedId: id,
             onSelected: onSelect,
@@ -1354,42 +1379,6 @@ class _LiftGoalButton extends StatelessWidget {
   }
 }
 
-/// Which lift the 1RM chart shows: a [DropdownMenu] of the exercises with
-/// logged sets, A–Z. A long list can be filtered by typing; a short one
-/// opens as a plain menu, without the keyboard.
-class _LiftPicker extends StatelessWidget {
-  const _LiftPicker({required this.names, required this.selectedId, required this.onSelected});
-
-  final Map<String, String> names;
-  final String? selectedId;
-  final ValueChanged<String> onSelected;
-
-  /// From this many lifts the menu takes typing.
-  static const filterFrom = 9;
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = names.entries.toList()
-      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
-    final searchable = entries.length >= filterFrom;
-    return DropdownMenu<String>(
-      initialSelection: selectedId,
-      label: Text(tr('Exercise')),
-      expandedInsets: EdgeInsets.zero,
-      menuHeight: 320,
-      enableFilter: searchable,
-      requestFocusOnTap: searchable,
-      leadingIcon: const Icon(Icons.show_chart_rounded),
-      dropdownMenuEntries: [
-        for (final e in entries) DropdownMenuEntry(value: e.key, label: e.value),
-      ],
-      onSelected: (id) {
-        if (id != null) onSelected(id);
-      },
-    );
-  }
-}
-
 class _PrRow extends StatelessWidget {
   const _PrRow({
     required this.exercise,
@@ -1628,7 +1617,7 @@ class _FullListState extends State<_FullList> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (total >= _LiftPicker.filterFrom)
+          if (total >= LiftPicker.filterFrom)
             Padding(
               padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
               child: TextField(

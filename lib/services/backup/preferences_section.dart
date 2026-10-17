@@ -61,6 +61,8 @@ class PreferencePolicy {
   /// - `home.*`: the routine picked for Up next on this phone
   ///   (`home.upNextPick`, `UpNextPickStore`) and whether its plan card
   ///   was hidden (`home.planCardHidden`, `PlanCardStore`);
+  /// - `charts.*`: the lift this phone's charts follow and how Insights+'s
+  ///   custom chart was left (`LiftChartStore`);
   /// - `nudge.*`: which nudge this phone showed today, the ones waiting
   ///   for a screen, and whether the workout bar's first-time line has shown
   ///   (`NudgeQueue`).

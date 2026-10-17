@@ -12,6 +12,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/stats_service.dart';
+import 'package:workout_tracker/state/lift_chart_store.dart';
 import 'package:workout_tracker/state/up_next_pick.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
@@ -190,6 +191,61 @@ void main() {
       isSemantics(isSelected: true, isButton: true),
     );
     semantics.dispose();
+  });
+
+  testWidgets('the lift picked is kept after the app is closed; before one, the lift done most is charted',
+      (tester) async {
+    final app = await _openTrends(tester);
+    // A heavy leg press once: the strongest, but not the lift followed.
+    final start = DateTime.now().subtract(const Duration(days: 4));
+    await app.sessions.insertSession(WorkoutSession(id: 'press', date: start, durationSeconds: 0));
+    await app.sessions.insertSet(SetEntry(
+        id: 'press-1', sessionId: 'press', exerciseId: 'seed-leg-press', actualReps: 5, actualWeight: 200,
+        setNumber: 1));
+    await app.sessions.finishSession('press', 3600, start.add(const Duration(hours: 1)));
+    await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    String? charted() => tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>)).initialSelection;
+    expect(charted(), 'seed-bench-press', reason: 'seven workouts in 8 weeks, more than any other');
+
+    await tester.tap(find.byType(DropdownMenu<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Lat Pulldown'));
+    await tester.pumpAndSettle();
+    expect(app.prefs.getString(LiftChartStore.liftKey), 'seed-lat-pulldown');
+
+    // The app opened again: the same lift.
+    final again = await pumpApp(tester, prefs: {LiftChartStore.liftKey: 'seed-lat-pulldown'});
+    await _fill(again);
+    MainShell.goTo(
+        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+        AppTab.trends);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(charted(), 'seed-lat-pulldown');
+    expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Lat Pulldown')), findsOne);
+  });
+
+  testWidgets('a saved lift with no sets any more charts the default, and is kept for when they come back',
+      (tester) async {
+    final app = await pumpApp(tester, prefs: {LiftChartStore.liftKey: 'seed-overhead-press'});
+    await _fill(app);
+    MainShell.goTo(
+        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+        AppTab.trends);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>)).initialSelection,
+        isNot('seed-overhead-press'));
+    expect(app.prefs.getString(LiftChartStore.liftKey), 'seed-overhead-press');
+    await logExercises(app, ['seed-overhead-press'], ago: const Duration(hours: 3));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>)).initialSelection,
+        'seed-overhead-press');
   });
 
   testWidgets('the 1RM chart is placed by date over 3M | 1Y | All, with its dates, as an exercise\'s page',

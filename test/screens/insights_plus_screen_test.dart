@@ -8,7 +8,9 @@ import 'package:workout_tracker/models/muscle.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/state/lift_chart_store.dart';
 import 'package:workout_tracker/state/training_profile.dart';
+import 'package:workout_tracker/widgets/charts.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 
 import '../support/harness.dart';
@@ -133,7 +135,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '16');
+    // The sheet's field, over the custom chart's lift picker.
+    await tester.enterText(find.byType(TextField).last, '16');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(app.training.setTargets[MuscleBucket.calves], 16);
@@ -155,5 +158,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ProLockedPanel), findsOneWidget);
     expect(find.text('Plateaus'), findsNothing);
+  });
+
+  testWidgets("the custom chart is kept as it was left, its lift Trends' too, picked from the same A–Z list",
+      (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await logExercises(app, ['seed-bench-press', 'seed-back-squat'], ago: const Duration(days: 1));
+    await logExercises(app, ['seed-lat-pulldown'], ago: const Duration(days: 2));
+    final shell = tester.element(find.byType(MainShell));
+    Future<void> open() async {
+      InsightsPlusScreen.push(shell);
+      await tester.pumpAndSettle();
+      await _scrollTo(tester, find.text('Custom chart'));
+    }
+
+    await open();
+    final picker = find.byType(DropdownMenu<String>);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect([
+      for (final b in find.byType(MenuItemButton).evaluate())
+        tester.widget<Text>(find.descendant(of: find.byWidget(b.widget), matching: find.byType(Text))).data!,
+    ], ['Back Squat', 'Barbell Bench Press', 'Lat Pulldown']);
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Lat Pulldown'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Heaviest weight'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3M'));
+    await tester.pumpAndSettle();
+    expect(app.prefs.getString(LiftChartStore.liftKey), 'seed-lat-pulldown');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Trends follows the lift picked there.
+    await _openTrends(tester);
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownMenu<String>>(picker).initialSelection, 'seed-lat-pulldown');
+
+    await open();
+    expect(tester.widget<DropdownMenu<String>>(picker).initialSelection, 'seed-lat-pulldown');
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Heaviest weight')).selected, isTrue);
+    expect(tester.widget<SegmentedButton<ChartRange>>(find.byType(SegmentedButton<ChartRange>)).selected,
+        {ChartRange.threeMonths});
   });
 }
