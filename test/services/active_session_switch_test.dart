@@ -473,6 +473,25 @@ void main() {
       expect(lpBack.rowCount, 1);
     });
 
+    test('a calibrating card switched in earns no medals once reopened either (F266)', () async {
+      final c = await start(level: beginner, planned: true);
+      expect(c.switchExercise(c.exercises.first, library['seed-chest-press-machine']!), isNull);
+      final cp = c.exercises.first;
+      await settle();
+      expect(cp.progression?.calibrating, isTrue);
+      expect(await c.logRow(cp, row(1))!.saved, isNull);
+      expect(await c.rateLastSet(cp, null, effort: Effort.easy), isNull);
+      expect(await c.logRow(cp, row(2))!.saved, isNull);
+      expect(cp.prEntryIds, isEmpty, reason: 'the steps it finds are no records');
+
+      final back = await reopen(c, level: beginner, planned: true);
+      await back.plansSettled;
+      final cpBack = back.exercises.first;
+      expect(cpBack.progression?.calibrating, isTrue);
+      expect(cpBack.prEntryIds, isEmpty, reason: 'no medal on its sets');
+      expect(cpBack.prHits, isEmpty);
+    });
+
     test("a Beginner's Undo and an Intermediate's Use are kept, with the sets logged before them", () async {
       await finished('seed-leg-press', 160, [12, 12, 12]);
       // A Beginner's Undo before set 1: last time's numbers.

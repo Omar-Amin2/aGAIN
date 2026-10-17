@@ -2384,6 +2384,9 @@ class ActiveSessionController extends ChangeNotifier {
     // A reopened workout's choices about it, kept with the tables.
     final rows = x._keptChoice?.planRows;
     x.progression = plan;
+    // Its sets were measured without the plan ([resume]): a calibrating one
+    // earns no medals (F266).
+    _recomputePrs(x);
     _restoreChoice(x);
     x._fitPlanRows(maxAdded: rows);
     _reseed(x);
