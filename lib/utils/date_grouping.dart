@@ -51,17 +51,30 @@ String _label(DateTime k, HistoryPeriod period, DateTime now, int firstWeekday) 
       final diff = today.difference(k).inDays;
       if (diff == 0) return tr('Today');
       if (diff == 1) return tr('Yesterday');
-      return DateFormat(k.year == now.year ? 'EEE, MMM d' : 'EEE, MMM d, y').format(k);
+      // The locale's skeletons, so Arabic gets its own order (F185).
+      return (k.year == now.year ? DateFormat.MMMEd() : DateFormat.yMMMEd()).format(k);
     case HistoryPeriod.week:
       final thisWeek = StatsService.startOfWeek(now, firstWeekday: firstWeekday);
       if (k == thisWeek) return tr('This week');
       if (k == DateTime(thisWeek.year, thisWeek.month, thisWeek.day - 7)) return tr('Last week');
-      return tr('Week of {0}', [DateFormat(k.year == now.year ? 'MMM d' : 'MMM d, y').format(k)]);
+      return tr('Week of {0}', [(k.year == now.year ? DateFormat.MMMd() : DateFormat.yMMMd()).format(k)]);
     case HistoryPeriod.month:
       if (k.year == now.year && k.month == now.month) return tr('This month');
-      return DateFormat('MMMM y').format(k);
+      return DateFormat.yMMMM().format(k);
   }
 }
+
+/// "9:41 AM", or "09:41" on a phone set to a 24-hour clock ([use24h]:
+/// `MediaQuery.alwaysUse24HourFormatOf`, as the Duration sheet reads it),
+/// in the locale's own form (F185). Every DateFormat is built per call: one
+/// kept would keep the locale it was made in after a language change.
+String clockTime(DateTime d, {required bool use24h}) => (use24h ? DateFormat.Hm() : DateFormat.jm()).format(d);
+
+/// "Wednesday, Mar 12 · 9:41 AM": a workout's day and start, as its detail
+/// and summary head it. intl has no skeleton for the whole weekday with a
+/// short month, so the two are joined by the locale's comma.
+String workoutDayTime(DateTime d, {required bool use24h}) =>
+    '${DateFormat.EEEE().format(d)}$listComma${DateFormat.MMMd().format(d)} · ${clockTime(d, use24h: use24h)}';
 
 String relativeDay(DateTime d, {DateTime? now}) {
   final n = now ?? DateTime.now();
@@ -70,8 +83,8 @@ String relativeDay(DateTime d, {DateTime? now}) {
   final diff = today.difference(day).inDays;
   if (diff == 0) return tr('Today');
   if (diff == 1) return tr('Yesterday');
-  if (diff < 7) return DateFormat('EEEE').format(d);
-  return DateFormat(d.year == n.year ? 'MMM d' : 'MMM d, y').format(d);
+  if (diff < 7) return DateFormat.EEEE().format(d);
+  return (d.year == n.year ? DateFormat.MMMd() : DateFormat.yMMMd()).format(d);
 }
 
 /// When a routine was last done, as its card says it: "Last done today",
@@ -84,7 +97,7 @@ String lastDoneLabel(DateTime? d, {DateTime? now}) {
     <= 0 => tr('today'),
     1 => tr('yesterday'),
     < 7 => DateFormat.E().format(d),
-    _ => DateFormat(d.year == n.year ? 'MMM d' : 'MMM d, y').format(d),
+    _ => (d.year == n.year ? DateFormat.MMMd() : DateFormat.yMMMd()).format(d),
   };
   return tr('Last done {0}', [when]);
 }

@@ -50,6 +50,7 @@ import '../widgets/next_time_list.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
+import '../utils/date_grouping.dart' show clockTime;
 import '../l10n/l10n.dart';
 import 'settings_screen.dart' show SettingsGroup, SettingsScreen;
 
@@ -988,7 +989,10 @@ class _SessionCard extends StatelessWidget {
             children: [
               Text(sessionTitle(context, session),
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-              Text(DateFormat('EEE, MMM d, y · h:mm a').format(session.date), style: context.secondaryText),
+              Text(
+                  '${DateFormat.yMMMEd().format(session.date)} · '
+                  '${clockTime(session.date, use24h: MediaQuery.alwaysUse24HourFormatOf(context))}',
+                  style: context.secondaryText),
               const SizedBox(height: AppSpacing.sm),
               for (final s in sets)
                 Padding(

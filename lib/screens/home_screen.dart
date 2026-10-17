@@ -196,7 +196,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         ScreenHeader(
           title: firstName.isEmpty ? tr('Hello') : tr('Hi, {0}', [firstName]),
-          subtitle: DateFormat('EEEE, MMMM d').format(now),
+          subtitle: DateFormat.MMMMEEEEd().format(now),
           // The cloud-off icon shows only after a day of failed backups. A
           // tablet's gear is the rail's alone: two on one screen read as two
           // different settings (one home per action, UX round 2).

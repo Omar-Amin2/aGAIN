@@ -57,7 +57,8 @@ Future<void> _pick(WidgetTester tester, DateTime day, {bool confirm = true}) asy
   await tester.pumpAndSettle();
 }
 
-String _when(DateTime d) => DateFormat('EEEE, MMM d · h:mm a').format(d);
+String _when(DateTime d) =>
+    '${DateFormat.EEEE().format(d)}, ${DateFormat.MMMd().format(d)} · ${DateFormat.jm().format(d)}'; // F185
 
 void main() {
   test('a moved workout keeps its time of day; it never ends in the future', () {

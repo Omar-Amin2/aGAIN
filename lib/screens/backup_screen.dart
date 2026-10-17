@@ -28,6 +28,7 @@ import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../utils/date_grouping.dart' show clockTime;
 import '../l10n/l10n.dart';
 
 /// The line Welcome and onboarding's plan page use to offer a restore.
@@ -76,7 +77,7 @@ class _Restored {
 
 /// "Last backup: Tue, Oct 6, 2026", or null before the first.
 String? lastBackupLabel(DateTime? at) =>
-    at == null ? null : tr('Last backup: {0}', [DateFormat('EEE, MMM d, y').format(at)]);
+    at == null ? null : tr('Last backup: {0}', [DateFormat.yMMMEd().format(at)]);
 
 enum _Stage { overview, checking, preview, restoring }
 
@@ -388,7 +389,7 @@ class _BackupScreenState extends State<BackupScreen> {
     // closed and its caller has moved on.
     nav.pop(_Restored(incomplete));
     if (incomplete != null) return;
-    final when = DateFormat('EEE, MMM d, y').format(preview.createdAt);
+    final when = DateFormat.yMMMEd().format(preview.createdAt);
     final text = merged == null
         ? tr('Restored the backup from {0}.', [when])
         : merged.count('workouts') + merged.count('routines') == 0
@@ -574,7 +575,7 @@ class _BackupScreenState extends State<BackupScreen> {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.history_rounded),
-                      title: Text(_safetyLabel(f)),
+                      title: Text(_safetyLabel(f, use24h: MediaQuery.alwaysUse24HourFormatOf(context))),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: _backingUp ? null : () => _openSafetyCopy(f),
                     ),
@@ -620,18 +621,19 @@ class _BackupScreenState extends State<BackupScreen> {
     );
   }
 
-  /// "Before the restore of Oct 6, 18:15", from the file's name.
-  static String _safetyLabel(File f) {
+  /// "Before the restore of Oct 6, 2026, 6:15 PM", from the file's name,
+  /// on the phone's 12- or 24-hour clock ([use24h]).
+  static String _safetyLabel(File f, {required bool use24h}) {
     final at = BackupFormat.timeOf(p.basename(f.path));
     if (at == null) return p.basename(f.path);
-    return tr('Before the restore of {0}', [DateFormat('MMM d, y, HH:mm').format(at)]);
+    return tr('Before the restore of {0}', ['${DateFormat.yMMMd().format(at)}$listComma${clockTime(at, use24h: use24h)}']);
   }
 
   /// "Copy of Tue, Oct 6, 2026", from the file's name.
   static String _weeklyLabel(File f) {
     final at = BackupFormat.timeOf(p.basename(f.path));
     if (at == null) return p.basename(f.path);
-    return tr('Copy of {0}', [DateFormat('EEE, MMM d, y').format(at)]);
+    return tr('Copy of {0}', [DateFormat.yMMMEd().format(at)]);
   }
 }
 
@@ -709,7 +711,8 @@ class _PreviewView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final when = DateFormat('EEE, MMM d, y, HH:mm').format(preview.createdAt);
+    final when = '${DateFormat.yMMMEd().format(preview.createdAt)}$listComma'
+        '${clockTime(preview.createdAt, use24h: MediaQuery.alwaysUse24HourFormatOf(context))}';
     final lost = mode == RestoreMode.replace
         ? replaceLossNote(preview,
             backsUp: context.select<AccountController?, bool>((a) => a?.backupEnabled ?? false))

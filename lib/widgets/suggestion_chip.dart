@@ -763,7 +763,7 @@ class _BasisRow extends StatelessWidget {
           SizedBox(
             width: 92,
             child: Text(
-              date == null ? tr('Earlier') : DateFormat('EEE d MMM').format(date),
+              date == null ? tr('Earlier') : DateFormat.MMMEd().format(date),
               style: TextStyle(color: p.textSecondary, fontSize: 14),
             ),
           ),

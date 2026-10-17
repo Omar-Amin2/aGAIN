@@ -110,7 +110,7 @@ class _DeletedTile extends StatelessWidget {
     context.watch<RoutineStore>();
     final sets = context.watch<HistoryStore>().setsFor(session.id);
     final title = sessionTitle(context, session);
-    final when = DateFormat('EEE, MMM d, y').format(session.date);
+    final when = DateFormat.yMMMEd().format(session.date);
     return GlassPanel(
       radius: AppRadii.md,
       padding: const EdgeInsets.all(AppSpacing.cardInset),

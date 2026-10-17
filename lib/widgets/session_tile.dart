@@ -4,7 +4,6 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../db/repositories/session_repository.dart';
@@ -70,9 +69,9 @@ class SessionTile extends StatelessWidget {
     context.watch<RoutineStore>();
     final sets = context.watch<HistoryStore>().setsFor(session.id);
     final volume = StatsService.totalVolume(sets, rules: context.watchVolumeRules(), on: session.date);
-    final when = showDay
-        ? '${relativeDay(session.date)} · ${DateFormat.jm().format(session.date)}'
-        : DateFormat.jm().format(session.date);
+    // The phone's 12- or 24-hour clock (F185).
+    final time = clockTime(session.date, use24h: MediaQuery.alwaysUse24HourFormatOf(context));
+    final when = showDay ? '${relativeDay(session.date)} · $time' : time;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -432,7 +431,7 @@ class _SessionDetailState extends State<_SessionDetail> {
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           _DateLine(
-            text: '${DateFormat('EEEE, MMM d · h:mm a').format(session.date)} · '
+            text: '${workoutDayTime(session.date, use24h: MediaQuery.alwaysUse24HourFormatOf(context))} · '
                 '${formatWorkoutLength(session.durationSeconds)}',
             // Logged on the wrong day (a late finish, a backfill).
             action: session.isFinished
