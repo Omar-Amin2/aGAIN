@@ -73,8 +73,9 @@ class StoreEntitlement {
 
   /// The store will charge again unless the lifter cancels: set to renew,
   /// or retrying a declined renewal. RevenueCat reports a billing issue with
-  /// `willRenew` false while the store keeps trying (its grace period, then
-  /// Play's account hold).
+  /// `willRenew` false while the store keeps trying in its grace period.
+  /// Play's account hold, which follows, takes the entitlement away, so a
+  /// hold reads as no Pro here, not as this.
   bool get stillBilling => source == ProSource.subscription && (willRenew || billingIssue);
 
   Map<String, Object?> toJson() => {

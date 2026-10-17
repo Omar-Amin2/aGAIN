@@ -367,8 +367,8 @@ void main() {
 
     await tapVisible(tester, find.widgetWithText(TextButton, 'Delete account'));
     expect(find.text('Delete account?'), findsOneWidget);
-    // Nothing renews here: no word about subscriptions (test/billing/account_delete_warning_test.dart).
-    expect(find.textContaining("doesn't cancel a subscription"), findsNothing);
+    // Nothing renews here: no warning first, but the confirmation still says it (test/billing/account_pro_test.dart).
+    expect(find.textContaining("doesn't cancel a subscription"), findsOneWidget);
 
     final confirm = find.widgetWithText(GlassButton, 'Delete account');
     expect(tester.widget<GlassButton>(confirm).onPressed, isNull, reason: 'nothing typed yet');
@@ -437,7 +437,7 @@ void main() {
       ..signInAs('sam@example.com');
     final account = await open(tester, consent: true, syncWired: false);
     await tapVisible(tester, find.widgetWithText(TextButton, 'Delete account'));
-    expect(find.text('Manage subscription'), findsNothing, reason: 'nothing renews');
+    expect(find.text('Manage subscription'), findsOneWidget, reason: 'on every confirmation (money.md §3.3)');
     expect(find.text('Also erase workouts from this phone'), findsNothing);
     await typeDelete(tester);
 

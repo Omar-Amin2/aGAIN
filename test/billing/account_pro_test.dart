@@ -162,16 +162,26 @@ void main() {
       ('12 months prepaid', (FakeBilling s, DateTime now) {
         s.grantSubscription(plan: ProPlan.yearlyPrepaid, endsAt: now.add(const Duration(days: 200)), renews: false);
       }),
+      // Play keeps retrying the card, but RevenueCat shows no Pro.
+      ("Play's account hold", (FakeBilling s, DateTime now) {
+        s
+          ..grantSubscription(endsAt: now.add(const Duration(days: 16)))
+          ..accountHold();
+      }),
     ]) {
-      testWidgets('$name: no word about subscriptions', (tester) async {
+      // money.md §3.3 step 5: the cached answer can't see every
+      // subscription the store still bills.
+      testWidgets("$name: straight to the confirmation, which still says a subscription isn't cancelled",
+          (tester) async {
         final (_, pro) = await open(tester);
         grant(store, now);
         await pro.refresh();
         await openDelete(tester);
         expect(find.text('Delete account?'), findsOneWidget);
         expect(find.text('Your Pro subscription is still on'), findsNothing);
-        expect(find.textContaining("doesn't cancel a subscription"), findsNothing);
-        expect(find.text('Manage subscription'), findsNothing);
+        expect(find.textContaining("doesn't cancel a subscription"), findsOneWidget);
+        await tapVisible(tester, find.text('Manage subscription'));
+        expect(opened.single.host, 'play.google.com');
       });
     }
   });
