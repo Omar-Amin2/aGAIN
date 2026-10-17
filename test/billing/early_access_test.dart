@@ -96,6 +96,36 @@ void main() {
     expect(find.byType(ProScreen), findsOneWidget);
   });
 
+  testWidgets("on sale, a free lifter edits an entry in its own kind, Pro or not, but can't switch it to a Pro kind",
+      (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    final context = tester.element(find.byType(Navigator).first);
+    final chest = await app.body.add(kind: MeasurementKind.chest, value: 100, measuredAt: DateTime(2026, 9, 1));
+    final weight = await app.body.add(kind: MeasurementKind.weight, value: 80, measuredAt: DateTime(2026, 9, 1));
+
+    // A chest logged while it was free stays editable as chest.
+    showMeasurementSheet(context, editing: chest);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Chest')).selected, isTrue);
+    expect(find.text('Chest · Pro'), findsNothing);
+    expect(find.text('Hips · Pro'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Waist'), findsOneWidget, reason: 'free');
+    await tester.enterText(find.byType(TextField).first, '101');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(app.body.latest(MeasurementKind.chest)!.value, 101);
+
+    // A body weight can't become a chest: that would log a Pro kind.
+    showMeasurementSheet(context, editing: weight);
+    await tester.pumpAndSettle();
+    expect(find.text('Chest · Pro'), findsOneWidget);
+    await tester.tap(find.text('Chest · Pro'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProScreen), findsOneWidget);
+    expect(app.body.latest(MeasurementKind.weight)!.value, 80, reason: 'the entry as it was');
+    expect(app.body.latest(MeasurementKind.chest)!.id, chest.id);
+  });
+
   testWidgets('on sale, a free lifter\'s Add photos opens Pro', (tester) async {
     await pumpApp(tester, proOnSale: true);
     final context = tester.element(find.byType(Navigator).first);
