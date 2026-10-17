@@ -15,7 +15,8 @@ void main() {
 
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(find.text(AppInfo.name), findsOneWidget);
-    // Guest-first: nothing to fill in, and no way into an account.
+    // Guest-first: nothing to fill in. The account is only an optional way in,
+    // behind Restore from a backup › From your account (F146).
     expect(find.byType(TextField), findsNothing);
     for (final account in ['Email', 'Password', 'Sign In', 'Create account', 'Get started',
         'I already have an account']) {

@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 
+import '../config/app_info.dart';
 import '../db/repositories/import_repository.dart';
 import '../models/exercise.dart';
 import '../services/document_picker.dart';
 import '../services/import/exercise_matcher.dart';
 import '../services/import/import_service.dart';
 import '../services/import/workout_csv_parser.dart';
+import '../services/opened_files.dart';
 import '../utils/units.dart';
 import 'history_store.dart';
 import 'library_store.dart';
@@ -79,6 +81,12 @@ class ImportController extends ChangeNotifier {
   bool _datesNotEnglish = false;
   bool get datesNotEnglish => _datesNotEnglish;
 
+  /// The last file is one the app opens elsewhere (a backup, a shared
+  /// routine), told the way an opened file is ([OpenedFileKind]): the start
+  /// page offers the way there.
+  ({OpenedFileKind kind, PickedDocument doc})? _misfiled;
+  ({OpenedFileKind kind, PickedDocument doc})? get misfiled => _misfiled;
+
   String? _fileName;
   String? get fileName => _fileName;
 
@@ -151,6 +159,7 @@ class ImportController extends ChangeNotifier {
       debugPrint('Import: picker failed: $e');
       _error = tr('Couldn\'t open that file. Try again, or save it to your phone first.');
       _datesNotEnglish = false;
+      _misfiled = null;
       _changed();
       return;
     }
@@ -163,6 +172,7 @@ class ImportController extends ChangeNotifier {
     _fileName = name;
     _error = null;
     _datesNotEnglish = false;
+    _misfiled = null;
     _stage = ImportStage.reading;
     _changed();
     try {
@@ -179,6 +189,20 @@ class ImportController extends ChangeNotifier {
         WorkoutCsvError.badDate => tr('Couldn\'t read the date "{0}". Export the file again in English, then try again.', [e.badDate]),
       };
       _datesNotEnglish = e.datesNotEnglish;
+      // Only once the parser has turned it away: a backup or a routine
+      // chosen here by mistake is named, with where it opens.
+      if (e.kind == WorkoutCsvError.notAnExport) {
+        final doc = PickedDocument(name: name, bytes: bytes is Uint8List ? bytes : Uint8List.fromList(bytes));
+        switch (OpenedFileKind.of(name, doc.bytes)) {
+          case OpenedFileKind.backup:
+            _misfiled = (kind: OpenedFileKind.backup, doc: doc);
+            _error = tr('This is an {0} backup, not a workout export.', [AppInfo.name]);
+          case OpenedFileKind.routine:
+            _misfiled = (kind: OpenedFileKind.routine, doc: doc);
+            _error = tr('This is a shared routine, not a workout export.');
+          case OpenedFileKind.workoutCsv || OpenedFileKind.other:
+        }
+      }
       _stage = ImportStage.start;
     } catch (e) {
       debugPrint('Import: reading $name failed: $e');

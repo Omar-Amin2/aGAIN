@@ -557,6 +557,18 @@ class TrainingProfile extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Takes the lifter past Welcome after signing in to an account that
+  /// brought their workouts down (Welcome's "Restore from a backup" › From
+  /// your account). Preferences don't sync, so unless a level was answered
+  /// here, Home's "Pick your level" card asks ([legacyIntroPending]) rather
+  /// than a beginner silently getting Intermediate.
+  Future<void> completeOnboardingFromAccount() async {
+    final now = clock.now().millisecondsSinceEpoch;
+    if (_prefs.getString(_kLevel) == null) await _prefs.setBool(_kLegacyIntro, true);
+    await _prefs.setInt(_kOnboardedAt, now);
+    notifyListeners();
+  }
+
   /// Carries an install from before P1 over, keeping how it worked.
   ///
   /// Once per install ([_kLegacyChecked]): an install that [hasData]

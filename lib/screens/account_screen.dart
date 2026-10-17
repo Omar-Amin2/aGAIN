@@ -43,27 +43,33 @@ const kCloudBackupLabel = 'Back up & sync';
 /// when one is provided above the navigator, or makes its own for the
 /// route's lifetime otherwise.
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key, this.openUrl});
+  const AccountScreen({super.key, this.openUrl, this.signIn = false});
 
   static const routeName = '/account';
 
   /// Opens the store's subscription page; tests pass a fake.
   final Future<bool> Function(Uri url)? openUrl;
 
+  /// The email form opens on Sign in rather than Create account: the
+  /// lifter came to restore an account they have (Welcome's "Restore from a
+  /// backup" › From your account).
+  final bool signIn;
+
   /// The page route. Without a [controller], the route owns a Firebase one.
   static Route<void> route({
     AccountController? controller,
     Future<bool> Function(Uri url)? openUrl,
+    bool signIn = false,
   }) => MaterialPageRoute<void>(
     settings: const RouteSettings(name: routeName),
     builder: (_) => controller != null
         ? ChangeNotifierProvider<AccountController>.value(
             value: controller,
-            child: AccountScreen(openUrl: openUrl),
+            child: AccountScreen(openUrl: openUrl, signIn: signIn),
           )
         : ChangeNotifierProvider<AccountController>(
             create: (ctx) => AccountController.firebase(cloud: ctx.read<CloudBootstrap>()),
-            child: AccountScreen(openUrl: openUrl),
+            child: AccountScreen(openUrl: openUrl, signIn: signIn),
           ),
   );
 
@@ -71,9 +77,10 @@ class AccountScreen extends StatefulWidget {
     BuildContext context, {
     AccountController? controller,
     Future<bool> Function(Uri url)? openUrl,
+    bool signIn = false,
   }) => Navigator.of(
     context,
-  ).push(route(controller: controller ?? _provided(context), openUrl: openUrl));
+  ).push(route(controller: controller ?? _provided(context), openUrl: openUrl, signIn: signIn));
 
   static AccountController? _provided(BuildContext context) {
     try {
@@ -265,6 +272,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
     super.initState();
     final account = context.read<AccountController>();
     _followConsent(account);
+    if (context.findAncestorWidgetOfExactType<AccountScreen>()?.signIn ?? false) _mode = _EmailMode.signIn;
     // A password account's email, filled in; never a Google or Apple one's
     // (Apple's "Hide my email" is an address the lifter never typed).
     if (widget.reauth && account.accountProviders.contains(SignInProvider.password)) {

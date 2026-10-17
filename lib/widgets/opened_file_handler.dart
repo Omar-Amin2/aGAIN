@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
 import '../screens/backup_screen.dart';
+import '../screens/import/workout_import_screen.dart';
 import '../services/backup/backup_format.dart';
 import '../services/document_picker.dart';
 import '../services/opened_files.dart';
@@ -16,18 +17,20 @@ import '../l10n/l10n.dart';
 /// Opens what another app hands over ([OpenedFiles], P7): a shared routine
 /// in "Add a shared routine", which shows it before anything is added; a
 /// backup on Back up and restore, which checks it and shows what it holds
-/// before anything changes. Anything else is named and left alone, told by
-/// its name and start ([OpenedFiles.peek]) before it is read whole: Android
-/// lists the app for every zip and JSON file.
+/// before anything changes; a Strong or Hevy export (told by its header) in
+/// the import, on its review. Anything else is named and left alone, told
+/// by its name and start ([OpenedFiles.peek]) before it is read whole:
+/// Android lists the app for every zip, JSON and CSV file.
 ///
 /// It sits in `AppGate`, the first route, for the app's whole run, so it
 /// sees the file the app was opened with and every one after.
 /// - A routine's sheet opens at once, over whatever shows (a workout too:
 ///   adding a routine changes nothing there).
-/// - A backup waits until the app is back on its first route (Welcome or
-///   the tabs, nothing over it), as Settings' own entry does: a restore
-///   replaces workouts, so it must never run under a workout's screen or
-///   the routine builder. A second backup replaces one still waiting.
+/// - A backup or an export waits until the app is back on its first route
+///   (Welcome or the tabs, nothing over it), as Settings' own entry does: a
+///   restore replaces workouts and an import adds them, so neither runs
+///   under a workout's screen or the routine builder. The newest file
+///   replaces one still waiting.
 class OpenedFileHandler extends StatefulWidget {
   const OpenedFileHandler({super.key, required this.child});
 
@@ -41,8 +44,8 @@ class _OpenedFileHandlerState extends State<OpenedFileHandler> {
   OpenedFiles? _files;
   StreamSubscription<OpenedFile>? _sub;
 
-  /// A backup waiting for the first route to show.
-  PickedDocument? _backup;
+  /// A backup or an export waiting for the first route to show.
+  ({OpenedFileKind kind, PickedDocument doc})? _pending;
 
   @override
   void initState() {
@@ -91,7 +94,7 @@ class _OpenedFileHandlerState extends State<OpenedFileHandler> {
         if (mounted) {
           _say(tooBig
               ? tr('{0} is too big to open.', [file.name])
-              : tr('{0} opens shared routines ({1}) and backups ({2}). {3} is neither.', [AppInfo.name, SharedRoutine.extension, BackupFormat.extension, file.name]));
+              : tr('{0} opens shared routines ({1}), backups ({2}) and Strong or Hevy exports (.csv). {3} is none of these.', [AppInfo.name, SharedRoutine.extension, BackupFormat.extension, file.name]));
         }
         return;
       }
@@ -105,36 +108,42 @@ class _OpenedFileHandlerState extends State<OpenedFileHandler> {
     if (kind == OpenedFileKind.routine) {
       unawaited(showAddSharedRoutine(context, file: doc));
     } else {
-      _backup = doc;
-      _openBackup(announce: true);
+      _pending = (kind: kind, doc: doc);
+      _openPending(announce: true);
     }
   }
 
-  /// Opens the waiting backup if nothing covers the first route; else it
+  /// Opens the waiting file if nothing covers the first route; else it
   /// waits, and with [announce] the lifter is told when it will open.
-  void _openBackup({bool announce = false}) {
-    final doc = _backup;
-    if (doc == null || !mounted) return;
+  void _openPending({bool announce = false}) {
+    final pending = _pending;
+    if (pending == null || !mounted) return;
+    final backup = pending.kind == OpenedFileKind.backup;
     if (!(ModalRoute.isCurrentOf(context) ?? true)) {
       if (announce) {
         final inWorkout = context.read<LiveWorkout?>()?.onScreen ?? false;
-        _say(inWorkout
-            ? tr('The backup opens once you finish or minimise this workout.')
-            : tr('The backup opens when you go back.'));
+        _say(switch ((backup, inWorkout)) {
+          (true, true) => tr('The backup opens once you finish or minimise this workout.'),
+          (true, false) => tr('The backup opens when you go back.'),
+          (false, true) => tr('The import opens once you finish or minimise this workout.'),
+          (false, false) => tr('The import opens when you go back.'),
+        });
       }
       return;
     }
-    _backup = null;
-    unawaited(openBackupScreen(context, file: doc, restoreFirst: true));
+    _pending = null;
+    unawaited(backup
+        ? openBackupScreen(context, file: pending.doc, restoreFirst: true)
+        : openWorkoutImport(context, file: pending.doc));
   }
 
   @override
   Widget build(BuildContext context) {
     // Rebuilt when a route over this one comes or goes: the moment a
-    // waiting backup can open.
+    // waiting file can open.
     final current = ModalRoute.isCurrentOf(context) ?? true;
-    if (current && _backup != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openBackup());
+    if (current && _pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openPending());
     }
     return widget.child;
   }

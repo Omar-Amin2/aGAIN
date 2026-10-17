@@ -14,6 +14,7 @@ import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -22,6 +23,7 @@ import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/help_links.dart';
 
 import '../support/harness.dart';
@@ -57,6 +59,13 @@ Future<void> _backupInPicker(WidgetTester tester, AppHarness app) async {
   final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
   await app.routines.delete('push');
   app.picker.next = PickedDocument(name: 'old phone.wtbackup', bytes: Uint8List.fromList(bytes));
+}
+
+/// "Restore from a backup", then the file (the other choice is the account).
+Future<void> _fromFile(WidgetTester tester) async {
+  await _tap(tester, find.text(kRestorePrompt));
+  expect(find.text('From your account'), findsOneWidget);
+  await _tap(tester, find.text('From a backup file'));
 }
 
 /// On Back up and restore: chooses the picked file and replaces this
@@ -165,7 +174,7 @@ void main() {
       expect(find.text(kImportPrompt), findsOneWidget);
       await _backupInPicker(tester, app);
 
-      await _tap(tester, find.text(kRestorePrompt));
+      await _fromFile(tester);
       expect(find.byType(BackupScreen), findsOneWidget);
       // Back without restoring: still Welcome, nothing asked.
       await tester.pageBack();
@@ -173,13 +182,58 @@ void main() {
       expect(find.byType(WelcomeScreen), findsOneWidget);
       expect(app.training.isOnboarded, isFalse);
 
-      await _tap(tester, find.text(kRestorePrompt));
+      await _fromFile(tester);
       await _restorePicked(tester);
       expect(find.byType(MainShell), findsOneWidget);
       expect(find.byType(WelcomeScreen), findsNothing);
       expect(find.textContaining('Restored the backup from'), findsOneWidget);
       expect(app.training.isOnboarded, isTrue);
       expect(app.routines.routines.single.name, 'Push');
+    });
+
+    /// Welcome › Restore from a backup › From your account, then signing in
+    /// to a backed-up account, with [routines] in its backup.
+    Future<AppHarness> fromAccount(WidgetTester tester, {required bool routines}) async {
+      final app = await pumpApp(tester, onboarded: false);
+      final account = app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
+      if (routines) {
+        final fixture = jsonDecode(File('test/fixtures/mcp_routine.json').readAsStringSync()) as Map<String, Object?>;
+        final doc = Map<String, Object?>.of(fixture['routine']! as Map<String, Object?>);
+        final id = doc.remove('id')! as String;
+        app.remote.seed(account.uid, 'routines', id, {...doc, 'updatedAt': DateTime.now().millisecondsSinceEpoch});
+        app.remote.seedHead(account.uid, {'lastWriteAt': app.remote.nowMicros, 'lastWriteDevice': 'old phone'});
+      }
+      await _tap(tester, find.text(kRestorePrompt));
+      await _tap(tester, find.text('From your account'));
+      expect(find.byType(AccountScreen), findsOneWidget);
+      expect(find.widgetWithText(PrimaryButton, 'Sign in'), findsOneWidget,
+          reason: 'on Sign in: the lifter has an account');
+      await app.account.recordConsent(bodyData: false);
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      return app;
+    }
+
+    testWidgets('from the account: once its workouts are down the app opens on the tabs, asking the level',
+        (tester) async {
+      final app = await fromAccount(tester, routines: true);
+      expect(app.routines.routines.single.name, 'Push Day');
+      expect(app.training.isOnboarded, isTrue);
+      expect(app.training.legacyIntroPending, isTrue, reason: "preferences don't sync: Home asks the level");
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.byType(WelcomeScreen), findsNothing);
+      expect(find.text('Pick your level'), findsOneWidget);
+    });
+
+    testWidgets('from an empty account: Welcome stays, with where backup stands', (tester) async {
+      final app = await fromAccount(tester, routines: false);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      expect(app.training.isOnboarded, isFalse, reason: 'Start training runs as usual');
+      expect(find.text('No account needed. Your workouts stay on this phone.'), findsNothing);
     });
 
     testWidgets("on an experienced lifter's plan page, with Import; a restore leaves onboarding",
@@ -201,12 +255,33 @@ void main() {
       expect(find.byType(PlanPreviewPage), findsOneWidget);
       expect(app.training.isOnboarded, isFalse, reason: 'the import alone ends nothing');
 
-      await _tap(tester, find.text(kRestorePrompt));
+      await _fromFile(tester);
       await _restorePicked(tester);
       expect(find.byType(PlanPreviewPage), findsNothing, reason: 'the questions are gone too');
       expect(find.byType(OnboardingQuestionPage), findsNothing);
       expect(find.byType(MainShell), findsOneWidget);
       expect(app.training.isOnboarded, isTrue);
+      expect(app.routines.routines.single.name, 'Push');
+    });
+
+    testWidgets("a backup chosen on the plan page's Import opens Back up and restore, and still leaves onboarding",
+        (tester) async {
+      final app = await pumpApp(tester, onboarded: false);
+      await _backupInPicker(tester, app);
+      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text("I'm experienced"));
+      await _tap(tester, find.text(kImportLabel));
+      await tester.tap(find.text('Choose CSV file'));
+      await tester.pumpAndSettle();
+      expect(find.text('This is an aGAIN backup, not a workout export.'), findsOneWidget);
+      // Checked with real file I/O: its spinner never settles on its own.
+      await tester.tap(find.text('Open Back up and restore'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      expect(find.byType(WorkoutImportScreen), findsNothing, reason: 'in its place, not over it');
+      await tester.tap(find.text('Restore'));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      expect(find.byType(PlanPreviewPage), findsNothing, reason: "the plan page's own leaving ran");
+      expect(find.byType(MainShell), findsOneWidget);
       expect(app.routines.routines.single.name, 'Push');
     });
 
@@ -218,7 +293,7 @@ void main() {
       app.backup.addStep('Progress photos', () async => throw const FileSystemException('full'));
       await _tap(tester, find.text('Start training'));
       await _tap(tester, find.text("I'm experienced"));
-      await _tap(tester, find.text(kRestorePrompt));
+      await _fromFile(tester);
       await _restorePicked(tester);
 
       expect(find.byType(PlanPreviewPage), findsNothing);
@@ -242,13 +317,26 @@ void main() {
       await _tap(tester, find.text('Full gym'));
       expect(find.byType(PlanPreviewPage), findsOneWidget);
       expect(find.text(kImportLabel), findsNothing, reason: "a Beginner's page offers the plan");
-      await _tap(tester, find.text(kRestorePrompt));
+      await _fromFile(tester);
       expect(find.byType(BackupScreen), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(PlanPreviewPage), findsOneWidget);
       expect(app.training.isOnboarded, isFalse);
       expect(app.routines.routines, isEmpty);
+    });
+
+    testWidgets("Restore from a backup's two ways fit 360 × 640 at 200% text", (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, onboarded: false, size: const Size(360, 640));
+      await _tap(tester, find.text(kRestorePrompt));
+      for (final way in ['From your account', 'From a backup file']) {
+        await tester.ensureVisible(find.text(way));
+        await tester.pumpAndSettle();
+        expect(find.text(way).hitTestable(), findsOneWidget, reason: way);
+      }
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('Welcome and the plan page fit 360 × 640 at 200% text', (tester) async {

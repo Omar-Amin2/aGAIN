@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
+import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
@@ -180,7 +181,8 @@ void main() {
     }
 
     await expectSaid(files.at('photo.jpg', [0xff, 0xd8, 0xff, 0xe0]),
-        'aGAIN opens shared routines (.wtroutine) and backups (.wtbackup). photo.jpg is neither.');
+        'aGAIN opens shared routines (.wtroutine), backups (.wtbackup) and Strong or Hevy exports (.csv). '
+        'photo.jpg is none of these.');
     await expectSaid(const OpenedFile(name: 'huge.wtbackup', error: OpenedFileError.tooLarge),
         'huge.wtbackup is too big to open.');
     await expectSaid(const OpenedFile(name: 'a.wtroutine', error: OpenedFileError.unreadable),
@@ -198,6 +200,46 @@ void main() {
     expect(find.byType(BackupScreen), findsNothing);
   });
 
+  /// A Hevy export, as its share sheet hands it over.
+  final hevy = utf8.encode('title,start_time,end_time,exercise_title,set_type,weight_kg,reps\n'
+      'Upper,"15 Jan 2024, 07:05","15 Jan 2024, 08:00",Bench Press (Barbell),normal,80,5\n');
+
+  testWidgets('a Strong or Hevy export opens the import on its review', (tester) async {
+    final files = FakeOpenedFiles();
+    files.initial = files.at('workout_data.csv', hevy);
+    final app = await pumpApp(tester, openedFiles: files);
+    await _pumpUntil(tester, () => find.text('Hevy export').evaluate().isNotEmpty);
+    expect(find.byType(WorkoutImportScreen), findsOneWidget);
+    expect(find.text('Import 1 workout'), findsOneWidget);
+    expect(app.history.sessions, isEmpty, reason: 'nothing imported until asked');
+    // Back from the review is the start page, as for a chosen file.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Choose CSV file'), findsOneWidget);
+  });
+
+  testWidgets('during a workout an export waits until the workout is minimised', (tester) async {
+    final files = FakeOpenedFiles();
+    await pumpSession(tester, openedFiles: files);
+    files.open(files.at('workout_data.csv', hevy));
+    await tester.pumpAndSettle();
+    expect(find.text('The import opens once you finish or minimise this workout.'), findsOneWidget);
+    expect(find.byType(WorkoutImportScreen), findsNothing);
+    await tester.tap(find.byTooltip('Minimise workout'));
+    await _pumpUntil(tester, () => find.text('Hevy export').evaluate().isNotEmpty);
+  });
+
+  testWidgets("a CSV that isn't a workout export is named and left alone", (tester) async {
+    final files = FakeOpenedFiles();
+    await pumpApp(tester, openedFiles: files);
+    final bank = files.at('statement.csv', utf8.encode('Date,Description,Amount\n2024-01-15,Coffee,-3.50\n'));
+    files.open(bank);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('statement.csv is none of these.'), findsOneWidget);
+    expect(files.discarded, [bank]);
+    expect(find.byType(WorkoutImportScreen), findsNothing);
+  });
+
   testWidgets("a large file that isn't ours is told by its start, never read whole", (tester) async {
     final files = FakeOpenedFiles();
     await pumpApp(tester, openedFiles: files);
@@ -206,7 +248,7 @@ void main() {
     files.sizes[zip.path!] = 800 * 1024 * 1024;
     files.open(zip);
     await tester.pumpAndSettle();
-    expect(find.textContaining('holiday photos.zip is neither.'), findsOneWidget);
+    expect(find.textContaining('holiday photos.zip is none of these.'), findsOneWidget);
     expect(files.peeks, [zip]);
     expect(files.reads, isEmpty, reason: 'never into memory whole');
     expect(files.discarded, [zip], reason: "the platform's copy is deleted unread");

@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/app_info.dart';
 import '../../db/repositories/import_repository.dart';
 import '../../services/document_picker.dart';
 import '../../services/import/exercise_matcher.dart';
 import '../../services/import/import_service.dart';
 import '../../services/import/imported_workout.dart';
+import '../../services/opened_files.dart';
 import '../../state/history_store.dart';
 import '../../state/import_controller.dart';
 import '../../state/library_store.dart';
@@ -22,6 +26,8 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/routine_share_sheets.dart';
+import '../backup_screen.dart' show openBackupScreen;
 import 'import_mapping_sheet.dart';
 import '../../l10n/l10n.dart';
 
@@ -37,18 +43,32 @@ const kImportLabel = 'Import from Strong or Hevy';
 /// nothing in it depends on the lifter's level. Before onboarding has
 /// chosen a unit (from Welcome), a file without units starts on the
 /// phone's default, as the plan page does; the import never writes it to
-/// Settings. After onboarding it is the unit the app shows.
-Future<void> openWorkoutImport(BuildContext context) {
+/// Settings. After onboarding it is the unit the app shows. With [file] (an
+/// export shared from another app, or chosen on Back up and restore) it is
+/// read at once, as if chosen.
+///
+/// A backup chosen here by mistake closes the import, and Back up and
+/// restore opens on it: never over the import, and with the caller's
+/// [onRestored], as its own "Restore from a backup" would (the plan page
+/// still leaves after the restore).
+Future<void> openWorkoutImport(BuildContext context,
+    {PickedDocument? file, void Function(NavigatorState nav)? onRestored}) async {
   final fresh = !context.read<SettingsController>().unitChosen && !context.read<TrainingProfile>().isOnboarded;
   final deviceUnit = fresh ? UnitDefault.device(locale: View.of(context).platformDispatcher.locale) : null;
-  return Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => WorkoutImportScreen(deviceUnit: deviceUnit)));
+  final nav = Navigator.of(context);
+  final backup = await nav.push(
+      MaterialPageRoute<PickedDocument>(builder: (_) => WorkoutImportScreen(file: file, deviceUnit: deviceUnit)));
+  if (backup == null || !nav.mounted) return;
+  await openBackupScreen(nav.context, file: backup, restoreFirst: true, onRestored: onRestored);
 }
 
 /// Strong, Hevy (and our own) CSV import: pick the file, review how its
 /// exercises match the library, import with progress, and undo a batch.
 class WorkoutImportScreen extends StatelessWidget {
-  const WorkoutImportScreen({super.key, this.deviceUnit});
+  const WorkoutImportScreen({super.key, this.file, this.deviceUnit});
+
+  /// An export to read as the screen opens: one shared from another app.
+  final PickedDocument? file;
 
   /// The phone's unit, being read, for a file without units before
   /// onboarding chose one; it takes over from Settings' unless the lifter
@@ -70,6 +90,8 @@ class WorkoutImportScreen extends StatelessWidget {
           inOpenWorkout: ctx.read<LiveWorkout?>()?.holds,
         )..loadBatches();
         deviceUnit?.then(c.suggestWeightUnit);
+        // Nothing listens yet, so its first notice is harmless.
+        if (file case final f?) unawaited(c.openFile(f.name, f.bytes));
         return c;
       },
       child: const _ImportView(),
@@ -233,7 +255,7 @@ class _StartView extends StatelessWidget {
               Text(tr('Bring your history with you: every workout, set, RPE and note. It stays on this phone.'), style: _secondary(context)),
               const SizedBox(height: AppSpacing.sm),
               step(1, tr('In Strong or Hevy, export your workouts as a CSV file (you\'ll find it in that app\'s settings).')),
-              step(2, tr('Save the file to your phone, or to Drive or iCloud.')),
+              step(2, tr('Save the file to your phone, or to Drive or iCloud. Or share it to {0} from Strong or Hevy.', [AppInfo.name])),
               step(3, tr('Choose it below. You\'ll see how each exercise is matched before anything is saved.')),
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(
@@ -251,6 +273,24 @@ class _StartView extends StatelessWidget {
                       icon: const Icon(Icons.help_outline_rounded, size: 20),
                       label: Text(tr('How to export in English')),
                       onPressed: () => showEnglishExportHelp(context),
+                    ),
+                  ),
+                // A backup closes the import and opens on Back up and
+                // restore (openWorkoutImport); a routine's sheet opens here.
+                if (c.misfiled case final m?)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      icon: Icon(
+                          m.kind == OpenedFileKind.backup
+                              ? Icons.settings_backup_restore_rounded
+                              : Icons.playlist_add_rounded,
+                          size: 20),
+                      label: Text(
+                          m.kind == OpenedFileKind.backup ? tr('Open Back up and restore') : tr('Add it')),
+                      onPressed: () => m.kind == OpenedFileKind.backup
+                          ? Navigator.of(context).pop(m.doc)
+                          : showAddSharedRoutine(context, file: m.doc),
                     ),
                   ),
               ],

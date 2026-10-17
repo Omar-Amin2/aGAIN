@@ -970,7 +970,8 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Routines that are there more than once with the same name and
   /// exercises (in the same program day, if any): each group oldest first,
-  /// the one kept.
+  /// the one kept. A starter program installed on two phones (two ids, one
+  /// template) is [duplicatePrograms]'.
   List<List<Routine>> duplicateRoutines() {
     final groups = <String, List<Routine>>{};
     for (final r in _routines.routines) {

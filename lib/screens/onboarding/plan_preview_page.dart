@@ -29,7 +29,7 @@ import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/program_sheets.dart' show askTrainingMaxes, kBrowseStarterPlansLabel;
-import '../backup_screen.dart' show kRestorePrompt, openBackupScreen;
+import '../backup_screen.dart' show kRestorePrompt, openRestoreChoice;
 import '../import/workout_import_screen.dart' show kImportLabel, openWorkoutImport;
 import '../nutrition_screen.dart' show openNutrition;
 import '../program_picker_screen.dart';
@@ -321,14 +321,19 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     await openNutrition(context, onboarding: true);
   }
 
-  /// "Restore from a backup": a restore finishes onboarding (the backup's
+  /// "Restore from a backup", from a file or the account
+  /// (`openRestoreChoice`): a restore finishes onboarding (the backup's
   /// lifter is past it), so the questions and this page go too, before a
-  /// restore that couldn't finish says so (`openBackupScreen`).
-  Future<void> _restore() async {
+  /// restore that couldn't finish says so (`openBackupScreen`). The same
+  /// after a backup chosen on the import by mistake (`openWorkoutImport`),
+  /// and back from an account that brought workouts down.
+  Future<void> _restore() => openRestoreChoice(context, onRestored: _onRestored());
+
+  void Function(NavigatorState nav) _onRestored() {
     final training = context.read<TrainingProfile>();
-    await openBackupScreen(context, restoreFirst: true, onRestored: (nav) {
+    return (nav) {
       if (training.isOnboarded) nav.popUntil((r) => r.isFirst);
-    });
+    };
   }
 
   @override
@@ -573,7 +578,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       label: tr(kImportLabel),
       icon: Icons.upload_file_rounded,
       expand: true,
-      onPressed: _busy ? null : () => openWorkoutImport(context),
+      onPressed: _busy ? null : () => openWorkoutImport(context, onRestored: _onRestored()),
     ),
     const SizedBox(height: AppSpacing.md),
     Wrap(

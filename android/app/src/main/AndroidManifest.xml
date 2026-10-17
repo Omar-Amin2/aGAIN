@@ -95,9 +95,13 @@
             </intent-filter>
             <!-- 2. By type, where the URI is an id (Drive, Gmail, WhatsApp,
                  Telegram): the types the app shares them as (routine
-                 application/json, backup application/zip) and the one a name
-                 the phone doesn't know gets. Other JSON and zip files list the
-                 app too; it says it can't open them and changes nothing. -->
+                 application/json, backup application/zip), the one a name
+                 the phone doesn't know gets, and a CSV's (text/csv, and
+                 Android's own text/comma-separated-values): a Strong or Hevy
+                 export, told by its header, opens in the import. Other JSON,
+                 zip and CSV files list the app too; it says it can't open
+                 them and changes nothing. Not text/plain: every text file
+                 would list it. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -106,6 +110,16 @@
                 <data android:mimeType="application/octet-stream"/>
                 <data android:mimeType="application/json"/>
                 <data android:mimeType="application/zip"/>
+                <data android:mimeType="text/csv"/>
+                <data android:mimeType="text/comma-separated-values"/>
+            </intent-filter>
+            <!-- 3. Shared from another app's share sheet (Strong's and Hevy's
+                 Export): OpenFileActivity forwards the stream as if opened. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/csv"/>
+                <data android:mimeType="text/comma-separated-values"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
