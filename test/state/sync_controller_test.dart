@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
+import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -624,6 +625,52 @@ void main() {
       await settle(tester);
       expect(phone.sync.duplicatePrograms(), isEmpty);
       expect(phone.sync.offersDuplicates, isFalse);
+    });
+  });
+
+  // F146: a new phone's onboarding adds the weekly goal the account has.
+  testWidgets('after a merge, goals there twice are offered too, with an Undo that wins', (tester) async {
+    await withPhone(tester, (phone) async {
+      final other = await SyncPhone.open('B', remote: remote);
+      try {
+        await other.signIn(tester);
+        await settle(tester);
+        await drive(tester, other.goals.add(type: GoalType.weeklySessionCount, targetValue: 3));
+        await drive(tester,
+            other.goals.add(type: GoalType.targetOneRepMax, targetValue: 100, exerciseId: 'seed-bench-press'));
+        await drive(tester, other.sync.syncNow());
+        await settle(tester);
+      } finally {
+        await other.close();
+      }
+      await tester.pump(const Duration(minutes: 1));
+      await drive(tester, phone.goals.add(type: GoalType.weeklySessionCount, targetValue: 3));
+      await drive(tester, phone.goals.add(type: GoalType.weeklySessionCount, targetValue: 4));
+      await drive(tester,
+          phone.goals.add(type: GoalType.targetOneRepMax, targetValue: 110, exerciseId: 'seed-bench-press'));
+      await phone.signIn(tester);
+      await settle(tester);
+      expect(phone.goals.goals, hasLength(5));
+      expect(phone.sync.offersDuplicates, isTrue, reason: 'no routine twice, but a goal');
+      expect(phone.sync.duplicateGoals().single.map((g) => (g.type, g.targetValue)),
+          [(GoalType.weeklySessionCount, 3.0), (GoalType.weeklySessionCount, 3.0)],
+          reason: 'the same kind and target only');
+      expect(duplicatesLine(phone.sync), 'A goal is here twice after joining your account.');
+      final kept = phone.sync.duplicateGoals().single.first.id;
+
+      final removed = await phone.sync.removeDuplicateRoutines();
+      await settle(tester);
+      expect((removed.count, removed.goals.length), (0, 1));
+      expect(phone.goals.goals, hasLength(4));
+      expect(phone.goals.weekly?.id, kept, reason: "Home's week bar keeps its goal");
+      expect(phone.sync.offersDuplicates, isFalse);
+
+      // Undo, then a sync: the copy stays, here and in the account.
+      await phone.sync.restoreDuplicates(removed.undo, goals: removed.goals);
+      await drive(tester, phone.sync.syncNow());
+      await settle(tester);
+      expect(phone.goals.goals, hasLength(5));
+      expect(remote.docs(uid(phone), 'goals')[removed.goals.single.id]?['deleted'], isFalse);
     });
   });
 

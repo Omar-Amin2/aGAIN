@@ -74,6 +74,7 @@ const arCatalog = <String, String>{
   'A four-week strength block: a heavy top set on each main lift, then back-off sets that add up week by week, and a deload to finish.': 'كتلة قوة من أربعة أسابيع: مجموعة قمة ثقيلة في كل تمرين رئيسي، ثم مجموعات أخف تزيد أسبوعًا بعد أسبوع، وأسبوع تخفيف في النهاية.',
   'A free 14-day preview opens when the first Pro feature ships.': 'تُفتح تجربة مجانية لمدة 14 يومًا عند إطلاق أول ميزة Pro.',
   'A giant bumper plate pressed into the wall.': 'قرص مطاطي ضخم مضغوط في الحائط.',
+  'A goal is here twice after joining your account.': 'هدف مكرر بعد الانضمام إلى حسابك.',
   'A hold can be 3 hours at most.': 'الثبات يمكن أن يصل إلى 3 ساعات كحد أقصى.',
   'A left and right pair counts once.': 'زوج اليسار واليمين يُحسب مرة واحدة.',
   'A lighter set before the work. It doesn\'t count toward volume, records or the target.': 'مجموعة أخف قبل العمل. لا تُحسب في الحجم ولا الأرقام القياسية ولا الهدف.',

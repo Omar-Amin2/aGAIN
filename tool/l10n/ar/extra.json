@@ -1119,5 +1119,6 @@
   "Every day of the program takes its weights from these. After each deload, raise them: about {0} on upper-body lifts, {1} on lower.": "كل أيام البرنامج تأخذ أوزانها من هذه. بعد كل أسبوع تخفيف ارفعها: نحو {0} في تمارين الجزء العلوي، و{1} في السفلي.",
   "Cycle done: raise your training maxes": "انتهت الدورة: ارفع حدودك التدريبية",
   "Unsaved program": "برنامج غير محفوظ",
-  "Unsaved program discarded.": "أُلغي البرنامج غير المحفوظ."
+  "Unsaved program discarded.": "أُلغي البرنامج غير المحفوظ.",
+  "A goal is here twice after joining your account.": "هدف مكرر بعد الانضمام إلى حسابك."
 }

@@ -80,10 +80,26 @@ class GoalStore extends ChangeNotifier {
   }
 
   /// Puts back a goal [delete] removed (Undo): the same row, id and all.
-  /// Nothing happens when it is back already.
+  /// Nothing happens when it is back already. Signed in, the Undo wins over
+  /// its own delete ([forgetDelete]); one already in the account comes back
+  /// under a new id.
   Future<void> restore(Goal goal) async {
     if (_goals.any((g) => g.id == goal.id)) return;
-    await _repo.insert(goal);
+    final asWas = await forgetDelete?.call(goal) ?? true;
+    await _repo.insert(asWas
+        ? goal
+        : Goal(
+            id: const Uuid().v4(),
+            type: goal.type,
+            targetValue: goal.targetValue,
+            targetExerciseId: goal.targetExerciseId,
+          ));
     await load();
   }
+
+  /// Set by sync (`SyncController`): before [restore] puts a goal back,
+  /// forgets its delete if it never left this phone, which the next push
+  /// would otherwise send, taking the goal away again. False when it reached
+  /// the account already (`SyncEngine.forgetUnsentDeletes`).
+  Future<bool> Function(Goal goal)? forgetDelete;
 }

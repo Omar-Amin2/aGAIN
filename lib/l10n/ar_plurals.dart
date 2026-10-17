@@ -42,6 +42,7 @@ const arNouns = <String, ArNoun>{
   'custom setting': ArNoun('إعداد مخصص', 'إعدادان مخصصان', 'إعدادات مخصصة'),
   'finished workout': ArNoun('تمرين مكتمل', 'تمرينان مكتملان', 'تمارين مكتملة'),
   'duplicate routine': ArNoun('روتين مكرر', 'روتينان مكرران', 'روتينات مكررة'),
+  'duplicate goal': ArNoun('هدف مكرر', 'هدفان مكرران', 'أهداف مكررة'),
   'record': ArNoun('رقم قياسي', 'رقمان قياسيان', 'أرقام قياسية'),
   'lift': ArNoun('تمرين', 'تمرينان', 'تمارين'),
   'measurement': ArNoun('قياس', 'قياسان', 'قياسات'),

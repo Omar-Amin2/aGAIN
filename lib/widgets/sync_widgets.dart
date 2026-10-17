@@ -190,11 +190,15 @@ String? syncAttentionLine(SyncController sync) {
 Future<void> removeDuplicatesWithUndo(BuildContext context, SyncController sync) async {
   final messenger = ScaffoldMessenger.of(context);
   final removed = await sync.removeDuplicateRoutines();
-  if (removed.count == 0) return;
+  if (removed.count == 0 && removed.goals.isEmpty) return;
+  final what = listAnd([
+    if (removed.count > 0) plural(removed.count, 'duplicate routine'),
+    if (removed.goals.isNotEmpty) plural(removed.goals.length, 'duplicate goal'),
+  ]);
   showUndoSnack(
     messenger,
-    tr('Removed {0}. Their workouts are kept.', [plural(removed.count, 'duplicate routine')]),
-    undo: () => sync.restoreDuplicates(removed.undo),
+    removed.count > 0 ? tr('Removed {0}. Their workouts are kept.', [what]) : tr('Removed {0}', [what]),
+    undo: () => sync.restoreDuplicates(removed.undo, goals: removed.goals),
     // Sent once Undo has gone: a copy put back after its deletion reached
     // the account would lose to it.
     commit: sync.syncNow,
@@ -205,6 +209,7 @@ Future<void> removeDuplicatesWithUndo(BuildContext context, SyncController sync)
 String? duplicatesLine(SyncController sync) {
   if (!sync.offersDuplicates) return null;
   final n = sync.duplicateCount;
+  final goals = sync.duplicateGoalCount;
   final lines = [
     if (n == 1)
       tr('A routine is here twice after joining your account.')
@@ -213,6 +218,11 @@ String? duplicatesLine(SyncController sync) {
     for (final group in sync.duplicatePrograms())
       tr('{0} is here twice. Removing the copy keeps the one started {1}.',
           [group.first.name, DateFormat.yMMMd().format(group.first.startedAt)]),
+    // Onboarding's weekly goal, made again on a new phone (F146).
+    if (goals == 1)
+      tr('A goal is here twice after joining your account.')
+    else if (goals > 1)
+      tr('{0} are here twice after joining your account.', [plural(goals, 'goal')]),
   ];
   return lines.isEmpty ? null : lines.join('\n');
 }
