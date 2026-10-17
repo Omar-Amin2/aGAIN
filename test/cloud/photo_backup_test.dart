@@ -225,6 +225,28 @@ void main() {
       expect(a.ledger.deletes, isEmpty);
     });
 
+    test('an image up whose record failed goes with its photo; with the switch off nothing asks Storage', () async {
+      final a = await _Phone.open('A', remote, files);
+      a.store.hooks = _QueueDeletes(a.ledger);
+      final photo = await a.add();
+      remote.failNextCommit(SyncErrorKind.network);
+      expect((await a.run()).outcome, PhotoBackupOutcome.offline);
+      expect(files.imagesOf(uid).keys, [photo.id]);
+      await a.store.delete(photo.id);
+
+      expect((await a.run()).outcome, PhotoBackupOutcome.done);
+      expect(files.imagesOf(uid), isEmpty, reason: 'deleted, though its record never reached the account');
+      expect(a.ledger.deletes, isEmpty);
+      expect(docs(), isEmpty);
+
+      // A free lifter's photo was never sent: its delete needs no Storage call.
+      final never = await a.add();
+      await a.store.delete(never.id);
+      files.offline = true;
+      expect((await a.run(consent: consentOff)).outcome, PhotoBackupOutcome.done);
+      expect(a.ledger.deletes, isEmpty);
+    });
+
     test('while its Undo shows, the cloud copy waits; Undo keeps it, the end of Undo deletes it', () async {
       final a = await _Phone.open('A', remote, files);
       a.store.hooks = _QueueDeletes(a.ledger);

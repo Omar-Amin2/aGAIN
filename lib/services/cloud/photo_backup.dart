@@ -438,7 +438,7 @@ class PhotoBackup {
         await ledger.setPulledHead(uid, headAt);
       }
       check();
-      deleted = await _sendDeletes(uid, headUpdate, check);
+      deleted = await _sendDeletes(uid, headUpdate, check, photosOn: run.consent.includesPhotos);
       if (run.consent.includesPhotos) uploaded = await _upload(run, headUpdate, check);
       downloaded = await _download(uid, check);
       return report(PhotoBackupOutcome.done);
@@ -527,14 +527,16 @@ class PhotoBackup {
     return changes;
   }
 
-  Future<int> _sendDeletes(String uid, HeadUpdate head, void Function() check) async {
+  Future<int> _sendDeletes(String uid, HeadUpdate head, void Function() check, {required bool photosOn}) async {
     var sent = 0;
     for (final MapEntry(key: id, value: due) in ledger.deletes.entries) {
       if (!due) continue;
       check();
       final entry = ledger.entries(uid)[id];
       if (entry == null) {
-        // Never in this account.
+        // Never in this account, but its image may be: its record failed to
+        // go up after it. With the switch off, the purge deletes every image.
+        if (photosOn) await files.delete(uid, id);
         await ledger.unqueueDelete(id);
         continue;
       }
