@@ -57,6 +57,26 @@ void main() {
             'add the keys to tool/l10n/ar/extra.json');
   });
 
+  // "Discard" is إلغاء in Arabic, as "Cancel" is: a confirm dialog with
+  // both would show two buttons alike, so its button names what goes
+  // ("Discard changes").
+  test("a confirm dialog's button isn't Cancel's Arabic", () {
+    final label = RegExp(r"""\btr\(\s*'((?:[^'\\\n]|\\.)*)'""");
+    final alike = <String>{};
+    for (final (path, source) in _sources()) {
+      for (final m in RegExp(r'\bconfirmDialog\(').allMatches(source)) {
+        final body = _call(source, m.end - 1);
+        final at = body.indexOf('confirmLabel:');
+        if (at < 0) continue;
+        for (final l in label.allMatches(body.substring(at))) {
+          final key = _unquote(l[1]!);
+          if (arCatalog[key] == arCatalog['Cancel']) alike.add('$path: $key');
+        }
+      }
+    }
+    expect(alike, isEmpty, reason: 'give the button its own key, with Arabic other than إلغاء');
+  });
+
   test('every counted noun has its Arabic forms', () {
     final counted = RegExp(r"""\bplural\([^,()]+(?:\([^()]*\))?[^,()]*,\s*'([^']+)'\)""");
     final missing = <String>{

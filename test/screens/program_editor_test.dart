@@ -315,7 +315,7 @@ void main() {
     expect(find.text('Took "Pull" out. It stays in your routines.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Discard'));
+    await tester.tap(find.widgetWithText(TextButton, 'Discard changes'));
     await tester.pumpAndSettle();
     expect(find.byType(ProgramEditorScreen), findsNothing);
     expect(find.text('Took "Pull" out. It stays in your routines.'), findsNothing,
@@ -477,7 +477,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Discard this program?'), findsOneWidget);
     expect(find.textContaining('Day 1 stays in My routines.'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Discard'));
+    await tester.tap(find.widgetWithText(TextButton, 'Discard program'));
     await tester.pumpAndSettle();
     expect(find.byType(ProgramEditorScreen), findsNothing);
     expect(app.routines.programs, isEmpty);

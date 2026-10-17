@@ -1116,5 +1116,8 @@
   "Goal met for the week of {0}": "تحقق الهدف لأسبوع {0}",
   "{0}, at least {1}, as many as possible": "{0}، {1} على الأقل، أقصى تكرارات ممكنة",
   "No workout logged yet today. Log one done earlier: you say how long it took when you finish.": "لا تمرين مسجل اليوم بعد. سجّل تمرينًا أديته في وقت سابق: تحدد مدته عند إنهائه.",
-  "{0}, today, no workout": "{0}، اليوم، لا تمرين"
+  "{0}, today, no workout": "{0}، اليوم، لا تمرين",
+  "Discard changes": "إلغاء التغييرات",
+  "Discard program": "إلغاء البرنامج",
+  "Discard matches": "تجاهل المطابقات"
 }

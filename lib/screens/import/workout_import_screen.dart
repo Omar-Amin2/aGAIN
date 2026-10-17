@@ -159,7 +159,8 @@ Future<void> _backToStart(BuildContext context, ImportController c) async {
       context,
       title: tr('Discard your matches?'),
       message: tr('The exercise matches you changed ({0}) aren\'t saved until you import.', [plural(changed, 'exercise')]),
-      confirmLabel: tr('Discard'),
+      // Not "Discard": in Arabic both it and Cancel are إلغاء, two buttons alike.
+      confirmLabel: tr('Discard matches'),
     );
     if (!ok || !context.mounted || c.stage != ImportStage.review) return;
   }
