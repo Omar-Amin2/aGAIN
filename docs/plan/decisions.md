@@ -13402,8 +13402,54 @@ so Back returns to Settings. A stacked segmented control reads top to bottom in 
   (Masareefy lost a subscriber's Pro to a declined card with grace off).
 - **Pro needs no sign-in to buy** (App Review rejects a required account for non-account
   purchases); signing in is offered after buying, to use Pro on other phones.
-- **Being built for Pro** (in progress on 17 Oct): progress-photo backup (opt-in), live sync on several phones (free accounts back
-  up one phone), the `top_set` rule, Insights+'s custom chart for any metric, the left/right balance
-  trend (Strong and Hevy can't log sides; logging each side stays free), a PPL hypertrophy block,
-  the Founder badge on the account screen. **Not built**: alternative app icons (owner: drop them),
-  the AI coach, Strava/Garmin.
+- **Built for Pro (17 Oct)**: progress-photo backup, live sync on several phones, the `top_set`
+  rule, Insights+'s custom chart for any metric, the left/right balance trend, a Hypertrophy PPL
+  block, the Founder badge on the account screen. **Not built**: alternative app icons (owner: drop
+  them), the AI coach, Strava/Garmin.
+
+**What the Pro build settled (17 Oct)**
+- **Releases can't ship silently unsellable**: a release build compiles only with a RevenueCat key
+  and `FOUNDERS_OPENS` (`config/billing.json`), or with `PRO_SALES=off` and neither. In release,
+  sales open only with the Founders date set; a lifetime bought before the window ends is a Founder,
+  even before the date.
+- **Buying safely** (Masareefy's lessons): "already owned" restores by itself for a signed-in buyer
+  and asks "Restore as a guest?" for a guest (money.md §2.5); before buying or restoring, the store's
+  customer must match the signed-in account (one more logIn, else a refusal); billing failures go to
+  Crashlytics as error codes only; Android plan switches replace the old plan.
+- **The trial reminder** is one local notification two days before the yearly trial charges, only
+  while it will renew. It follows only its own store customer, so signing out, deleting the account
+  or buying lifetime during the trial doesn't take it down.
+- **Grace and hold**: Pro stays during billing grace ("Pro stays on until … while … tries the payment
+  again"); account hold ends it like an expiry. Pro is recomputed when a subscription ends and when a
+  workout closes. A subscription is named by the store that bills it.
+- **Deleting the account** always says it doesn't cancel a store subscription, with Manage (money.md
+  §3.3 step 5); the warning page opens first when a renewal is visible.
+- **One backed-up phone** (replaces roadmap §5.1's wording): each phone registers under
+  `users/{uid}/devices`; the account names its backed-up phone. Without Pro features (the early-access
+  rule), another phone stops after reading the head, keeps everything, and is asked once whether to
+  take the backup; the old phone is told the backup moved. When Pro ends, the phone that uploaded
+  last keeps backing up. The gate is in the app only: a cost limit, not a security boundary.
+- **Progress-photo backup** (replaces :13134-13136 and p9d's "never photos"): a per-account switch
+  in the consent (`consent.photosAt`), off by default; images in Cloud Storage (EU) under
+  `users/{uid}/photos/`, records in `photos`. Turning it off deletes every cloud copy and keeps the
+  phone photos; when Pro ends, new photos stay on the phone and backed-up ones stay downloadable.
+- **Pro programs and rules**: Hypertrophy PPL (a 4-week block after Renaissance Periodization's
+  mesocycle) is Pro from the start. `top_set` replaces "top_set behaves as rpe" (roadmap :1018,
+  :8041): the top set moves on its own and back-off sets keep their share; the builder offers it only
+  with Pro features, and an item keeps it after Pro ends. A Pro program's days share only as the note,
+  from any Share. The Cycle done card shows once a cycle, like Home's line.
+- **Insights+**: the custom chart covers any exercise and metric (replaces ~:13147-13148); the
+  left/right balance card calls sides within 10% even (replaces roadmap :1138, :1295, :1392). No
+  Trends tile: the Insights+ row is the way in, hidden for a free lifter during launches 1–3 (money.md
+  :113, :979 above). Set targets stay readable after Pro ends; other gyms open read-only.
+- **Measurements**: an entry stays editable in its own kind; switching it to another Pro kind needs Pro.
+- **The paywall**: a free lifter's Pro screen shows Insights+ on their own log (one lift, its plateau
+  check, their left/right gap), or a marked example with no numbers; then what Pro adds; then the
+  plans with Yearly first, its real saving and per-month price, the trial when the store offers it,
+  and one button ("Start 7-day free trial" or "Continue"). Two reassurance lines and a link replace
+  the full free promise there. "Free for now" shows only before sales.
+- **One way into Pro**: every tap goes through `ProGate.open(from: UpsellPlace)`, which never opens
+  in a never-place; a test fails any other route, including indirect ones (`upsell_reach`). PRO badges
+  hide for lifters who have Pro.
+- **The free promise** names the seven free programs, the free progression rules and "3 themes and 5
+  backdrops", word for word in the terms (amends roadmap :1136).
