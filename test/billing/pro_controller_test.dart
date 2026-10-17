@@ -16,10 +16,13 @@ import 'package:workout_tracker/state/pro_controller.dart';
 /// The trial reminder's notifications: the one pending, if any.
 class _Notifications implements TrialReminderNotifications {
   DateTime? pending;
+  String? body;
 
   @override
-  Future<void> schedule({required int id, required DateTime at, required String title, required String body}) async =>
-      pending = at;
+  Future<void> schedule({required int id, required DateTime at, required String title, required String body}) async {
+    pending = at;
+    this.body = body;
+  }
 
   @override
   Future<void> cancel(int id) async => pending = null;
@@ -278,6 +281,25 @@ void main() {
       expect(pro.error, isNull);
     });
 
+    // A guest's restore can move an account's Pro to them (money.md §2.5),
+    // so the screen asks first (pro_screen_test).
+    test('"already owned" while a guest buys restores nothing by itself', () async {
+      await pro.setUser('uid-1');
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+      now = now.add(const Duration(minutes: 1));
+      await pro.setUser(null);
+      expect(pro.isPro, isFalse);
+
+      store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
+      expect(pro.notice, ProNotice.ownedAsGuest);
+      expect(pro.error, isNull);
+      expect(pro.isPro, isFalse);
+      now = now.add(const Duration(minutes: 1));
+      await pro.setUser('uid-1');
+      expect(pro.isPro, isTrue, reason: 'the account kept its Pro');
+    });
+
     test("never buys or restores on the wrong customer: one more logIn, then a refusal", () async {
       store.logInFails = true;
       await pro.setUser('uid-1'); // the logIn failed: the store is still anonymous
@@ -398,6 +420,38 @@ void main() {
       await pro.setUser(null);
       await pro.start();
       expect(s3.isAnonymous, isTrue);
+    });
+
+    // Offline, that logOut fails: the account's subscription goes all the
+    // same, as at a sign-out (money.md §2.5); a guest's own purchase stays.
+    test("offline, a guest's first word still clears the account's subscription, never a guest's own", () async {
+      store = FakeBilling(countryCode: 'EG', clock: () => now, prefs: prefs);
+      var pro = make();
+      await pro.start();
+      await pro.setUser('uid-1');
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+
+      // Next launch: the account's sign-in was lost, and the phone is offline.
+      store = FakeBilling(countryCode: 'EG', clock: () => now, prefs: prefs)..online = false;
+      pro = make();
+      await pro.start();
+      expect(pro.isPro, isTrue, reason: 'a subscriber stays Pro meanwhile');
+      await pro.setUser(null);
+      expect(pro.isPro, isFalse);
+      expect(pro.store, isNull);
+
+      store = FakeBilling(countryCode: 'EG', clock: () => now);
+      pro = make();
+      await pro.start();
+      await pro.setUser(null);
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+      store.online = false;
+      pro = relaunch(pro);
+      await pro.start();
+      await pro.setUser(null);
+      expect(pro.isPro, isTrue);
     });
 
     test('a guest who stays a guest keeps their customer', () async {
@@ -541,6 +595,59 @@ void main() {
     await relaunched.start();
     await pumpEventQueue();
     expect(again.pending, isNotNull);
+  });
+
+  // The trial is billed to the phone's store account, so signing out (or
+  // deleting the account) leaves its reminder on, across launches. The
+  // guest's free Pro screen has no Manage, so it then names the store.
+  test('signing out during the trial keeps the reminder', () async {
+    final notifications = _Notifications();
+    final pro = make(reminder: TrialReminder(notifications, clock: () => now, prefs: prefs));
+    await pro.start();
+    await pro.setUser('uid-1');
+    store
+      ..boughtIn = BillingStore.appStore
+      ..grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    await pro.refresh();
+    await pumpEventQueue();
+    expect(notifications.pending, DateTime(2026, 10, 11, 12));
+    expect(notifications.body, endsWith('in Settings, under Pro.'));
+
+    now = now.add(const Duration(minutes: 1));
+    await pro.setUser(null);
+    await pumpEventQueue();
+    expect(pro.isPro, isFalse, reason: 'Pro stays with the account');
+    expect(notifications.pending, DateTime(2026, 10, 11, 12));
+    expect(notifications.body, endsWith('You can see or change it in the App Store.'));
+
+    final guest = make(
+      billing: FakeBilling(countryCode: 'EG', clock: () => now),
+      reminder: TrialReminder(notifications, clock: () => now, prefs: prefs),
+    );
+    await guest.start();
+    await guest.setUser(null);
+    await pumpEventQueue();
+    expect(notifications.pending, DateTime(2026, 10, 11, 12), reason: 'the next launch, as a guest');
+    expect(notifications.body, endsWith('You can see or change it in the App Store.'));
+  });
+
+  // Buying lifetime cancels no subscription: the trial still turns into a
+  // yearly payment, so its reminder stays (money.md §1.4).
+  test('lifetime bought during the trial keeps the reminder', () async {
+    final notifications = _Notifications();
+    store.grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    final pro = make(reminder: TrialReminder(notifications, clock: () => now));
+    await pro.start();
+    await pro.loadOffers();
+    await pumpEventQueue();
+    expect(notifications.pending, DateTime(2026, 10, 11, 12));
+
+    expect(await pro.buy(pro.offerFor(ProPlan.lifetime)!), isTrue);
+    await pumpEventQueue();
+    expect(pro.source, ProSource.lifetime);
+    expect(pro.notice, ProNotice.cancelOldSubscription);
+    expect(pro.store!.stillBilling, isTrue);
+    expect(notifications.pending, DateTime(2026, 10, 11, 12));
   });
 
   // Audit D6: Pro is looked at again when time alone ends it, and when a

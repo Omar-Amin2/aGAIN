@@ -122,9 +122,16 @@ class _ProScreenState extends State<ProScreen> {
   bool get _ios => Theme.of(context).platform == TargetPlatform.iOS;
   String get _store => BillingConfig.storeName(Theme.of(context).platform);
 
+  /// Where the lifter's subscription is billed and cancelled: the store it
+  /// was bought in, which may be the other phone's (signed in on both), or
+  /// this phone's when the store didn't say.
+  String _billedBy(ProController pro) =>
+      BillingConfig.storeName(Theme.of(context).platform, boughtIn: pro.store?.billedBy);
+
   Future<void> _openManage() async {
     final pro = context.read<ProController>();
     final messenger = ScaffoldMessenger.of(context);
+    final billedBy = _billedBy(pro);
     final url = await pro.managementUrl();
     final open = widget.openUrl ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication);
     var ok = false;
@@ -133,7 +140,7 @@ class _ProScreenState extends State<ProScreen> {
     } catch (_) {
       ok = false;
     }
-    if (!ok) _snack(messenger, tr('Open {0} to manage your subscription.', [_store]));
+    if (!ok) _snack(messenger, tr('Open {0} to manage your subscription.', [billedBy]));
   }
 
   Future<void> _buy(PlanOffer offer) async {
@@ -171,11 +178,16 @@ class _ProScreenState extends State<ProScreen> {
         context,
         title: tr('Cancel your subscription'),
         message:
-            tr('You have Pro for life now, but your subscription still renews. Cancel it in {0} so you aren\'t charged again.', [_store]),
+            tr('You have Pro for life now, but your subscription still renews. Cancel it in {0} so you aren\'t charged again.', [_billedBy(pro)]),
         confirmLabel: tr('Manage subscription'),
         destructive: false,
       );
       if (manage && mounted) await _openManage();
+      return;
+    }
+    if (notice == ProNotice.ownedAsGuest) {
+      // A guest's "already owned": Restore's own question, then the restore.
+      await _restorePurchases();
       return;
     }
     if (!mounted) return;
@@ -188,7 +200,7 @@ class _ProScreenState extends State<ProScreen> {
       ProNotice.pending => tr('Payment pending. Pro unlocks when {0} confirms it.', [_store]),
       ProNotice.ownedElsewhere =>
         tr('{0} says you already have this, but nothing came back to restore yet. Try Restore purchases in a moment.', [_store]),
-      ProNotice.cancelOldSubscription => '',
+      ProNotice.cancelOldSubscription || ProNotice.ownedAsGuest => '',
     };
     _snack(ScaffoldMessenger.of(context), text);
   }
@@ -231,7 +243,7 @@ class _ProScreenState extends State<ProScreen> {
                 if (free)
                   _Hero(feature: feature, onSeePlans: pro.salesOpen ? _seePlans : null)
                 else
-                  _StatusPanel(store: _store, onManage: _openManage),
+                  _StatusPanel(store: _billedBy(pro), onManage: _openManage),
                 if (pro.simulatesSales) ...[
                   const SizedBox(height: AppSpacing.md),
                   _Note(
@@ -1030,6 +1042,7 @@ class _StatusPanel extends StatelessWidget {
     final pro = context.watch<ProController>();
     final s = pro.store;
     final now = pro.now;
+    final besideLifetime = pro.source == ProSource.lifetime && s?.renewingBeside != null;
     String date(DateTime? d) => d == null ? '' : DateFormat.yMMMd().format(d);
     // The store's trial (owner, 17 Oct): when it ends and what it then
     // costs, at the store's price for the plan once the plans have loaded
@@ -1109,7 +1122,17 @@ class _StatusPanel extends StatelessWidget {
               ),
             ),
           ],
-          if (pro.source == ProSource.subscription) ...[
+          // Lifetime bought over a subscription the store still bills (the
+          // stores don't cancel it): said here too, beside Manage, since the
+          // dialog after buying shows once.
+          if (besideLifetime) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              tr('You have Pro for life now, but your subscription still renews. Cancel it in {0} so you aren\'t charged again.', [store]),
+              style: TextStyle(color: p.accentText, height: 1.35),
+            ),
+          ],
+          if (pro.source == ProSource.subscription || besideLifetime) ...[
             const SizedBox(height: AppSpacing.md),
             GlassButton(
               label: tr('Manage subscription'),

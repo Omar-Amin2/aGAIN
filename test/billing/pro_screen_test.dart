@@ -278,6 +278,18 @@ void main() {
     expect(opened.single.queryParameters['package'], 'com.againgym.app');
   });
 
+  // Signed in on both phones: an iPhone's subscription is managed in the
+  // App Store, whatever this phone's store is.
+  testWidgets('an App Store subscription seen on an Android phone names the App Store', (tester) async {
+    store
+      ..boughtIn = BillingStore.appStore
+      ..grantSubscription(endsAt: now.add(const Duration(days: 200)));
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Renews on Apr 24, 2027. Cancel anytime in the App Store.'), findsOneWidget);
+  });
+
   testWidgets('lifetime over a subscription asks the user to cancel it', (tester) async {
     await open(tester);
     await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
@@ -289,6 +301,32 @@ void main() {
     await tester.tap(find.text('Manage subscription').last);
     await tester.pumpAndSettle();
     expect(opened, hasLength(1));
+  });
+
+  // The dialog after buying shows once: the status says it too, with
+  // Manage, while the store still bills the subscription (money.md §1.4).
+  testWidgets('lifetime with a subscription still billed beside it: says so, with Manage', (tester) async {
+    store
+      ..grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true)
+      ..grantLifetime();
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Pro for life'), findsOneWidget);
+    expect(
+      find.text("You have Pro for life now, but your subscription still renews. Cancel it in Google Play so you "
+          "aren't charged again."),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.text('Manage subscription'));
+    expect(opened.single.host, 'play.google.com');
+
+    store.cancelRenewal();
+    now = now.add(const Duration(minutes: 1));
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('still renews'), findsNothing);
+    expect(find.text('Manage subscription'), findsNothing);
   });
 
   testWidgets('restore with nothing to restore says so', (tester) async {
@@ -567,6 +605,32 @@ void main() {
     expect(find.text('Purchases restored.'), findsOneWidget);
     expect(pro.error, isNull);
     expect(find.textContaining('already'), findsNothing);
+  });
+
+  // A guest's "already owned" (the store account bought Pro for an aGAIN
+  // account): Restore's question first, never a silent move (money.md §2.5).
+  testWidgets('"already owned" on Subscribe as a guest asks before restoring', (tester) async {
+    await store.identify('uid-1');
+    store.grantSubscription(endsAt: now.add(const Duration(days: 300)));
+    final pro = await open(tester, account: await guest(tester));
+    await pro.setUser(null);
+    await tester.pumpAndSettle();
+    expect(pro.isPro, isFalse);
+
+    store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
+    expect(find.text('Restore as a guest?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(pro.isPro, isFalse, reason: 'nothing moved off the account');
+
+    store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
+    await tester.tap(find.text('Restore here'));
+    await tester.pumpAndSettle();
+    expect(find.text('Purchases restored.'), findsOneWidget);
+    expect(pro.isPro, isTrue);
+    expect(pro.error, isNull);
   });
 
   testWidgets("a lifetime owner finds it at the end; offline, its failure shows by it", (tester) async {

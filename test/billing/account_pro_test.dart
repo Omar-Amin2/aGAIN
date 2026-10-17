@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/pricing.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
+import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
@@ -142,6 +143,34 @@ void main() {
       expect(account.status, AccountStatus.signedOut);
     });
 
+    // One RevenueCat project serves both apps: signed in on an Android
+    // phone, an iPhone's subscription is the App Store's to cancel.
+    testWidgets('an App Store subscription seen on an Android phone names the App Store', (tester) async {
+      final (_, pro) = await open(tester);
+      store
+        ..boughtIn = BillingStore.appStore
+        ..grantSubscription(endsAt: now.add(const Duration(days: 200)));
+      await pro.refresh();
+      await openDelete(tester);
+      expect(
+        find.text("Deleting your account doesn't stop it: the App Store keeps charging you until you cancel it there."),
+        findsOneWidget,
+      );
+    });
+
+    // Buying lifetime cancels no subscription (money.md §1.4), and the
+    // entitlement then shows lifetime alone.
+    testWidgets('lifetime bought over a subscription that still renews gets the warning', (tester) async {
+      final (_, pro) = await open(tester);
+      store
+        ..grantSubscription(endsAt: now.add(const Duration(days: 200)))
+        ..grantLifetime();
+      await pro.refresh();
+      expect(pro.source, ProSource.lifetime);
+      await openDelete(tester);
+      expect(find.text('Your Pro subscription is still on'), findsOneWidget);
+    });
+
     testWidgets('a declined renewal the store still retries gets the warning too', (tester) async {
       final (_, pro) = await open(tester);
       store
@@ -162,16 +191,26 @@ void main() {
       ('12 months prepaid', (FakeBilling s, DateTime now) {
         s.grantSubscription(plan: ProPlan.yearlyPrepaid, endsAt: now.add(const Duration(days: 200)), renews: false);
       }),
+      // Play keeps retrying the card, but RevenueCat shows no Pro.
+      ("Play's account hold", (FakeBilling s, DateTime now) {
+        s
+          ..grantSubscription(endsAt: now.add(const Duration(days: 16)))
+          ..accountHold();
+      }),
     ]) {
-      testWidgets('$name: no word about subscriptions', (tester) async {
+      // money.md §3.3 step 5: the cached answer can't see every
+      // subscription the store still bills.
+      testWidgets("$name: straight to the confirmation, which still says a subscription isn't cancelled",
+          (tester) async {
         final (_, pro) = await open(tester);
         grant(store, now);
         await pro.refresh();
         await openDelete(tester);
         expect(find.text('Delete account?'), findsOneWidget);
         expect(find.text('Your Pro subscription is still on'), findsNothing);
-        expect(find.textContaining("doesn't cancel a subscription"), findsNothing);
-        expect(find.text('Manage subscription'), findsNothing);
+        expect(find.textContaining("doesn't cancel a subscription"), findsOneWidget);
+        await tapVisible(tester, find.text('Manage subscription'));
+        expect(opened.single.host, 'play.google.com');
       });
     }
   });

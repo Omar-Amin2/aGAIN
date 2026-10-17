@@ -249,8 +249,34 @@ class RevenueCatBilling implements Billing {
       plan: BillingConfig.planForProduct(e.productIdentifier, basePlan: e.productPlanIdentifier),
       managementUrl: info.managementURL,
       purchasedAt: DateTime.tryParse(e.originalPurchaseDate),
+      boughtIn: storeOf(e.store),
+      renewingBeside: expires == null ? renewingBeside(info) : null,
     );
   }
+
+  /// A subscription the store still bills while the entitlement shows
+  /// lifetime: set to renew, or retrying a declined renewal in its grace
+  /// period. Read from the customer's subscriptions, since the entitlement
+  /// names one product only.
+  static StoreRenewal? renewingBeside(CustomerInfo info) {
+    for (final s in info.subscriptionsByProductIdentifier.values) {
+      final renews = s.willRenew && s.periodType != PeriodType.prepaid;
+      if (!s.isActive || !(renews || s.billingIssuesDetectedAt != null)) continue;
+      return (
+        endsAt: s.expiresDate == null ? null : DateTime.tryParse(s.expiresDate!),
+        trial: renews && s.periodType == PeriodType.trial,
+        boughtIn: storeOf(s.store),
+      );
+    }
+    return null;
+  }
+
+  /// The store that bills a purchase, of the two the app sells in.
+  static BillingStore? storeOf(Store store) => switch (store) {
+    Store.appStore || Store.macAppStore => BillingStore.appStore,
+    Store.playStore => BillingStore.playStore,
+    _ => null,
+  };
 
   static ProPlan? planForPackage(Package p) {
     if (p.identifier == BillingConfig.prepaidPackage) return ProPlan.yearlyPrepaid;

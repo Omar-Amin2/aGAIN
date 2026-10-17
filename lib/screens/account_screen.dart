@@ -1029,7 +1029,9 @@ class _SignedInView extends StatelessWidget {
       builder: (_) => _DeleteAccountSheet(
         onManageSubscription: () => _openManage(context),
         canEraseLocal: account.canEraseLocalData,
-        subscriptionStore: billing ? BillingConfig.storeName(Theme.of(context).platform) : null,
+        // The store that bills it, which may be the other phone's.
+        subscriptionStore:
+            billing ? BillingConfig.storeName(Theme.of(context).platform, boughtIn: pro?.store?.billedBy) : null,
       ),
     );
     if (choice == null || !context.mounted) return;
@@ -1069,6 +1071,7 @@ class _SignedInView extends StatelessWidget {
     } on ProviderNotFoundException {
       pro = null;
     }
+    final store = BillingConfig.storeName(platform, boughtIn: pro?.store?.billedBy);
     final url =
         await pro?.managementUrl() ??
         BillingConfig.fallbackManagementUrl(
@@ -1084,7 +1087,7 @@ class _SignedInView extends StatelessWidget {
     if (!ok) {
       _snack(
         messenger,
-        tr('Open {0} to manage your subscription.', [BillingConfig.storeName(platform)]),
+        tr('Open {0} to manage your subscription.', [store]),
       );
     }
   }
@@ -1730,8 +1733,9 @@ class _DeleteAccountSheet extends StatefulWidget {
   final bool canEraseLocal;
 
   /// The store that will charge the lifter's Pro subscription again ("the
-  /// App Store", "Google Play"); null when nothing renews, and then the
-  /// sheet says nothing about subscriptions.
+  /// App Store", "Google Play"), which the sheet opens on; null when the
+  /// cached answer shows nothing renewing. The typed confirmation names
+  /// subscriptions either way: Play's account hold, for one, shows no Pro.
   final String? subscriptionStore;
 
   @override
@@ -1820,21 +1824,21 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
                 ? tr('Workouts on this phone are removed too, once the account is gone.')
                 : tr('Workouts on this phone stay, and the app keeps working offline.'),
           ),
-          if (store != null) ...[
-            point(
-              Icons.receipt_long_outlined,
-              tr('Deleting doesn\'t cancel a subscription bought in Google Play or the App Store. Cancel it there.'),
+          // To everyone, as money.md §3.3 step 5 says: the cached answer
+          // can't see every subscription the store still bills.
+          point(
+            Icons.receipt_long_outlined,
+            tr('Deleting doesn\'t cancel a subscription bought in Google Play or the App Store. Cancel it there.'),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: widget.onManageSubscription,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text(tr('Manage subscription')),
             ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: widget.onManageSubscription,
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: Text(tr('Manage subscription')),
-              ),
-            ),
-          ],
+          ),
           if (widget.canEraseLocal)
             Material(
               type: MaterialType.transparency,
