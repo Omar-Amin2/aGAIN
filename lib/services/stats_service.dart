@@ -8,6 +8,7 @@ import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import 'pr_service.dart';
 import 'stats/volume_rules.dart';
+import '../utils/units.dart' show WeightUnit;
 
 /// Pure functions that derive trends, PRs and goal progress from raw history.
 /// Nothing here is persisted — it is recomputed on read.
@@ -434,6 +435,46 @@ class StatsService {
     final fraction =
         goal.targetValue <= 0 ? 0.0 : (current / goal.targetValue).clamp(0.0, 1.0);
     return GoalProgress(current, fraction);
+  }
+
+  /// The [goals] workout [session] met (F96, the summary's): short without
+  /// it, reached with it. A weekly goal counts the week the workout started
+  /// in (one past midnight, or logged for a past day), not this one; a 1RM
+  /// goal the best estimate ever, so a later workout above it meets
+  /// nothing.
+  static List<Goal> goalsMetBy({
+    required List<Goal> goals,
+    required WorkoutSession session,
+    required List<WorkoutSession> sessions,
+    required Map<String, List<SetEntry>> setsBySession,
+    int firstWeekday = DateTime.monday,
+  }) {
+    final without = [
+      for (final s in sessions)
+        if (s.id != session.id) s,
+    ];
+    bool reached(Goal g, List<WorkoutSession> list) => goalProgress(
+          goal: g,
+          sessions: list,
+          setsBySession: setsBySession,
+          now: session.date,
+          firstWeekday: firstWeekday,
+        ).achieved;
+    return [
+      for (final g in goals)
+        if (!reached(g, without) && reached(g, [...without, session])) g,
+    ];
+  }
+
+  /// A reached 1RM goal's next target (F96), in kg: the first round step
+  /// (2.5 kg, or 5 lb in [unit]) at least 2.5% above the higher of its
+  /// target ([targetKg]) and the best estimate ([bestKg]).
+  static double nextOneRepMaxTarget(double targetKg, double bestKg, WeightUnit unit) {
+    final base = unit.fromKg(math.max(targetKg, bestKg));
+    final step = unit == WeightUnit.kg ? 2.5 : 5.0;
+    var next = ((base * 1.025 - 1e-9) / step).ceil() * step;
+    if (next <= base) next += step;
+    return unit.toKg(next);
   }
 }
 

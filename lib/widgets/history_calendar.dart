@@ -3,9 +3,15 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
+import '../models/routine.dart';
 import '../models/workout_session.dart';
 import '../screens/workout_launcher.dart';
+import '../services/next_workout.dart';
+import '../state/history_store.dart';
+import '../state/routine_store.dart';
+import '../state/up_next_pick.dart' show offeredNext;
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -17,12 +23,14 @@ import 'glass.dart';
 import 'session_tile.dart';
 import '../l10n/l10n.dart';
 
-/// "Log a past workout" for a day the lifter picks (H19): any day before
-/// today, back to 2000 as History's "Change date" allows. The calendar's
-/// empty past days offer it for their own day; this is for the days it
-/// doesn't show: before its first month, or with nothing logged yet (a
-/// lifter switching from a paper log). The workout is freeform and saved
-/// on that day when it is finished, as from a day of the calendar.
+/// "Log a past workout" for a day the lifter picks (H19): any day up to
+/// today (a workout done this morning, typed in tonight: a live one's
+/// length would be the minutes spent typing), back to 2000 as History's
+/// "Change date" allows. The calendar's empty past days offer it for their
+/// own day; this is for the days it doesn't show: before its first month,
+/// or with nothing logged yet (a lifter switching from a paper log). Then
+/// which workout it was ([startPastWorkout]); it is saved on that day when
+/// it is finished, as from a day of the calendar.
 Future<void> pickPastWorkoutDay(BuildContext context) async {
   final now = clock.now();
   final yesterday = DateTime(now.year, now.month, now.day - 1);
@@ -32,12 +40,58 @@ Future<void> pickPastWorkoutDay(BuildContext context) async {
     context: context,
     initialDate: yesterday,
     firstDate: DateTime(2000),
-    lastDate: yesterday,
+    lastDate: DateUtils.dateOnly(now),
     currentDate: now,
     helpText: tr('Log a past workout'),
   );
   if (day == null || !host.mounted) return;
-  await startWorkout(host, loggedFor: day);
+  await startPastWorkout(host, day);
+}
+
+/// Which workout a past one was, once its [day] is picked (F58, over H19's
+/// freeform only): "Freeform workout", then the routines that have
+/// exercises, Up next first (a Beginner's program day), so a routine done
+/// without the phone is logged as that routine, with its exercises and
+/// targets, and counts as its last time. With no such routine there is
+/// nothing to ask: freeform. Closing the question starts nothing.
+Future<void> startPastWorkout(BuildContext context, DateTime day) async {
+  final routines = context.read<RoutineStore>();
+  final history = context.read<HistoryStore>();
+  final withExercises = {
+    for (final r in routines.routines)
+      if (routines.itemsFor(r.id).isNotEmpty) r.id,
+  };
+  if (withExercises.isEmpty) return startWorkout(context, loggedFor: day);
+  final next = offeredNext(routines, history, withExercises)?.routine;
+  final lastDone = NextWorkout.lastDoneByRoutine(history.sessions);
+  final listed = <Routine>[
+    if (next != null && withExercises.contains(next.id)) next,
+    for (final r in routines.routines)
+      if (withExercises.contains(r.id) && r.id != next?.id) r,
+  ];
+  final today = DateUtils.isSameDay(day, clock.now());
+  final chosen = await showAdaptiveChooser<String>(
+    context,
+    sheet: true,
+    title: tr('Which workout was it?'),
+    message: today ? tr('Earlier today') : DateFormat.MMMMEEEEd().format(day),
+    options: [
+      ChooserOption(value: '', label: tr('Freeform workout'), icon: Icons.bolt_rounded),
+      for (final r in listed)
+        ChooserOption(
+          value: r.id,
+          label: r.name,
+          icon: Icons.fitness_center_rounded,
+          detail: [
+            if (r.id == next?.id) tr('Up next'),
+            lastDoneLabel(lastDone[r.id]),
+            plural(routines.itemsFor(r.id).length, 'exercise'),
+          ].join(' · '),
+        ),
+    ],
+  );
+  if (chosen == null || !context.mounted) return;
+  await startWorkout(context, routine: routines.find(chosen), loggedFor: day);
 }
 
 /// "Log a past workout" as a text button ([pickPastWorkoutDay]): above the
@@ -289,7 +343,8 @@ class _Day extends StatelessWidget {
   final DateTime today;
 
   /// "Log a past workout" for this day (H19): a sheet naming the day, and
-  /// its button starts a freeform workout that is saved on it.
+  /// its button asks which workout it was ([startPastWorkout]), saved on
+  /// that day.
   void _offerPastWorkout(BuildContext context) {
     // The navigator outlives the sheet.
     final host = Navigator.of(context).context;
@@ -309,7 +364,7 @@ class _Day extends StatelessWidget {
             icon: Icons.edit_calendar_rounded,
             onPressed: () {
               Navigator.pop(ctx);
-              startWorkout(host, loggedFor: day);
+              startPastWorkout(host, day);
             },
           ),
         ],

@@ -174,6 +174,20 @@ void main() {
       expect(fresh.setsFor('a').map((s) => s.id), history.setsFor('a').map((s) => s.id));
     });
 
+    test('a set added to a finished workout, and a renamed one, go in without reloading (F51, F54)', () async {
+      await history.addSets([set('a-3', 'a', 3, kg: 90)]);
+      expect(history.setsFor('a').map((s) => (s.id, s.setNumber, s.actualWeight)),
+          [('a-1', 1, 100), ('a-2', 2, 100), ('a-3', 3, 90)]);
+      expect((await repo.getSetsForSession('a')), hasLength(3));
+
+      await history.updateName('a', '  Heavy day ');
+      expect(history.sessionById('a')!.name, 'Heavy day');
+      expect((await repo.getSession('a'))!.name, 'Heavy day');
+      await history.updateName('a', ' ');
+      expect(history.sessionById('a')!.name, isNull);
+      expect(repo.fullReads, 0);
+    });
+
     test('a deleted set comes back with Undo (UX round 1): the same entries, the later ones renumbered back',
         () async {
       await repo.insertSet(set('a-3', 'a', 3));

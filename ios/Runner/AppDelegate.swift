@@ -91,6 +91,11 @@ import flutter_local_notifications
 /// - `deleteWorkout` {id}: deletes the app's own workouts with that
 ///   `HKMetadataKeyExternalUUID` (a workout deleted in the app, F272), which
 ///   needs only the share access. The number deleted, 0 for none.
+/// - `replaceWorkout` {id, start, end}: the app's own workout with that id
+///   (share-only access sees what the app saved) saved again from start to
+///   end with its metadata, its title among it, and the old one deleted:
+///   History's Date and time (F273). False when there is none (never sent),
+///   or it couldn't.
 final class HealthChannel {
   private let channel: FlutterMethodChannel
   private lazy var store = HKHealthStore()
@@ -159,6 +164,43 @@ final class HealthChannel {
       store.deleteObjects(of: HKObjectType.workoutType(), predicate: predicate) { ok, count, _ in
         DispatchQueue.main.async { result(ok ? count : 0) }
       }
+    case "replaceWorkout":
+      guard HKHealthStore.isHealthDataAvailable(), canWrite,
+            let args = call.arguments as? [String: Any],
+            let id = args["id"] as? String,
+            let startMs = (args["start"] as? NSNumber)?.doubleValue,
+            let endMs = (args["end"] as? NSNumber)?.doubleValue,
+            endMs > startMs
+      else { return result(false) }
+      let start = Date(timeIntervalSince1970: startMs / 1000)
+      let end = Date(timeIntervalSince1970: endMs / 1000)
+      let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+        HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [id]),
+        HKQuery.predicateForObjects(from: HKSource.default()),
+      ])
+      let query = HKSampleQuery(
+        sampleType: HKObjectType.workoutType(), predicate: predicate, limit: 1, sortDescriptors: nil
+      ) { _, samples, _ in
+        guard let old = samples?.first as? HKWorkout else { return reply(false) }
+        let metadata = old.metadata ?? [HKMetadataKeyExternalUUID: id]
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = .traditionalStrengthTraining
+        let builder = HKWorkoutBuilder(healthStore: self.store, configuration: configuration, device: .local())
+        // The new one saved first: a failure on the way never loses the copy.
+        builder.beginCollection(withStart: start) { began, _ in
+          guard began else { return reply(false) }
+          builder.addMetadata(metadata) { _, _ in
+            builder.endCollection(withEnd: end) { ended, _ in
+              guard ended else { return reply(false) }
+              builder.finishWorkout { workout, _ in
+                guard workout != nil else { return reply(false) }
+                self.store.delete(old) { deleted, _ in reply(deleted) }
+              }
+            }
+          }
+        }
+      }
+      store.execute(query)
     default:
       result(FlutterMethodNotImplemented)
     }

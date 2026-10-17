@@ -115,8 +115,12 @@ WorkoutHooks _hooks(BuildContext context) {
 /// them.
 ///
 /// With [loggedFor] (History's calendar, "Log a past workout", H19) it is
-/// a freeform workout saved on that past day when it is finished
-/// (`ActiveSessionController.loggedFor`).
+/// saved on that past day when it is finished
+/// (`ActiveSessionController.loggedFor`): freeform, or [routine]'s (F58).
+/// A routine's past workout has no progression plans: they are worked out
+/// from today and the newest history (a return from a break, a later
+/// workout's step), not that day's; it fills in from the routine's targets
+/// and last time.
 ///
 /// With a workout still open (the one the workout bar shows), it asks first
 /// ([StillOpenSheet]): Resume it, start anyway (it stays in the bar), or
@@ -190,7 +194,8 @@ Future<_Opened?> _start(
   final records = _noRecords(lookupRecords(ids));
   // Progression's one history read, beside last time's and the records.
   final progression = training.progressionSettings(settings.unit);
-  final plans = _plans(repo, items, library, progression);
+  final plans =
+      loggedFor != null ? Future.value(const <String, ExercisePlan>{}) : _plans(repo, items, library, progression);
 
   // Rest alerts are asked for by the workout's own card, before its first
   // set (`RestPermissionCard`), never here: no prompt stands between Start
@@ -218,7 +223,7 @@ Future<_Opened?> _start(
       prefillFrom: settings.prefillFrom,
       freshDraft: _freshDraft(training),
       plans: await plans,
-      lookupPlans: _planLookup(repo, library, progression),
+      lookupPlans: loggedFor != null ? null : _planLookup(repo, library, progression),
       progression: progression,
       layouts: settings.sessionLayouts,
       rests: settings.rest,

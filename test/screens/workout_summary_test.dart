@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_plan.dart';
@@ -25,10 +26,10 @@ void main() {
   final start = FakeClock.defaultStart;
 
   /// A finished workout [id] of [sets] `(exercise, kg, reps)`, [daysAgo]
-  /// days before the default start.
+  /// days before the default start, or at [at].
   Future<WorkoutSession> finished(AppHarness app, String id, List<(String, double, int)> sets,
-      {String? routineId = 'routine-legs', int daysAgo = 0}) async {
-    final date = start.subtract(Duration(days: daysAgo));
+      {String? routineId = 'routine-legs', int daysAgo = 0, DateTime? at}) async {
+    final date = at ?? start.subtract(Duration(days: daysAgo));
     final session = WorkoutSession(
       id: id,
       date: date,
@@ -109,6 +110,222 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('In between'), findsNothing);
     expect(find.byType(MainShell), findsOneWidget);
+  });
+
+  testWidgets("a past workout logged after a later one of its routine offers no change set (F58)", (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, testRoutineItems);
+    await finished(app, 'later', [for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5)], daysAgo: 1);
+    await finished(app, 'backfill', [
+      for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5),
+      ('seed-bicep-curl', 12.5, 12),
+    ], daysAgo: 4);
+    await openSummary(tester, 'backfill');
+    expect(find.text('Update Legs?'), findsNothing, reason: 'it would rewrite Legs from an older workout');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'nothing to ask');
+  });
+
+  group('a goal met says so (F96)', () {
+    final now = DateTime.now();
+    const squat = [('seed-back-squat', 100.0, 5)];
+
+    testWidgets("the weekly goal's 4th workout of 4 says so; the 5th doesn't", (tester) async {
+      final app = await pumpApp(tester);
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 4);
+      for (var i = 1; i <= 4; i++) {
+        await finished(app, 'w$i', squat, routineId: null, at: now.subtract(Duration(seconds: 6 - i)));
+      }
+      await openSummary(tester, 'w4');
+      expect(find.text('Weekly goal met: 4 of 4 workouts'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await finished(app, 'w5', squat, routineId: null, at: now.subtract(const Duration(seconds: 1)));
+      await openSummary(tester, 'w5');
+      expect(find.textContaining('goal met'), findsNothing, reason: 'met already');
+    });
+
+    testWidgets('a past week\'s workout says which week it met', (tester) async {
+      final app = await pumpApp(tester);
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 2);
+      final then = now.subtract(const Duration(days: 14));
+      await finished(app, 'p1', squat, routineId: null, at: then);
+      await finished(app, 'p2', squat, routineId: null, at: then.add(const Duration(seconds: 1)));
+      await openSummary(tester, 'p2');
+      expect(find.textContaining('Goal met for the week of '), findsOneWidget);
+    });
+
+    testWidgets('a 1RM goal reached shows on its record, with Set next target; past it, nothing', (tester) async {
+      final app = await pumpApp(tester);
+      await finished(app, 'old', [('seed-back-squat', 100, 1)],
+          routineId: null, at: now.subtract(const Duration(days: 7)));
+      await app.goals.add(type: GoalType.targetOneRepMax, targetValue: 110, exerciseId: 'seed-back-squat');
+      await finished(app, 'today', squat, routineId: null, at: now.subtract(const Duration(hours: 1)));
+      await openSummary(tester, 'today');
+      expect(find.text('Goal reached: 110 kg est. 1RM'), findsOneWidget);
+      await tester.tap(find.text('Set next target'));
+      await tester.pumpAndSettle();
+      expect(find.text('Next target'), findsOneWidget);
+      // The best is 100 × 5 (116.7 kg est.): 2.5% above, on the 2.5 kg step.
+      expect(find.widgetWithText(TextFormField, '120'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      await finished(app, 'later', [('seed-back-squat', 105, 5)], routineId: null, at: now);
+      await openSummary(tester, 'later');
+      expect(find.textContaining('Goal reached'), findsNothing, reason: 'reached before');
+    });
+
+    testWidgets('fits a 360 dp phone at 200% text with a goal line', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester, size: const Size(360, 640));
+      await finished(app, 'old', [('seed-back-squat', 100, 1)],
+          routineId: null, at: now.subtract(const Duration(days: 7)));
+      await app.goals.add(type: GoalType.targetOneRepMax, targetValue: 110, exerciseId: 'seed-back-squat');
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 1);
+      await finished(app, 'today', squat, routineId: null, at: now);
+      await openSummary(tester, 'today');
+      await tester.scrollUntilVisible(find.text('Set next target'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.scrollUntilVisible(find.textContaining('Weekly goal met'), 200,
+          scrollable: find.byType(Scrollable).last);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('See all sets (F52)', () {
+    testWidgets('a typo is fixed from the summary, whose volume and records follow', (tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(testRoutine, testRoutineItems);
+      await finished(app, 'last', [for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5)], daysAgo: 7);
+      await finished(app, 'today', [
+        ('seed-back-squat', 100, 5),
+        ('seed-back-squat', 1000, 5),
+        ('seed-back-squat', 100, 5),
+      ]);
+      await openSummary(tester, 'today');
+      expect(find.text('6k'), findsOneWidget, reason: '500 + 5,000 + 500 kg');
+      expect(find.text('Personal record'), findsOneWidget);
+
+      // The record row shows what it beat (F261); the sets are under
+      // See all sets.
+      await tester.tap(find.text('See all sets'));
+      await tester.pumpAndSettle();
+      // The typo is the record, with History's medal (F53).
+      final typo = find.bySemanticsLabel(RegExp(r'^Set 2, personal record'));
+      expect(typo, findsOneWidget);
+      for (final gone in ['Repeat workout', 'Save as routine', 'Change date', 'Delete workout']) {
+        expect(find.text(gone), findsNothing, reason: "$gone: the summary's or History's");
+      }
+      await tester.tap(typo);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Weight (kg)'), '100');
+      await tester.tap(find.text('Save set'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1.5k'), findsOneWidget);
+      expect(find.text('Same as last time'), findsOneWidget);
+      expect(find.text('Personal record'), findsNothing, reason: '100 kg × 5 is no record');
+      expect(app.history.setsFor('today').map((s) => s.actualWeight), [100, 100, 100]);
+    });
+
+    testWidgets("deleting the workout's only set from there goes Home, with Undo", (tester) async {
+      final app = await pumpApp(tester);
+      await finished(app, 'today', [('seed-back-squat', 100, 5)], routineId: null);
+      await openSummary(tester, 'today');
+      await tester.tap(find.text('See all sets'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Set 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete set'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.text('Workout moved to Recently deleted.'), findsOneWidget);
+      expect(app.history.recentlyDeleted.map((s) => s.id), ['today']);
+    });
+  });
+
+  group('leaving with ticked routine changes unanswered (F189)', () {
+    /// Today's Legs with a curl the routine doesn't have: "Add Dumbbell
+    /// Bicep Curl" starts ticked. Its summary, over the tabs.
+    Future<AppHarness> withAddedCurl(WidgetTester tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(testRoutine, testRoutineItems);
+      await finished(app, 'today', [
+        for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5),
+        ('seed-bicep-curl', 12.5, 12),
+      ]);
+      await openSummary(tester, 'today');
+      return app;
+    }
+
+    List<String> exercises(AppHarness app) => [for (final i in app.routines.itemsFor('routine-legs')) i.exerciseId];
+
+    testWidgets('Done asks first; closing the question stays, Update saves and goes Home', (tester) async {
+      final app = await withAddedCurl(tester);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Update Legs?'), findsNWidgets(2), reason: "the card's and the question's");
+      expect(find.textContaining('Add Dumbbell Bicep Curl'), findsOneWidget, reason: 'what is ticked');
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsOneWidget, reason: 'closing it stays');
+      expect(exercises(app), ['seed-back-squat']);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(20, 20)); // the barrier
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update Legs').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(exercises(app), ['seed-back-squat', 'seed-bicep-curl']);
+    });
+
+    testWidgets('Back asks the same; Keep original goes Home with the routine as it was', (tester) async {
+      final app = await withAddedCurl(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Keep original'), findsNWidgets(2), reason: "the card's and the question's");
+      await tester.tap(find.text('Keep original').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
+      expect(exercises(app), ['seed-back-squat']);
+    });
+
+    testWidgets('nothing ticked, or the card answered: Done just goes Home', (tester) async {
+      final app = await withAddedCurl(tester);
+      await tester.scrollUntilVisible(find.text('Update Legs?'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('Update Legs?'));
+      await tester.pumpAndSettle();
+      final curl = find.textContaining('Add Dumbbell Bicep Curl');
+      await tester.scrollUntilVisible(curl, 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(curl);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'nothing ticked: nothing to ask');
+
+      await openSummary(tester, 'today');
+      await tester.scrollUntilVisible(find.text('Update Legs'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('Update Legs'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'answered on the card');
+      expect(exercises(app), ['seed-back-squat', 'seed-bicep-curl']);
+    });
   });
 
   testWidgets('the score is weighted by planned sets, with its band and the scale of every band', (tester) async {
@@ -306,6 +523,12 @@ void main() {
     await tester.scrollUntilVisible(find.text('Keep original'), 200, scrollable: find.byType(Scrollable).last);
     expect(tester.takeException(), isNull);
     expect(find.text('Done'), findsOneWidget);
+    // Updated, with its Undo under the words.
+    await tester.tap(find.text('Update Legs'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.bySemanticsLabel('Undo the routine update'), 200,
+        scrollable: find.byType(Scrollable).last);
+    expect(tester.takeException(), isNull);
   });
 
   group('the finish flow', () {

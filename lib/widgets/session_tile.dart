@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
@@ -13,6 +14,7 @@ import '../models/experience_level.dart';
 import '../models/set_entry.dart';
 import '../models/set_type.dart';
 import '../models/workout_session.dart';
+import '../screens/exercise_library_screen.dart' show pickExercises;
 import '../screens/workout_launcher.dart';
 import '../state/active_session_controller.dart' show ActiveSessionController;
 import '../state/history_store.dart';
@@ -23,6 +25,8 @@ import '../state/settings_controller.dart';
 import '../services/routine_change_set.dart' show RoutineChangeSet;
 import '../services/stats_service.dart';
 import '../services/supersets.dart';
+import '../services/stats/volume_rules.dart' show VolumeRules;
+import '../services/workout_summary.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
@@ -32,10 +36,13 @@ import '../utils/validators.dart';
 import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'custom_exercise_actions.dart' show ExerciseHolder;
 import 'effort_picker.dart';
 import 'exercise_details_sheet.dart' show openExerciseDetail;
 import 'glass.dart';
+import 'rename_sheet.dart';
 import 'save_as_routine.dart';
+import 'session/pr_chip.dart' show PrMedal;
 import 'session/set_table.dart' show SetTable;
 import 'superset_tag.dart';
 import 'undo_snack.dart';
@@ -53,6 +60,28 @@ String sessionTitle(BuildContext context, WorkoutSession s) {
   return context.read<RoutineStore>().find(s.routineId)?.name ?? s.name ?? tr('Workout');
 }
 
+/// How many records each finished workout set ([WorkoutSummary.recordCounts]),
+/// kept until the history or the library changes: History builds every
+/// tile at once, and one replay of the history serves them all.
+Map<String, int> _recordCounts(HistoryStore history, LibraryStore library) {
+  final key = _countsKey;
+  if (key != null &&
+      identical(key.$1, history.sessions) &&
+      identical(key.$2, history.setsBySession) &&
+      identical(key.$3, library.byId)) {
+    return _counts;
+  }
+  _countsKey = (history.sessions, history.setsBySession, library.byId);
+  return _counts = WorkoutSummary.recordCounts(
+    sessions: history.sessions,
+    setsBySession: history.setsBySession,
+    isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
+  );
+}
+
+(List<WorkoutSession>, Map<String, List<SetEntry>>, Map<String, Exercise>)? _countsKey;
+Map<String, int> _counts = const {};
+
 class SessionTile extends StatelessWidget {
   const SessionTile({super.key, required this.session, this.showDay = true, this.onTap});
 
@@ -68,8 +97,20 @@ class SessionTile extends StatelessWidget {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     context.watch<RoutineStore>();
-    final sets = context.watch<HistoryStore>().setsFor(session.id);
+    final history = context.watch<HistoryStore>();
+    final sets = history.setsFor(session.id);
     final volume = StatsService.totalVolume(sets, rules: context.watchVolumeRules(), on: session.date);
+    // What was trained, as a routine's card and Home's Up next list it: a
+    // freeform workout's title says nothing of it, so "the deadlift day" is
+    // found without opening each one. The same exercise twice is named once.
+    final library = context.watch<LibraryStore>();
+    final exercises = [
+      for (final id in {for (final card in RoutineChangeSet.cardsInGroupOrder(sets)) card.exerciseId})
+        ?library.find(id)?.displayName,
+    ].join(listComma);
+    // Hevy's medal on a workout that set records (ux.md §5.9), as its
+    // summary counts them.
+    final records = _recordCounts(history, library)[session.id] ?? 0;
     // The phone's 12- or 24-hour clock (F185).
     final time = clockTime(session.date, use24h: MediaQuery.alwaysUse24HourFormatOf(context));
     final when = showDay ? '${relativeDay(session.date)} · $time' : time;
@@ -82,16 +123,31 @@ class SessionTile extends StatelessWidget {
         onTap: onTap ?? () => showSessionDetail(context, session),
         child: Row(
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: p.glassFillStrong,
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-              ),
-              child: Icon(
-                session.routineId == null ? Icons.bolt_rounded : Icons.fitness_center_rounded,
-                color: p.accent,
+            Semantics(
+              label: records == 0 ? null : records == 1 ? tr('Personal record') : tr('{0} personal records', [records]),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: p.glassFillStrong,
+                        borderRadius: BorderRadius.circular(AppRadii.sm),
+                      ),
+                      child: Icon(
+                        session.routineId == null ? Icons.bolt_rounded : Icons.fitness_center_rounded,
+                        color: p.accent,
+                      ),
+                    ),
+                    // A fixed size at its corner: the same in Arabic and at
+                    // any text size.
+                    if (records > 0) const PositionedDirectional(top: -6, end: -6, child: PrMedal(size: 18)),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.md),
@@ -108,6 +164,13 @@ class SessionTile extends StatelessWidget {
                     '$when · ${formatWorkoutLength(session.durationSeconds)}',
                     style: TextStyle(color: p.textSecondary, fontSize: 12.5),
                   ),
+                  if (exercises.isNotEmpty)
+                    Text(
+                      exercises,
+                      maxLines: isLargeText(context) ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.secondaryText.copyWith(fontSize: 13),
+                    ),
                 ],
               ),
             ),
@@ -129,16 +192,20 @@ class SessionTile extends StatelessWidget {
 
 /// The workout's sheet. [fromExerciseId] is the exercise whose page opened
 /// it (its History tab): that exercise's heading closes the sheet, back to
-/// its page, rather than opening a second copy of it.
-Future<void> showSessionDetail(BuildContext context, WorkoutSession session, {String? fromExerciseId}) {
+/// its page, rather than opening a second copy of it. [fromSummary] is the
+/// workout summary's "See all sets": its sets and notes to check and
+/// correct, without what the summary has itself (Save as routine, the
+/// date) or what belongs to History (Repeat, Change date, Rename, Delete).
+Future<void> showSessionDetail(BuildContext context, WorkoutSession session,
+    {String? fromExerciseId, bool fromSummary = false}) {
   return showGlassSheet<void>(
     context,
-    builder: (ctx) => _SessionDetail(session: session, fromExerciseId: fromExerciseId),
+    builder: (ctx) => _SessionDetail(session: session, fromExerciseId: fromExerciseId, fromSummary: fromSummary),
   );
 }
 
 class _SessionDetail extends StatefulWidget {
-  const _SessionDetail({required this.session, this.fromExerciseId});
+  const _SessionDetail({required this.session, this.fromExerciseId, this.fromSummary = false});
 
   /// The workout as it was when the sheet opened; the sheet follows the
   /// stored one (a changed date) while it is open.
@@ -146,6 +213,7 @@ class _SessionDetail extends StatefulWidget {
 
   /// See [showSessionDetail].
   final String? fromExerciseId;
+  final bool fromSummary;
 
   @override
   State<_SessionDetail> createState() => _SessionDetailState();
@@ -169,8 +237,60 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// Save, whose Undo shows here too.
   SetEntry? _changed;
 
+  /// A set just added here (its entries), whose Undo shows here too.
+  List<SetEntry>? _added;
+
   /// The routine this workout was just saved as, from this sheet.
   Routine? _savedAs;
+
+  /// The record entries ([WorkoutSummary.recordsAndEntries]) as of the
+  /// history and library they were worked out from: the sheet rebuilds on
+  /// every change to History, and they take a replay of all of it.
+  (List<WorkoutSession>, Map<String, List<SetEntry>>, Map<String, Exercise>)? _recordsKey;
+  Set<String> _recordIds = const {};
+
+  Set<String> _recordEntries(HistoryStore history, LibraryStore library, WorkoutSession session) {
+    final key = _recordsKey;
+    if (key != null &&
+        identical(key.$1, history.sessions) &&
+        identical(key.$2, history.setsBySession) &&
+        identical(key.$3, library.byId)) {
+      return _recordIds;
+    }
+    _recordsKey = (history.sessions, history.setsBySession, library.byId);
+    final before = [
+      for (final s in history.sessions)
+        if (s.id != session.id && !s.date.isAfter(session.date)) s,
+    ];
+    return _recordIds = WorkoutSummary.recordsAndEntries(session, history.setsFor(session.id), before,
+            history.setsBySession,
+            isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted)
+        .entryIds;
+  }
+
+  /// "12 sets · 4.2k kg · +4% vs last time": the summary's totals, which
+  /// are gone once it is left (the comparison for a routine's workout only,
+  /// against its last one before this, as the summary has it).
+  String _totals(HistoryStore history, WorkoutSession session, List<SetEntry> sets, VolumeRules rules,
+      WeightUnit unit) {
+    final volume = StatsService.totalVolume(sets, rules: rules, on: session.date);
+    WorkoutSession? last;
+    if (session.routineId != null) {
+      for (final s in history.sessions) {
+        if (s.id == session.id || s.routineId != session.routineId || s.date.isAfter(session.date)) continue;
+        if (last == null || s.date.isAfter(last.date)) last = s;
+      }
+    }
+    final before =
+        last == null ? null : StatsService.totalVolume(history.setsFor(last.id), rules: rules, on: last.date);
+    final change = before == null || before <= 0 ? null : ((volume - before) / before * 100).round();
+    return [
+      plural(StatsService.setCount(sets), 'set'),
+      '${formatCompact(unit.fromKg(volume))} ${unit.label}',
+      if (change != null)
+        change == 0 ? tr('Same as last time') : tr('{0}{1}% vs last time', [change > 0 ? '+' : '−', change.abs()]),
+    ].join(' · ');
+  }
 
   /// The entries of sets swiped away and not yet deleted in the store: out
   /// of the tree on the swipe's own frame, as a dismissed Dismissible must
@@ -201,6 +321,7 @@ class _SessionDetailState extends State<_SessionDetail> {
           _removedName = name;
           _changed = null;
           _clearedNotes = null;
+          _added = null;
         });
       } catch (e) {
         debugPrint('Swipe set delete: $e');
@@ -228,6 +349,7 @@ class _SessionDetailState extends State<_SessionDetail> {
             _changed = before;
             _removed = null;
             _clearedNotes = null;
+            _added = null;
           });
         } catch (e) {
           debugPrint('Set kept on close: $e');
@@ -244,8 +366,89 @@ class _SessionDetailState extends State<_SessionDetail> {
         _removedName = name;
         _changed = null;
         _clearedNotes = null;
+        _added = null;
       });
     }
+  }
+
+  /// "Add set" under a card: the set after its last, filled in with that
+  /// set's values to correct (both sides of a single-side one, one set of
+  /// values for the two). A working set, unrated: a drop or a warm-up
+  /// copied would mislabel the forgotten set. Logged a second after the
+  /// card's last set, so it stays last in its card and the card in its
+  /// place (the order sets are numbered and listed in).
+  void _addSet(WorkoutSession session, List<SetEntry> entries, WeightUnit unit, Exercise exercise) {
+    final n = entries.map((e) => e.setNumber).fold(0, math.max);
+    final at = entries.map((e) => e.loggedAt ?? session.date).fold(session.date, (a, b) => b.isAfter(a) ? b : a);
+    _create(unit, exercise, [
+      for (final e in entries)
+        if (e.setNumber == n)
+          SetEntry(
+            id: const Uuid().v4(),
+            sessionId: e.sessionId,
+            exerciseId: e.exerciseId,
+            actualReps: e.actualReps,
+            actualWeight: e.actualWeight,
+            setNumber: n + 1,
+            side: e.side,
+            occurrence: e.occurrence,
+            supersetGroup: e.supersetGroup,
+            durationSeconds: e.durationSeconds,
+            distanceM: e.distanceM,
+            loggedAt: at.add(const Duration(seconds: 1)),
+          ),
+    ], card: entries);
+  }
+
+  /// "Add exercise": one forgotten altogether, its first set, after the
+  /// workout's last (so its card is listed last). The same exercise again
+  /// is its next card.
+  Future<void> _addExercise(WorkoutSession session, List<SetEntry> sets, WeightUnit unit) async {
+    final picked = await pickExercises(context,
+        single: true, holder: ExerciseHolder.history, title: tr('Add exercise'), action: tr('Add'));
+    final exercise = picked?.firstOrNull;
+    if (exercise == null || !mounted) return;
+    final used = {for (final s in sets) if (s.exerciseId == exercise.id) s.occurrence};
+    var occurrence = 0;
+    while (used.contains(occurrence)) {
+      occurrence++;
+    }
+    final at = sets.map((s) => s.loggedAt ?? session.date).fold(session.date, (a, b) => b.isAfter(a) ? b : a);
+    final first = exercise.weakerSide ?? Side.left;
+    _create(exercise.unitOverride ?? unit, exercise, [
+      for (final side in exercise.isUnilateral ? [first, first == Side.left ? Side.right : Side.left] : [null])
+        SetEntry(
+          id: const Uuid().v4(),
+          sessionId: session.id,
+          exerciseId: exercise.id,
+          actualReps: 0,
+          actualWeight: 0,
+          setNumber: 1,
+          side: side,
+          occurrence: occurrence,
+          loggedAt: at.add(const Duration(seconds: 1)),
+        ),
+    ]);
+  }
+
+  /// The set form for [entries], to add them to [card] (none for a new
+  /// one), named as the card will number it; Undo in this sheet once they
+  /// are.
+  Future<void> _create(WeightUnit unit, Exercise exercise, List<SetEntry> entries,
+      {List<SetEntry> card = const []}) async {
+    final name = _setNames([...card, ...entries])[entries.first.setNumber]!.name;
+    final added = await showGlassSheet<List<SetEntry>>(
+      context,
+      builder: (_) =>
+          _EditSetForm(set: entries.first, unit: unit, exercise: exercise, name: name, adding: entries),
+    );
+    if (added == null || !mounted) return;
+    setState(() {
+      _added = added;
+      _removed = null;
+      _changed = null;
+      _clearedNotes = null;
+    });
   }
 
   /// The workout's notes (H13): written or changed here as on the summary.
@@ -261,8 +464,27 @@ class _SessionDetailState extends State<_SessionDetail> {
           _clearedNotes = previous;
           _removed = null;
           _changed = null;
+          _added = null;
         });
       },
+    );
+  }
+
+  /// A freeform, past or imported workout's own name, in the routine
+  /// builder's rename sheet; blank goes back to "Freeform workout".
+  void _rename(WorkoutSession session) {
+    final history = context.read<HistoryStore>();
+    final fallback = tr('Freeform workout');
+    showRenameSheet(
+      context,
+      title: tr('Rename workout'),
+      label: tr('Workout name'),
+      initial: sessionTitle(context, session),
+      maxLength: 60, // as Save as routine's name
+      problem: (_) => null,
+      // The default title is not stored, so it stays in the app's language.
+      save: (name) => history.updateName(session.id, name == fallback ? null : name),
+      failed: tr('Couldn\'t rename the workout. Try again.'),
     );
   }
 
@@ -335,6 +557,11 @@ class _SessionDetailState extends State<_SessionDetail> {
         if (!_hiding.contains(s.id)) s,
     ];
     final canSwipe = session.isFinished && !session.isDeleted;
+    // A set or an exercise forgotten can be added, as a set corrected (F51).
+    final canAdd = session.isFinished && !session.isDeleted;
+    // The workout's records, marked on their sets (F53).
+    final records = session.isFinished ? _recordEntries(history, library, session) : const <String>{};
+    final rules = context.watchVolumeRules();
     // One block per card, in the order they were done: the same exercise
     // twice is two blocks, each numbered from 1; a superset's blocks
     // together in a bracket (logging.md §15.5).
@@ -389,6 +616,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                         // one set.
                         label: i > 0 ? '' : names[s.setNumber]!.label,
                         labelWidth: labelWidth,
+                        record: records.contains(s.id),
                         side: s.side,
                         // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
                         value: exercise == null
@@ -398,6 +626,18 @@ class _SessionDetailState extends State<_SessionDetail> {
                         onTap: () => _edit(s, shownIn, exercise, names[s.setNumber]!.name),
                       ),
                   ],
+                ),
+              ),
+            if (canAdd && exercise != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: AdaptiveTextButton(
+                    label: tr('Add set'),
+                    semanticsLabel: tr('Add set to {0}', [exercise.displayName]),
+                    onPressed: () => _addSet(session, entries, shownIn, exercise),
+                  ),
                 ),
               ),
           ],
@@ -420,17 +660,32 @@ class _SessionDetailState extends State<_SessionDetail> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(sessionTitle(context, session),
-              style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            children: [
+              Expanded(child: Text(sessionTitle(context, session), style: Theme.of(context).textTheme.titleLarge)),
+              // Only where the stored name is the one shown: a routine's
+              // workout is titled by the routine (renamed in its builder).
+              if (session.isFinished &&
+                  !session.isDeleted &&
+                  !widget.fromSummary &&
+                  (session.routineId == null || session.isImported))
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: tr('Rename workout'),
+                  onPressed: () => _rename(session),
+                ),
+            ],
+          ),
           const SizedBox(height: 4),
           _DateLine(
             text: '${workoutDayTime(session.date, use24h: MediaQuery.alwaysUse24HourFormatOf(context))} · '
                 '${formatWorkoutLength(session.durationSeconds)}',
             // Logged on the wrong day (a late finish, a backfill).
-            action: session.isFinished
+            action: session.isFinished && !widget.fromSummary
                 ? AdaptiveTextButton(label: tr('Date and time'), onPressed: () => _changeDate(session))
                 : null,
           ),
+          if (session.isFinished) Text(_totals(history, session, sets, rules, unit), style: context.secondaryText),
           if (_dateError != null) InlineError(_dateError!),
           // Do it again, or keep it as a plan (roadmap P3 item 13), at the
           // top: under a long workout's sets they were a screen away. Not
@@ -440,7 +695,7 @@ class _SessionDetailState extends State<_SessionDetail> {
           // actions follow one at a time (`LiveWorkout`). Once saved as a
           // routine, the sheet says so in place of the button: the screen's
           // snackbar would be under this sheet.
-          if (session.isFinished) ...[
+          if (session.isFinished && !widget.fromSummary) ...[
             const SizedBox(height: AppSpacing.md),
             if (repeat || _savedAs == null)
               Row(
@@ -480,7 +735,8 @@ class _SessionDetailState extends State<_SessionDetail> {
             ],
           ],
           const SizedBox(height: AppSpacing.md),
-          Text(tr('Tap a set to correct it.'), style: Theme.of(context).textTheme.bodySmall),
+          Text(canAdd ? tr('Tap a set to correct it, or add one.') : tr('Tap a set to correct it.'),
+              style: Theme.of(context).textTheme.bodySmall),
           // The lifter's notes, and an import's (the other app's workout and
           // exercise notes, sets this version can't store): editable on a
           // finished workout (H13).
@@ -493,46 +749,77 @@ class _SessionDetailState extends State<_SessionDetail> {
           ],
           const SizedBox(height: AppSpacing.md),
           ...blocks,
-          const SizedBox(height: AppSpacing.xl),
-          GlassButton(
-            label: tr('Delete workout'),
-            icon: Icons.delete_outline_rounded,
-            color: p.dangerText,
-            expand: true,
-            onPressed: () async {
-              // A finished workout goes with no question first (owner, UX
-              // round 1: Undo and Recently deleted are the ways back). One
-              // not finished would be deleted for good
-              // (HistoryStore.deleteSession), so that one still asks.
-              if (!session.isFinished || session.isDeleted) {
-                final ok = await confirmDialog(
-                  context,
-                  title: tr('Delete workout?'),
-                  message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
+          // Not while a workout's screen is up under this sheet, as Repeat.
+          if (canAdd && repeat) ...[
+            const SizedBox(height: AppSpacing.md),
+            GlassButton(
+              label: tr('Add exercise'),
+              icon: Icons.add_rounded,
+              expand: true,
+              onPressed: () => _addExercise(session, sets, unit),
+            ),
+          ],
+          if (!widget.fromSummary) ...[
+            const SizedBox(height: AppSpacing.xl),
+            GlassButton(
+              label: tr('Delete workout'),
+              icon: Icons.delete_outline_rounded,
+              color: p.dangerText,
+              expand: true,
+              onPressed: () async {
+                // A finished workout goes with no question first (owner, UX
+                // round 1: Undo and Recently deleted are the ways back). One
+                // not finished would be deleted for good
+                // (HistoryStore.deleteSession), so that one still asks.
+                if (!session.isFinished || session.isDeleted) {
+                  final ok = await confirmDialog(
+                    context,
+                    title: tr('Delete workout?'),
+                    message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
+                  );
+                  if (!ok || !context.mounted) return;
+                }
+                final history = context.read<HistoryStore>();
+                final messenger = ScaffoldMessenger.of(context);
+                Navigator.pop(context);
+                await history.deleteSession(session.id);
+                // Recently deleted restores it too, for 30 days.
+                showUndoSnack(
+                  messenger,
+                  tr('Workout moved to Recently deleted.'),
+                  undo: () => history.restoreSession(session.id),
                 );
-                if (!ok || !context.mounted) return;
-              }
-              final history = context.read<HistoryStore>();
-              final messenger = ScaffoldMessenger.of(context);
-              Navigator.pop(context);
-              await history.deleteSession(session.id);
-              // Recently deleted restores it too, for 30 days.
-              showUndoSnack(
-                messenger,
-                tr('Workout moved to Recently deleted.'),
-                undo: () => history.restoreSession(session.id),
-              );
-            },
-          ),
+              },
+            ),
+          ],
         ],
       ),
     );
     final removed = _removed;
     final cleared = _clearedNotes;
     final changed = _changed;
+    final added = _added;
     return UndoBannerSlot(
       // In view at the sheet's bottom edge, however far it is scrolled.
-      banner: changed != null
+      banner: added != null
+          ? UndoBanner(
+              key: ObjectKey(added),
+              message: tr('Set {0} of {1} added',
+                  [added.first.setNumber, library.find(added.first.exerciseId)?.displayName ?? tr('the exercise')]),
+              onUndo: () async {
+                try {
+                  final now = history.setsFor(session.id).where((s) => s.id == added.first.id).firstOrNull;
+                  if (now != null) await history.deleteSet(now);
+                } catch (e) {
+                  debugPrint('Undo set add: $e');
+                  if (mounted) setState(() => _dateError = tr('Couldn\'t delete the set. Try again.'));
+                }
+              },
+              onDone: () {
+                if (mounted && identical(_added, added)) setState(() => _added = null);
+              },
+            )
+          : changed != null
           ? UndoBanner(
               key: ObjectKey(changed),
               message: tr('Set {0} of {1} changed', [changed.setNumber, library.find(changed.exerciseId)?.displayName ?? tr('the exercise')]),
@@ -589,6 +876,7 @@ class _SetRow extends StatelessWidget {
   const _SetRow({
     required this.label,
     required this.labelWidth,
+    this.record = false,
     required this.side,
     required this.value,
     required this.effort,
@@ -599,6 +887,10 @@ class _SetRow extends StatelessWidget {
 
   /// The block's label column ([labelWidthOf] its widest label).
   final double labelWidth;
+
+  /// It broke a record: the medal in its label's place, as in the
+  /// workout's table, and "Set 1, personal record" for a screen reader.
+  final bool record;
   final Side? side;
   final String value;
 
@@ -633,12 +925,20 @@ class _SetRow extends StatelessWidget {
     ];
     final Widget row;
     if (isLargeText(context)) {
+      final named = side == null || label.isEmpty ? (side?.label ?? label) : '$label · ${side!.label}';
+      final heading = Text(named, style: _labelStyle.copyWith(color: p.textTertiary));
       row = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(side == null || label.isEmpty ? (side?.label ?? label) : '$label · ${side!.label}',
-              style: _labelStyle.copyWith(color: p.textTertiary)),
+          if (record)
+            Semantics(
+              label: tr('{0}, personal record', [named]),
+              excludeSemantics: true,
+              child: Row(children: [const PrMedal(size: 18), const SizedBox(width: 4), Flexible(child: heading)]),
+            )
+          else
+            heading,
           Row(children: [Expanded(child: Text(value)), ...tail]),
         ],
       );
@@ -647,7 +947,12 @@ class _SetRow extends StatelessWidget {
         children: [
           SizedBox(
             width: labelWidth,
-            child: Text(label, maxLines: 1, softWrap: false, style: _labelStyle.copyWith(color: p.textTertiary)),
+            child: record
+                ? Semantics(
+                    label: tr('{0}, personal record', [label]),
+                    child: const Align(alignment: AlignmentDirectional.centerStart, child: PrMedal(size: 18)),
+                  )
+                : Text(label, maxLines: 1, softWrap: false, style: _labelStyle.copyWith(color: p.textTertiary)),
           ),
           if (side != null)
             SizedBox(width: 44, child: Text(side!.label, maxLines: 1, softWrap: false, style: small)),
@@ -824,18 +1129,25 @@ Future<RemovedHistorySet?> _editSet(
 /// A set's fields in History (H13), as it was logged: reps and weight, a
 /// time (a hold), a distance and a time (a run). A set logged before its
 /// exercise's tracking changed shows what it holds (logging.md §14.6).
+///
+/// With [adding], a set to add (F51): its entries (both sides of a
+/// single-side set, which take the same values), measured as the exercise
+/// is now, saved with "Add set" (completing with them) and nothing kept
+/// when closed, as a sheet that names something new keeps nothing.
 class _EditSetForm extends StatefulWidget {
   const _EditSetForm({
     required this.set,
     required this.unit,
     this.exercise,
     required this.name,
+    this.adding,
     this.onClosedChange,
     this.onClosedProblem,
   });
   final SetEntry set;
   final WeightUnit unit;
   final Exercise? exercise;
+  final List<SetEntry>? adding;
 
   /// "Set 2" or "Warm-up", as its line in History names it.
   final String name;
@@ -850,9 +1162,11 @@ class _EditSetForm extends StatefulWidget {
 
 class _EditSetFormState extends State<_EditSetForm> {
   final _form = GlobalKey<FormState>();
-  late final _reps = TextEditingController(text: '${widget.set.actualReps}');
+  // An exercise's first set added starts empty.
+  late final _blank = widget.adding != null && widget.set.actualReps == 0 && widget.set.actualWeight == 0;
+  late final _reps = TextEditingController(text: _blank ? '' : '${widget.set.actualReps}');
   late final _weight =
-      TextEditingController(text: formatNumber(widget.unit.fromKg(widget.set.actualWeight)));
+      TextEditingController(text: _blank ? '' : formatNumber(widget.unit.fromKg(widget.set.actualWeight)));
   late final _time = TextEditingController(
       text: (widget.set.durationSeconds ?? 0) > 0 ? formatClock(widget.set.durationSeconds!) : '');
   late final _distance = TextEditingController(
@@ -890,9 +1204,11 @@ class _EditSetFormState extends State<_EditSetForm> {
       .where((s) => s.card == widget.set.card && s.setNumber == widget.set.setNumber)
       .length > 1;
 
-  /// How this set was logged: by reps, or by its time and distance.
+  /// How this set was logged: by reps, or by its time and distance. One
+  /// being added goes by the exercise as it is.
   ExerciseTracking get _tracking {
     final own = widget.exercise?.tracking ?? ExerciseTracking.weightReps;
+    if (widget.adding != null) return own;
     final s = widget.set;
     if (s.actualReps > 0) return own.usesReps ? own : ExerciseTracking.weightReps;
     if ((s.distanceM ?? 0) > 0) return ExerciseTracking.cardio;
@@ -906,7 +1222,7 @@ class _EditSetFormState extends State<_EditSetForm> {
   /// couldn't be kept.
   @override
   void dispose() {
-    if (!_finished && _values != _opened) {
+    if (!_finished && widget.adding == null && _values != _opened) {
       final problem = _problem();
       if (problem != null) {
         // After this frame: the tree is locked while the sheet goes.
@@ -941,12 +1257,12 @@ class _EditSetFormState extends State<_EditSetForm> {
     ].nonNulls.firstOrNull;
   }
 
-  /// The set with the fields' values.
-  SetEntry _edited() {
+  /// The set ([base], else the one opened) with the fields' values.
+  SetEntry _edited([SetEntry? base]) {
     final t = _tracking;
     final seconds = t.usesDuration ? _parseTime(_time.text) : null;
     final km = t.usesDistance ? Validators.parseDouble(_distance.text) : null;
-    return widget.set.copyWith(
+    return (base ?? widget.set).copyWith(
       actualReps: t.usesReps ? int.parse(_reps.text.trim()) : 0,
       actualWeight: t.usesWeight && _weight.text.trim().isNotEmpty
           ? widget.unit.toKg(Validators.parseDouble(_weight.text)!)
@@ -970,6 +1286,19 @@ class _EditSetFormState extends State<_EditSetForm> {
     final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
     _finished = true;
+    if (widget.adding case final entries?) {
+      final added = [for (final e in entries) _edited(e)];
+      try {
+        await history.addSets(added);
+      } catch (e) {
+        _finished = false;
+        debugPrint('Set add: $e');
+        if (mounted) setState(() => _addError = tr('Couldn\'t add the set. Try again.'));
+        return;
+      }
+      nav.pop(added);
+      return;
+    }
     try {
       await history.updateSet(_edited());
     } catch (_) {
@@ -978,6 +1307,9 @@ class _EditSetFormState extends State<_EditSetForm> {
     }
     nav.pop();
   }
+
+  /// Why the set couldn't be added.
+  String? _addError;
 
   String? _checkTime(String? v) {
     final text = v?.trim() ?? '';
@@ -1112,6 +1444,7 @@ class _EditSetFormState extends State<_EditSetForm> {
           children: [
             Text(
               switch (widget.set.side) {
+                _ when (widget.adding?.length ?? 0) > 1 => tr('{0}, both sides', [widget.name]),
                 null => widget.name,
                 Side.left => tr('{0}, left side', [widget.name]),
                 Side.right => tr('{0}, right side', [widget.name]),
@@ -1144,18 +1477,21 @@ class _EditSetFormState extends State<_EditSetForm> {
                 }),
               ),
             ],
+            if (_addError != null) ...[const SizedBox(height: AppSpacing.md), InlineError(_addError!)],
             const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(label: tr('Save set'), onPressed: _save),
-            const SizedBox(height: AppSpacing.md),
-            GlassButton(
-              // Both sides of a single-side set go (HistoryStore.deleteSet),
-              // as in the workout: the button says so, not only the title's side.
-              label: _bothSides ? tr('Delete set {0} (both sides)', [widget.set.setNumber]) : tr('Delete set'),
-              icon: Icons.delete_outline_rounded,
-              color: p.dangerText,
-              expand: true,
-              onPressed: _delete,
-            ),
+            PrimaryButton(label: widget.adding == null ? tr('Save set') : tr('Add set'), onPressed: _save),
+            if (widget.adding == null) ...[
+              const SizedBox(height: AppSpacing.md),
+              GlassButton(
+                // Both sides of a single-side set go (HistoryStore.deleteSet),
+                // as in the workout: the button says so, not only the title's side.
+                label: _bothSides ? tr('Delete set {0} (both sides)', [widget.set.setNumber]) : tr('Delete set'),
+                icon: Icons.delete_outline_rounded,
+                color: p.dangerText,
+                expand: true,
+                onPressed: _delete,
+              ),
+            ],
           ],
         ),
       ),

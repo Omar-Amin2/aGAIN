@@ -101,8 +101,9 @@ abstract class HealthExporter {
   /// access [save] does.
   Future<int> remove(String id);
 
-  /// Saves [workout] in place of any copy the store has of it: one put
-  /// back after [remove]. False when it couldn't.
+  /// Moves the app's own copy of [workout] (by its id), saved before, to
+  /// its start and end now (F273); false when there is none, or it
+  /// couldn't.
   Future<bool> replace(HealthWorkout workout);
 }
 
@@ -170,13 +171,10 @@ class ChannelHealthExporter implements HealthExporter {
     }
   }
 
-  /// HealthKit keeps no id of its own to save over: the old copy goes, then
-  /// the new one is saved.
+  /// HealthKit keeps no id of its own to save over: `replaceWorkout` saves
+  /// the new one, with the old one's metadata, then deletes the old one.
   @override
-  Future<bool> replace(HealthWorkout workout) async {
-    await remove(workout.id);
-    return save(workout);
-  }
+  Future<bool> replace(HealthWorkout workout) => _call('replaceWorkout', workout.toMap());
 
   Future<bool> _call(String method, [Object? arguments]) async {
     try {
@@ -197,6 +195,7 @@ class FakeHealthExporter implements HealthExporter {
   bool available;
   bool grants;
   final saved = <HealthWorkout>[];
+  final replaced = <HealthWorkout>[];
   int accessRequests = 0;
 
   /// The ids [remove] was asked to take out, in order.
@@ -234,10 +233,15 @@ class FakeHealthExporter implements HealthExporter {
     return before - saved.length;
   }
 
+  /// [workout] in place of its copy in [saved], as Health would move it;
+  /// each one moved is in [replaced] too.
   @override
   Future<bool> replace(HealthWorkout workout) async {
-    await remove(workout.id);
-    return save(workout);
+    final i = saved.indexWhere((w) => w.id == workout.id);
+    if (!available || !grants || i < 0) return false;
+    saved[i] = workout;
+    replaced.add(workout);
+    return true;
   }
 }
 
@@ -424,9 +428,9 @@ class HealthExport {
     return true;
   }
 
-  /// Each workout's removals and restores, one at a time: a delete and its
-  /// Undo straight after would race, and a delete still on its way could
-  /// take out the copy just put back.
+  /// Each workout's removals, restores and moves, one at a time: a delete
+  /// and its Undo straight after would race, a delete still on its way
+  /// could take out the copy just put back, and two quick moves would race.
   final _queue = <String, Future<void>>{};
 
   Future<bool> _serial(String id, Future<bool> Function() run) {
@@ -459,17 +463,34 @@ class HealthExport {
 
   /// Puts [workout] back in the health app: its delete undone, or restored
   /// from Recently deleted. Only when [remove] took it out, and while the
-  /// switch is on. Returns whether it was. Never throws.
+  /// switch is on: the store has no copy of it then, so it is saved again.
+  /// Returns whether it was. Never throws.
   Future<bool> restore(HealthWorkout workout) => _serial(workout.id, () async {
         final withdrawn = _prefs.getStringList(withdrawnKey) ?? const [];
         if (!enabled || !withdrawn.contains(workout.id)) return false;
         try {
-          if (!await exporter.replace(workout)) return false;
+          if (!await exporter.save(workout)) return false;
         } catch (e) {
           debugPrint('Health restore of ${workout.id}: $e');
           return false;
         }
         await _prefs.setStringList(withdrawnKey, [...withdrawn]..remove(workout.id));
         return true;
+      });
+
+  /// Moves a workout's copy to where [workout] is now (F273): History's
+  /// Date and time, for a late finish or a backfill on the wrong day, is
+  /// the lifter's way to fix exactly the workouts whose copy is on the
+  /// wrong day. While the switch is on; a workout never sent (or sent
+  /// before the [keep] last) has no copy, which the store itself answers,
+  /// so [sentKey] isn't asked. Returns whether it moved. Never throws.
+  Future<bool> replace(HealthWorkout workout) => _serial(workout.id, () async {
+        if (!enabled) return false;
+        try {
+          return await exporter.replace(workout);
+        } catch (e) {
+          debugPrint('Health move of ${workout.id}: $e');
+          return false;
+        }
       });
 }

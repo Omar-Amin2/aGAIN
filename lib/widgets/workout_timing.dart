@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -250,6 +252,7 @@ class _WorkoutTimingSheetState extends State<_WorkoutTimingSheet> {
       return;
     }
     final history = context.read<HistoryStore>();
+    final health = context.read<HealthExport?>();
     final nav = Navigator.of(context);
     if (start == s.date && !lengthMoved) {
       nav.pop();
@@ -262,6 +265,9 @@ class _WorkoutTimingSheetState extends State<_WorkoutTimingSheet> {
     try {
       await history.updateTiming(s.id,
           start: start == s.date ? null : start, durationSeconds: lengthMoved ? seconds : null);
+      // Its Apple Health copy moves with it (F273), its title kept there.
+      final moved = history.find(s.id);
+      if (health != null && moved != null) unawaited(health.replace(HealthWorkout.of(moved, title: '')));
       if (mounted) nav.pop();
     } catch (_) {
       if (mounted) {
@@ -275,7 +281,6 @@ class _WorkoutTimingSheetState extends State<_WorkoutTimingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final health = context.read<HealthExport?>();
     final date = DateFormat.yMMMEd().format(_day);
     final time = formatTimeOfDay(context, _time);
     // Scrolls at large text; Save stays in view under it.
@@ -319,13 +324,6 @@ class _WorkoutTimingSheetState extends State<_WorkoutTimingSheet> {
                   },
                   onSubmitted: _save,
                 ),
-                // Health has the workout as it was saved; a change here
-                // isn't sent.
-                if (health != null && health.enabled) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(tr('{0} keeps the time the workout was saved with.', [health.exporter.name]),
-                      style: context.secondaryText),
-                ],
                 if (_error != null) ...[
                   const SizedBox(height: AppSpacing.sm),
                   InlineError(_error!),

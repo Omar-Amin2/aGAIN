@@ -328,6 +328,51 @@ void main() {
       expect(_target(app.routines, _press), 45);
     });
 
+    testWidgets("the update's Undo (F60): the press comes back, the pulldown keeps the targets line's 30 kg",
+        (tester) async {
+      final app = await switchedAfterASet(tester);
+      await _scrollTo(tester, find.text('Targets updated: Lat Pulldown 30 kg'));
+      await _scrollTo(tester, find.text('Update Full Body A'));
+      await tester.tap(find.text('Update Full Body A'));
+      await tester.pumpAndSettle();
+      expect([for (final i in app.routines.itemsFor(_routine.id)) i.exerciseId], [_squat, _pulldown]);
+
+      final undo = find.bySemanticsLabel('Undo the routine update');
+      await _scrollTo(tester, undo);
+      await tester.tap(undo);
+      await tester.pumpAndSettle();
+      expect(find.text('Full Body A back as it was'), findsOneWidget);
+      expect(undo, findsNothing);
+      expect([for (final i in app.routines.itemsFor(_routine.id)) i.exerciseId], [_press, _pulldown]);
+      expect(_target(app.routines, _pulldown), 30, reason: "the targets line's, written before the update");
+      expect(listed('Leg Press'), findsOneWidget, reason: 'Next time follows the routine as it is again');
+      expect(_target(app.routines, _press), 45, reason: "its target follows Next time, as Keep original's does");
+
+      // The targets line's own Undo still puts its targets back.
+      await _scrollTo(tester, find.text('Targets updated: Lat Pulldown 30 kg, Leg Press 45 kg'));
+      await tester.tap(find.bySemanticsLabel('Undo the target updates'));
+      await tester.pumpAndSettle();
+      expect((_target(app.routines, _press), _target(app.routines, _pulldown)), (40, 25));
+    });
+
+    testWidgets("the update's Undo takes out an exercise it added, and keeps everything else", (tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(_routine, [_item(_press, 0)]);
+      final id = await _workout(app, {_press: _x3(40, 10), _curl: _x3(10, 12)});
+      await _open(tester, id);
+      await _scrollTo(tester, find.text('Update Full Body A'));
+      await tester.tap(find.text('Update Full Body A'));
+      await tester.pumpAndSettle();
+      expect([for (final i in app.routines.itemsFor(_routine.id)) i.exerciseId], [_press, _curl]);
+      final press = app.routines.itemsFor(_routine.id).first.toMap();
+
+      final undo = find.bySemanticsLabel('Undo the routine update');
+      await _scrollTo(tester, undo);
+      await tester.tap(undo);
+      await tester.pumpAndSettle();
+      expect(app.routines.itemsFor(_routine.id).map((i) => i.toMap()), [press]);
+    });
+
     testWidgets('an older workout\'s summary has no "Next time" and moves nothing', (tester) async {
       final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
       await app.routines.save(_routine, [_item(_press, 0)]);

@@ -1065,6 +1065,36 @@ class RoutineChangeSet {
     return rest.isNotEmpty && matched == 0 ? tr(restNotSaved) : null;
   }
 
+  /// Undoes a [save] (the summary card's Undo): [before] and [after] are
+  /// the routine's items just before and just after it. Only what the save
+  /// wrote goes back: each field it changed returns to [before]'s value
+  /// while the item still holds [after]'s, so anything changed since (a
+  /// target the targets line moved) stays, as `NextTime.save`'s undo
+  /// leaves it. Items the save added go. Throws if the routine is gone or
+  /// the write fails.
+  Future<void> undo(RoutineStore store, List<RoutineExercise> before, List<RoutineExercise> after) async {
+    final now = store.find(routine.id);
+    if (now == null) throw StateError('The routine ${routine.id} was deleted');
+    final was = {for (final i in before) i.id: i.toMap()};
+    final wrote = {for (final i in after) i.id: i.toMap()};
+    final items = <RoutineExercise>[];
+    for (final item in store.itemsFor(routine.id)) {
+      final b = was[item.id];
+      final a = wrote[item.id];
+      if (b == null && a != null) continue; // added by the save
+      if (b == null || a == null) {
+        items.add(item);
+        continue;
+      }
+      final m = item.toMap();
+      for (final MapEntry(:key, :value) in a.entries) {
+        if (value != b[key] && m[key] == value) m[key] = b[key];
+      }
+      items.add(RoutineExercise.fromMap(m));
+    }
+    await store.save(now, items);
+  }
+
   /// How many sets of [sets] (one exercise's) are of a type [test]
   /// accepts; the two sides of a single-side set count once.
   static int setsOf(Iterable<SetEntry> sets, bool Function(SetType) test) =>

@@ -79,6 +79,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ? null
               : tr('{0} workout{1} logged', [history.sessions.length, history.sessions.length == 1 ? '' : 's']),
           actions: [
+            // Not only in Calendar view (F58): a workout done without the
+            // phone is logged from any view. The empty state has its own.
+            if (history.sessions.isNotEmpty)
+              GlassIconButton(
+                icon: Icons.edit_calendar_rounded,
+                tooltip: tr('Log a past workout'),
+                onPressed: () => pickPastWorkoutDay(context),
+              ),
             if (history.recentlyDeleted.isNotEmpty)
               GlassIconButton(
                 icon: Icons.restore_from_trash_outlined,

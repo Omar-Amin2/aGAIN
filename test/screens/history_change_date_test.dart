@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/services/health_exporter.dart';
 import 'package:workout_tracker/utils/date_grouping.dart' show movedSessionStart;
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
@@ -235,5 +236,30 @@ void main() {
     await _save(tester);
     expect(find.text('It would end after now. Pick an earlier time or a shorter length.'), findsOneWidget);
     expect(app.history.sessions.single.date, start);
+  });
+
+  testWidgets("Date and time moves the workout's Apple Health copy too (F273)", (tester) async {
+    final health = FakeHealthExporter();
+    final app = await pumpApp(tester, health: health, prefs: {HealthExport.enabledKey: true});
+    final start = _daysAgo(3, 10, 15, 30);
+    await _log(app, start);
+    // As finishing it sent it.
+    health.saved.add(HealthWorkout.of(app.history.sessions.single, title: 'Freeform workout'));
+    await _openDetail(tester);
+    await _pick(tester, _daysAgo(10, 0));
+
+    final moved = app.history.sessions.single;
+    final copy = health.replaced.single;
+    expect((copy.id, copy.start, copy.end), (moved.id, moved.date, moved.date.add(const Duration(minutes: 50))));
+  });
+
+  testWidgets('with Health off, or the workout never sent, nothing moves there', (tester) async {
+    final health = FakeHealthExporter();
+    final app = await pumpApp(tester, health: health);
+    await _log(app, _daysAgo(3, 10));
+    health.saved.add(HealthWorkout.of(app.history.sessions.single, title: 'Freeform workout'));
+    await _openDetail(tester);
+    await _pick(tester, _daysAgo(10, 0));
+    expect(health.replaced, isEmpty, reason: 'the switch is off');
   });
 }

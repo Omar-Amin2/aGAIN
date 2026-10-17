@@ -18,6 +18,25 @@ void main() {
 
   WorkoutSession session(String id, DateTime date) =>
       WorkoutSession(id: id, date: date, durationSeconds: 1800);
+
+  test("the summary's goals met: a weekly goal by the week the workout started in (F96)", () {
+    const weekly = Goal(id: 'g', type: GoalType.weeklySessionCount, targetValue: 2);
+    // Sunday 23:30, the week before Monday's.
+    final late = session('late', DateTime(2026, 9, 27, 23, 30));
+    final sessions = [session('sat', DateTime(2026, 9, 26, 10)), late, session('mon', DateTime(2026, 9, 28, 9))];
+    expect(StatsService.goalsMetBy(goals: [weekly], session: late, sessions: sessions, setsBySession: const {}),
+        [weekly]);
+    expect(
+        StatsService.goalsMetBy(goals: [weekly], session: sessions.last, sessions: sessions, setsBySession: const {}),
+        isEmpty, reason: "Monday's week has one");
+  });
+
+  test("a reached 1RM goal's next target: a round step at least 2.5% up, in the lifter's unit (F96)", () {
+    expect(StatsService.nextOneRepMaxTarget(100, 100, WeightUnit.kg), 102.5);
+    expect(StatsService.nextOneRepMaxTarget(110, 116.7, WeightUnit.kg), 120);
+    expect(WeightUnit.lb.fromKg(StatsService.nextOneRepMaxTarget(WeightUnit.lb.toKg(225), 0, WeightUnit.lb)),
+        closeTo(235, 1e-6));
+  });
   SetEntry s(String session, String exercise, int reps, double weight, int n) => SetEntry(
         id: '$session-$exercise-$n',
         sessionId: session,

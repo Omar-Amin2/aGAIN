@@ -938,13 +938,20 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
 /// What the workout's header (and the workout-in-progress bar) calls it:
 /// its title, or for a past workout from History's calendar (H19) the day
 /// it is logged for, "Workout on Oct 3", so it reads as that day's while
-/// it is put together.
-String workoutTitle(ActiveSessionController c) => workoutTitleFor(c.title, loggedFor: c.loggedFor);
+/// it is put together; a routine's keeps its name, "Push Day · Oct 3"
+/// (F58).
+String workoutTitle(ActiveSessionController c) =>
+    workoutTitleFor(c.title, loggedFor: c.loggedFor, routine: c.session.routineId != null);
 
 /// [workoutTitle] for a workout not in memory: [title], or "Workout on
-/// Oct 3" for one [loggedFor] a past day (its saved tables say so).
-String workoutTitleFor(String title, {DateTime? loggedFor}) =>
-    loggedFor == null ? title : tr('Workout on {0}', [DateFormat.MMMd().format(loggedFor)]);
+/// Oct 3" for one [loggedFor] a past day (its saved tables say so), "Push
+/// Day · Oct 3" for a [routine]'s; earlier today, "Earlier today".
+String workoutTitleFor(String title, {DateTime? loggedFor, bool routine = false}) {
+  if (loggedFor == null) return title;
+  final day = DateUtils.isSameDay(loggedFor, clock.now()) ? null : DateFormat.MMMd().format(loggedFor);
+  if (routine) return day == null ? tr('{0} · earlier today', [title]) : tr('{0} · {1}', [title, day]);
+  return day == null ? tr('Earlier today') : tr('Workout on {0}', [day]);
+}
 
 class _Header extends StatelessWidget {
   const _Header({

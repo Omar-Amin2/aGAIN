@@ -2,9 +2,11 @@
 // past day is a button that offers it; the workout reads as that day's
 // while it is put together, and once finished it is saved on that day, as
 // long as the lifter says it took. Today and the days to come offer
-// nothing. Any other past day is offered through a date picker: above the
-// calendar (a day before its first month) and under History's empty state
-// (nothing logged yet: a lifter switching from a paper log).
+// nothing on the calendar. Any other day up to today is offered through a
+// date picker: above the calendar (a day before its first month), in
+// History's header and under its empty state (nothing logged yet: a lifter
+// switching from a paper log). With routines, it asks which workout it was
+// (F58).
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -185,13 +187,72 @@ void main() {
     expect(find.text('No workouts yet'), findsOneWidget);
     await tester.tap(find.text('Log a past workout'));
     await tester.pumpAndSettle();
-    // The picker starts on yesterday: the last day it offers.
+    // The picker starts on yesterday; today is the last day it offers.
+    expect(tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).lastDate, today());
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
     expect(c.loggedFor, today().subtract(const Duration(days: 1)));
     expect(c.isFreeform, isTrue);
     expect(app.history.sessions, isEmpty);
+  });
+
+  testWidgets('a routine done without the phone is logged as that routine (F58)', (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, testRoutineItems);
+    await logFinished(app, null, ago: const Duration(days: 10));
+    await openCalendar(tester);
+    final day = today().subtract(const Duration(days: 5));
+    await tester.ensureVisible(emptyDay(day));
+    await tester.pumpAndSettle();
+    await tester.tap(emptyDay(day));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Log a past workout').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Which workout was it?'), findsOneWidget);
+    expect(find.text('Freeform workout'), findsOneWidget);
+    await tester.tap(find.text('Legs'));
+    await tester.pumpAndSettle();
+    final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+    expect((c.loggedFor, c.session.routineId), (day, testRoutine.id));
+    expect(c.exercises.map((e) => e.exercise.id), ['seed-back-squat'], reason: "the routine's exercises");
+    expect(find.text('Legs · ${DateFormat.MMMd().format(day)}'), findsOneWidget);
+  });
+
+  testWidgets("from History's header in any view, for earlier today; closing the question starts nothing",
+      (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, testRoutineItems);
+    await logFinished(app, null, ago: const Duration(days: 3));
+    MainShell.goTo(
+        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+        AppTab.history);
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryCalendar), findsNothing, reason: 'the Week view');
+
+    Future<void> pickToday() async {
+      await tester.tap(find.byTooltip('Log a past workout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Switch to input'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, DateFormat.yMd().format(today()));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    await pickToday();
+    expect(find.text('Earlier today'), findsOneWidget, reason: "the question's day");
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActiveSessionScreen), findsNothing);
+
+    await pickToday();
+    await tester.tap(find.text('Freeform workout').last); // the question's, over History's tile
+    await tester.pumpAndSettle();
+    final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+    expect((c.loggedFor, c.isFreeform), (today(), true));
+    expect(find.text('Earlier today'), findsOneWidget, reason: "the workout's header");
   });
 
   testWidgets('above the calendar, Log a past workout reaches a day before its first month', (tester) async {

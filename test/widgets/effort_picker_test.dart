@@ -163,7 +163,7 @@ void main() {
     await tester.tap(find.text('Save set'));
     await tester.pumpAndSettle();
     expect((await app.sessions.getAllSets()).single.rpe, 7.5);
-    Navigator.of(tester.element(find.text('Tap a set to correct it.'))).pop();
+    Navigator.of(tester.element(find.text('Tap a set to correct it, or add one.'))).pop();
     await tester.pumpAndSettle();
 
     await app.settings.setEffortScale(EffortScale.simple);
