@@ -20,6 +20,9 @@ enum ProFeature {
       'Custom charts: any metric, exercise and range, year over year',
       'RPE-adjusted estimated 1RM',
       'Plateau alerts and personal weekly set targets',
+      // Pro (owner, 17 Oct): Strong and Hevy log no sides at all. Logging
+      // each side stays free (FreePromise's Logging).
+      'The left/right balance trend of one-side exercises',
       'A monthly report you can share',
     ],
   ),
@@ -86,10 +89,7 @@ abstract final class FreePromise {
     ('Progression', 'Every progression rule, deloads, calibration, and the "Why?" behind each'),
     ('Body', 'Body weight and waist history'),
     ('Rest timer', 'Per-set rest, rest before the next exercise and the lock-screen countdown'),
-    (
-      'Charts',
-      'Every chart in Trends with no time limit, PRs, goals and the left/right balance trend',
-    ),
+    ('Charts', 'Every chart in Trends with no time limit, PRs and goals'),
     ('Tools', "Plate math, the warm-up ramp and one gym's equipment"),
     (
       'Your data',

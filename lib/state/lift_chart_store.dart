@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// closing the app) doesn't put them back on their default: the lift the
 /// lifter follows, one for Trends' 1RM chart and Insights+'s custom chart
 /// alike ([liftKey]: picked in either, it shows in both), and the custom
-/// chart's metric, range and this-year-against-last switch.
+/// chart's other exercise, metric, range and this-year-against-last switch.
 ///
 /// Under `charts.`, which no backup claims: it is how this phone's charts
 /// were left, not a setting ([PreferencePolicy]); Erase all data clears it.
@@ -20,6 +20,7 @@ class LiftChartStore extends ChangeNotifier {
   static const insightsMetricKey = 'charts.insightsMetric';
   static const insightsRangeKey = 'charts.insightsRange';
   static const insightsYoYKey = 'charts.insightsYoY';
+  static const insightsExerciseKey = 'charts.insightsExerciseId';
 
   /// The lift last picked; kept when its sets are gone (a chart then falls
   /// back to its default), so it shows again if they come back.
@@ -28,13 +29,27 @@ class LiftChartStore extends ChangeNotifier {
         _ => null,
       };
 
+  /// An exercise the 1RM chart can't show (a hold, a run, bodyweight reps)
+  /// picked last in Insights+'s custom chart: kept apart from [liftId], so
+  /// Trends stays on its lift. Picking a lift in either chart clears it.
+  String? get insightsExerciseId => switch (_prefs.get(insightsExerciseKey)) {
+        final String id => id,
+        _ => null,
+      };
+
+  Future<void> setInsightsExerciseId(String id) => _prefs.setString(insightsExerciseKey, id);
+
   Future<void> setLiftId(String id) async {
-    if (id == liftId) return;
-    // The cache is written at once: read back before the write lands, it
+    // The cache is written at once: read back before the writes land, it
     // is already the new lift.
+    final cleared = _prefs.remove(insightsExerciseKey);
+    if (id == liftId) {
+      await cleared;
+      return;
+    }
     final write = _prefs.setString(liftKey, id);
     notifyListeners();
-    await write;
+    await Future.wait([cleared, write]);
   }
 
   /// The one of [values] saved at [key] by its name; null for none, or a

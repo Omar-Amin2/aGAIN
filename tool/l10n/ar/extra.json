@@ -80,7 +80,7 @@
   "Dumbbell A": "دمبل A",
   "Dumbbell B": "دمبل B",
   "EZ bar": "بار EZ",
-  "Every chart in Trends with no time limit, PRs, goals and the left/right balance trend": "كل رسوم الاتجاهات بلا حد زمني، والأرقام القياسية، والأهداف، واتجاه التوازن بين اليمين واليسار",
+  "Every chart in Trends with no time limit, PRs and goals": "كل رسوم الاتجاهات بلا حد زمني، والأرقام القياسية، والأهداف",
   "Every progression rule, deloads, calibration, and the \"Why?\" behind each": "كل قواعد التقدم، وأسابيع التخفيف، والمعايرة، و\"لماذا؟\" وراء كل منها",
   "Every theme and backdrop in the app today": "كل السمات والخلفيات الموجودة في التطبيق اليوم",
   "Everything below is free for good, with no limits and no account needed. Pro only adds extras on top.": "كل ما يلي مجاني للأبد، بلا حدود ودون حاجة إلى حساب. Pro يضيف إضافات فقط.",
@@ -1135,5 +1135,18 @@
   "Unsaved program": "برنامج غير محفوظ",
   "Unsaved program discarded.": "أُلغي البرنامج غير المحفوظ.",
   "A goal is here twice after joining your account.": "هدف مكرر بعد الانضمام إلى حسابك.",
-  "Progress": "التقدم"
+  "Progress": "التقدم",
+  "Every working set of the week (warm-ups left out), a left and right pair counted once.": "كل مجموعة أساسية في الأسبوع (بدون الإحماء)، وزوج اليسار واليمين يُحسب مرة واحدة.",
+  "Left/right balance": "التوازن بين اليمين واليسار",
+  "Turn on Log each side separately for a one-arm or one-leg exercise, and how its two sides compare shows here, week by week.": "فعّل «سجّل كل جانب على حدة» لتمرين بذراع واحدة أو ساق واحدة، وتظهر هنا مقارنة جانبيه أسبوعًا بأسبوع.",
+  "Each side's best each week, for the exercises you log one side at a time. Sides within 10% of each other are even.": "أفضل أداء لكل جانب كل أسبوع، للتمارين التي تسجّل كل جانب منها على حدة. إذا كان الفرق بين الجانبين أقل من 10% فهما متوازنان.",
+  "Your left side is {0} behind: {1} against {2}.": "جانبك الأيسر متأخر بنسبة {0}: {1} مقابل {2}.",
+  "Your right side is {0} behind: {1} against {2}.": "جانبك الأيمن متأخر بنسبة {0}: {1} مقابل {2}.",
+  "Even: left {0}, right {1}.": "متوازن: الأيسر {0}، والأيمن {1}.",
+  "Best est. 1RM of each side, by week": "أفضل أقصى تكرار تقديري لكل جانب، أسبوعيًا",
+  "Most reps in a set on each side, by week": "أكثر التكرارات في مجموعة لكل جانب، أسبوعيًا",
+  "Longest hold on each side, by week": "أطول ثبات لكل جانب، أسبوعيًا",
+  "The gap was {0} in the week of {1}.": "كان الفرق {0} في أسبوع {1}.",
+  "Left against right for {0}, by week": "الأيسر مقارنةً بالأيمن في {0}، أسبوعيًا",
+  "The left/right balance trend of one-side exercises": "اتجاه التوازن بين اليمين واليسار في تمارين الجانب الواحد"
 }
