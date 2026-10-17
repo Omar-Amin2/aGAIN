@@ -33,6 +33,30 @@ test('a failed file delete is reported after the documents went', async () => {
   assert.deepEqual(deleted, ['users/u1']);
 });
 
+test("revokes the AI apps' access after the deletes, and even when one fails", async () => {
+  const calls: string[] = [];
+  await cleanUpUser('u1', {
+    recursiveDelete: async (p) => { calls.push(`docs ${p}`); },
+    deleteFiles: async (prefix) => { calls.push(`files ${prefix}`); },
+    revokeAccess: async (uid) => { calls.push(`revoke ${uid}`); },
+  }, () => {});
+  assert.deepEqual(calls, ['docs users/u1', 'files users/u1/', 'revoke u1']);
+
+  for (const failing of ['docs', 'files']) {
+    const revoked: string[] = [];
+    await assert.rejects(
+      cleanUpUser('u1', {
+        recursiveDelete: async () => { if (failing === 'docs') throw new Error('firestore unavailable'); },
+        deleteFiles: async () => { throw new Error('storage unavailable'); },
+        revokeAccess: async (uid) => { revoked.push(uid); },
+      }, () => {}),
+      failing === 'docs' ? /firestore unavailable/ : /storage unavailable/,
+      'the failure is still reported',
+    );
+    assert.deepEqual(revoked, ['u1'], failing);
+  }
+});
+
 test('refuses anything that is not one document id', () => {
   for (const bad of ['', 'a/b', '.', '..', '__name__', 'x'.repeat(129)]) {
     assert.throws(() => userRoot(bad), /Not a user id/, bad);
