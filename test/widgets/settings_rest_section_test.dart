@@ -824,8 +824,10 @@ void main() {
         valueRow('Big lifts, 2 minutes, change'),
         valueRow('Other exercises, 1 minute 30 seconds, change'),
         valueRow('Warm-up rest, 1 minute, change'),
-        // Chips that wrap, not three segments cutting "Same as sets" short.
-        inSection(find.widgetWithText(ChoiceChip, 'Same as sets')),
+        // Segments that stack, not three cutting "Same as sets" short.
+        inSection(find.descendant(
+            of: find.byWidgetPredicate((w) => w is SegmentedButton && w.direction == Axis.vertical),
+            matching: find.text('Same as sets'))),
         valueRow('Rest before the next exercise, 2 minutes 30 seconds, change'),
         inSection(find.text('Alert when rest ends')),
         find.text(notAskedLine),

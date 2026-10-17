@@ -1,5 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
@@ -191,6 +193,14 @@ class GlassChip extends StatelessWidget {
 /// Glass segmented control (e.g. Day / Week / Month): a [SegmentedButton]
 /// on a glass track, with the chosen segment as an inset pill of
 /// highlighted glass. Each segment is a 48 dp target.
+///
+/// A label is never cut short ("Begi…" at large text was the one way it
+/// read): each is measured, in the segments' own style at the text size,
+/// against its equal share of the width. When one doesn't fit, the
+/// [shortLabelOf] labels are tried ("Sat", "kg"), and when those don't
+/// either, the segments stack, one full-width row each: the same control,
+/// read as one choice of several. By measurement, not a text size, so
+/// "Intermediate" at 115% on a small phone stacks too.
 class GlassSegmented<T> extends StatelessWidget {
   const GlassSegmented({
     super.key,
@@ -199,11 +209,15 @@ class GlassSegmented<T> extends StatelessWidget {
     required this.labelOf,
     required this.onChanged,
     this.iconOf,
+    this.shortLabelOf,
   });
 
   final List<T> values;
   final T selected;
   final String Function(T) labelOf;
+
+  /// Shorter labels, for when [labelOf]'s don't fit their segments.
+  final String Function(T)? shortLabelOf;
 
   /// Null greys it out: a disabled control, read as such by screen readers.
   final ValueChanged<T>? onChanged;
@@ -211,15 +225,41 @@ class GlassSegmented<T> extends StatelessWidget {
   /// An icon before each label, when the choice is easier seen than read.
   final IconData Function(T)? iconOf;
 
+  /// Whether each of [label]'s labels fits its segment of a control [width]
+  /// wide: the track's 4 dp a side, the pill's 4 dp and 1 px border a side,
+  /// and the icon (18 dp and its 6 dp gap) when there is one.
+  bool _fits(BuildContext context, double width, String Function(T) label) {
+    if (!width.isFinite) return true;
+    final style = (Theme.of(context).segmentedButtonTheme.style?.textStyle?.resolve(const {}) ??
+            DefaultTextStyle.of(context).style)
+        .merge(const TextStyle(fontWeight: FontWeight.w600));
+    final room = (width - 8) / values.length - 10 - (iconOf == null ? 0 : 24);
+    for (final v in values) {
+      final painter = TextPainter(
+        text: TextSpan(text: label(v), style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final fits = painter.width <= room;
+      painter.dispose();
+      if (!fits) return false;
+    }
+    return true;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _AtWidth(builder: (context, width) {
+        final short = shortLabelOf;
+        final full = _fits(context, width, labelOf);
+        final useShort = !full && short != null && _fits(context, width, short);
+        return _build(context, useShort ? short : labelOf, stacked: !full && !useShort);
+      });
+
+  Widget _build(BuildContext context, String Function(T) labelOf, {required bool stacked}) {
     final p = context.palette;
     final onChanged = this.onChanged;
-    return GlassPanel(
-      radius: AppRadii.md,
-      // The segments' own tap padding makes the 4 dp above and below.
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: SegmentedButton<T>(
+    final button = SegmentedButton<T>(
         segments: [
           for (final v in values)
             ButtonSegment<T>(
@@ -235,6 +275,7 @@ class GlassSegmented<T> extends StatelessWidget {
         selected: {selected},
         onSelectionChanged: onChanged == null ? null : (s) => onChanged(s.single),
         showSelectedIcon: false,
+        direction: stacked ? Axis.vertical : Axis.horizontal,
         expandedInsets: EdgeInsets.zero,
         // The track and pill are drawn here and by [_SegmentPill], so the
         // segments themselves are bare.
@@ -250,8 +291,74 @@ class GlassSegmented<T> extends StatelessWidget {
           shape: WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm))),
         ),
-      ),
+      );
+    return GlassPanel(
+      radius: AppRadii.md,
+      // The segments' own tap padding makes the 4 dp above and below.
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      // Stacked, expanded shares out the height: a 48 dp row each.
+      child: stacked ? SizedBox(height: 48.0 * values.length, child: button) : button,
     );
+  }
+}
+
+/// Builds [builder] for the width it is laid out at: the width of its last
+/// layout, or until the first one a full-width card's on this screen (its
+/// usual place), corrected a frame later when that differs. Not a
+/// [LayoutBuilder], which can't be measured: Trends' paired cards
+/// ([IntrinsicHeight]) hold segmented controls.
+class _AtWidth extends StatefulWidget {
+  const _AtWidth({required this.builder});
+
+  final Widget Function(BuildContext context, double width) builder;
+
+  @override
+  State<_AtWidth> createState() => _AtWidthState();
+}
+
+class _AtWidthState extends State<_AtWidth> {
+  double? _width;
+
+  void _laidOut(double width) {
+    if (mounted && width != _width) setState(() => _width = width);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The page's gutters and the card's padding, 16 dp each a side.
+    final width = _width ?? MediaQuery.sizeOf(context).width - 4 * AppSpacing.lg;
+    return _ReportWidth(onWidth: _laidOut, child: widget.builder(context, width));
+  }
+}
+
+class _ReportWidth extends SingleChildRenderObjectWidget {
+  const _ReportWidth({required this.onWidth, super.child});
+
+  final ValueChanged<double> onWidth;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderReportWidth(onWidth);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderReportWidth renderObject) =>
+      renderObject.onWidth = onWidth;
+}
+
+/// Says the width it was given once it changes, after the frame (a layout
+/// can't rebuild).
+class _RenderReportWidth extends RenderProxyBox {
+  _RenderReportWidth(this.onWidth);
+
+  ValueChanged<double> onWidth;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final width = constraints.maxWidth;
+    if (width == _reported) return;
+    _reported = width;
+    SchedulerBinding.instance.addPostFrameCallback((_) => onWidth(width));
   }
 }
 

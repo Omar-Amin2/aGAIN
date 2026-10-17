@@ -628,20 +628,28 @@ class _StepRow extends StatelessWidget {
   final ValueChanged<double> onChanged;
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(child: Text(label)),
-          SizedBox(
-            width: 168,
-            child: GlassSegmented<double>(
-              values: options,
-              selected: selected,
-              labelOf: (kg) => '${formatNumber(kg)} kg',
-              onChanged: onChanged,
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final control = GlassSegmented<double>(
+      values: options,
+      selected: selected,
+      labelOf: (kg) => '${formatNumber(kg)} kg',
+      onChanged: onChanged,
+    );
+    // At large text the label goes above a full-width control, as Trends'
+    // and History's rows stack: 168 dp would cut "2.5 kg".
+    if (isLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [Text(label), const SizedBox(height: AppSpacing.xs), control],
       );
+    }
+    return Row(
+      children: [
+        Expanded(child: Text(label)),
+        SizedBox(width: 168, child: control),
+      ],
+    );
+  }
 }
 
 /// One [Feature]'s switch: its name, what it shows, and the level's default

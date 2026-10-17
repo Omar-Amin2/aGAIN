@@ -789,9 +789,8 @@ class _RestSoundPickerState extends State<RestSoundPicker> {
 }
 
 /// Same as sets / Off / Custom: a segmented button (Material 3's
-/// `SegmentedButton`, through [GlassSegmented]), or, at large text, where
-/// three segments would cut "Same as sets" short, the same choice as chips
-/// that wrap.
+/// `SegmentedButton`, through [GlassSegmented]), stacked where three
+/// segments would cut "Same as sets" short.
 class _NextModePicker extends StatelessWidget {
   const _NextModePicker({required this.selected, required this.onChanged});
 
@@ -804,25 +803,14 @@ class _NextModePicker extends StatelessWidget {
     _NextMode.custom => tr('Custom'),
   };
 
+  // GlassSegmented measures: at 115% on a small phone as at 200%.
   @override
-  Widget build(BuildContext context) {
-    final onChanged = this.onChanged;
-    if (!isLargeText(context)) {
-      return GlassSegmented<_NextMode>(
+  Widget build(BuildContext context) => GlassSegmented<_NextMode>(
         values: _NextMode.values,
         selected: selected,
         labelOf: _label,
         onChanged: onChanged,
       );
-    }
-    return Wrap(
-      spacing: AppSpacing.sm,
-      children: [
-        for (final m in _NextMode.values)
-          GlassChip(label: _label(m), selected: m == selected, onTap: onChanged == null ? null : () => onChanged(m)),
-      ],
-    );
-  }
 }
 
 /// A line under a row saying what the phone allows, with what to do about

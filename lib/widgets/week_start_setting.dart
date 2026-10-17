@@ -25,26 +25,15 @@ class WeekStartSetting extends StatelessWidget {
         Text(tr('For History, weekly volume and weekly goals.'),
             style: TextStyle(color: p.textSecondary, fontSize: 13)),
         const SizedBox(height: AppSpacing.sm),
-        LayoutBuilder(builder: (context, c) {
-          // Full day names when the longest fits its segment; "Sat" and so
-          // on on a narrow phone or at a large text size.
-          final style = DefaultTextStyle.of(context).style.copyWith(fontWeight: FontWeight.w600);
-          final longest = TextPainter(
-            text: TextSpan(text: WeekStart.label(DateTime.saturday), style: style),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            maxLines: 1,
-          )..layout();
-          final segment = (c.maxWidth - 8) / WeekStart.options.length;
-          final full = longest.width + AppSpacing.md <= segment;
-          longest.dispose();
-          return GlassSegmented<int>(
-            values: WeekStart.options,
-            selected: weekStart,
-            labelOf: full ? WeekStart.label : WeekStart.shortLabel,
-            onChanged: context.read<SettingsController>().setWeekStart,
-          );
-        }),
+        // Full day names when they fit their segments; "Sat" and so on on
+        // a narrow phone or at a large text size (GlassSegmented measures).
+        GlassSegmented<int>(
+          values: WeekStart.options,
+          selected: weekStart,
+          labelOf: WeekStart.label,
+          shortLabelOf: WeekStart.shortLabel,
+          onChanged: context.read<SettingsController>().setWeekStart,
+        ),
       ],
     );
   }
