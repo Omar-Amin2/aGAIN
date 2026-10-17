@@ -323,6 +323,13 @@ void main() {
 
       plan.use('curl', null);
       expect(plan.newExercises, 2, reason: 'back to new');
+
+      // A name picked before (a saved alias) is that pick again, still the
+      // lifter's to change.
+      final again = RoutineShareImport.plan(shared, library.all, aliases: {'curl': 'seed-bicep-curl'});
+      expect([again.exercises.first, again.exercises.last].map((e) => (e.exercise?.id, e.picked)),
+          [('seed-bicep-curl', true), ('seed-bicep-curl', true)]);
+      expect(again.exercises[1].picked, isFalse, reason: 'Zercher Carry, made above, is a sure match');
     });
   });
 

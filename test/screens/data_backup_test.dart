@@ -832,6 +832,52 @@ void main() {
           ['seed-bicep-curl', 'seed-bicep-curl']);
     });
 
+    // F70: a pick is remembered, as a reviewed workout import's is: the next
+    // paste of that name is matched with no review, and can still be made new.
+    testWidgets('a name picked once is matched by itself the next time', (tester) async {
+      final app = await pumpApp(tester);
+      const curl = SharedExercise(name: 'Curl', muscleGroup: 'Biceps', equipment: 'Dumbbell', sets: 3, reps: 10);
+      String message(String name) =>
+          SharedRoutine(name: name, exercises: const [curl]).encodeText(app.settings.unit);
+      final customs = app.library.all.where((e) => e.isCustom).length;
+      List<String> exercisesOf(String routine) => [
+            for (final i in app.routines.itemsFor(app.routines.routines.singleWhere((r) => r.name == routine).id))
+              i.exerciseId,
+          ];
+      Future<void> paste(String name) async {
+        await _tapRow(tester, 'Add a shared routine');
+        await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message(name));
+        await tester.pumpAndSettle();
+      }
+
+      await _openSettings(tester);
+      await paste('Arms A');
+      await _tapRow(tester, 'Curl');
+      await tester.tap(find.text('Dumbbell Bicep Curl').last);
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Add routine');
+      expect(await app.db.db.query('exercise_aliases'), [
+        {'source': 'routine_share', 'external_name': 'Curl', 'exercise_id': 'seed-bicep-curl'},
+      ]);
+
+      await paste('Arms B');
+      expect(find.textContaining('Instead of Curl'), findsOneWidget, reason: 'the pick again, unasked');
+      expect(find.text('Dumbbell Bicep Curl'), findsOneWidget);
+      await _tapRow(tester, 'Add routine');
+      expect(exercisesOf('Arms B'), ['seed-bicep-curl']);
+      expect(app.library.all.where((e) => e.isCustom), hasLength(customs));
+
+      // Made new again: the name now means the new one.
+      await paste('Arms C');
+      await _tapRow(tester, 'Dumbbell Bicep Curl');
+      await tester.tap(find.text('Keep as a new exercise'));
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Add routine');
+      final made = app.library.all.singleWhere((e) => e.isCustom && e.name == 'Curl');
+      expect(exercisesOf('Arms C'), [made.id]);
+      expect((await app.db.db.query('exercise_aliases')).single['exercise_id'], made.id);
+    });
+
     testWidgets('a .wtroutine file is added through Choose a file', (tester) async {
       final app = await pumpApp(tester);
       const shared = SharedRoutine(name: 'Back Day', exercises: [

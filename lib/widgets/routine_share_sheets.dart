@@ -13,6 +13,7 @@ import '../services/document_picker.dart';
 import '../services/file_sharer.dart';
 import '../models/exercise.dart';
 import '../services/import/exercise_matcher.dart' show NewExerciseSpec;
+import '../services/import/import_service.dart';
 import '../services/routine_sections.dart';
 import '../services/routine_share.dart';
 import '../state/library_store.dart';
@@ -544,6 +545,13 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
   /// lifter chooses: then on unless a program runs now (it would end).
   bool? _asProgram;
 
+  /// The names the lifter matched by hand before (F70), once read: an
+  /// exercise shared under one of them is their pick again, unasked.
+  Map<String, String> _aliases = const {};
+
+  /// The text [_plans] were read from, read again once [_aliases] are in.
+  String _input = '';
+
   @override
   void initState() {
     super.initState();
@@ -551,6 +559,20 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     if (widget.text case final text?) {
       _text.text = text;
       _parse(text);
+    }
+    _loadAliases();
+  }
+
+  Future<void> _loadAliases() async {
+    try {
+      final aliases = await context.read<ImportService>().aliasesFor(RoutineShareImport.aliasSource);
+      if (!mounted || aliases.isEmpty) return;
+      setState(() {
+        _aliases = aliases;
+        if (_plans.isNotEmpty) _parse(_input);
+      });
+    } catch (e) {
+      debugPrint('Exercise aliases not read: $e');
     }
   }
 
@@ -565,11 +587,13 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
   void _parse(String input) {
     _plans = const [];
     _error = null;
+    _input = input;
     if (input.trim().isEmpty) return;
     try {
       final library = context.read<LibraryStore>().all;
       _plans = [
-        for (final shared in SharedRoutine.decodeAll(input)) RoutineShareImport.plan(shared, library),
+        for (final shared in SharedRoutine.decodeAll(input))
+          RoutineShareImport.plan(shared, library, aliases: _aliases),
       ];
     } on RoutineShareException catch (e) {
       _error = e.text;
@@ -669,6 +693,30 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     });
   }
 
+  /// Remembers what the lifter matched by hand in [plans] (F70), as a
+  /// reviewed workout import does, so the next paste of a name matches with
+  /// no review: each pick, and a name matched before but made new again,
+  /// for the exercise [created] for it. A failure costs only the memory.
+  Future<void> _rememberPicks(
+      List<RoutineShareImport> plans, Map<String, Future<Exercise>> created, ImportService importer) async {
+    try {
+      final picks = <String, String>{};
+      for (final plan in plans) {
+        for (final e in plan.exercises) {
+          final name = e.create.name.trim();
+          if (e.picked && e.exercise != null) {
+            picks[name] = e.exercise!.id;
+          } else if (e.isNew && _aliases.containsKey(name.toLowerCase())) {
+            if (created[e.create.name.toLowerCase()] case final made?) picks[name] = (await made).id;
+          }
+        }
+      }
+      if (picks.isNotEmpty) await importer.rememberAliases(RoutineShareImport.aliasSource, picks);
+    } catch (e) {
+      debugPrint('Shared exercise picks not remembered: $e');
+    }
+  }
+
   /// Adds every routine read, in order, then files them in the folder they
   /// were shared with (this phone's of that name, or a new one) when asked.
   /// A new exercise two of them use is made once.
@@ -681,6 +729,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     final shared = program == null && _intoFolder ? _sharedFolder : null;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final importer = context.read<ImportService>();
     void say(String text) => messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
@@ -728,6 +777,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         return;
       }
     }
+    await _rememberPicks(plans, created, importer);
     if (program != null) {
       // Day 0 first, as shared.
       // [added] runs last plan first.

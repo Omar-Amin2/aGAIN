@@ -323,6 +323,19 @@ class ImportService {
   /// [WorkoutCsvException] for a file that isn't an export.
   Future<ParsedWorkoutCsv> read(List<int> bytes) => _parseInBackground(_run, bytes);
 
+  /// The names the lifter matched by hand for [source], another source's
+  /// filling in ([AliasRepository.lookupFor]): what a shared or pasted
+  /// routine matches with (F70), as [preview] does for a file.
+  Future<Map<String, String>> aliasesFor(String source) => _aliases.lookupFor(source);
+
+  /// Remembers [exerciseIds] (each name as [source] gave it → the exercise
+  /// the lifter chose), replacing what a name meant before, so the next
+  /// one matches by itself (F70: a shared routine's picks).
+  Future<void> rememberAliases(String source, Map<String, String> exerciseIds) => _aliases.saveAll([
+        for (final MapEntry(key: name, value: id) in exerciseIds.entries)
+          ExerciseAlias(source: source, externalName: name, exerciseId: id),
+      ]);
+
   /// Static, so the closure sent to the isolate holds only the bytes.
   static Future<ParsedWorkoutCsv> _parseInBackground(BackgroundRunner run, List<int> bytes) =>
       run(() => WorkoutCsvParser.parseBytes(bytes));
