@@ -149,4 +149,74 @@ void main() {
     expect(note, contains('Routines › Create › Starter plan › $name'));
     expect(note, isNot(contains(SharedRoutine.textPrefix)));
   });
+
+  // A2: a day of one goes as the same note, from its own ⋯ › Share or a
+  // folder it was filed in, so Pro's programs aren't handed out day by day.
+  group("a Pro program's day", () {
+    Future<(AppHarness, String)> phul(WidgetTester tester) async {
+      final app = await pumpApp(tester, size: tallPhone, librarySeed: bundledLibrary);
+      await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
+          .install(StarterPrograms.phul, WeightUnit.kg);
+      return (app, app.routines.programs.single.name);
+    }
+
+    Finder card(String name) => find.ancestor(of: find.text(name), matching: find.byType(Card)).first;
+
+    testWidgets("its ⋯ › Share is the program's note", (tester) async {
+      final (app, name) = await phul(tester);
+      await openRoutinesTab(tester);
+      await tap(tester, find.descendant(of: card('Power Upper'), matching: find.byTooltip('More')));
+      await tap(tester, find.text('Share'));
+      expect(find.textContaining('advanced programs'), findsOneWidget);
+      expect(find.text('Include my weights'), findsNothing, reason: 'not the routine sheet');
+      await tap(tester, find.text('Share as a message'));
+      final note = app.sharer.sharedText.single;
+      expect(note, contains('Routines › Create › Starter plan › $name'));
+      expect(note, isNot(contains(SharedRoutine.textPrefix)));
+    });
+
+    testWidgets("filed in a folder once it ended: the folder's Share is the note, or leaves them out",
+        (tester) async {
+      final (app, name) = await phul(tester);
+      final program = app.routines.programs.single;
+      final days = app.routines.routinesIn(program.id);
+      await app.routines.endProgram(program.id);
+      await app.routines.moveToFolder([for (final d in days) d.id], 'Old plan');
+      expect(app.routines.routinesInFolder('Old plan'), hasLength(4), reason: "the lifter's own now");
+      await openRoutinesTab(tester);
+      await tap(tester, find.byTooltip('Old plan options'));
+      await tap(tester, find.text('Share'));
+      expect(find.textContaining('advanced programs, so its days'), findsOneWidget);
+      await tap(tester, find.text('Share as a message'));
+      expect(app.sharer.sharedText.single, contains('Starter plan › $name'));
+      expect(app.sharer.sharedText.single, isNot(contains(SharedRoutine.textPrefix)));
+      Navigator.of(tester.element(find.text('Share as a message'))).pop();
+      await tester.pumpAndSettle();
+
+      // With a routine of the lifter's own in it, that one goes alone.
+      await savePushPullLegs(app);
+      await app.routines.moveToFolder(['push'], 'Old plan');
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('Old plan options'));
+      await tap(tester, find.text('Share'));
+      expect(find.textContaining('Left out, as days of $name'), findsOneWidget);
+      await tap(tester, find.text('Share as a message'));
+      expect(SharedRoutine.decodeAll(app.sharer.sharedText.last).map((r) => r.name), ['Push']);
+    });
+
+    testWidgets('a copy reads as the day; changed, or made in the builder, it is the lifter\'s own',
+        (tester) async {
+      final (app, _) = await phul(tester);
+      final day = app.routines.routinesIn(app.routines.programs.single.id).first;
+      final items = app.routines.itemsFor(day.id);
+      expect(StarterPrograms.proProgramOfDay(items), same(StarterPrograms.phul));
+      expect(StarterPrograms.proProgramOfDay([...items.reversed]), same(StarterPrograms.phul), reason: 'in any order');
+      expect(StarterPrograms.proProgramOfDay([items.first.copyWith(progression: () => null), ...items.skip(1)]),
+          isNull, reason: 'a rule changed');
+      expect(StarterPrograms.proProgramOfDay(items.skip(1).toList()), isNull, reason: 'an exercise gone');
+      await savePushPullLegs(app);
+      expect(StarterPrograms.proProgramOfDay(app.routines.itemsFor('push')), isNull);
+      expect(StarterPrograms.proProgramOfDay(const []), isNull);
+    });
+  });
 }

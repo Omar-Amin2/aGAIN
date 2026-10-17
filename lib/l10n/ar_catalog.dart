@@ -1145,6 +1145,7 @@ const arCatalog = <String, String>{
   'Lats': 'المجانص',
   'Left': 'يسار',
   'Left out ({0})': 'مستبعدة ({0})',
+  'Left out, as days of {0}, one of {1}\'s advanced programs: {2}.': 'مستبعدة لأنها أيام {0}، أحد البرامج المتقدمة في {1}: {2}.',
   'Left out, with no exercises: {0}.': 'مستبعدة لعدم وجود تمارين: {0}.',
   'Leg curl': 'ثني الرجلين',
   'Leg extension': 'مد الرجلين',

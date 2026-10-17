@@ -12,6 +12,7 @@ library;
 
 import '../models/experience_level.dart';
 import '../config/pro_features.dart';
+import '../models/routine_exercise.dart';
 import '../models/set_plan.dart';
 import '../l10n/l10n.dart';
 
@@ -687,6 +688,33 @@ abstract final class StarterPrograms {
   static ProgramTemplate? byId(String? id) {
     for (final t in [...all, ...proOnly]) {
       if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  /// The Pro program ([EarlyAccess.advancedPrograms], [ProPrograms]) that
+  /// [items] are a day of as it installs: the same exercises, each with the
+  /// day's rule and a set plan where the day has one. Null for anything else;
+  /// a routine made in the builder starts on Auto (no rule), and the
+  /// installer always writes one. So a day still reads as the program's once
+  /// it is filed out of an ended program or duplicated, and shares as a note
+  /// too (decisions.md, "Share a program: free"); changed, it is the
+  /// lifter's own.
+  static ProgramTemplate? proProgramOfDay(List<RoutineExercise> items) {
+    if (items.isEmpty) return null;
+    final byId = {for (final i in items) i.exerciseId: i};
+    if (byId.length != items.length) return null;
+    for (final t in [...all, ...proOnly]) {
+      if (!EarlyAccess.advancedPrograms.contains(t.id) && !ProPrograms.ids.contains(t.id)) continue;
+      for (final d in t.days) {
+        if (d.items.length == items.length &&
+            d.items.every((i) => switch (byId[i.exerciseId]) {
+                  final item? => item.progression == t.ruleOf(i) && (item.setPlan == null) == (i.plan == null),
+                  null => false,
+                })) {
+          return t;
+        }
+      }
     }
     return null;
   }

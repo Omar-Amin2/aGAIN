@@ -1135,5 +1135,6 @@
   "Unsaved program": "برنامج غير محفوظ",
   "Unsaved program discarded.": "أُلغي البرنامج غير المحفوظ.",
   "A goal is here twice after joining your account.": "هدف مكرر بعد الانضمام إلى حسابك.",
-  "Discard picks": "تجاهل ما اخترته"
+  "Discard picks": "تجاهل ما اخترته",
+  "Left out, as days of {0}, one of {1}'s advanced programs: {2}.": "مستبعدة لأنها أيام {0}، أحد البرامج المتقدمة في {1}: {2}."
 }
