@@ -1,5 +1,6 @@
 // Pro on the account screen: the delete-account warning for a subscription
-// the store will charge again (Masareefy lesson 13).
+// the store will charge again (Masareefy lesson 13), and the Founder badge
+// (decisions.md 12 Oct, audit C7).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -171,6 +172,38 @@ void main() {
         expect(find.text('Your Pro subscription is still on'), findsNothing);
         expect(find.textContaining("doesn't cancel a subscription"), findsNothing);
         expect(find.text('Manage subscription'), findsNothing);
+      });
+    }
+  });
+
+  group('the Founder badge', () {
+    tearDown(() => Founders.opensAt = null);
+
+    testWidgets('a lifetime bought in the founders window shows it under the name', (tester) async {
+      Founders.opensAt = DateTime(2026, 10, 1);
+      final (_, pro) = await open(tester);
+      store.grantLifetime(at: DateTime(2026, 10, 5));
+      await pro.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('Pro for life · Founder'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Pro for life · Founder')).dy,
+        greaterThan(tester.getTopLeft(find.text('sam@example.com')).dy),
+      );
+    });
+
+    for (final (name, grant) in [
+      ('a lifetime bought before the window', (FakeBilling s) => s.grantLifetime(at: DateTime(2026, 9, 1))),
+      ('a subscription', (FakeBilling s) => s.grantSubscription(endsAt: DateTime(2027, 10, 1))),
+      ('no Pro', (FakeBilling s) {}),
+    ]) {
+      testWidgets('$name: no badge', (tester) async {
+        Founders.opensAt = DateTime(2026, 10, 1);
+        final (_, pro) = await open(tester);
+        grant(store);
+        await pro.refresh();
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Founder'), findsNothing);
       });
     }
   });

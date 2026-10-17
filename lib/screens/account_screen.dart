@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../cloud/cloud_bootstrap.dart';
 import '../config/legal_links.dart';
+import '../config/pricing.dart';
 import '../services/billing/billing_config.dart';
 import '../services/billing/entitlements.dart';
 import '../services/cloud/auth_service.dart';
@@ -1195,6 +1196,7 @@ class _SignedInView extends StatelessWidget {
     final withdrawing = account.busy == AccountTask.withdraw;
     final email = user.email;
     final provider = _providerLine(user);
+    final founder = _founder(context);
     return ListView(
       padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
       children: [
@@ -1239,6 +1241,7 @@ class _SignedInView extends StatelessWidget {
                                 provider,
                                 style: TextStyle(color: p.textSecondary, fontSize: 13),
                               ),
+                              if (founder) const _FounderBadge(),
                             ],
                           ),
                         ),
@@ -1343,6 +1346,43 @@ class _SignedInView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Whether the lifter bought lifetime in the founders window: the Pro
+/// screen says so, and so does their profile (decisions.md 12 Oct, audit C7).
+bool _founder(BuildContext context) {
+  try {
+    return context.select<ProController, bool>(
+      (pro) => pro.source == ProSource.lifetime && Founders.isFounder(pro.store?.purchasedAt),
+    );
+  } on ProviderNotFoundException {
+    return false;
+  }
+}
+
+/// "Pro for life · Founder" under the name, as on the Pro screen.
+class _FounderBadge extends StatelessWidget {
+  const _FounderBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Row(
+        children: [
+          Icon(Icons.workspace_premium_rounded, size: 18, color: p.accent),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              tr('Pro for life · Founder'),
+              style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

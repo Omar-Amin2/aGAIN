@@ -78,6 +78,7 @@ class FakeBilling implements Billing {
 
   // The store account on this phone.
   var _ownsLifetime = false;
+  DateTime? _lifetimeBoughtAt;
   DateTime? _subscriptionEnds;
   ProPlan? _subscriptionPlan;
   var _subscriptionRenews = false;
@@ -212,8 +213,9 @@ class FakeBilling implements Billing {
   // ---- test helpers -------------------------------------------------------------
 
   /// The store account bought lifetime, attached to the current customer.
-  void grantLifetime() {
+  void grantLifetime({DateTime? at}) {
     _grant(ProPlan.lifetime);
+    if (at != null) _lifetimeBoughtAt = at;
     _ownedBy = _customer;
     _save();
   }
@@ -242,6 +244,7 @@ class FakeBilling implements Billing {
   /// Every purchase is refunded and revoked.
   void refund() {
     _ownsLifetime = false;
+    _lifetimeBoughtAt = null;
     _subscriptionEnds = null;
     _subscriptionPlan = null;
     _subscriptionRenews = false;
@@ -287,6 +290,7 @@ class FakeBilling implements Billing {
     switch (plan) {
       case ProPlan.lifetime:
         _ownsLifetime = true;
+        _lifetimeBoughtAt ??= now;
       case ProPlan.monthly:
       case ProPlan.yearly:
       case ProPlan.yearlyPrepaid:
@@ -312,6 +316,7 @@ class FakeBilling implements Billing {
         customerId: _customer,
         productId: BillingConfig.playLifetime,
         plan: ProPlan.lifetime,
+        purchasedAt: _lifetimeBoughtAt,
       );
     } else if (mine && ends != null && now.isBefore(ends) && !_onHold) {
       answer = StoreEntitlement(
@@ -360,6 +365,8 @@ class FakeBilling implements Billing {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       _ownsLifetime = j['lifetime'] == true;
+      final bought = j['lifetimeBoughtAt'] as int?;
+      _lifetimeBoughtAt = bought == null ? null : DateTime.fromMillisecondsSinceEpoch(bought);
       final ends = j['subscriptionEnds'] as int?;
       _subscriptionEnds = ends == null ? null : DateTime.fromMillisecondsSinceEpoch(ends);
       _subscriptionPlan = ProPlan.values.where((p) => p.name == j['plan']).firstOrNull;
@@ -380,6 +387,7 @@ class FakeBilling implements Billing {
       kState,
       jsonEncode({
         'lifetime': _ownsLifetime,
+        'lifetimeBoughtAt': _lifetimeBoughtAt?.millisecondsSinceEpoch,
         'subscriptionEnds': _subscriptionEnds?.millisecondsSinceEpoch,
         'plan': _subscriptionPlan?.name,
         'renews': _subscriptionRenews,
