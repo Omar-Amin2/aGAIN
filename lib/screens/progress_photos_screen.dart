@@ -330,9 +330,10 @@ class _PhotoTile extends StatelessWidget {
                   border: Border.all(color: p.selectionEdge, width: 3),
                 ),
               ),
-              Positioned(
+              // At the end corner, mirrored in Arabic (F224).
+              PositionedDirectional(
                 top: AppSpacing.xs,
-                right: AppSpacing.xs,
+                end: AppSpacing.xs,
                 child: DecoratedBox(
                   decoration: BoxDecoration(color: p.selectionEdge, shape: BoxShape.circle),
                   child: Padding(

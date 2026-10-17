@@ -1235,6 +1235,9 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
   /// The name the lifter already confirmed despite a library exercise
   /// having it.
   String? _libraryNameAccepted;
+  /// Single side from the start (F210): a lifter's own single-arm row
+  /// would log both sides together, with the switch only on its How to.
+  bool _unilateral = false;
   bool _saving = false;
   String? _error;
 
@@ -1363,6 +1366,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
         equipmentType: _equipment,
         tracking: _tracking,
         mainMuscle: _main,
+        isUnilateral: _unilateral && _tracking != ExerciseTracking.cardio,
       );
       nav.pop(e);
     } on DuplicateExerciseNameException catch (e) {
@@ -1487,6 +1491,19 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
                 }
               }),
             ),
+            if (_tracking != ExerciseTracking.cardio) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Material(
+                type: MaterialType.transparency,
+                child: SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr('Log each side separately')),
+                  subtitle: Text(tr('One arm or leg at a time')),
+                  value: _unilateral,
+                  onChanged: (v) => setState(() => _unilateral = v),
+                ),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               InlineError(_error!),

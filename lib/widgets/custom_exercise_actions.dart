@@ -13,6 +13,7 @@ import '../state/routine_store.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/validators.dart';
+import 'adaptive.dart' show AppIcons;
 import 'buttons.dart';
 import 'common.dart';
 import 'exercise_merge_sheet.dart';
@@ -282,7 +283,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     return PopupMenuButton<_Action>(
       tooltip: tr('More for {0}', [_exercise.displayName]),
       enabled: !_busy,
-      icon: const Icon(Icons.more_vert_rounded),
+      icon: Icon(AppIcons.more),
       color: Color.alphaBlend(p.glassFillStrong, p.base),
       onSelected: _choose,
       itemBuilder: (_) => [

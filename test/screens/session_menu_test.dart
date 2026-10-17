@@ -280,6 +280,50 @@ void main() {
       expect(find.text('Add warm-up sets'), findsNothing, reason: 'the ramp is in');
     });
 
+    testWidgets("Replace and the unit row don't share ⇄; the card's ⋮ is the platform's own (F187)", (tester) async {
+      await pumpSession(tester);
+      expect(find.descendant(of: find.byTooltip('Options for Back Squat'), matching: find.byIcon(Icons.more_vert_rounded)),
+          findsOneWidget, reason: '⋮ on Android');
+      await openMenu(tester, 'Back Squat');
+      Finder rowIcon(String label) => find.descendant(
+          of: find.ancestor(of: find.text(label), matching: find.byType(ListTile)), matching: find.byType(Icon));
+      final replace = tester.widget<Icon>(rowIcon('Replace exercise')).icon;
+      final unit = tester.widget<Icon>(rowIcon('Use lb for this exercise')).icon;
+      expect(replace, isNot(unit));
+      expect(unit, Icons.swap_horiz_rounded, reason: "the KG header's ⇄, full size");
+    });
+
+    testWidgets("the card's ⋮ is ⋯ on iOS, as a routine's is (F187)", (tester) async {
+      await pumpSession(tester);
+      expect(find.descendant(of: find.byTooltip('Options for Back Squat'), matching: find.byIcon(Icons.more_horiz_rounded)),
+          findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('Log each side separately: its own row, right after the note, with Undo; the note is kept (F210)',
+        (tester) async {
+      final s = await pumpSession(tester);
+      await s.app.library.setDetails('seed-back-squat', notes: 'Belt on', isUnilateral: false);
+      await tester.pump();
+      await openMenu(tester, 'Back Squat');
+      final note = tester.getTopLeft(find.text('Exercise notes')).dy;
+      expect(tester.getTopLeft(find.text('Log each side separately')).dy, greaterThan(note));
+      await tester.tap(find.text('Log each side separately'));
+      await tester.pumpAndSettle();
+      expect(find.text('Log set 1, left side'), findsOneWidget, reason: 'the table lays out per side at once');
+      expect(find.text('Back Squat: each side logged separately'), findsOneWidget);
+      final squat = s.app.library.find('seed-back-squat')!;
+      expect((squat.isUnilateral, squat.notes), (true, 'Belt on'), reason: 'only the side setting was written');
+
+      await openMenu(tester, 'Back Squat');
+      expect(find.text('Log both sides together'), findsOneWidget, reason: 'the row says what it would do now');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(s.app.library.find('seed-back-squat')!.isUnilateral, isFalse);
+      expect(find.text('Log set 1'), findsOneWidget);
+    });
+
     testWidgets('a note added mid-workout shows on the card and is kept', (tester) async {
       final s = await pumpSession(tester);
       await openMenu(tester, 'Back Squat');

@@ -186,9 +186,10 @@ class RestBox extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           box,
-          Positioned(
+          // The end corner, mirrored in Arabic (F224).
+          PositionedDirectional(
             top: 5,
-            right: 5,
+            end: 5,
             child: Container(
               width: 6,
               height: 6,

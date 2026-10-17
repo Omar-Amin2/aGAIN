@@ -24,6 +24,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../../utils/validators.dart';
+import '../adaptive.dart' show AppIcons;
 import '../barbell.dart';
 import '../common.dart';
 import '../exercise_details_sheet.dart';
@@ -547,8 +548,9 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Two lines once text is scaled at all, as the workout card's (F223).
               Text(exercise.displayName,
-                  maxLines: 1,
+                  maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.0 ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               const SizedBox(height: 3),
@@ -569,7 +571,7 @@ class _Header extends StatelessWidget {
         IconButton(
           tooltip: tr('Options for {0}', [exercise.displayName]),
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
+          icon: Icon(AppIcons.more, color: p.textSecondary),
           onPressed: onMenu,
         ),
       ],

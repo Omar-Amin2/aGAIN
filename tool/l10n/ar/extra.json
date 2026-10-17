@@ -1059,5 +1059,13 @@
   "Put them over it": "وضعها فوقه",
   "Unsaved routine discarded.": "أُلغي الروتين غير المحفوظ.",
   "Unsaved routine": "روتين غير محفوظ",
-  "Unsaved changes from {0}": "تغييرات غير محفوظة من {0}"
+  "Unsaved changes from {0}": "تغييرات غير محفوظة من {0}",
+  "Finding your weight needs Easy / Good / Hard. With RPE, your numbers lead.": "إيجاد وزنك يحتاج سهل / جيد / صعب. مع RPE، أرقامك هي المرجع.",
+  "Finding your weight needs Easy / Good / Hard. With RIR, your numbers lead.": "إيجاد وزنك يحتاج سهل / جيد / صعب. مع RIR، أرقامك هي المرجع.",
+  "Finding your weight needs Easy / Good / Hard. With rating off, your numbers lead.": "إيجاد وزنك يحتاج سهل / جيد / صعب. مع إيقاف التقييم، أرقامك هي المرجع.",
+  "Log each side separately": "سجّل كل جانب على حدة",
+  "Log both sides together": "سجّل الجانبين معًا",
+  "{0}: each side logged separately": "{0}: يُسجَّل كل جانب على حدة",
+  "{0}: both sides logged together": "{0}: يُسجَّل الجانبان معًا",
+  "Sides and machine photo": "الجانبان وصورة الجهاز"
 }

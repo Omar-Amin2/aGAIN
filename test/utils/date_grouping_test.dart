@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/utils/date_grouping.dart';
 
@@ -81,6 +82,26 @@ void main() {
       expect(restDays([DateTime(2026, 10, 7, 6)], now: now), 0);
       expect(restDays([DateTime(2026, 10, 6, 23)], now: now), 1, reason: 'last night is yesterday');
       expect(restDays([DateTime(2026, 9, 1), DateTime(2026, 10, 3, 18)], now: now), 4);
+    });
+  });
+
+  group("dates and times in the locale's own order, on the phone's clock (F185)", () {
+    setUpAll(L10n.init);
+    tearDown(L10n.reset);
+    final d = DateTime(2026, 3, 12, 14, 5);
+
+    test('12- or 24-hour, as the phone is set', () {
+      // intl's own 12-hour form, a narrow no-break space before PM.
+      expect(clockTime(d, use24h: false), '2:05\u202fPM');
+      expect(clockTime(d, use24h: true), '14:05');
+    });
+
+    test("a workout's day and start: English as before, Arabic its own order", () {
+      expect(workoutDayTime(d, use24h: false), 'Thursday, Mar 12 · 2:05\u202fPM');
+      expect(relativeDay(d, now: DateTime(2026, 10, 1)), 'Mar 12');
+      L10n.apply(AppLanguage.arabic);
+      expect(workoutDayTime(d, use24h: true), startsWith('الخميس، 12 مارس'));
+      expect(relativeDay(d, now: DateTime(2026, 10, 1)), '12 مارس', reason: 'the day first, as Arabic writes it');
     });
   });
 }

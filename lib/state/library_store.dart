@@ -123,6 +123,7 @@ class LibraryStore extends ChangeNotifier {
     required String equipmentType,
     ExerciseTracking tracking = ExerciseTracking.weightReps,
     Muscle? mainMuscle,
+    bool isUnilateral = false,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError.value(name, 'name', 'must not be blank');
@@ -135,6 +136,7 @@ class LibraryStore extends ChangeNotifier {
       equipmentType: equipmentType,
       isCustom: true,
       tracking: tracking,
+      isUnilateral: isUnilateral,
       primaryMuscles: [?mainMuscle?.dbName],
     );
     await _repo.insert(e);
@@ -351,6 +353,23 @@ class LibraryStore extends ChangeNotifier {
     );
     await _repo.updateDetails(updated);
     _set([for (final e in _all) e.id == exerciseId ? updated : e]);
+  }
+
+  /// Single side on or off for [exerciseId] (the workout ⋮'s "Log each side
+  /// separately", F210). It writes only that, from the exercise as the store
+  /// holds it at the call: [setDetails] from a menu's older copy would put
+  /// back a note the notes sheet just saved, on its own queue. On keeps the
+  /// weaker side ([weakerSide] puts one back, for Undo); off clears it, as
+  /// the How to switch does.
+  Future<void> setUnilateral(String exerciseId, bool on, {Side? weakerSide}) async {
+    final old = _byId[exerciseId];
+    if (old == null) return;
+    final side = on ? weakerSide ?? old.weakerSide : null;
+    if (old.isUnilateral == on && old.weakerSide == side) return;
+    await _repo.updateSides(exerciseId, isUnilateral: on, weakerSide: side);
+    _set([
+      for (final e in _all) e.id == exerciseId ? e.copyWith(isUnilateral: on, weakerSide: () => side) : e,
+    ]);
   }
 
   /// "Weight is per dumbbell": [perDumbbell] counts each set's weight twice

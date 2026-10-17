@@ -29,6 +29,7 @@ import '../../widgets/glass.dart';
 import '../../widgets/routine_share_sheets.dart';
 import '../backup_screen.dart' show openBackupScreen;
 import 'import_mapping_sheet.dart';
+import '../../utils/date_grouping.dart' show clockTime;
 import '../../l10n/l10n.dart';
 
 /// The line onboarding (P5) and Settings use to offer the import.
@@ -214,7 +215,7 @@ TextStyle _secondary(BuildContext context, [double size = 14]) =>
 
 String _range(DateTime? first, DateTime? last) {
   if (first == null || last == null) return '';
-  final f = DateFormat('MMM y');
+  final f = DateFormat.yMMM();
   final a = f.format(first), b = f.format(last);
   return a == b ? a : '$a – $b';
 }
@@ -319,7 +320,8 @@ class _BatchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.watch<ImportController>();
     final source = ImportSource.fromDbName(summary.batch.source)?.label ?? summary.batch.source;
-    final when = DateFormat('d MMM y, HH:mm').format(summary.batch.importedAt);
+    final at = summary.batch.importedAt;
+    final when = '${DateFormat.yMMMd().format(at)}$listComma${clockTime(at, use24h: MediaQuery.alwaysUse24HourFormatOf(context))}';
     final range = _range(summary.first, summary.last);
     return GlassPanel(
       radius: AppRadii.md,

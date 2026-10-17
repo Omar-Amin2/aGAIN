@@ -116,15 +116,17 @@ class SuggestionCopy {
         null => null,
       };
 
-  /// The words for [state], [exercise]'s plan, in [unit].
-  static SuggestionCopy of(SuggestionState state, {required Exercise exercise, required WeightUnit unit}) {
+  /// The words for [state], [exercise]'s plan, in [unit], with sets rated
+  /// on [scale] (Settings' now: it can change mid-workout).
+  static SuggestionCopy of(SuggestionState state,
+      {required Exercise exercise, required WeightUnit unit, EffortScale scale = EffortScale.simple}) {
     final s = state.suggestion;
     final plan = state.plan;
     if (s.action == ProgressionAction.start) {
       final calibration = plan.calibration;
       final reason = s.reason;
       if (calibration != null && reason is CalibratingReason) {
-        return _calibration(state, reason, exercise: exercise, unit: unit);
+        return _calibration(state, reason, exercise: exercise, unit: unit, scale: scale);
       }
       // The reps its rows show ("8–12" under REPS), in every form (F231).
       final (reps, repsMax) = reason is FirstTimeReason ? (reason.reps, reason.repsMax) : (s.reps.first, null);
@@ -218,10 +220,24 @@ class SuggestionCopy {
     CalibratingReason reason, {
     required Exercise exercise,
     required WeightUnit unit,
+    required EffortScale scale,
   }) {
     const icon = Icons.tune_rounded;
     final calibration = state.plan.calibration!;
     final last = state.lastWorkKg;
+    // Rated on RPE, RIR or not at all since the workout started: nothing
+    // moves the weight, so the chip says the lifter's numbers lead rather
+    // than promise a next set (F235). Back on Easy / Good / Hard it picks up
+    // again, as nothing was changed.
+    if (calibrationNeedsFeel(state, scale) case final note?) {
+      return SuggestionCopy(
+        text: tr('Your numbers from here'),
+        short: tr('Your numbers'),
+        stacked: tr('Your numbers\nfrom here'),
+        spoken: note,
+        icon: icon,
+      );
+    }
     if (state.workDone && last != null) {
       // A step lighter when the last set was hard and short (F238): the
       // words stay as long, the why is in the sheet's rule and spoken.
@@ -263,6 +279,20 @@ class SuggestionCopy {
       icon: icon,
     );
   }
+}
+
+/// Why finding [state]'s weight is on hold while sets are rated on [scale],
+/// or null when it isn't: it moves on Easy / Good / Hard ratings only
+/// (`ProgressionSettings.calibrates`), and a scale changed mid-workout
+/// leaves the plan as it was launched (F235).
+String? calibrationNeedsFeel(SuggestionState state, EffortScale scale) {
+  final calibration = state.plan.calibration;
+  if (calibration == null || state.workDone || scale == EffortScale.simple) return null;
+  return switch (scale) {
+    EffortScale.rpe => tr('Finding your weight needs Easy / Good / Hard. With RPE, your numbers lead.'),
+    EffortScale.rir => tr('Finding your weight needs Easy / Good / Hard. With RIR, your numbers lead.'),
+    _ => tr('Finding your weight needs Easy / Good / Hard. With rating off, your numbers lead.'),
+  };
 }
 
 /// Weights in kilograms below 1 g apart are the same weight.
@@ -707,11 +737,14 @@ Future<void> showSuggestionSheet(
   required Exercise exercise,
   required WeightUnit unit,
   required ExperienceLevel level,
+  EffortScale scale = EffortScale.simple,
   String Function(String exerciseId)? nameOf,
   VoidCallback? onUse,
   VoidCallback? onUndo,
 }) {
-  final copy = SuggestionCopy.of(state, exercise: exercise, unit: unit);
+  final copy = SuggestionCopy.of(state, exercise: exercise, unit: unit, scale: scale);
+  // Its rule needs Easy / Good / Hard, which sets aren't rated on now.
+  final onHold = calibrationNeedsFeel(state, scale);
   final s = state.suggestion;
   final plan = state.plan;
   final calibrating = plan.calibration != null;
@@ -733,7 +766,7 @@ Future<void> showSuggestionSheet(
       ? copy.text
       : progressionReasonText(s.reason, unit, nameOf: nameOf, machine: _onMachine(exercise), assisted: s.assisted);
   final breakNote = s.breakDays != null && s.reason is! LongBreakReason ? _breakNote(s.breakDays! ~/ 7) : null;
-  final rule = progressionRuleText(s, plan.item, unit, level: level, calibrating: calibrating);
+  final rule = onHold ?? progressionRuleText(s, plan.item, unit, level: level, calibrating: calibrating);
   final cap = calibrating ? null : progressionCapText(s, unit);
   final action = copy.action;
   // Where Use by itself is (F234): only while it is off. A Beginner after
@@ -838,7 +871,7 @@ class _BasisRow extends StatelessWidget {
           SizedBox(
             width: 92,
             child: Text(
-              date == null ? tr('Earlier') : DateFormat('EEE d MMM').format(date),
+              date == null ? tr('Earlier') : DateFormat.MMMEd().format(date),
               style: TextStyle(color: p.textSecondary, fontSize: 14),
             ),
           ),

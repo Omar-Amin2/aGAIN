@@ -330,6 +330,26 @@ void main() {
         s.rest.skip();
       });
 
+      testWidgets('rating switched to RPE mid-workout: the chip and Why? stop promising, and Feel picks it up (F235)',
+          (tester) async {
+        final s = await pumpSession(tester, size: _wide, prefs: _beginner, items: const [_legPress]);
+        expect(find.text('Pick a weight or pin for 10–12 reps.'), findsOneWidget);
+        await s.app.settings.setEffortScale(EffortScale.rpe);
+        await tester.pump();
+        expect(find.text('Your numbers from here'), findsOneWidget, reason: 'an RPE moves no weight');
+
+        await tester.tap(find.text('Your numbers from here'));
+        await tester.pumpAndSettle();
+        expect(find.text('Finding your weight needs Easy / Good / Hard. With RPE, your numbers lead.'), findsOneWidget);
+        expect(find.textContaining('Rate each set as you go'), findsNothing);
+        await tester.tap(find.text('Got it'));
+        await tester.pumpAndSettle();
+
+        await s.app.settings.setEffortScale(EffortScale.simple);
+        await tester.pump();
+        expect(find.text('Pick a weight or pin for 10–12 reps.'), findsOneWidget, reason: 'nothing was changed');
+      });
+
       testWidgets('every set done: "Next time starts at" the last one', (tester) async {
         final s = await pumpSession(tester, size: _wide, prefs: _beginner, items: const [_legPress]);
         for (var n = 1; n <= 3; n++) {

@@ -26,6 +26,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import '../../utils/units.dart';
+import '../adaptive.dart' show AppIcons;
 import '../barbell.dart';
 import '../common.dart';
 import '../exercise_demo.dart';
@@ -37,6 +38,7 @@ import '../rest_plan_strip.dart';
 import '../suggestion_chip.dart';
 import '../superset_tag.dart';
 import '../swap_sheet.dart';
+import '../undo_snack.dart';
 import 'exercise_menu.dart';
 import 'exercise_notes_sheet.dart';
 import 'hold_controls.dart';
@@ -206,6 +208,8 @@ class SessionExerciseCard extends StatelessWidget {
       switchUnitTo: exercise.tracking.usesWeight
           ? ((exercise.unitOverride ?? settingsUnit) == WeightUnit.kg ? WeightUnit.lb : WeightUnit.kg)
           : null,
+      // Not for a card that handed its sets on (as Replace), nor a run.
+      unilateral: item.switchedTo != null || exercise.tracking == ExerciseTracking.cardio ? null : exercise.isUnilateral,
     );
     if (!context.mounted) return;
     switch (choice) {
@@ -223,6 +227,8 @@ class SessionExerciseCard extends StatelessWidget {
         c.addWarmups(item, exercise: exercise);
       case ExerciseMenuChoice.notes:
         await showExerciseNotes(context, exercise);
+      case ExerciseMenuChoice.sides:
+        await _toggleSides(context);
       case ExerciseMenuChoice.unit:
         await toggleExerciseUnit(context, exercise, settingsUnit);
       case ExerciseMenuChoice.addBelow:
@@ -232,6 +238,31 @@ class SessionExerciseCard extends StatelessWidget {
       case null:
         break;
     }
+  }
+
+  /// Log each side separately, or both together (F210): the exercise's
+  /// single-side setting, with Undo. The table lays out again at once, the
+  /// sets already logged on their rows.
+  Future<void> _toggleSides(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final store = context.read<LibraryStore>();
+    // As the store holds it now: the menu's copy may be older.
+    final exercise = store.find(item.exercise.id);
+    if (exercise == null) return;
+    final on = !exercise.isUnilateral;
+    final side = exercise.weakerSide;
+    final name = exercise.displayName;
+    try {
+      await store.setUnilateral(exercise.id, on);
+    } catch (_) {
+      if (context.mounted) showSnack(context, tr("Couldn't save that change. Please try again."));
+      return;
+    }
+    showUndoSnack(
+      messenger,
+      on ? tr('{0}: each side logged separately', [name]) : tr('{0}: both sides logged together', [name]),
+      undo: () => store.setUnilateral(exercise.id, !on, weakerSide: side),
+    );
   }
 
   /// Replace exercise (H10, roadmap §4.9): the swap sheet, then the switch.
@@ -277,7 +308,9 @@ class SessionExerciseCard extends StatelessWidget {
     if (item.switchedTo != null) return null;
     final state = c.suggestionOf(item, exercise: exercise);
     if (state == null) return null;
-    final copy = SuggestionCopy.of(state, exercise: exercise, unit: unit);
+    // Settings' scale now (build selects it): calibration waits while it isn't Easy / Good / Hard (F235).
+    final scale = context.read<SettingsController>().effortScale;
+    final copy = SuggestionCopy.of(state, exercise: exercise, unit: unit, scale: scale);
     void use() => _toggle(context, c, applied: true);
     void undo() => _toggle(context, c, applied: false);
     return _Coach(
@@ -293,6 +326,7 @@ class SessionExerciseCard extends StatelessWidget {
           exercise: exercise,
           unit: unit,
           level: context.read<TrainingProfile>().effectiveLevel,
+          scale: context.read<SettingsController>().effortScale,
           nameOf: (id) => library.find(id)?.displayName ?? id,
           onUse: use,
           onUndo: undo,
@@ -325,6 +359,14 @@ class SessionExerciseCard extends StatelessWidget {
       !ex.tracking.weightIsOptional ||
       item.addedWeightShown ||
       rows.any((r) => r.values.weightKg > PrService.epsilonKg || (r.previous?.actualWeight ?? 0) > PrService.epsilonKg);
+
+  /// "TM 100 kg": what a set plan's percentages are of, or null for a plan
+  /// without a training max. The card keeps it when the whole target
+  /// doesn't fit, as it is nowhere else in the workout (F250).
+  static String? trainingMaxLine(RoutineExercise t, WeightUnit unit) {
+    final tm = t.trainingMaxKg;
+    return t.setPlan?.usesTrainingMax == true && tm != null ? tr('TM {0}', [unit.format(tm)]) : null;
+  }
 
   /// "3 × 8 · 60 kg", "3 × 12", "3 × 0:45", "1 × 5 km · 30:00": the
   /// routine's target as the card's second line shows it.
@@ -394,6 +436,7 @@ class SessionExerciseCard extends StatelessWidget {
               ? item.exercise.displayMuscle
               // A range as the plan page and the builder show it.
               : targetLine(item, t, exercise, unit),
+      shortSubtitle: switchedTo == null && t != null ? trainingMaxLine(t, unit) : null,
       coach: coach,
       switched: switchedTo != null,
     );
@@ -507,6 +550,39 @@ class _CardHeader extends StatelessWidget {
   Widget _row(BuildContext context, Key entry) {
     final p = context.palette;
     final t = item.target;
+    // Above 100% text the name gets two lines: at 115% "Incline Dumbbell
+    // Press" and "Incline Dumbbell Flyes" both cut to "Incline Dumbbe…"
+    // (F223). 100% keeps one, for the §7.6 rows. At large text the n/N
+    // pill goes under ⋮ (Hevy's "Bench Press 2/4 ⋮", hevy-reference.md
+    // §2.3), not on the rest line, which fits its own width; the header is
+    // taller than the two anyway, and the pill fits ⋮'s width.
+    final nameLines = MediaQuery.textScalerOf(context).scale(1) > 1.0 ? 2 : 1;
+    final pillUnderMenu = isLargeText(context);
+    final pill = t == null
+        ? null
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              color: item.targetMet ? p.success.withValues(alpha: 0.2) : p.glassFill,
+              border: Border.all(color: item.targetMet ? p.success : p.glassBorder),
+            ),
+            child: Text('${item.completedSets}/${item.plannedSets ?? t.targetSets}',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 13, color: item.targetMet ? p.successText : p.textPrimary)),
+          );
+    // One node: the options button, with the card's Move actions.
+    final menu = MergeSemantics(
+      child: Semantics(
+        customSemanticsActions: ReorderActions.of(context, entry),
+        child: IconButton(
+          tooltip: tr('Options for {0}', [item.exercise.displayName]),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: Icon(AppIcons.more, color: p.textSecondary),
+          onPressed: onMenu,
+        ),
+      ),
+    );
     return Row(
       children: [
         Semantics(
@@ -529,25 +605,13 @@ class _CardHeader extends StatelessWidget {
                 children: [
                   Expanded(
                     child: ExerciseNameLink(item.exercise,
-                        maxLines: 1,
+                        maxLines: nameLines,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                   ),
-                  if (t != null) ...[
+                  if (pill != null && !pillUnderMenu) ...[
                     const SizedBox(width: AppSpacing.xs),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                        color: item.targetMet ? p.success.withValues(alpha: 0.2) : p.glassFill,
-                        border: Border.all(color: item.targetMet ? p.success : p.glassBorder),
-                      ),
-                      child: Text('${item.completedSets}/${item.plannedSets ?? t.targetSets}',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                              color: item.targetMet ? p.successText : p.textPrimary)),
-                    ),
+                    pill,
                   ],
                 ],
               ),
@@ -555,18 +619,14 @@ class _CardHeader extends StatelessWidget {
             ],
           ),
         ),
-        // One node: the options button, with the card's Move actions.
-        MergeSemantics(
-          child: Semantics(
-            customSemanticsActions: ReorderActions.of(context, entry),
-            child: IconButton(
-              tooltip: tr('Options for {0}', [item.exercise.displayName]),
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
-              onPressed: onMenu,
-            ),
-          ),
-        ),
+        if (pill != null && pillUnderMenu)
+          // ⋮'s 48 dp, so the rest line and its chip keep their width.
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            menu,
+            SizedBox(width: 48, child: FittedBox(fit: BoxFit.scaleDown, child: pill)),
+          ])
+        else
+          menu,
       ],
     );
   }
@@ -681,7 +741,10 @@ class _NoteLine extends StatelessWidget {
 /// It is the header's second line, with the target ([subtitle]) after it
 /// when both fit whole: the rest is the control, and the target is in the
 /// rows below anyway, so on a narrow phone it gives way. A line of its own
-/// under the header would cost a set row on every card (§7.6).
+/// under the header would cost a set row on every card (§7.6). A set plan's
+/// training max is in no row, so it gives way to [shortSubtitle] ("TM 100
+/// kg") first, and at large text, where nothing fits beside the rest, takes
+/// a line of its own (F250).
 ///
 /// Beginners (`Feature.restControls` off) see the same line as plain text,
 /// so the rest that will run is never hidden (H9; roadmap §3.14 hid it).
@@ -706,6 +769,7 @@ class _RestRow extends StatelessWidget {
     required this.item,
     required this.exercise,
     required this.subtitle,
+    this.shortSubtitle,
     this.coach,
     this.switched = false,
   });
@@ -716,6 +780,10 @@ class _RestRow extends StatelessWidget {
   /// range), the muscle for an exercise without one, or "Switched to Hack
   /// Squat" ([switched]).
   final String subtitle;
+
+  /// What of [subtitle] must stay when it doesn't fit whole: a set plan's
+  /// training max; null when it can go.
+  final String? shortSubtitle;
 
   /// The suggestion chip; null without a plan.
   final _Coach? coach;
@@ -875,14 +943,25 @@ class _RestRow extends StatelessWidget {
           ],
         );
       }
-      final fits = restWidth(text) + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= max;
-      if (!fits) return Row(children: [Flexible(child: control(text))]);
+      bool fits(String s) => restWidth(text) + AppSpacing.sm + _textWidth(context, s, targetStyle) <= max;
+      final kept = shortSubtitle;
+      final beside = fits(subtitle) ? subtitle : kept != null && fits(kept) ? kept : null;
+      if (beside == null) {
+        if (kept == null || !isLargeText(context)) return Row(children: [Flexible(child: control(text))]);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [Flexible(child: control(text))]),
+            Text(kept, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle),
+          ],
+        );
+      }
       return Row(
         children: [
           // Its own width (bounded, for the text inside), the target after.
           ConstrainedBox(constraints: BoxConstraints(maxWidth: max), child: control(text)),
           const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
+          Expanded(child: Text(beside, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
         ],
       );
     });

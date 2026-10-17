@@ -51,6 +51,7 @@ import '../widgets/next_time_list.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
+import '../utils/date_grouping.dart' show clockTime;
 import '../l10n/l10n.dart';
 import 'settings_screen.dart' show SettingsGroup, SettingsScreen;
 
@@ -1010,7 +1011,10 @@ class _SessionCard extends StatelessWidget {
             children: [
               Text(sessionTitle(context, session),
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-              Text(DateFormat('EEE, MMM d, y · h:mm a').format(session.date), style: context.secondaryText),
+              Text(
+                  '${DateFormat.yMMMEd().format(session.date)} · '
+                  '${clockTime(session.date, use24h: MediaQuery.alwaysUse24HourFormatOf(context))}',
+                  style: context.secondaryText),
               const SizedBox(height: AppSpacing.sm),
               for (final s in sets)
                 Padding(
@@ -1616,7 +1620,8 @@ class _SideSection extends StatelessWidget {
             child: SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               activeTrackColor: p.success,
-              title: Text(tr('Single side'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+              // The workout ⋮'s name for it (F210; UX round 2, one name per action).
+              title: Text(tr('Log each side separately'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
               subtitle: Text(tr('One arm or leg at a time'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
               value: exercise.isUnilateral,
               onChanged: (v) => onChanged(v, v ? exercise.weakerSide : null),

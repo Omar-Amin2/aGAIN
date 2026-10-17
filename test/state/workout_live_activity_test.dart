@@ -233,8 +233,8 @@ void main() {
       // The weaker side logged in the app: the card names the side left.
       s.controller.logNext(squat);
       await settle(tester, s.app);
-      expect(phone.card!.detail, startsWith('Drop set, left · '));
-      expect(phone.card!.restOver, startsWith('Time for the drop set, left · '));
+      expect(phone.card!.detail, startsWith('Drop set, left side · '));
+      expect(phone.card!.restOver, startsWith('Time for the drop set, left side · '));
     });
 
     testWidgets("a superset's member carries its pill, and the card follows the round", (tester) async {

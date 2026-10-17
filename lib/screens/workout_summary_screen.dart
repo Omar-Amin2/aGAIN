@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../config/level_presets.dart';
@@ -47,6 +46,7 @@ import '../widgets/session_tile.dart';
 import '../widgets/training_max_raise_sheet.dart' show CycleDoneLine;
 import '../widgets/volume_context.dart';
 import '../widgets/workout_notes.dart';
+import '../utils/date_grouping.dart' show workoutDayTime;
 import '../l10n/l10n.dart';
 
 /// The workout summary (roadmap P3 item 7, Lab 2's result screen): it takes
@@ -419,7 +419,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
               : [
                   _Headline(
                     title: sessionTitle(context, summary.session),
-                    subtitle: DateFormat('EEEE, MMM d · h:mm a').format(summary.session.date),
+                    subtitle: workoutDayTime(summary.session.date, use24h: MediaQuery.alwaysUse24HourFormatOf(context)),
                     number: summary.workoutNumber,
                   ),
                   const SizedBox(height: AppSpacing.lg),

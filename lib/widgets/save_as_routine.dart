@@ -17,7 +17,7 @@ import '../l10n/l10n.dart';
 /// The name a workout saved as a routine starts with: the name it was done
 /// under, else "Workout Oct 6".
 String defaultRoutineName(WorkoutSession session) =>
-    session.name ?? tr('Workout {0}', [DateFormat('MMM d').format(session.date)]);
+    session.name ?? tr('Workout {0}', [DateFormat.MMMd().format(session.date)]);
 
 /// "Save as routine" (roadmap P3 items 7 and 13): a name, prefilled, and a
 /// tonal Save that plans a new routine as [session] was done

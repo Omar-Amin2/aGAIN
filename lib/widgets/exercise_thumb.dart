@@ -176,8 +176,9 @@ class _ExerciseThumbState extends State<ExerciseThumb> {
         clipBehavior: Clip.none,
         children: [
           tile,
-          Positioned(
-            right: -4,
+          // The end corner, mirrored in Arabic (money.md §4.1, F224).
+          PositionedDirectional(
+            end: -4,
             bottom: -4,
             child: Container(
               padding: const EdgeInsets.all(3),

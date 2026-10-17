@@ -9,10 +9,11 @@ import '../db/demo_seeder.dart';
 /// done; Settings › Tips & gestures lists them all.
 enum Tip {
   swipeSet(Icons.swipe_left_rounded, 'Swipe a set left to delete it.'),
-  cardMenu(Icons.more_vert_rounded, "An exercise's three-dot menu has supersets, notes, warm-ups and Replace."),
+  // The exercise card's ⋯ or ⋮, as the platform draws it (AppIcons.more, F187).
+  cardMenu(null, "An exercise's three-dot menu has supersets, notes, warm-ups and Replace."),
   setType(Icons.looks_one_outlined, "Tap a set's number to make it a warm-up, drop or failure set."),
   previous(Icons.history_rounded, "Tap PREVIOUS to copy last time's set."),
-  // The routine card's own ⋯ or ⋮, as the platform draws it (AppIcons.more).
+  // The routine card's own ⋯ or ⋮, likewise.
   routineMenu(null,
       "A routine's three-dot menu renames, deletes or moves it. Or hold its handle and drag it into a folder."),
   pastDay(Icons.event_available_rounded, 'Tap an empty past day to log a past workout.'),

@@ -15,15 +15,17 @@ import '../../l10n/l10n.dart';
 /// exercise" is the roadmap's "Switch exercise" (§4.9); [superset] is "Add
 /// to superset" and [leaveSuperset] "Remove from superset" (hevy-reference
 /// §2.10, P7). [howTo] is "More tips"' "See how it's done".
-enum ExerciseMenuChoice { howTo, reorder, replace, superset, leaveSuperset, addWarmups, notes, unit, addBelow, remove }
+enum ExerciseMenuChoice { howTo, reorder, replace, superset, leaveSuperset, addWarmups, notes, sides, unit, addBelow, remove }
 
 /// The card's ⋮ sheet for [item]: Reorder exercises, Replace exercise (at
 /// any time, roadmap §4.9, but on a card that already handed its sets to
 /// another exercise: that one is the one to replace), [supersetLabel] ("Add
 /// to superset", or "Add to Superset A" on a member, when there is one to
 /// add; null hides it), Remove from superset ([canLeaveSuperset]), Add
-/// warm-up sets (when it can take them), Exercise notes, Add exercise
-/// below, and Remove exercise in red. Rows are 56 dp list tiles. Returns
+/// warm-up sets (when it can take them), Exercise notes, Log each side
+/// separately or Log both sides together ([unilateral], the exercise's
+/// single-side setting; null hides it, F210), Add exercise below, and
+/// Remove exercise in red. Rows are 56 dp list tiles. Returns
 /// the choice, or null.
 ///
 /// With [tips] (a Beginner's form cues, `Feature.formCues`, roadmap §4.3)
@@ -41,6 +43,7 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
   String? supersetLabel,
   bool canLeaveSuperset = false,
   WeightUnit? switchUnitTo,
+  bool? unilateral,
 }) =>
     showGlassSheet<ExerciseMenuChoice>(
       context,
@@ -67,14 +70,19 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
                 _MoreTips(tips: tips, onHowTo: hasDemo ? () => Navigator.pop(ctx, ExerciseMenuChoice.howTo) : null),
               if (canReorder) row(ExerciseMenuChoice.reorder, Icons.swap_vert_rounded, tr('Reorder exercises')),
               if (item.switchedTo == null)
-                row(ExerciseMenuChoice.replace, Icons.swap_horiz_rounded, tr('Replace exercise')),
+                row(ExerciseMenuChoice.replace, Icons.find_replace_rounded, tr('Replace exercise')),
               if (supersetLabel != null) row(ExerciseMenuChoice.superset, Icons.link_rounded, supersetLabel),
               if (canLeaveSuperset)
                 row(ExerciseMenuChoice.leaveSuperset, Icons.link_off_rounded, tr('Remove from superset')),
               if (canAddWarmups)
                 row(ExerciseMenuChoice.addWarmups, Icons.whatshot_outlined, tr('Add warm-up sets')),
               row(ExerciseMenuChoice.notes, Icons.sticky_note_2_outlined, hasNotes ? tr('Exercise notes') : tr('Add a note')),
-              // The KG header's switch, full size (hevy-reference §2.3).
+              // Its own row, not behind the note (F210); ⇄ is Replace's and the unit's.
+              if (unilateral != null)
+                row(ExerciseMenuChoice.sides, Icons.call_split_rounded,
+                    unilateral ? tr('Log both sides together') : tr('Log each side separately')),
+              // The KG header's switch, full size (hevy-reference §2.3), so it keeps the header's ⇄; Replace has its
+              // own glyph, so the sheet never shows one icon for two actions (F187).
               if (switchUnitTo != null)
                 row(ExerciseMenuChoice.unit, Icons.swap_horiz_rounded,
                     tr('Use {0} for this exercise', [switchUnitTo == WeightUnit.kg ? 'kg' : 'lb'])),

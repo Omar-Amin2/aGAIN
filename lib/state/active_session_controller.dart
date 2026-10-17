@@ -2424,7 +2424,8 @@ class ActiveSessionController extends ChangeNotifier {
   /// A single-side set the lock screen's Complete set logs whole
   /// ([wholeSetPartner]) is named whole, "Set 3, both sides", with the
   /// other side's values too when they differ; [perSide] names the side
-  /// the dock is on instead ("Set 3, right"), for the in-app rest bar,
+  /// the dock is on instead ("Set 3, right side": the whole phrase, which
+  /// reads in Arabic too, F219), for the in-app rest bar,
   /// which shows the dock that logs side by side.
   String? nextUpLabel(WeightUnit unit, {bool withExercise = true, bool perSide = false}) {
     final values = nextUpValues(unit, perSide: perSide);
@@ -2439,7 +2440,7 @@ class ActiveSessionController extends ChangeNotifier {
         ? name
         : partner != null
             ? tr('{0}, both sides', [name])
-            : '$name$listComma${row.side!.label.toLowerCase()}';
+            : tr('{0}, {1}', [name, row.side!.sideName]);
     return '${withExercise ? '${f.exercise.displayName} · ' : ''}$set'
         '${values.isEmpty ? '' : ' · $values'}';
   }

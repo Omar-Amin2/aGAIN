@@ -161,7 +161,7 @@ class _NotesSheetState extends State<_NotesSheet> {
                   widget.onDetails();
                 },
                 icon: Icon(Icons.tune_rounded, size: 18, color: p.accentText),
-                label: Text(tr('Single side and machine photo'), style: TextStyle(color: p.accentText)),
+                label: Text(tr('Sides and machine photo'), style: TextStyle(color: p.accentText)),
               ),
             ),
           const SizedBox(height: AppSpacing.sm),
