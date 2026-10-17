@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../config/app_info.dart';
 import '../config/legal_links.dart';
 import '../config/pricing.dart';
 import '../config/pro_features.dart';
@@ -112,7 +113,7 @@ class _ProScreenState extends State<ProScreen> {
         !await confirmDialog(
           context,
           title: tr('Restore as a guest?'),
-          message: tr('If this Pro belongs to your aGAIN account, sign in instead. Restoring here moves it to this phone as a guest.'),
+          message: tr('If this Pro belongs to your {0} account, sign in instead. Restoring here moves it to this phone as a guest.', [AppInfo.name]),
           confirmLabel: tr('Restore here'),
           destructive: false,
         )) {
@@ -165,7 +166,7 @@ class _ProScreenState extends State<ProScreen> {
       _ios ? tr('This Apple ID can\'t make purchases.') : tr('This Google account can\'t make purchases.'),
     // Only a restore gets here (a purchase restores by itself): the store
     // ties the purchase to another account.
-    BillingErrorCode.alreadyOwned => tr('This purchase belongs to another aGAIN account. Sign in to it to use Pro.'),
+    BillingErrorCode.alreadyOwned => tr('This purchase belongs to another {0} account. Sign in to it to use Pro.', [AppInfo.name]),
     BillingErrorCode.productUnavailable => tr('This plan isn\'t available right now.'),
     BillingErrorCode.notConfigured => tr('Purchases aren\'t set up yet. Try again later.'),
     BillingErrorCode.notIdentified => tr('Couldn\'t reach your account. Try again.'),
@@ -597,7 +598,7 @@ class _StatusPanel extends StatelessWidget {
           if (pro.inTrial && (s?.willRenew ?? false)) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
-              tr('A reminder comes 2 days before, if notifications are on for aGAIN.'),
+              tr('A reminder comes 2 days before, if notifications are on for {0}.', [AppInfo.name]),
               style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
             ),
           ],
