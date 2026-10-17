@@ -59,10 +59,14 @@ class CloudConsent {
   bool get includesPhotos => photosAt != null;
 
   /// The shape the security rules accept for `users/{uid}.consent`.
+  /// `photosAt` only while on: the rules from before photo backup refuse the
+  /// key, null too, and every upload carries this map, so a build ahead of
+  /// them would sync nothing. The map is replaced whole, and a missing key
+  /// reads as off.
   Map<String, Object?> toFirestore() => {
     'cloudAt': cloudAt.millisecondsSinceEpoch,
     'bodyDataAt': bodyDataAt?.millisecondsSinceEpoch,
-    'photosAt': photosAt?.millisecondsSinceEpoch,
+    if (photosAt case final t?) 'photosAt': t.millisecondsSinceEpoch,
     'version': version,
     'changedAt': changedAt.millisecondsSinceEpoch,
   };

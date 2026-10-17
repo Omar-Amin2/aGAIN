@@ -229,7 +229,7 @@ void main() {
       expect(stored.toFirestore(), {
         'cloudAt': first.cloudAt.millisecondsSinceEpoch,
         'bodyDataAt': now.millisecondsSinceEpoch,
-        'photosAt': null,
+        // No photosAt with photo backup off: the rules before it refuse the key.
         'version': CloudConsent.currentVersion,
         'changedAt': now.millisecondsSinceEpoch,
       });

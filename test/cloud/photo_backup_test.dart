@@ -434,6 +434,11 @@ void main() {
       expect(CloudConsentStore(prefs).read(), on);
       expect(AccountConsent.fromFirestore(on.toFirestore())!.consent, on);
       expect(on.toFirestore()['photosAt'], day(2).millisecondsSinceEpoch);
+      // Off, only the keys the rules before photo backup take (a build ahead of them still syncs).
+      final off = CloudConsent(version: v, cloudAt: _agreed, changedAt: day(3));
+      const before = ['cloudAt', 'bodyDataAt', 'version', 'changedAt', 'withdrawnAt'];
+      expect(off.toFirestore().keys, everyElement(isIn(before)));
+      expect(AccountConsent.fromFirestore(off.toFirestore())!.consent, off);
       await CloudConsentStore(prefs).clear();
       expect(prefs.getKeys(), isEmpty);
     });
