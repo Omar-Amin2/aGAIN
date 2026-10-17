@@ -33,7 +33,7 @@ import '../widgets/number_entry.dart';
 import '../widgets/pro_gate.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
-import 'pro_screen.dart';
+import '../services/upsell_policy.dart';
 import 'trends_screen.dart' show TrendsData;
 
 /// Insights+ (Pro): plateau alerts, the lifter's own weekly set targets, a
@@ -54,7 +54,7 @@ class InsightsPlusScreen extends StatelessWidget {
   /// Insights+ with Pro; the Pro screen for it without.
   static Future<void> open(BuildContext context) => context.read<ProController>().isPro
       ? push(context)
-      : ProScreen.push(context, feature: ProFeature.insightsPlus);
+      : ProGate.open(context, from: UpsellPlace.trends, feature: ProFeature.insightsPlus);
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +67,7 @@ class InsightsPlusScreen extends StatelessWidget {
         children: [
           if (!isPro)
             // Pro ended while it was open: what it does, never a blurred copy.
-            const ProLockedPanel(feature: ProFeature.insightsPlus)
+            const ProLockedPanel(feature: ProFeature.insightsPlus, place: UpsellPlace.trends)
           else if (history.sessions.where((s) => !s.isDeleted).isEmpty)
             EmptyState(
               icon: Icons.insights_rounded,

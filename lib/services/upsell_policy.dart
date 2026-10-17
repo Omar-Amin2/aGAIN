@@ -18,6 +18,10 @@ enum UpsellPlace {
   routines,
   programs,
   trends,
+
+  /// Progress › Measures and the progress photos (the measurements and
+  /// photos Pro adds, and their backup).
+  measures,
   library,
   settings,
 }
@@ -29,21 +33,20 @@ enum UpsellPlace {
 ///   active session, the finish summary, the routine builder and History.
 ///   Not even a Pro badge ([allowsProGate]).
 /// - **The user's own tap** (a Pro badge, Settings › Pro) always opens Pro
-///   anywhere else, from the first launch.
+///   anywhere else, from the first launch ([mayOpenProScreen], through
+///   `ProGate.open`).
 /// - **Unsolicited** upsells (the app brings Pro up without being asked)
 ///   wait until after the first [quietLaunches] launches, never show to
 ///   someone who has Pro or is mid-workout, and at most one shows per
 ///   day ([mayShowUnsolicited]). That day's one is shared with the app's
-///   other nudges ([NudgeQueue]): none after another nudge today.
-/// - **The only unsolicited upsell** is one dismissible Insights+ tile in
-///   Trends, after [trendsTileMinWorkouts] finished workouts, hidden for
-///   [trendsTileSnooze] once dismissed ([mayShowTrendsTile]).
+///   other nudges ([NudgeQueue]): none after another nudge today. There is
+///   none today: the Trends tile money.md §1.4 planned was dropped, and
+///   Trends' Insights+ row, the feature's way in, waits out the quiet
+///   launches for a free lifter ([inQuietLaunches]; audit E1).
 class UpsellPolicy {
   UpsellPolicy(this._prefs, {DateTime Function()? clock}) : _now = clock ?? DateTime.now;
 
   static const quietLaunches = 3;
-  static const trendsTileMinWorkouts = 10;
-  static const trendsTileSnooze = Duration(days: 90);
 
   static const neverPlaces = {
     UpsellPlace.appStart,
@@ -56,7 +59,6 @@ class UpsellPolicy {
   };
 
   static const kLaunches = 'upsell.launches';
-  static const kTrendsTileDismissedAt = 'upsell.trendsTileDismissedAt';
   static const kLastShownDay = 'upsell.lastShownDay';
   static const kLastShownPlace = 'upsell.lastShownPlace';
 
@@ -67,7 +69,8 @@ class UpsellPolicy {
   /// at all.
   static bool allowsProGate(UpsellPlace place) => !neverPlaces.contains(place);
 
-  /// Whether the user's own tap at [place] may open the Pro screen.
+  /// Whether the user's own tap at [from] may open the Pro screen
+  /// (`ProGate.open` asks).
   static bool mayOpenProScreen(UpsellPlace from) => allowsProGate(from);
 
   // ---- launches --------------------------------------------------------------------
@@ -97,27 +100,6 @@ class UpsellPolicy {
     await _prefs.setString(kLastShownDay, _dayKey(_now()));
     await _prefs.setString(kLastShownPlace, place.name);
   }
-
-  // ---- the Trends tile -------------------------------------------------------------
-
-  bool mayShowTrendsTile({
-    required int finishedWorkouts,
-    required bool isPro,
-    bool inWorkout = false,
-  }) {
-    if (finishedWorkouts < trendsTileMinWorkouts) return false;
-    final dismissed = trendsTileDismissedAt;
-    if (dismissed != null && _now().difference(dismissed) < trendsTileSnooze) return false;
-    return mayShowUnsolicited(UpsellPlace.trends, isPro: isPro, inWorkout: inWorkout);
-  }
-
-  DateTime? get trendsTileDismissedAt {
-    final ms = _prefs.getInt(kTrendsTileDismissedAt);
-    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
-  }
-
-  Future<void> dismissTrendsTile() =>
-      _prefs.setInt(kTrendsTileDismissedAt, _now().millisecondsSinceEpoch);
 
   static String _dayKey(DateTime t) =>
       '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';

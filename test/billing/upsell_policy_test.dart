@@ -47,6 +47,7 @@ void main() {
       UpsellPlace.routines,
       UpsellPlace.programs,
       UpsellPlace.trends,
+      UpsellPlace.measures,
       UpsellPlace.library,
       UpsellPlace.settings,
     ]) {
@@ -59,33 +60,18 @@ void main() {
     for (var launch = 1; launch <= 3; launch++) {
       await policy.recordLaunch();
       expect(policy.mayShowUnsolicited(UpsellPlace.trends, isPro: false), isFalse);
-      expect(policy.mayShowTrendsTile(finishedWorkouts: 50, isPro: false), isFalse);
+      expect(policy.inQuietLaunches, isTrue);
     }
     await policy.recordLaunch();
     expect(policy.launches, 4);
     expect(policy.mayShowUnsolicited(UpsellPlace.trends, isPro: false), isTrue);
+    expect(policy.inQuietLaunches, isFalse);
   });
 
   test('never to someone with Pro, and never mid-workout', () async {
     await launches(10);
     expect(policy.mayShowUnsolicited(UpsellPlace.trends, isPro: true), isFalse);
     expect(policy.mayShowUnsolicited(UpsellPlace.home, isPro: false, inWorkout: true), isFalse);
-    expect(policy.mayShowTrendsTile(finishedWorkouts: 50, isPro: true), isFalse);
-  });
-
-  test('the Trends tile needs 10 finished workouts', () async {
-    await launches(10);
-    expect(policy.mayShowTrendsTile(finishedWorkouts: 9, isPro: false), isFalse);
-    expect(policy.mayShowTrendsTile(finishedWorkouts: 10, isPro: false), isTrue);
-  });
-
-  test('a dismissed tile stays hidden for 90 days', () async {
-    await launches(10);
-    await policy.dismissTrendsTile();
-    now = now.add(const Duration(days: 89, hours: 23));
-    expect(policy.mayShowTrendsTile(finishedWorkouts: 30, isPro: false), isFalse);
-    now = now.add(const Duration(hours: 1));
-    expect(policy.mayShowTrendsTile(finishedWorkouts: 30, isPro: false), isTrue);
   });
 
   test('at most one unsolicited upsell a day; the one shown may stay', () async {
@@ -100,9 +86,9 @@ void main() {
 
   test('the counters live in prefs, so they survive a restart', () async {
     await launches(5);
-    await policy.dismissTrendsTile();
+    await policy.recordShown(UpsellPlace.trends);
     final again = UpsellPolicy(prefs, clock: () => now);
     expect(again.launches, 5);
-    expect(again.trendsTileDismissedAt, now);
+    expect(again.mayShowUnsolicited(UpsellPlace.home, isPro: false), isFalse, reason: "today's one is used");
   });
 }

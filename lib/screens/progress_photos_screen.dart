@@ -19,7 +19,8 @@ import '../widgets/photo_backup_tile.dart';
 import '../widgets/progress_photo_image.dart';
 import '../widgets/undo_snack.dart';
 import '../state/pro_controller.dart';
-import 'pro_screen.dart';
+import '../services/upsell_policy.dart';
+import '../widgets/pro_gate.dart';
 import 'progress_photo_compare_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -385,7 +386,7 @@ enum _Source { camera, library }
 /// lifter's tap opens Pro, and the photos they took stay theirs to see,
 /// compare and export.
 Future<void> addProgressPhotos(BuildContext context) async {
-  if (!context.read<ProController>().earlyAccessUsable) return ProScreen.push(context);
+  if (!context.read<ProController>().earlyAccessUsable) return ProGate.open(context, from: UpsellPlace.measures);
   final photos = context.read<PhotoService>();
   final store = context.read<ProgressPhotoStore>();
   final source = photos.cameraSupported

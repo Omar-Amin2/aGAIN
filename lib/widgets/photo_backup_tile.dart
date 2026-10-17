@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../screens/account_screen.dart';
-import '../screens/pro_screen.dart';
+import '../services/upsell_policy.dart';
+import 'pro_gate.dart';
 import '../services/cloud/photo_backup.dart';
 import '../state/photo_backup_controller.dart';
 import '../theme/app_palette.dart';
@@ -91,7 +92,7 @@ Future<void> togglePhotoBackup(BuildContext context, bool on) async {
   if (backup == null) return;
   if (on) {
     if (!backup.backupOn) return AccountScreen.push(context);
-    if (!backup.proUsable) return ProScreen.push(context);
+    if (!backup.proUsable) return ProGate.open(context, from: UpsellPlace.measures);
     final ok = await confirmDialog(
       context,
       title: tr('Back up progress photos?'),

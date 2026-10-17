@@ -5,7 +5,7 @@ import '../app_routes.dart';
 import '../config/pro_features.dart';
 import '../data/starter_programs.dart';
 import '../models/experience_level.dart';
-import 'pro_screen.dart';
+import '../services/upsell_policy.dart';
 import '../state/library_store.dart';
 import '../state/pro_controller.dart';
 import '../theme/app_palette.dart';
@@ -205,7 +205,7 @@ class _PlanTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(
         onTap: () => locked
-            ? ProScreen.push(context, feature: proOnly ? ProFeature.periodizedBlocks : null)
+            ? ProGate.open(context, from: UpsellPlace.programs, feature: proOnly ? ProFeature.periodizedBlocks : null)
             : _choose(context),
         child: Semantics(
           button: true,

@@ -23,6 +23,9 @@ import '../l10n/l10n.dart';
 /// builder, onboarding or History (roadmap §5.3): there a gate is a bug.
 /// Debug builds assert, both on [place] and on the screens above it; a
 /// release build shows nothing to a free user rather than an upsell.
+///
+/// Every tap that opens the Pro screen goes through [ProGate.open], which
+/// checks its place the same way (audit D4).
 class ProGate extends StatelessWidget {
   const ProGate({
     super.key,
@@ -35,7 +38,7 @@ class ProGate extends StatelessWidget {
   /// A free user sees [ProLockedPanel] (what [feature] can do) in place of
   /// [child].
   ProGate.panel({super.key, required this.feature, required this.place, required this.child})
-    : locked = ProLockedPanel(feature: feature);
+    : locked = ProLockedPanel(feature: feature, place: place);
 
   final ProFeature feature;
   final UpsellPlace place;
@@ -67,6 +70,26 @@ class ProGate extends StatelessWidget {
 
   static bool isForbiddenScreen(String typeName) =>
       forbiddenScreens.contains(typeName) || forbiddenScreenPrefixes.any(typeName.startsWith);
+
+  /// Opens the Pro screen, on [feature] when one was tapped, for the lifter's
+  /// own tap at [from]: the one way into Pro (pro_gate_test fails a
+  /// [ProScreen.push] anywhere else). Never at a place Pro doesn't appear
+  /// ([UpsellPolicy.neverPlaces]) or inside one of [forbiddenScreens]: a
+  /// debug build asserts, a release build opens nothing.
+  static Future<void> open(BuildContext context, {required UpsellPlace from, ProFeature? feature}) {
+    assert(() {
+      if (!UpsellPolicy.mayOpenProScreen(from)) {
+        throw FlutterError('Pro opened from ${from.name}: Pro never appears there (roadmap §5.3).');
+      }
+      final screen = forbiddenAncestor(context);
+      if (screen != null) {
+        throw FlutterError('Pro opened inside $screen: Pro never appears there (roadmap §5.3).');
+      }
+      return true;
+    }());
+    if (!UpsellPolicy.mayOpenProScreen(from)) return Future.value();
+    return ProScreen.push(context, feature: feature);
+  }
 
   /// The nearest forbidden screen above [context], or null.
   static String? forbiddenAncestor(BuildContext context) {
@@ -101,19 +124,20 @@ class ProGate extends StatelessWidget {
     final isPro = context.select<ProController, bool>((p) => p.isPro);
     if (isPro) return child;
     if (!UpsellPolicy.allowsProGate(place)) return const SizedBox.shrink();
-    return locked ?? _LockedControl(feature: feature, child: child);
+    return locked ?? _LockedControl(feature: feature, place: place, child: child);
   }
 }
 
 /// The child, untouchable, with a PRO badge; a tap opens Pro.
 class _LockedControl extends StatelessWidget {
-  const _LockedControl({required this.feature, required this.child});
+  const _LockedControl({required this.feature, required this.place, required this.child});
   final ProFeature feature;
+  final UpsellPlace place;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    void open() => ProScreen.push(context, feature: feature);
+    void open() => ProGate.open(context, from: place, feature: feature);
     return Semantics(
       button: true,
       label: tr('{0}, Pro', [tr(feature.title)]),
@@ -195,8 +219,11 @@ class EarlyAccessBadge extends StatelessWidget {
 /// What a Pro feature can do, for a free user: a plain list and a way to
 /// see Pro. Nothing of the user's own data, blurred or otherwise.
 class ProLockedPanel extends StatelessWidget {
-  const ProLockedPanel({super.key, required this.feature});
+  const ProLockedPanel({super.key, required this.feature, required this.place});
   final ProFeature feature;
+
+  /// Where it shows, for its way to Pro ([ProGate.open]).
+  final UpsellPlace place;
 
   @override
   Widget build(BuildContext context) {
@@ -226,7 +253,7 @@ class ProLockedPanel extends StatelessWidget {
             label: tr('See what Pro adds'),
             icon: Icons.arrow_forward_rounded,
             expand: true,
-            onPressed: () => ProScreen.push(context, feature: feature),
+            onPressed: () => ProGate.open(context, from: place, feature: feature),
           ),
         ],
       ),

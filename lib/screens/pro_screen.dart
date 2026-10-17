@@ -32,9 +32,9 @@ import '../l10n/l10n.dart';
 /// marks features that haven't shipped, and shows prices only as the store
 /// gives them (offline: "connect to see prices", never a stale price).
 ///
-/// Opened only by the user ([UpsellPolicy.mayOpenProScreen]): a Pro badge
-/// pushes it with `{'feature': name}` as the route arguments, Settings
-/// without.
+/// Opened only by the user, through [ProGate.open] (which checks the place,
+/// [UpsellPolicy.mayOpenProScreen]): a Pro badge pushes it with
+/// `{'feature': name}` as the route arguments, Settings without.
 class ProScreen extends StatefulWidget {
   const ProScreen({super.key, this.openUrl});
 
@@ -51,6 +51,8 @@ class ProScreen extends StatefulWidget {
     builder: (_) => const ProScreen(),
   );
 
+  /// Only [ProGate.open] calls this (pro_gate_test): every way in has its
+  /// place checked.
   static Future<void> push(BuildContext context, {ProFeature? feature}) =>
       Navigator.of(context).push(route(feature: feature));
 

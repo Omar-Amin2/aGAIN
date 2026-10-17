@@ -6,7 +6,8 @@ import '../data/starter_programs.dart';
 import '../l10n/l10n.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
-import '../screens/pro_screen.dart';
+import '../services/upsell_policy.dart';
+import 'pro_gate.dart';
 import '../services/training_max_raise.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -30,11 +31,11 @@ bool usesTrainingMax(BuildContext context, Program program, {bool listen = false
       .any((r) => store.itemsFor(r.id).any((i) => i.setPlan?.usesTrainingMax ?? false));
 }
 
-/// The next cycle's training maxes for [program] (Pro's periodized blocks):
-/// the sheet with Pro, the Pro screen without.
+/// The next cycle's training maxes for [program] (Pro's periodized blocks),
+/// from its ⋯ in Routines: the sheet with Pro, the Pro screen without.
 Future<void> openTrainingMaxRaise(BuildContext context, Program program) async {
   if (!context.read<ProController>().isPro) {
-    await ProScreen.push(context, feature: ProFeature.periodizedBlocks);
+    await ProGate.open(context, from: UpsellPlace.routines, feature: ProFeature.periodizedBlocks);
     return;
   }
   return _raise(context, program);

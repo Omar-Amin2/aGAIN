@@ -6,7 +6,8 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../screens/account_screen.dart';
-import '../screens/pro_screen.dart';
+import '../services/upsell_policy.dart';
+import 'pro_gate.dart';
 import '../screens/workout_launcher.dart';
 import '../services/cloud/backup_phone.dart';
 import '../services/cloud/sync_models.dart';
@@ -493,7 +494,7 @@ class _LiveSyncIsPro extends StatelessWidget {
             ),
           ),
           TextButton(
-            onPressed: () => ProScreen.push(context),
+            onPressed: () => ProGate.open(context, from: UpsellPlace.settings),
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             child: Text(tr('See what Pro adds'), textAlign: TextAlign.end),
           ),
