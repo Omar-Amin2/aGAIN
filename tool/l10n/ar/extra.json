@@ -80,8 +80,8 @@
   "Dumbbell A": "دمبل A",
   "Dumbbell B": "دمبل B",
   "EZ bar": "بار EZ",
-  "Every progression rule, deloads, calibration, and the \"Why?\" behind each": "كل قواعد التقدم، وأسابيع التخفيف، والمعايرة، و\"لماذا؟\" وراء كل منها",
-  "Every theme and backdrop in the app today": "كل السمات والخلفيات الموجودة في التطبيق اليوم",
+  "The Linear, Rep range and RPE rules, deloads, calibration, training maxes you set by hand, and the \"Why?\" behind each": "قواعد التقدم «خطي» و«نطاق تكرار» و«RPE»، وأسابيع التخفيف، والمعايرة، والحدود التدريبية التي تضبطها بنفسك، و\"لماذا؟\" وراء كل منها",
+  "3 themes and 5 backdrops, in light and dark": "3 سمات و5 خلفيات، فاتحة وداكنة",
   "Everything below is free for good, with no limits and no account needed. Pro only adds extras on top.": "كل ما يلي مجاني للأبد، بلا حدود ودون حاجة إلى حساب. Pro يضيف إضافات فقط.",
   "Everything beyond body weight and waist": "كل ما يتجاوز الوزن والخصر",
   "Exercise ball": "كرة تمارين",
@@ -170,7 +170,7 @@
   "Triceps": "الترايسبس",
   "Two full-body workouts with a pair of dumbbells. No bench needed.": "تمرينان للجسم كامل بزوج دمبل. لا حاجة لمقعد.",
   "Two full-body workouts, A and B, on machines first. Learn the moves with weights you control.": "تمرينان للجسم كامل، A وB، على الأجهزة أولًا. تعلّم الحركات بأوزان تتحكم فيها.",
-  "Unlimited routines and custom exercises, and the beginner and intermediate programs": "روتينات وتمارين مخصصة بلا حدود، وبرامج المبتدئين والمتوسطين",
+  "Unlimited routines and custom exercises, and seven starter programs: Starter Full Body, Dumbbell Basics, No-Equipment Starter, Barbell Basics 3×5, Upper/Lower, Push Pull Legs and Dumbbell Upper/Lower": "روتينات وتمارين مخصصة بلا حدود، وسبعة برامج جاهزة: بداية الجسم كامل، وأساسيات الدمبل، وبداية بلا معدات، وأساسيات البار 3×5، وعلوي/سفلي، ودفع سحب أرجل، وعلوي/سفلي بالدمبل",
   "Unlimited sets, set types, effort, left and right sides, previous values, PRs, pause, notes and machine photos": "مجموعات بلا حدود، وأنواع المجموعات، والمجهود، والجانبان الأيمن والأيسر، والقيم السابقة، والأرقام القياسية، والإيقاف المؤقت، والملاحظات، وصور الأجهزة",
   "Upper": "علوي",
   "Upper A": "علوي A",
@@ -182,7 +182,7 @@
   "Your workout keeps going. Tap to return.": "تمرينك مستمر. اضغط للعودة.",
   "Live Activity": "Live Activity",
   "Periodized blocks": "مراحل تدريبية مخططة",
-  "Multi-week strength blocks that plan the work for you.": "مراحل قوة لعدة أسابيع تخطط التمرين لك.",
+  "Multi-week strength and hypertrophy blocks that plan the work for you.": "مراحل قوة وتضخيم لعدة أسابيع تخطط التمرين لك.",
   "Training max adjusted automatically": "الحد التدريبي يُضبط تلقائيًا",
   "Volume that ramps across the block": "حجم يتصاعد عبر المرحلة",
   "Deload weeks built in": "أسابيع تخفيف مدمجة",
@@ -1226,5 +1226,6 @@
   "The gap was {0} in the week of {1}.": "كان الفرق {0} في أسبوع {1}.",
   "Left against right for {0}, by week": "الأيسر مقارنةً بالأيمن في {0}، أسبوعيًا",
   "The left/right balance trend of one-side exercises": "اتجاه التوازن بين اليمين واليسار في تمارين الجانب الواحد",
-  "Switching to {0} is Pro. Its equipment stays as you set it.": "التبديل إلى {0} من Pro. وتبقى معداته كما ضبطتها."
+  "Switching to {0} is Pro. Its equipment stays as you set it.": "التبديل إلى {0} من Pro. وتبقى معداته كما ضبطتها.",
+  "Strength Wave for strength, Hypertrophy PPL for muscle": "موجة القوة لبناء القوة، ودفع سحب أرجل للتضخيم لبناء العضلات"
 }

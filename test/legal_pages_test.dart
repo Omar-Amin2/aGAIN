@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/config/legal_links.dart';
+import 'package:workout_tracker/config/pro_features.dart';
 
 void main() {
   final sites = ((jsonDecode(File('firebase.json').readAsStringSync()) as Map)['hosting'] as List).cast<Map>();
@@ -45,6 +46,27 @@ void main() {
       expect(page, isNot(contains('CONTACT')), reason: name);
       expect(page, contains('againapp.support@gmail.com'), reason: name);
     }
+  });
+
+  // The free promise is published in the app, the terms and the listing,
+  // and never moves once launched (roadmap §5.1): the terms say what
+  // FreePromise says, word for word (audit B1-B3).
+  test("the terms' Free forever is the app's free promise, word for word", () {
+    // Lines joined as they read: a list item's indented continuation lines,
+    // and a paragraph's.
+    final terms = File('docs/legal/terms.md')
+        .readAsStringSync()
+        .replaceAll(RegExp(r'\n +'), ' ')
+        .replaceAll(RegExp(r'(?<=\S)\n(?=[A-Za-z])'), ' ');
+    expect(terms, contains('## ${FreePromise.headline}\n\n${FreePromise.intro}'));
+    for (final (area, what) in FreePromise.areas) {
+      expect(terms, contains('- **$area:** $what.'), reason: area);
+    }
+    for (final pledge in FreePromise.pledges) {
+      expect(terms, contains('- $pledge'), reason: pledge);
+    }
+    final page = File('docs/site/terms.html').readAsStringSync();
+    expect(page, contains(FreePromise.areas.last.$2), reason: 'regenerate the page from its Markdown');
   });
 
   test('the privacy policy names crash reports, OTA updates and AI apps', () {

@@ -30,7 +30,7 @@ LOG FAST
 
 FOLLOW A PLAN
 • Unlimited routines and your own exercises, next to a library of 866
-• Beginner and intermediate programs that add weight for you, with the "why" behind each step
+• Seven beginner and intermediate programs that add weight for you, with the "why" behind each step
 • PHUL, 5/3/1 and GZCLP (Pro, free for now)
 • Deloads and calibration when a lift stalls
 

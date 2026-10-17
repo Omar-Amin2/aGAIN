@@ -6,8 +6,9 @@ import '../models/body_measurement.dart';
 enum ProFeature {
   periodizedBlocks(
     title: 'Periodized blocks',
-    summary: 'Multi-week strength blocks that plan the work for you.',
+    summary: 'Multi-week strength and hypertrophy blocks that plan the work for you.',
     points: [
+      'Strength Wave for strength, Hypertrophy PPL for muscle',
       'Training max adjusted automatically',
       'Volume that ramps across the block',
       'Deload weeks built in',
@@ -34,7 +35,7 @@ enum ProFeature {
   themes(
     title: 'Extra looks',
     summary: 'More colour themes, in light and dark.',
-    // Alternative app icons come once the app's own icon is final.
+    // No alternative app icons (owner, 17 Oct: not doing them).
     points: ['Green plate and Black iron, two more colour themes', 'Each in light and dark'],
   );
 
@@ -84,9 +85,19 @@ abstract final class FreePromise {
     ),
     (
       'Routines and programs',
-      'Unlimited routines and custom exercises, and the beginner and intermediate programs',
+      // By name (audit B1): 5/3/1 and GZCLP are listed under Intermediate
+      // and are Pro, so "the intermediate programs" would promise them.
+      'Unlimited routines and custom exercises, and seven starter programs: Starter Full Body, '
+          'Dumbbell Basics, No-Equipment Starter, Barbell Basics 3×5, Upper/Lower, Push Pull Legs and '
+          'Dumbbell Upper/Lower',
     ),
-    ('Progression', 'Every progression rule, deloads, calibration, and the "Why?" behind each'),
+    // The rules by their names in the builder (audit B3): the Top set rule
+    // and the worked-out training-max raise are Pro; a max set by hand isn't.
+    (
+      'Progression',
+      'The Linear, Rep range and RPE rules, deloads, calibration, training maxes you set by hand, '
+          'and the "Why?" behind each',
+    ),
     ('Body', 'Body weight and waist history'),
     ('Rest timer', 'Per-set rest, rest before the next exercise and the lock-screen countdown'),
     ('Charts', 'Every chart in Trends with no time limit, PRs and goals'),
@@ -96,7 +107,8 @@ abstract final class FreePromise {
       'CSV export, Strong and Hevy import, backup files, Recently deleted, an account, '
           'automatic cloud backup of one phone and restore onto a new one, and account deletion',
     ),
-    ('Look', 'Every theme and backdrop in the app today'),
+    // Not "every theme" (audit B2): Green plate and Black iron are Pro.
+    ('Look', '3 themes and 5 backdrops, in light and dark'),
   ];
 
   static const pledges = [
