@@ -1156,7 +1156,7 @@ class _PlatesToggle extends StatelessWidget {
     void toggle() => settings.setPlatesExpanded(!expanded);
     return Semantics(
       button: true,
-      label: 'Plates: $summary',
+      label: tr('Plates: {0}', [summary]),
       hint: expanded ? tr('Hide the bar') : tr('Show the bar'),
       expanded: expanded,
       onTap: toggle,

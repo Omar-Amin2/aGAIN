@@ -77,7 +77,7 @@ String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
   final distance = s.distanceM;
   final reps = s.actualReps > 0
       ? switch (e.tracking) {
-          ExerciseTracking.weightReps => '$load for ${plural(s.actualReps, 'rep')}',
+          ExerciseTracking.weightReps => tr('{0} for {1}', [load, plural(s.actualReps, 'rep')]),
           ExerciseTracking.assisted =>
             weighted ? tr('{0}, {1} of assistance', [plural(s.actualReps, 'rep'), load]) : plural(s.actualReps, 'rep'),
           _ => weighted ? tr('{0} with {1} added', [plural(s.actualReps, 'rep'), load]) : plural(s.actualReps, 'rep'),
@@ -86,8 +86,9 @@ String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
   return [
     ?reps,
     if (distance != null && distance > 0)
-      '${formatDistanceValue(distance, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}',
-    if (time != null && time > 0) '${reps == null && distance == null ? 'held ' : ''}${spokenTime(time)}',
+      '${formatDistanceValue(distance, unit)} ${unit == WeightUnit.lb ? tr('miles') : tr('kilometers')}',
+    if (time != null && time > 0)
+      reps == null && distance == null ? tr('held {0}', [spokenTime(time)]) : spokenTime(time),
     if (reps == null && weighted && e.tracking.usesWeight) tr('with {0} added', [load]),
   ].join(listComma);
 }

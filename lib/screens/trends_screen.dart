@@ -409,7 +409,7 @@ class _Parts {
     final thisWeek = weeks.last;
     final title = _weeklyTitle;
     String spoken(WeeklyPoint w) =>
-        '${w == thisWeek ? 'this week so far' : weekLabel(w.weekStart)} ${_spokenValue(w)}';
+        '${w == thisWeek ? tr('this week so far') : weekLabel(w.weekStart)} ${_spokenValue(w)}';
     final bars = [
       for (final w in weeks)
         BarDatum(
@@ -1263,8 +1263,8 @@ class _HardSetsBody extends StatelessWidget {
     final mapLabel = [
       tr('Muscle map of hard sets, {0}', [_spoken]),
       if (full.isNotEmpty) tr('{0} or more: {1}', [formatNumber(band.low), full]),
-      if (some.isNotEmpty) 'fewer: $some',
-      if (none.isNotEmpty) 'none: $none',
+      if (some.isNotEmpty) tr('fewer: {0}', [some]),
+      if (none.isNotEmpty) tr('none: {0}', [none]),
     ].join('. ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1327,8 +1327,9 @@ class _HardSetsBody extends StatelessWidget {
           valueLabel: formatNumber,
           band: band,
           labelWidth: 96,
-          semanticsOf: (d) => '${d.label}: ${formatNumber(d.value)} '
-              '${d.value == 1 ? 'hard set' : 'hard sets'}, ${d.note!.toLowerCase()}',
+          semanticsOf: (d) => '${d.label}: '
+              '${d.value == 1 ? tr('1 hard set') : tr('{0} hard sets', [formatNumber(d.value)])}'
+              '$listComma${d.note!.toLowerCase()}',
         ),
         const SizedBox(height: AppSpacing.sm),
         toggle,

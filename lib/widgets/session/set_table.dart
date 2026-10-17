@@ -492,18 +492,18 @@ class _RowLine extends StatelessWidget {
       case SetField.weight:
         final w = unit.format(v.weightKg, withUnit: false);
         final (name, sign) = switch (table.tracking) {
-          ExerciseTracking.assisted => ('assistance', v.weightKg > 0 ? '−' : ''),
-          ExerciseTracking.weightReps => ('weight', ''),
+          ExerciseTracking.assisted => (tr('assistance'), v.weightKg > 0 ? '−' : ''),
+          ExerciseTracking.weightReps => (tr('weight'), ''),
           _ => (tr('added weight'), v.weightKg > 0 ? '+' : ''),
         };
         return ('$sign$w', '$w $unitName', name);
       case SetField.reps:
         return ('${v.reps}', plural(v.reps, 'rep'), tr('reps'));
       case SetField.time:
-        return (formatClock(v.seconds), spokenTime(v.seconds), 'time');
+        return (formatClock(v.seconds), spokenTime(v.seconds), tr('time'));
       case SetField.distance:
         final d = formatDistanceValue(v.metres, unit);
-        return (d, '$d ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}', 'distance');
+        return (d, '$d ${unit == WeightUnit.lb ? tr('miles') : tr('kilometers')}', tr('distance'));
     }
   }
 
@@ -699,7 +699,7 @@ class _PreviousCellState extends State<_PreviousCell> {
         button: widget.onCopy != null,
         label: prev == null
             ? tr('No previous {0}', [name.split(',').first])
-            : 'Previous: ${spokenSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking)}',
+            : tr('Previous: {0}', [spokenSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking)]),
         onTap: widget.onCopy,
         onTapHint: widget.onCopy == null ? null : tr('copy to {0}', [name]),
         onLongPress: _showBest,

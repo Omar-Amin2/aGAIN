@@ -54,8 +54,8 @@ String levelUpEvidence(LevelReadiness r, {required String Function(String exerci
 String levelReadinessLine(LevelReadiness r, {required String Function(String exerciseId) nameOf}) {
   if (r.ready) return tr('Ready for {0}: {1}', [r.to.label, levelUpEvidence(r, nameOf: nameOf)]);
   final parts = [
-    if (r.weeks < r.weeksNeeded) '${r.weeks} of ${plural(r.weeksNeeded, 'week')}',
-    if (r.workouts < r.workoutsNeeded) '${r.workouts} of ${plural(r.workoutsNeeded, 'workout')}',
+    if (r.weeks < r.weeksNeeded) tr('{0} of {1}', [r.weeks, plural(r.weeksNeeded, 'week')]),
+    if (r.workouts < r.workoutsNeeded) tr('{0} of {1}', [r.workouts, plural(r.workoutsNeeded, 'workout')]),
     if (!r.signalMet)
       r.from == ExperienceLevel.beginner
           ? tr('{0} of {1} lifts stalled', [r.stalled.length, LevelAdvisor.stalledLifts])
