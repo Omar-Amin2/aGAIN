@@ -103,9 +103,14 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       "Send app for review" stays locked until the closed-testing release below exists.
 - [x] *Omar*: build 6 (1.0.0) uploaded to **Closed testing - Alpha** (18 Oct), 178
       countries, release notes in English and Arabic.
-- [x] *Claude* (18 Oct): testers on the closed track: email lists **R6 Group** (16) and
-      **aGAIN internal** (1); feedback to againapp.support@gmail.com. Join link:
-      https://play.google.com/apps/testing/com.againgym.app
+- [x] *Claude* (18 Oct): testers on the closed track are the Google Group
+      **againgym-testers@googlegroups.com** (anyone can join; only Omar posts; members can't see
+      each other), replacing the email lists, so no one's email is collected. Feedback to
+      againapp.support@gmail.com. A tester, with the Google account they use on Play:
+      1. joins the group: https://groups.google.com/g/againgym-testers
+      2. opts in once the release is live: https://play.google.com/apps/testing/com.againgym.app
+      3. installs from the Play Store and keeps it for 14 days.
+- [ ] *Omar*: **Submit 1 change for review** (the testers change) in Publishing overview.
 - [x] *Claude*, at Omar's word (18 Oct): Play's quick checks said the privacy, account-deletion
       and data-deletion pages (againgym.web.app) returned "page not found". They don't: the live
       Hosting release has all three and they load from outside. All three marked fixed. (They
