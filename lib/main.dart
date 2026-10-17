@@ -200,10 +200,16 @@ Future<void> main() async {
   // workouts from this phone" erases what the engine syncs, then the stores
   // read again.
   late final SyncController sync;
+  late final PhotoBackupController photoBackup;
   final account = AccountController.firebase(
     cloud: cloud,
     prefs: prefs,
-    stopSync: syncEngine.detach,
+    // The photo pass too: an upload in flight ends, and sends no record,
+    // before the erase lists the account's images.
+    stopSync: () async {
+      await syncEngine.detach();
+      await photoBackup.idle();
+    },
     eraseLocalData: () async {
       await syncEngine.detach(eraseLocal: true);
       await sync.reloadAll();
@@ -226,7 +232,7 @@ Future<void> main() async {
   // Progress-photo backup (Pro, opt-in, audit C1): the images in Cloud
   // Storage and a record each in the account's `photos` collection, through
   // the engine's remote, after each sync that went through.
-  final photoBackup = PhotoBackupController(
+  photoBackup = PhotoBackupController(
     backup: PhotoBackup(
       store: progressPhotos,
       remote: syncEngine.remote,

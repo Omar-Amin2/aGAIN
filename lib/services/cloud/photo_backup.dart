@@ -268,8 +268,9 @@ class PhotoBackupRun {
   /// still go, and downloads still come.
   final bool uploadNew;
 
-  /// Checked between steps: the pass stops when it turns true (the account
-  /// left, an erase or a restore began).
+  /// Checked between steps, and before each record goes: the pass stops
+  /// when it turns true (the account left or is leaving, an erase or a
+  /// restore began, [consent] is no longer the phone's).
   final bool Function()? cancelled;
 }
 
@@ -541,6 +542,7 @@ class PhotoBackup {
         continue;
       }
       await files.delete(uid, id);
+      check();
       final write = RemoteWrite.tombstone(
         collection: collection,
         id: id,
@@ -597,6 +599,9 @@ class PhotoBackup {
       // rules check (an image, its size) was checked above, so it is the
       // account (signed out) or rules not deployed yet, not this photo.
       await files.upload(uid, photo.id, file, contentType: type);
+      // The upload can take a while: its record, and the agreement the head
+      // carries with it, go only if the pass may still send.
+      check();
       final at = _nowMs;
       if (await _put(uid, photo, head, at, bytes: bytes)) {
         await ledger.put(uid, photo.id, LedgerEntry(fingerprint: print, updatedAt: at));

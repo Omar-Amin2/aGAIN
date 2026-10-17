@@ -23,6 +23,10 @@ class FakePhotoStorage implements PhotoStorage {
   /// The next call fails with [kind].
   void failNext(PhotoStorageErrorKind kind) => _failures.add(kind);
 
+  /// Awaited at the start of each upload, before anything is stored: a test
+  /// holds an upload in flight with it.
+  Future<void> Function(String photoId)? beforeUpload;
+
   /// Every call for [uid] is refused (signed out on the server).
   void revokeAccess(String uid) => _denied.add(uid);
 
@@ -47,6 +51,7 @@ class FakePhotoStorage implements PhotoStorage {
 
   @override
   Future<void> upload(String uid, String photoId, File file, {required String contentType}) async {
+    await beforeUpload?.call(photoId);
     _gate(uid);
     // Synchronous, so a test's fake time needs no real I/O to finish.
     final bytes = file.readAsBytesSync();

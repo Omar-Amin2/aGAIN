@@ -264,11 +264,16 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
       _mayGoOn(uid) && _syncedFor == uid && sync.installId != null && store.canSave && !sync.isSyncing;
 
   /// Whether a pass under way for [uid] may go on: a sync starting beside
-  /// it doesn't stop it; the account leaving, an erase, a restore or the
-  /// merge-or-erase choice does.
+  /// it doesn't stop it; the account leaving (signing out, being deleted or
+  /// turning backup off, as `SyncController` stops for), an erase, a restore
+  /// or the merge-or-erase choice does.
   bool _mayGoOn(String uid) =>
       !_disposed &&
       _account == uid &&
+      switch (account.busy) {
+        AccountTask.signOut || AccountTask.delete || AccountTask.withdraw => false,
+        _ => true,
+      } &&
       switch (sync.status) {
         BackupStatus.upToDate || BackupStatus.syncing || BackupStatus.waiting => true,
         _ => false,
@@ -305,7 +310,10 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
         deviceId: device,
         consent: consent,
         uploadNew: consent.includesPhotos && proUsable,
-        cancelled: () => !_mayGoOn(uid),
+        // Each record it sends writes [consent] into the account: once the
+        // phone's agreement moved (the switch turned off), it would undo
+        // that there. [_onAccount] runs the next pass under the new one.
+        cancelled: () => !_mayGoOn(uid) || account.consent != consent,
       ));
       _last = report;
       if (report.outcome == PhotoBackupOutcome.consentChanged && !_askedSync) {
@@ -318,6 +326,12 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
       _notify();
     } while (_again && _mayRun(uid));
   }
+
+  /// Waits for the pass under way, if any. The account's sign-out, deletion
+  /// and withdrawal stop sync with it (`main`): the pass stops at its next
+  /// step once the account is leaving ([_mayGoOn]), and an upload in flight
+  /// ends before the erase lists the images, so none is left behind.
+  Future<void> idle() => _running ?? Future.value();
 
   /// One pass now, if one may run, and waits for it (tests, "Back up now").
   Future<void> runNow() {

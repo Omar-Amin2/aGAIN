@@ -4,6 +4,7 @@
 // Storage, and the PhotoBackupController following them. The switch (off by
 // default, the account's), a pass after each sync, Pro (or the time before
 // sales open) for new photos, and the switch turned off on another phone.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import 'package:workout_tracker/models/progress_photo.dart';
 import 'package:workout_tracker/services/cloud/fake_photo_storage.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/photo_backup.dart';
+import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/photo_backup_controller.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
 import 'package:workout_tracker/widgets/photo_backup_tile.dart';
@@ -46,10 +48,12 @@ class _PhotoPhone {
     required _Pro pro,
     SharedPreferences? prefs,
   }) async {
-    final phone = await SyncPhone.open(name, remote: remote, prefs: prefs);
+    late final PhotoBackupController backup;
+    final phone = await SyncPhone.open(name,
+        remote: remote, prefs: prefs, photoFiles: files, alsoStop: () => backup.idle());
     final dir = Directory.systemTemp.createTempSync('wt_photo_phone_$name');
     final store = await openTestProgressPhotos(dir);
-    final backup = PhotoBackupController(
+    backup = PhotoBackupController(
       backup: PhotoBackup(store: store, remote: remote, files: files, ledger: PhotoBackupLedger.memory()),
       account: phone.account,
       sync: phone.sync,
@@ -272,5 +276,69 @@ void main() {
     expect(b.store.find(fromA.id), isNotNull);
     expect(b.store.find(fromB.id), isNotNull);
     await closeAll();
+  });
+
+  group('a pass under way', () {
+    /// A backed-up account with two new photos, its pass held in the first
+    /// one's upload; complete the result to let it go on.
+    Future<(_PhotoPhone, Completer<void>)> uploading(WidgetTester tester) async {
+      final a = await open(tester, 'A');
+      await a.add();
+      await turn(tester, a, true);
+      final held = Completer<void>();
+      final next = await a.add();
+      await a.add();
+      files.beforeUpload = (id) => id == next.id ? held.future : Future.value();
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      expect(a.backup.busy, isTrue);
+      expect(files.uploads, 1);
+      return (a, held);
+    }
+
+    testWidgets('the switch turned off: it stops, and the account keeps the switch off', (tester) async {
+      final (a, held) = await uploading(tester);
+      await turn(tester, a, false);
+      expect(remote.headData(uid(a))!['consent'], isNot(contains('photosAt')));
+      held.complete();
+      await settle(tester);
+      expect(a.backup.busy, isFalse);
+      expect(remote.headData(uid(a))!['consent'], isNot(contains('photosAt')),
+          reason: "the pass didn't write its 'on' back over it");
+      expect(files.uploads, 2, reason: 'the upload in flight ended; nothing more went');
+      expect(files.imagesOf(uid(a)), isEmpty, reason: 'the switch-off deleted every copy');
+      expect(remote.docs(uid(a), PhotoBackup.collection), isEmpty);
+      await closeAll();
+    });
+
+    testWidgets('Back up & sync turned off: the erase waits for it, and no image or record is left', (tester) async {
+      final (a, held) = await uploading(tester);
+      final withdrawn = a.phone.account.withdrawConsent();
+      await settle(tester);
+      held.complete();
+      expect(await drive(tester, withdrawn), isTrue);
+      await settle(tester);
+      expect(files.uploads, 2);
+      expect(files.imagesOf(uid(a)), isEmpty, reason: 'the image that was in flight too');
+      expect(remote.docs(uid(a), PhotoBackup.collection), isEmpty);
+      expect(remote.headData(uid(a))!['consent'], containsPair('withdrawnAt', isA<int>()),
+          reason: 'the withdrawal stays, for the other phones');
+      await closeAll();
+    });
+
+    testWidgets('the account deleted: it stops, and the erase waits for it', (tester) async {
+      final (a, held) = await uploading(tester);
+      final user = uid(a);
+      final deleting = a.phone.account.deleteAccount();
+      await settle(tester);
+      held.complete();
+      expect(await drive(tester, deleting), DeleteResult.deleted);
+      await settle(tester);
+      expect(files.uploads, 2, reason: 'nothing more goes up once deletion began');
+      expect(files.imagesOf(user), isEmpty);
+      expect(remote.docs(user, PhotoBackup.collection), isEmpty);
+      expect(remote.headData(user), isNull);
+      await closeAll();
+    });
   });
 }

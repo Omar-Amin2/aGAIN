@@ -31,6 +31,7 @@ import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/network_watch.dart';
+import 'package:workout_tracker/services/cloud/photo_storage.dart';
 import 'package:workout_tracker/services/cloud/sync_engine.dart';
 import 'package:workout_tracker/services/cloud/sync_store.dart';
 import 'package:workout_tracker/services/photo_service.dart';
@@ -105,11 +106,15 @@ class SyncPhone {
   /// A phone on [remote], with its own database, account service and
   /// install id (`install-<name>`). [prefs] go to its controllers; the
   /// preferences are one store per test, so a second phone gets none.
+  /// [photoFiles] go with the account's erase, and [alsoStop] (the photo
+  /// pass) is awaited after the engine stops, as `main` wires them.
   static Future<SyncPhone> open(
     String name, {
     required FakeSyncRemote remote,
     SharedPreferences? prefs,
     LibrarySeed library = LibrarySeed.empty,
+    PhotoStorage? photoFiles,
+    Future<void> Function()? alsoStop,
   }) async {
     sqfliteFfiInit();
     final helper = await DatabaseHelper.open(
@@ -145,10 +150,13 @@ class SyncPhone {
     final account = AccountController(
       auth: auth,
       cloudReady: () async => true,
-      eraser: FirestoreDataEraser(documents: remote),
+      eraser: FirestoreDataEraser(documents: remote, photoFiles: photoFiles),
       prefs: prefs,
       clock: now,
-      stopSync: engine.detach,
+      stopSync: () async {
+        await engine.detach();
+        await alsoStop?.call();
+      },
       eraseLocalData: () async {
         await engine.detach(eraseLocal: true);
         await sync.reloadAll();
