@@ -281,9 +281,10 @@ class HealthExport {
   /// offer doesn't come back: [sentKey] keeps only the newest [keep] ids.
   static const backfilledKey = 'health.backfilled';
 
-  /// Workouts [remove] took out of the health app (F272): the only ones
-  /// [restore] puts back, so a workout never sent (the switch off then, or
-  /// before it was turned on) isn't sent by a restore.
+  /// Workouts [remove] took out of the health app (F272), and those that
+  /// were still waiting to go when they were deleted ([retry]): the only
+  /// ones [restore] puts back, so a workout never sent (the switch off then,
+  /// or before it was turned on) isn't sent by a restore.
   static const withdrawnKey = 'health.withdrawn';
 
   AppLifecycleListener? _lifecycle;
@@ -337,7 +338,8 @@ class HealthExport {
   /// Sends the workouts waiting, oldest first, each as History has it now
   /// ([finished]: its finished workouts), so a date or length changed
   /// meanwhile goes as changed. One that is gone or in Recently deleted is
-  /// dropped; the first that fails stops the rest until next time.
+  /// dropped, and noted as withdrawn: a restore sends it. The first that
+  /// fails stops the rest until next time.
   Future<void> retry(Iterable<WorkoutSession> finished) async {
     if (!enabled || _retrying) return;
     final pending = _pending;
@@ -348,6 +350,7 @@ class HealthExport {
       for (final w in pending) {
         final s = byId[w.id];
         if (s == null || _sent.contains(w.id)) {
+          if (s == null && !_sent.contains(w.id)) await _withdrawn(w.id);
           await _setPending(_pending..removeWhere((p) => p.id == w.id));
           continue;
         }
@@ -421,11 +424,17 @@ class HealthExport {
       unsent.value = {...unsent.value, workout.id: accessOff};
       return false;
     }
-    final next = [..._sent, workout.id];
-    await _prefs.setStringList(sentKey, next.length > keep ? next.sublist(next.length - keep) : next);
-    await _setPending(_pending..removeWhere((w) => w.id == workout.id));
-    if (unsent.value.containsKey(workout.id)) unsent.value = {...unsent.value}..remove(workout.id);
+    await _markSent(workout.id);
     return true;
+  }
+
+  /// Workout [id] is in Health: sent, and waiting no more.
+  Future<void> _markSent(String id) async {
+    // Once: a workout put back ([restore]) may be in the list already.
+    final next = [..._sent.where((s) => s != id), id];
+    await _prefs.setStringList(sentKey, next.length > keep ? next.sublist(next.length - keep) : next);
+    await _setPending(_pending..removeWhere((w) => w.id == id));
+    if (unsent.value.containsKey(id)) unsent.value = {...unsent.value}..remove(id);
   }
 
   /// Each workout's removals, restores and moves, one at a time: a delete
@@ -455,27 +464,42 @@ class HealthExport {
           debugPrint('Health removal of $id: $e');
           return false;
         }
-        final withdrawn = [...?_prefs.getStringList(withdrawnKey)]..remove(id);
-        final next = [...withdrawn, id];
-        await _prefs.setStringList(withdrawnKey, next.length > keep ? next.sublist(next.length - keep) : next);
+        await _withdrawn(id);
         return true;
       });
 
+  /// Notes [id] in [withdrawnKey], for [restore].
+  Future<void> _withdrawn(String id) async {
+    final withdrawn = [...?_prefs.getStringList(withdrawnKey)]..remove(id);
+    final next = [...withdrawn, id];
+    await _prefs.setStringList(withdrawnKey, next.length > keep ? next.sublist(next.length - keep) : next);
+  }
+
   /// Puts [workout] back in the health app: its delete undone, or restored
-  /// from Recently deleted. Only when [remove] took it out, and while the
-  /// switch is on: the store has no copy of it then, so it is saved again.
-  /// Returns whether it was. Never throws.
+  /// from Recently deleted. Only one in [withdrawnKey], and while the switch
+  /// is on: the store has no copy of it then, so it is saved (and counted as
+  /// sent). Restored with the switch off it is in Health no more: neither
+  /// withdrawn nor sent from then on, so a later backfill offers it. Returns
+  /// whether it was saved. Never throws.
   Future<bool> restore(HealthWorkout workout) => _serial(workout.id, () async {
+        final id = workout.id;
         final withdrawn = _prefs.getStringList(withdrawnKey) ?? const [];
-        if (!enabled || !withdrawn.contains(workout.id)) return false;
-        try {
-          if (!await exporter.save(workout)) return false;
-        } catch (e) {
-          debugPrint('Health restore of ${workout.id}: $e');
-          return false;
+        if (!withdrawn.contains(id)) return false;
+        final on = enabled;
+        if (on) {
+          try {
+            if (!await exporter.save(workout)) return false;
+          } catch (e) {
+            debugPrint('Health restore of $id: $e');
+            return false;
+          }
+          // One that was waiting when it was deleted is sent only now.
+          await _markSent(id);
+        } else {
+          await _prefs.setStringList(sentKey, [..._sent]..remove(id));
         }
-        await _prefs.setStringList(withdrawnKey, [...withdrawn]..remove(workout.id));
-        return true;
+        await _prefs.setStringList(withdrawnKey, [...?_prefs.getStringList(withdrawnKey)]..remove(id));
+        return on;
       });
 
   /// Moves a workout's copy to where [workout] is now (F273): History's

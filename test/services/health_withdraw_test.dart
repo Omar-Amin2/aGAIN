@@ -51,6 +51,34 @@ void main() {
       expect(exporter.saved, isEmpty);
     });
 
+    test('a workout waiting to go, deleted meanwhile, goes once it is restored', () async {
+      exporter.grants = false; // access off in the Health app: it waits
+      expect(await health.send(workout), isFalse);
+      exporter.grants = true;
+      expect(await health.remove('w1'), isFalse, reason: 'no copy in Health to take out');
+      // The next retry finds it in Recently deleted: it isn't sent, and isn't lost.
+      await health.retry(const []);
+      expect(exporter.saved, isEmpty);
+      expect(await health.restore(workout), isTrue);
+      expect(exporter.saved.map((w) => w.id), ['w1']);
+      expect(prefs.getStringList(HealthExport.sentKey), ['w1']);
+      expect(prefs.getStringList(HealthExport.withdrawnKey), isEmpty);
+      expect(await health.send(workout), isFalse, reason: 'sent: not twice');
+    });
+
+    test('restored with the switch off, a workout taken out counts as never sent: a later backfill offers it',
+        () async {
+      await health.send(workout);
+      await health.setEnabled(false);
+      expect(await health.remove('w1'), isTrue);
+      expect(await health.restore(workout), isFalse);
+      expect(prefs.getStringList(HealthExport.withdrawnKey), isEmpty);
+      expect(prefs.getStringList(HealthExport.sentKey), isEmpty);
+      await health.setEnabled(true);
+      final session = WorkoutSession(id: 'w1', date: workout.start, durationSeconds: 3600, finishedAt: workout.end);
+      expect(health.earlier([session]).map((s) => s.id), ['w1']);
+    });
+
     test('a delete and its Undo straight after run one after the other', () async {
       await health.send(workout);
       final removing = health.remove('w1');
