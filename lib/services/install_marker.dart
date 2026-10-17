@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../state/rest_store.dart';
+import '../state/sync_controller.dart';
 
 /// Tells this install apart from one the phone restored from another
 /// phone's backup, for the preferences that describe the install rather
@@ -20,7 +21,10 @@ import '../state/rest_store.dart';
 /// never explain a late alert of its own; with `rest.permissionDeclined`,
 /// never show the workout's permission card; with `rest.blockedAlertSeen`,
 /// never say its own alerts are blocked; with `rest.actionQueue`,
-/// replay taps made on the other phone's lock screen. The marker file lives where no
+/// replay taps made on the other phone's lock screen; with
+/// `sync.backedUpFor`, `sync.backupAskedFor` and `sync.backupMovedSeen`,
+/// take itself for a phone the backup moved away from and never be asked
+/// whether to back up. The marker file lives where no
 /// backup reaches, so a restored install has none: it forgets those keys
 /// once and writes the marker. (The `.wtbackup` file leaves them out by
 /// `PreferencePolicy`.)
@@ -28,8 +32,10 @@ class InstallMarker {
   InstallMarker._();
 
   /// Keys that belong to this install: what the rest permission flow has
-  /// offered or found on this phone, and the taps its lock screen kept for
-  /// the app ([RestStore]). They never travel in a `.wtbackup` either
+  /// offered or found on this phone, the taps its lock screen kept for the
+  /// app ([RestStore]), and what the one backed-up phone's flow knows of it
+  /// ([SyncController]: it backed up, was asked, was told the backup
+  /// moved). They never travel in a `.wtbackup` either
   /// (`PreferencePolicy`). The rest under way (`rest.active`) and a
   /// workout's rest edits (`rest.sessionPlan.<id>`) belong to a workout,
   /// which Auto Backup brings along; launch's `restColdStart` and the
@@ -45,6 +51,9 @@ class InstallMarker {
     RestStore.permissionDeclinedKey,
     RestStore.blockedAlertSeenKey,
     RestStore.actionQueueKey,
+    SyncController.kBackedUpFor,
+    SyncController.kBackupAskedFor,
+    SyncController.kBackupMovedSeen,
   };
 
   static const fileName = 'install_marker';

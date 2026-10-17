@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +10,7 @@ import 'package:workout_tracker/services/cloud/sync_engine.dart';
 import 'package:workout_tracker/services/cloud/sync_models.dart';
 import 'package:workout_tracker/services/cloud/sync_remote.dart';
 import 'package:workout_tracker/services/cloud/sync_store.dart';
+import 'package:workout_tracker/services/install_marker.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 
 import '../../support/sync_phone.dart';
@@ -232,6 +235,52 @@ void main() {
       } finally {
         await close(a);
         await close(b);
+      }
+    });
+
+    testWidgets("a phone restored from the backed-up one is asked to back up, never told it moved", (tester) async {
+      remote = testRemote();
+      var a = await phone('A', prefs: prefs);
+      try {
+        await a.signIn(tester);
+        await workout(tester, a, 'Legs on A');
+        expect(head(a)['backupDevice'], 'install-A');
+        expect(prefs.getString(SyncController.kBackedUpFor), uid(a));
+        // The AI connector adds a routine, which A downloads.
+        remote.seed(uid(a), 'routines', 'from-ai', {'name': 'Legs', 'createdAt': 1, 'items': const [],
+            'updatedAt': DateTime.now().millisecondsSinceEpoch, 'deviceId': 'mcp', 'deleted': false});
+        remote.seedHead(uid(a), {...head(a), 'lastWriteAt': remote.nowMicros, 'lastWriteDevice': 'mcp'});
+        await syncNow(tester, a);
+        expect(a.routines.find('from-ai'), isNotNull);
+
+        // Device transfer: the database and the preferences arrive on a new
+        // phone; its install id and marker don't.
+        await a.engine.installIds.write('install-A2');
+        final marker = Directory.systemTemp.createTempSync('wt_marker');
+        addTearDown(() => marker.deleteSync(recursive: true));
+        expect(await tester.runAsync(() => InstallMarker.resetIfNewInstall(prefs, marker)), isTrue);
+        live.removeListener(a.sync.liveSyncChanged);
+        a = await a.relaunch(prefs: prefs);
+        a.sync.setLiveSync(() => live.value);
+        live.addListener(a.sync.liveSyncChanged);
+        final notices = <SyncNotice>[];
+        a.sync.notices.listen(notices.add);
+        await settle(tester);
+
+        expect(a.installId, 'install-A2');
+        expect(a.sync.status, BackupStatus.otherPhone, reason: 'the account still backs up the old phone');
+        expect(a.sync.backupMovedAway, isFalse, reason: 'nothing moved');
+        expect(notices.whereType<BackupMovedNotice>(), isEmpty);
+        expect(a.sync.backupChoiceDue, isTrue, reason: 'asked, as a phone that never backed up');
+
+        expect(await drive(tester, a.sync.backUpThisPhone()), isTrue);
+        await settle(tester);
+        expect(a.sync.status, BackupStatus.upToDate);
+        expect(head(a)['backupDevice'], 'install-A2');
+        final later = await workout(tester, a, 'Push on the new phone');
+        expect(remote.docs(uid(a), 'sessions').keys, contains(later));
+      } finally {
+        await close(a);
       }
     });
 

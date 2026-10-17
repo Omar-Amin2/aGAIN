@@ -288,14 +288,16 @@ class SyncPhone {
 }
 
 /// The app on [SyncPhone] killed and opened again: its database, install
-/// id, sign-in and [prefs] stay, while the account and sync controllers
-/// start afresh, so whatever they kept only in memory is gone. Close the
-/// phone it returns, not this one.
+/// id store, sign-in and [prefs] stay, while the account and sync
+/// controllers start afresh, so whatever they kept only in memory is gone.
+/// The install id is read again, as `main` does. Close the phone it returns,
+/// not this one.
 extension SyncPhoneRelaunch on SyncPhone {
   Future<SyncPhone> relaunch({SharedPreferences? prefs}) async {
     sync.dispose();
     account.dispose();
     await network.dispose();
+    final id = await SyncController.prepareInstall(engine) ?? installId;
     DateTime now() => clock.now();
     late final SyncController again;
     final signedIn = AccountController(
@@ -319,7 +321,7 @@ extension SyncPhoneRelaunch on SyncPhone {
       routines: routines,
       history: history,
       goals: goals,
-      installId: installId,
+      installId: id,
       network: online,
       prefs: prefs,
       now: now,
@@ -342,7 +344,7 @@ extension SyncPhoneRelaunch on SyncPhone {
       routines: routines,
       history: history,
       goals: goals,
-      installId: installId,
+      installId: id,
       photos: _photos,
     );
   }
