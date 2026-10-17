@@ -83,17 +83,42 @@ class RevenueCatBilling implements Billing {
     }
     _packages.clear();
     final offers = <PlanOffer>[];
+    final trials = await _appStoreTrials(current.availablePackages);
     for (final package in current.availablePackages) {
       final plan = planForPackage(package);
       if (plan == null) continue;
       _packages[package.identifier] = package;
-      offers.add(offerFrom(package, plan));
+      offers.add(
+        offerFrom(package, plan, appStoreTrial: trials.contains(package.storeProduct.identifier)),
+      );
     }
     if (offers.isEmpty) {
       throw const BillingFailure(BillingErrorCode.notConfigured, 'no known packages');
     }
     return offers;
   });
+
+  /// The App Store products with a free introductory offer that this
+  /// customer may still take (one per subscription group, ever). The App
+  /// Store lists the offer either way, so it is asked; unsure means no.
+  Future<Set<String>> _appStoreTrials(List<Package> packages) async {
+    final ids = [
+      for (final p in packages)
+        if (p.storeProduct.defaultOption == null && p.storeProduct.introductoryPrice?.price == 0)
+          p.storeProduct.identifier,
+    ];
+    if (ids.isEmpty) return const {};
+    try {
+      final answers = await _client.trialEligibility(ids);
+      return {
+        for (final MapEntry(:key, :value) in answers.entries)
+          if (value.status == IntroEligibilityStatus.introEligibilityStatusEligible) key,
+      };
+    } catch (e) {
+      debugPrint('Trial eligibility unknown: $e');
+      return const {};
+    }
+  }
 
   @override
   Future<PurchaseOutcome> purchase(PlanOffer offer) async {
@@ -206,14 +231,45 @@ class RevenueCatBilling implements Billing {
     };
   }
 
-  static PlanOffer offerFrom(Package p, ProPlan plan) => PlanOffer(
+  /// [appStoreTrial]: the App Store says this customer may take the
+  /// product's introductory offer ([_appStoreTrials]).
+  static PlanOffer offerFrom(Package p, ProPlan plan, {bool appStoreTrial = false}) => PlanOffer(
     id: p.identifier,
     plan: plan,
     priceString: p.storeProduct.priceString,
     pricePerMonthString: plan == ProPlan.monthly || plan == ProPlan.lifetime
         ? null
         : p.storeProduct.pricePerMonthString,
+    freeTrialDays: plan.renews ? trialDays(p.storeProduct, appStoreTrial: appStoreTrial) : null,
   );
+
+  /// The free days before the first charge, or null. Play lists only the
+  /// offers a customer may take, and a package is bought with its default
+  /// option, so that option's free phase is the trial. The App Store's
+  /// introductory offer counts only when [appStoreTrial] says it applies.
+  static int? trialDays(StoreProduct product, {bool appStoreTrial = false}) {
+    final option = product.defaultOption;
+    if (option != null) {
+      final free = option.freePhase;
+      final period = free?.billingPeriod;
+      return period == null ? null : _days(period.unit, period.value, free!.billingCycleCount);
+    }
+    final intro = product.introductoryPrice;
+    if (!appStoreTrial || intro == null || intro.price != 0) return null;
+    return _days(intro.periodUnit, intro.periodNumberOfUnits, intro.cycles);
+  }
+
+  static int? _days(PeriodUnit unit, int value, int? cycles) {
+    final perUnit = switch (unit) {
+      PeriodUnit.day => 1,
+      PeriodUnit.week => 7,
+      PeriodUnit.month => 30,
+      PeriodUnit.year => 365,
+      PeriodUnit.unknown => 0,
+    };
+    final days = perUnit * value * (cycles == null || cycles < 1 ? 1 : cycles);
+    return days > 0 ? days : null;
+  }
 
   /// RevenueCat's error code, or null when [e] isn't one of RevenueCat's.
   static PurchasesErrorCode? _codeOf(PlatformException e) {
@@ -268,6 +324,8 @@ class RevenueCatClient {
   Future<CustomerInfo> logOut() => Purchases.logOut();
   Future<bool> get isAnonymous => Purchases.isAnonymous;
   Future<void> showInAppMessages() => Purchases.showInAppMessages();
+  Future<Map<String, IntroEligibility>> trialEligibility(List<String> productIds) =>
+      Purchases.checkTrialOrIntroductoryPriceEligibility(productIds);
   void addCustomerInfoListener(CustomerInfoUpdateListener l) =>
       Purchases.addCustomerInfoUpdateListener(l);
   void removeCustomerInfoListener(CustomerInfoUpdateListener l) =>

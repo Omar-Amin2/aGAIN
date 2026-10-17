@@ -1115,5 +1115,8 @@
   "Weekly goal met: {0} of {1}": "تحقق الهدف الأسبوعي: {0} من {1}",
   "Goal met for the week of {0}": "تحقق الهدف لأسبوع {0}",
   "{0}, at least {1}, as many as possible": "{0}، {1} على الأقل، أقصى تكرارات ممكنة",
-  "Terms of use": "شروط الاستخدام"
+  "Terms of use": "شروط الاستخدام",
+  "{0} days free, then {1} a year. Cancel anytime.": "مجانًا لمدة {0} أيام، ثم {1} سنويًا. ألغه في أي وقت.",
+  "{0} days free, then {1} a month. Cancel anytime.": "مجانًا لمدة {0} أيام، ثم {1} شهريًا. ألغه في أي وقت.",
+  "The first {0} days are free: cancel in {1} at least a day before they end and you pay nothing. After that it renews automatically until you cancel.": "أول {0} أيام مجانية: ألغِ من {1} قبل انتهائها بيوم على الأقل ولن تدفع شيئًا. بعدها يتجدد تلقائيًا حتى تلغيه."
 }

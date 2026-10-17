@@ -66,6 +66,7 @@ class PlanOffer {
     required this.plan,
     required this.priceString,
     this.pricePerMonthString,
+    this.freeTrialDays,
   });
 
   /// The store package id (RevenueCat package identifier).
@@ -79,16 +80,23 @@ class PlanOffer {
   /// For yearly plans, the store's per-month equivalent, if it gives one.
   final String? pricePerMonthString;
 
+  /// The free days before the first charge, when the store gives this
+  /// customer a trial (the yearly plan's 7 days for new subscribers; owner,
+  /// 17 Oct). Null when there is none, or the store can't say it applies:
+  /// the screen promises a trial only when the store will honour it.
+  final int? freeTrialDays;
+
   @override
   bool operator ==(Object other) =>
       other is PlanOffer &&
       other.id == id &&
       other.plan == plan &&
       other.priceString == priceString &&
-      other.pricePerMonthString == pricePerMonthString;
+      other.pricePerMonthString == pricePerMonthString &&
+      other.freeTrialDays == freeTrialDays;
 
   @override
-  int get hashCode => Object.hash(id, plan, priceString, pricePerMonthString);
+  int get hashCode => Object.hash(id, plan, priceString, pricePerMonthString, freeTrialDays);
 
   @override
   String toString() => 'PlanOffer($id, ${plan.name}, $priceString)';

@@ -333,7 +333,7 @@ class _ProScreenState extends State<ProScreen> {
             _ErrorText(_messageFor(error, testStore: pro.isTestStore)),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            _finePrint(selected.plan),
+            _finePrint(selected),
             textAlign: TextAlign.center,
             style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
           ),
@@ -407,7 +407,11 @@ class _ProScreenState extends State<ProScreen> {
     ProPlan.lifetime => tr('Buy lifetime'),
   };
 
-  String _finePrint(ProPlan plan) => switch (plan) {
+  String _finePrint(PlanOffer offer) => switch (offer.plan) {
+    // A day's margin covers the App Store, which wants a cancellation 24
+    // hours before the trial ends; Play takes one up to the end.
+    ProPlan.yearly || ProPlan.monthly when offer.freeTrialDays != null =>
+      tr('The first {0} days are free: cancel in {1} at least a day before they end and you pay nothing. After that it renews automatically until you cancel.', ['${offer.freeTrialDays}', _store]),
     ProPlan.yearly || ProPlan.monthly =>
       tr('Paid through {0}. It renews automatically until you cancel, and you can cancel anytime in {1}.', [_store, _store]),
     ProPlan.yearlyPrepaid =>
@@ -690,15 +694,26 @@ class _PlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // A store trial says what it costs after it (guideline 3.1.2, Play's
+    // free-trial rules): the price the card shows, from its first charge.
+    final trial = offer.freeTrialDays;
     final (String name, String per, String detail) = switch (offer.plan) {
       ProPlan.yearly => (
         tr('Yearly'),
         tr('/ year'),
-        offer.pricePerMonthString != null
+        trial != null
+            ? tr('{0} days free, then {1} a year. Cancel anytime.', ['$trial', offer.priceString])
+            : offer.pricePerMonthString != null
             ? tr('About {0} a month. Renews every year.', [offer.pricePerMonthString])
             : tr('Renews every year. Cancel anytime.'),
       ),
-      ProPlan.monthly => (tr('Monthly'), tr('/ month'), tr('Renews every month. Cancel anytime.')),
+      ProPlan.monthly => (
+        tr('Monthly'),
+        tr('/ month'),
+        trial != null
+            ? tr('{0} days free, then {1} a month. Cancel anytime.', ['$trial', offer.priceString])
+            : tr('Renews every month. Cancel anytime.'),
+      ),
       ProPlan.yearlyPrepaid => (tr('12 months, paid once'), '', tr('No auto-renew. Top up when it ends.')),
       ProPlan.lifetime => (
         tr('Lifetime'),

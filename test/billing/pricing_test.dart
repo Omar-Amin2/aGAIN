@@ -110,6 +110,12 @@ void main() {
         BillingConfig.appStoreLifetime: usd(ProPlan.lifetime),
       });
       expect(group['name'], 'Pro');
+      // The 7-day free trial on the yearly plan only (owner, 17 Oct).
+      final trials = {
+        for (final s in group['subscriptions'] as List)
+          (s as Map)['productID']: [for (final o in s['introductoryOffers'] as List) '${o['paymentMode']} ${o['subscriptionPeriod']}'],
+      };
+      expect(trials, {BillingConfig.appStoreYearly: ['free P1W'], BillingConfig.appStoreMonthly: <String>[]});
     });
 
     test('the Play package name matches the Android application id', () {

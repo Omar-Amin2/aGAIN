@@ -46,12 +46,62 @@ EntitlementInfo entitlement({
   periodType: period,
 );
 
-Package package(String id, PackageType type, String price, {String? perMonth}) => Package(
+Package package(
+  String id,
+  PackageType type,
+  String price, {
+  String? perMonth,
+  IntroductoryPrice? intro,
+  SubscriptionOption? option,
+}) => Package(
   id,
   type,
-  StoreProduct('product-$id', 'Pro', 'Pro', 1, price, 'EGP', pricePerMonthString: perMonth),
+  StoreProduct(
+    'product-$id',
+    'Pro',
+    'Pro',
+    1,
+    price,
+    'EGP',
+    pricePerMonthString: perMonth,
+    introductoryPrice: intro,
+    defaultOption: option,
+  ),
   const PresentedOfferingContext('default', null, null),
 );
+
+/// A Play base plan's default option, with a free phase of [freeDays].
+SubscriptionOption playOption({int? freeDays}) {
+  const yearly = Period(PeriodUnit.year, 1, 'P1Y');
+  const full = PricingPhase(yearly, RecurrenceMode.infiniteRecurring, null, Price(r'$19.99', 19990000, 'USD'), null);
+  final free = freeDays == null
+      ? null
+      : PricingPhase(
+          Period(PeriodUnit.day, freeDays, 'P${freeDays}D'),
+          RecurrenceMode.finiteRecurring,
+          1,
+          const Price('Free', 0, 'USD'),
+          OfferPaymentMode.freeTrial,
+        );
+  return SubscriptionOption(
+    freeDays == null ? 'yearly' : 'yearly:trial',
+    'pro:yearly',
+    'pro',
+    [?free, full],
+    const [],
+    freeDays == null,
+    yearly,
+    false,
+    full,
+    free,
+    null,
+    null,
+    null,
+  );
+}
+
+/// The App Store's free introductory offer: one week.
+const freeWeek = IntroductoryPrice(0, r'$0.00', 'P1W', 1, PeriodUnit.week, 1);
 
 class FakeClient implements RevenueCatClient {
   PurchasesConfiguration? configured;
@@ -59,6 +109,7 @@ class FakeClient implements RevenueCatClient {
   Offerings offerings = const Offerings({});
   Object? nextError;
   bool anonymous = true;
+  Map<String, IntroEligibilityStatus> eligibility = {};
   final calls = <String>[];
   final listeners = <CustomerInfoUpdateListener>[];
 
@@ -110,6 +161,14 @@ class FakeClient implements RevenueCatClient {
 
   @override
   Future<void> showInAppMessages() async => _maybeThrow('showInAppMessages', null);
+
+  @override
+  Future<Map<String, IntroEligibility>> trialEligibility(List<String> productIds) async =>
+      _maybeThrow('trialEligibility ${productIds.join(',')}', {
+        for (final id in productIds)
+          if (eligibility[id] case final status?)
+            id: IntroEligibility.fromJson({'status': status.index, 'description': ''}),
+      });
 
   @override
   void addCustomerInfoListener(CustomerInfoUpdateListener l) => listeners.add(l);
@@ -228,6 +287,56 @@ void main() {
     expect(offers[1].pricePerMonthString, isNull);
   });
 
+  // The owner's 7-day trial on the yearly plan (17 Oct): shown only when
+  // the store will honour it.
+  group('free trials', () {
+    Offerings plans(Package yearly, Package monthly) => Offerings(
+      const {},
+      current: Offering('default', '', const {}, [
+        yearly,
+        monthly,
+        package(r'$rc_lifetime', PackageType.lifetime, r'$49.99'),
+      ]),
+    );
+
+    test("Play: the default option's free phase, which Play offers only to the eligible", () async {
+      final monthly = package(r'$rc_monthly', PackageType.monthly, r'$2.99', option: playOption());
+      client.offerings = plans(
+        package(r'$rc_annual', PackageType.annual, r'$19.99', option: playOption(freeDays: 7)),
+        monthly,
+      );
+      var offers = await billing.offerings();
+      expect(offers.map((o) => o.freeTrialDays), [7, null, null]);
+      expect(client.calls, isNot(contains(startsWith('trialEligibility'))), reason: 'Play needs no check');
+
+      client.offerings = plans(package(r'$rc_annual', PackageType.annual, r'$19.99', option: playOption()), monthly);
+      offers = await billing.offerings();
+      expect(offers.first.freeTrialDays, isNull, reason: 'a past subscriber gets the base plan');
+    });
+
+    test("App Store: the free introductory offer, only once the store says it's this customer's", () async {
+      client.offerings = plans(
+        package(r'$rc_annual', PackageType.annual, r'$19.99', intro: freeWeek),
+        package(r'$rc_monthly', PackageType.monthly, r'$2.99', intro: freeWeek),
+      );
+      client.eligibility = {
+        'product-\$rc_annual': IntroEligibilityStatus.introEligibilityStatusEligible,
+        'product-\$rc_monthly': IntroEligibilityStatus.introEligibilityStatusIneligible,
+      };
+      var offers = await billing.offerings();
+      expect(offers.map((o) => o.freeTrialDays), [7, null, null]);
+
+      client.eligibility = {'product-\$rc_annual': IntroEligibilityStatus.introEligibilityStatusUnknown};
+      expect((await billing.offerings()).first.freeTrialDays, isNull, reason: 'unsure means no');
+
+      // The check failing costs the trial line, not the plans.
+      final failing = _FailingEligibility(client);
+      final b2 = RevenueCatBilling(apiKey: 'appl_test', client: failing, clock: () => now);
+      addTearDown(b2.dispose);
+      expect((await b2.offerings()).first.freeTrialDays, isNull);
+    });
+  });
+
   test('no current offering is a setup problem, not a crash', () async {
     await expectLater(
       billing.offerings(),
@@ -331,4 +440,16 @@ void main() {
     client.nextError = rcError(PurchasesErrorCode.unknownError);
     await billing.showStoreMessages();
   });
+}
+
+/// A client whose eligibility check fails, e.g. offline after the offerings
+/// came from the SDK's cache.
+class _FailingEligibility extends FakeClient {
+  _FailingEligibility(FakeClient from) {
+    offerings = from.offerings;
+  }
+
+  @override
+  Future<Map<String, IntroEligibility>> trialEligibility(List<String> productIds) async =>
+      throw PlatformException(code: '${PurchasesErrorCode.networkError.index}');
 }
