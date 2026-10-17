@@ -37,6 +37,13 @@ Future<void> openTrainingMaxRaise(BuildContext context, Program program) async {
     await ProScreen.push(context, feature: ProFeature.periodizedBlocks);
     return;
   }
+  return _raise(context, program);
+}
+
+/// Pro's raise sheet itself, for a Pro lifter: nothing on its way opens Pro,
+/// so the summary (where upsells never show) reaches it through
+/// [reviewTrainingMaxes], and pro_gate_test's scan can tell.
+Future<void> _raise(BuildContext context, Program program) async {
   final store = context.read<RoutineStore>();
   final history = context.read<HistoryStore>();
   final library = context.read<LibraryStore>();
@@ -55,12 +62,14 @@ Future<void> openTrainingMaxRaise(BuildContext context, Program program) async {
 }
 
 /// The next cycle's training maxes for [program] from a done cycle (the
-/// summary's [CycleDoneLine], F253): Pro's raise ([openTrainingMaxRaise]),
-/// or for a free lifter the training max sheet that started the program,
-/// with this cycle's maxes to raise by hand. The raise worked out for them
-/// stays Pro's (decisions.md, "Free 5/3/1 is unchanged").
+/// summary's [CycleDoneLine], F253): Pro's raise sheet with Pro, or for a
+/// free lifter the training max sheet that started the program (a starter
+/// program's or the lifter's own), with this cycle's maxes to raise by
+/// hand. The raise worked out for them stays Pro's (decisions.md, "Free
+/// 5/3/1 is unchanged"), and the Pro screen never opens from here: the
+/// summary is a place upsells never show (D1).
 Future<void> reviewTrainingMaxes(BuildContext context, Program program) async {
-  if (context.read<ProController>().isPro) return openTrainingMaxRaise(context, program);
+  if (context.read<ProController>().isPro) return _raise(context, program);
   return _maxesByHand(context, program, nextCycle: true);
 }
 

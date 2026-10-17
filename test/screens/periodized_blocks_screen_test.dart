@@ -16,6 +16,7 @@ import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/services/training_max_raise.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart' show TrainingMaxSheet;
 import 'package:workout_tracker/widgets/training_max_raise_sheet.dart';
 
 import '../support/builder.dart';
@@ -228,6 +229,31 @@ void main() {
       await openSummary(tester, app.history.sessions.first.id);
       expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
       expect(find.text('Cycle done'), findsNothing);
+    });
+
+    // D1: the summary is a place upsells never show. A free lifter's own
+    // program (no starter template) with training maxes, once Pro is on
+    // sale: Review is the sheet by hand there too, never the Pro screen.
+    testWidgets("on sale, free, the lifter's own program: Review is the training max sheet, never Pro",
+        (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary, proOnSale: true);
+      final days = await _install531(app);
+      final own = await app.routines.createProgram('My 5/3/1', [for (final d in days) d.id],
+          now: DateTime.now().subtract(const Duration(days: 30)));
+      expect(StarterPrograms.byId(own.templateId), isNull, reason: 'its own, not a starter program');
+      final deload = days.where((r) => r.name.contains('Deload')).toList();
+      for (final (i, r) in deload.indexed) {
+        await _logDay(app, r, daysAgo: 4 - i);
+      }
+      await app.history.load();
+      await openSummary(tester, app.history.sessions.firstWhere((s) => s.routineId == deload.last.id).id);
+      await tester.ensureVisible(find.text('Review the training maxes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Review the training maxes'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProScreen), findsNothing);
+      expect(find.byType(TrainingMaxSheet), findsOneWidget);
+      expect(find.text('Next cycle'), findsOneWidget);
     });
 
     testWidgets("a training max changed in the builder starts the next cycle too", (tester) async {
