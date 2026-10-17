@@ -186,6 +186,28 @@ void main() {
     expect(saved.durationSeconds, 3600);
   });
 
+  // As its summary, History and Trends measure it (F266): one dated before
+  // the squat's first workout is that exercise's baseline.
+  for (final (daysAgo, record) in [(2, true), (10, false)]) {
+    testWidgets(
+        'logged for $daysAgo days ago, its sets are measured against the workouts before it only: '
+        '${record ? 'a record' : 'no record'} over 5 days ago\'s 100 × 5', (tester) async {
+      final app = await pumpApp(tester);
+      await logFinished(app, null, ago: const Duration(days: 5)); // 100 × 5
+      unawaited(startWorkout(tester.element(find.byType(MainShell)),
+          loggedFor: today().subtract(Duration(days: daysAgo))));
+      await tester.pumpAndSettle();
+      final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+      final squat = c.addExercise(app.library.find('seed-back-squat')!);
+      await tester.pumpAndSettle();
+      c.updateDraft(squat, reps: 5, weight: 105);
+      final outcome = c.logNext(squat)!;
+      expect(await outcome.saved, isNull);
+      await tester.pumpAndSettle();
+      expect((outcome.records.isNotEmpty, squat.prEntryIds.isNotEmpty), (record, record));
+    });
+  }
+
   testWidgets('a paper log typed in without a ✓: Mark done saves the sets, then it asks how long it took (F196)',
       (tester) async {
     final app = await pumpApp(tester);

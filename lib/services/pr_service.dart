@@ -505,10 +505,11 @@ class PrBaseline {
 
   /// Reads the records of [exerciseIds] from the database: finished,
   /// non-deleted workouts only, grouped there by side, load and reps so
-  /// years of history come back as a few dozen rows per exercise.
-  static Future<PrBaseline> load(SessionRepository repo, {required Set<String> exerciseIds}) async {
+  /// years of history come back as a few dozen rows per exercise. With
+  /// [until] (a past workout's date), only workouts dated then or before.
+  static Future<PrBaseline> load(SessionRepository repo, {required Set<String> exerciseIds, DateTime? until}) async {
     if (exerciseIds.isEmpty) return empty;
-    final rows = await repo.setBestsFor(exerciseIds, types: {
+    final rows = await repo.setBestsFor(exerciseIds, until: until, types: {
       for (final t in SetType.values)
         if (t.countsForPr) t,
     });

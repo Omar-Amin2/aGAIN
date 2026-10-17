@@ -455,15 +455,18 @@ class SessionRepository {
 
   /// What personal records are measured against (`PrBaseline.load`): per
   /// exercise in [exerciseIds], its sets of [types] in finished, non-deleted
-  /// workouts, grouped by side, reps and load, each with the date of the
-  /// first such workout and how many sets there were. Years of history come
-  /// back as a few dozen rows per exercise.
-  Future<Map<String, List<SetBest>>> setBestsFor(Set<String> exerciseIds, {required Set<SetType> types}) async {
+  /// workouts (dated [until] or before, when given), grouped by side, reps
+  /// and load, each with the date of the first such workout and how many
+  /// sets there were. Years of history come back as a few dozen rows per
+  /// exercise.
+  Future<Map<String, List<SetBest>>> setBestsFor(Set<String> exerciseIds,
+      {required Set<SetType> types, DateTime? until}) async {
     final result = <String, List<SetBest>>{};
     if (types.isEmpty) return result;
     final names = [for (final t in types) t.dbName];
     for (final exerciseId in exerciseIds) {
-      final rows = await _db.rawQuery(setBestsSql(names.length), [exerciseId, ...names]);
+      final rows = await _db.rawQuery(setBestsSql(names.length, until: until != null),
+          [exerciseId, ...names, ?until?.millisecondsSinceEpoch]);
       if (rows.isEmpty) continue;
       result[exerciseId] = [
         for (final r in rows)
@@ -482,14 +485,15 @@ class SessionRepository {
   }
 
   /// [setBestsFor]'s read of one exercise. Arguments: the exercise id, then
-  /// [typeCount] set type names.
+  /// [typeCount] set type names, then with [until] the latest date.
   @visibleForTesting
-  static String setBestsSql(int typeCount) =>
+  static String setBestsSql(int typeCount, {bool until = false}) =>
       'SELECT s.side, s.actual_reps, s.actual_weight, MIN(w.date) AS first_done, COUNT(*) AS n, '
       'MAX(s.duration_seconds) AS max_seconds, MAX(s.distance_m) AS max_m '
       'FROM $sets s JOIN $sessions w ON w.id = s.session_id '
       'WHERE s.exercise_id = ? AND w.finished_at IS NOT NULL AND w.deleted_at IS NULL '
       'AND s.set_type IN (${List.filled(typeCount, '?').join(', ')}) '
+      '${until ? 'AND w.date <= ? ' : ''}'
       'GROUP BY s.side, s.actual_reps, s.actual_weight';
 
   /// How long a workout with nothing logged is kept before

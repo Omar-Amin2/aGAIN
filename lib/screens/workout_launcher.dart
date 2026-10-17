@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
@@ -26,6 +27,7 @@ import '../state/settings_controller.dart';
 import '../state/training_defaults.dart';
 import '../state/training_profile.dart';
 import '../state/workout_hooks.dart';
+import '../utils/date_grouping.dart' show movedSessionStart;
 import '../utils/units.dart';
 import '../widgets/common.dart';
 import '../widgets/workout_bar.dart';
@@ -188,7 +190,12 @@ Future<_Opened?> _start(
   final freeExercises = [for (final c in cards) c.exerciseId];
 
   final lookup = _previousLookup(repo, routine?.id);
-  final lookupRecords = _recordsLookup(repo);
+  final now = clock.now();
+  // A past workout is dated at this time of day on its day when it is saved.
+  final lookupRecords = _recordsLookup(repo,
+      until: loggedFor == null
+          ? null
+          : DateTime(loggedFor.year, loggedFor.month, loggedFor.day, now.hour, now.minute, now.second, now.millisecond));
   final ids = {for (final i in items) i.exerciseId, ...freeExercises};
   final previous = _orNothing(repeat == null ? lookup(ids) : _repeating(repo, repeated));
   final records = _noRecords(lookupRecords(ids));
@@ -297,9 +304,12 @@ Future<PreviousPerformance> _orNothing(Future<PreviousPerformance> reading) =>
     });
 
 /// Personal records to measure the workout's sets against, read from the
-/// database (finished workouts only).
-PrLookup _recordsLookup(SessionRepository repo) =>
-    (ids) => PrBaseline.load(repo, exerciseIds: ids);
+/// database (finished workouts only). A past workout's are those of the
+/// workouts dated [until] (when it will be dated) or before, as its
+/// summary, History and Trends measure it: one that becomes an exercise's
+/// earliest is its baseline in the workout too (F266).
+PrLookup _recordsLookup(SessionRepository repo, {DateTime? until}) =>
+    (ids) => PrBaseline.load(repo, exerciseIds: ids, until: until);
 
 /// A workout still starts when records can't be read; its sets just can't
 /// set a PR.
@@ -361,7 +371,9 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   // As its tables were left: order, rows, rest, exercises added.
   final layout = settings.sessionLayouts.load(session.id);
   final lookup = _previousLookup(repo, routine?.id);
-  final lookupRecords = _recordsLookup(repo);
+  final day = layout?.loggedFor;
+  final lookupRecords =
+      _recordsLookup(repo, until: day == null ? null : movedSessionStart(session, day, now: clock.now()));
   final ids = {
     for (final i in items) i.exerciseId,
     for (final s in sets) s.exerciseId,
