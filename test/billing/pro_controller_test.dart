@@ -44,7 +44,7 @@ void main() {
     problems = [];
   });
 
-  ProController make({Billing? billing, bool? featuresReady, TrialReminder? reminder}) {
+  ProController make({Billing? billing, bool? featuresReady, TrialReminder? reminder, bool releaseBuild = false}) {
     final pro = ProController(
       billing: billing ?? store,
       cache: EntitlementCache(prefs),
@@ -53,6 +53,7 @@ void main() {
       featuresReady: featuresReady,
       trialReminder: reminder,
       reportProblem: problems.add,
+      releaseBuild: releaseBuild,
     );
     addTearDown(pro.dispose);
     return pro;
@@ -407,6 +408,33 @@ void main() {
       final pro = make(billing: _RealStore(clock: () => now), featuresReady: true);
       await pro.start();
       expect(pro.salesOpen, isTrue);
+    });
+
+    // Audit E6 (owner's pick, 17 Oct): one build-time date opens both stores.
+    test('a release build sells only with FOUNDERS_OPENS set; debug runs need none', () async {
+      addTearDown(() => Founders.opensAt = null);
+      Founders.opensAt = null;
+      final release = make(billing: _RealStore(clock: () => now), featuresReady: true, releaseBuild: true);
+      await release.start();
+      expect(release.salesOpen, isFalse);
+      expect(release.missingSetup, ['FOUNDERS_OPENS']);
+      expect(problems.map((p) => '$p'), ['BillingProblem(setup without FOUNDERS_OPENS: notConfigured)']);
+      await release.loadOffers();
+      expect(await release.buy(release.offerFor(ProPlan.yearly)!), isFalse);
+
+      Founders.opensAt = DateTime(2026, 11, 1);
+      expect(release.salesOpen, isTrue);
+      expect(release.missingSetup, isEmpty);
+
+      Founders.opensAt = null;
+      final debug = make(billing: _RealStore(clock: () => now), featuresReady: true);
+      expect(debug.salesOpen, isTrue, reason: 'sandbox purchases with a key');
+      expect(debug.missingSetup, isEmpty);
+    });
+
+    test('a release build on the test store names the missing key and date', () async {
+      final pro = make(billing: FakeBilling(clock: () => now, purchasesEnabled: false), releaseBuild: true);
+      expect(pro.missingSetup, ['REVENUECAT_ANDROID_KEY', 'FOUNDERS_OPENS']);
     });
 
     test('a release build without a store key keeps sales closed (13 Oct)', () async {

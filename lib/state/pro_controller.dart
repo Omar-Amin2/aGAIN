@@ -56,11 +56,13 @@ class ProController extends ChangeNotifier {
     bool? featuresReady,
     TrialReminder? trialReminder,
     void Function(BillingProblem problem)? reportProblem,
+    bool? releaseBuild,
   }) : _billing = billing,
        _cache = cache,
        _now = clock ?? DateTime.now,
        _reminder = trialReminder,
        _report = reportProblem ?? CrashReports.recordNonFatal,
+       _release = releaseBuild ?? kReleaseMode,
        featuresReady = featuresReady ?? ProFeature.anyAvailable,
        _ent = cache.read();
 
@@ -93,6 +95,12 @@ class ProController extends ChangeNotifier {
   /// offers, purchases and restores. Offline (`network`) is left out where
   /// it is everyday: starting, signing in, loading the plans.
   final void Function(BillingProblem problem) _report;
+
+  /// A release build: sales open only with the founders date set (audit
+  /// E6, owner's pick 17 Oct), so one build-time date opens both stores and
+  /// no lifetime is sold outside its dated window. Debug runs (sandbox
+  /// purchases with a key) don't need it.
+  final bool _release;
 
   /// Whether any Pro feature works in this build. Real purchases stay
   /// closed until one does: selling features that don't exist yet would not
@@ -148,9 +156,25 @@ class ProController extends ChangeNotifier {
   bool get simulatesSales => _billing.simulatesSales;
 
   /// Purchases are open: in a test store that simulates sales (for QA),
-  /// and otherwise once a Pro feature ships and a real store sells it. A
-  /// release build without a store key keeps them closed.
-  bool get salesOpen => _billing.simulatesSales || (featuresReady && !_billing.isTestStore);
+  /// and otherwise once a Pro feature ships and a real store sells it,
+  /// and in a release build once `FOUNDERS_OPENS` is set. A release build
+  /// without a store key keeps them closed.
+  bool get salesOpen =>
+      _billing.simulatesSales ||
+      (featuresReady && !_billing.isTestStore && (!_release || Founders.opensAt != null));
+
+  /// What this release build lacks to sell Pro on this phone, by define:
+  /// the platform's store key, `FOUNDERS_OPENS` (or one that doesn't parse).
+  /// Empty in debug and profile builds and in a `PRO_SALES=off` build. The
+  /// build check (`BillingConfig.releaseSetupChecked`) stops a release build
+  /// with neither; this is the rest, said on the Pro screen and recorded at
+  /// [start], so it can't ship unnoticed either.
+  List<String> get missingSetup => !_release || BillingConfig.salesOff
+      ? const []
+      : [
+          if (_billing.isTestStore) BillingConfig.keyNameFor(defaultTargetPlatform),
+          if (Founders.opensAt == null) 'FOUNDERS_OPENS',
+        ];
 
   /// Whether the Pro features that launched free ([EarlyAccess]: advanced
   /// programs, measurements beyond weight and waist, progress photos) can be
@@ -187,6 +211,10 @@ class ProController extends ChangeNotifier {
 
   Future<void> _start() async {
     await upsell.recordLaunch();
+    final missing = missingSetup;
+    if (missing.isNotEmpty) {
+      _report(BillingProblem('setup without ${missing.join(', ')}', BillingErrorCode.notConfigured));
+    }
     // Set right from the cache too: a phone restarted, or offline now.
     unawaited(_reminder?.follow(_ent.store));
     if (!await _ensureBilling()) return;

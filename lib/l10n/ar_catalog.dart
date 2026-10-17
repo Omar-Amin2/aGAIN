@@ -2186,6 +2186,7 @@ const arCatalog = <String, String>{
   'This account has been turned off. Contact support for help.': 'هذا الحساب موقوف. تواصل مع الدعم للمساعدة.',
   'This backup is damaged, so it can\'t be restored. Nothing on this phone was changed. Try another copy of it.': 'هذه النسخة الاحتياطية تالفة، فلا يمكن استعادتها. لم يتغير شيء على هذا الهاتف. جرّب نسخة أخرى منها.',
   'This backup was made by a newer version of {0}. Update the app, then restore it.': 'أُنشئت هذه النسخة الاحتياطية بإصدار أحدث من {0}. حدّث التطبيق، ثم استعدها.',
+  'This build can\'t sell Pro: it was built without {0}.': 'لا يمكن لهذا الإصدار بيع Pro: بُني دون {0}.',
   'This deletes every workout, routine, custom exercise, goal, photo and setting on this phone, Recently deleted included. It can\'t be undone.': 'هذا يحذف كل تمرين وروتين وتمرين مخصص وهدف وصورة وإعداد على هذا الهاتف، بما في ذلك المحذوفة مؤخرًا. لا يمكن التراجع عن هذا.',
   'This demo couldn\'t play.': 'تعذّر تشغيل هذا العرض.',
   'This device has no usable camera. Choose a photo from your library instead.': 'لا توجد كاميرا قابلة للاستخدام على هذا الجهاز. اختر صورة من مكتبتك بدلًا من ذلك.',

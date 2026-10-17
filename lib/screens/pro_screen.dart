@@ -201,6 +201,14 @@ class _ProScreenState extends State<ProScreen> {
                     icon: Icons.science_outlined,
                     text: tr('Test store: purchases here are simulated and nothing is charged.'),
                   ),
+                ] else if (pro.missingSetup.isNotEmpty) ...[
+                  // A release build made without its store setup (Masareefy
+                  // lesson 14): said plainly, for whoever tests the build.
+                  const SizedBox(height: AppSpacing.md),
+                  _Note(
+                    icon: Icons.error_outline_rounded,
+                    text: tr('This build can\'t sell Pro: it was built without {0}.', [pro.missingSetup.join(', ')]),
+                  ),
                 ] else if (!pro.salesOpen) ...[
                   const SizedBox(height: AppSpacing.md),
                   _Note(

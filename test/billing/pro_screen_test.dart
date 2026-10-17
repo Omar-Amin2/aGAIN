@@ -75,6 +75,7 @@ void main() {
     bool? featuresReady,
     AppPalette palette = AppPalettes.competition,
     AccountController? account,
+    bool releaseBuild = false,
   }) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
@@ -85,6 +86,7 @@ void main() {
       upsell: UpsellPolicy(prefs, clock: () => now),
       clock: () => now,
       featuresReady: featuresReady,
+      releaseBuild: releaseBuild,
     );
     addTearDown(pro.dispose);
     await tester.pumpWidget(
@@ -484,6 +486,16 @@ void main() {
     await open(tester, featuresReady: false);
     expect(find.textContaining('Test store'), findsNothing);
     expect(find.textContaining("Pro isn't on sale yet"), findsOneWidget);
+  });
+
+  // Masareefy lesson 14: a release build missing its store setup must not
+  // look like a build that means to sell nothing.
+  testWidgets('a release build without FOUNDERS_OPENS says so and sells nothing', (tester) async {
+    store = _Store(clock: () => now, real: true);
+    await open(tester, releaseBuild: true);
+    expect(find.text("This build can't sell Pro: it was built without FOUNDERS_OPENS."), findsOneWidget);
+    expect(find.textContaining("Pro isn't on sale yet"), findsNothing);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
   });
 
   testWidgets('fits a 320 dp phone at text scale 1.3', (tester) async {

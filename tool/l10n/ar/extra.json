@@ -1152,5 +1152,6 @@
   "Your Pro subscription is still on": "اشتراكك في Pro ما زال مفعّلًا",
   "Deleting your account doesn't stop it: {0} keeps charging you until you cancel it there.": "حذف حسابك لا يوقفه: يواصل {0} الخصم منك حتى تلغيه هناك.",
   "Cancel the subscription first": "ألغِ الاشتراك أولًا",
-  "Continue deleting": "متابعة الحذف"
+  "Continue deleting": "متابعة الحذف",
+  "This build can't sell Pro: it was built without {0}.": "لا يمكن لهذا الإصدار بيع Pro: بُني دون {0}."
 }
