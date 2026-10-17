@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Builds docs/site/{privacy,delete-account,support}.html from docs/legal/*.md (P9, p9d).
+"""Builds docs/site/{privacy,delete-account,support,terms}.html from docs/legal/*.md (P9, p9d).
 
 The Markdown is the source; run this after editing it:
     python3 tool/legal/build_pages.py
 Handles only what those two files use: #/## headings, paragraphs, - and 1.
 lists (with indented continuation lines), **bold**, `code`, _italics_ and
-links to the other page ([text](delete-account.md) -> /delete-account).
+links to the other page ([text](delete-account.md) -> /delete-account), and https links.
 """
 import html
 import pathlib
@@ -16,6 +16,7 @@ PAGES = [
     ('privacy.md', 'privacy.html', 'Privacy policy · aGAIN'),
     ('delete-account.md', 'delete-account.html', 'Delete your account · aGAIN'),
     ('support.md', 'support.html', 'Support · aGAIN'),
+    ('terms.md', 'terms.html', 'Terms of use · aGAIN'),
 ]
 
 TEMPLATE = '''<!doctype html>
@@ -51,6 +52,8 @@ def inline(text):
     text = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', text)
     text = re.sub(r'`(.+?)`', r'<code>\1</code>', text)
     text = re.sub(r'_(.+?)_', r'<em>\1</em>', text)
+    # Outside links first, so a page link later in the line can't swallow one.
+    text = re.sub(r'\[([^\]]+?)\]\((https://[^)\s]+)\)', r'<a href="\2">\1</a>', text)
     return re.sub(r'\[(.+?)\]\((.+?)\.md\)', r'<a href="/\2">\1</a>', text)
 
 

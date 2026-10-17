@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/config/legal_links.dart';
 import 'package:workout_tracker/config/pricing.dart';
 import 'package:workout_tracker/config/pro_features.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
@@ -239,6 +240,22 @@ void main() {
     expect(restore, greaterThan(top(find.widgetWithText(PrimaryButton, 'Subscribe yearly'))));
     expect(restore, lessThan(top(find.text('Try Pro free for 14 days'))));
     expect(restore, lessThan(top(find.text(FreePromise.headline))));
+  });
+
+  // App Store guideline 3.1.2 and Play's subscriptions policy: each plan's
+  // length, price and renewal terms, and the terms and privacy policy a tap
+  // away from the purchase.
+  testWidgets('the plans show length, price and renewal, with the terms and privacy policy', (tester) async {
+    await open(tester);
+    expect(find.text('/ year'), findsOneWidget);
+    expect(find.text('/ month'), findsOneWidget);
+    expect(find.textContaining('It renews automatically until you cancel'), findsOneWidget);
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    expect(top(find.text('Terms of use')), lessThan(top(find.text(FreePromise.headline))));
+    await tapVisible(tester, find.text('Terms of use'));
+    await tapVisible(tester, find.text('Privacy policy'));
+    expect(opened, [LegalLinks.terms, LegalLinks.privacyPolicy]);
+    expect(LegalLinks.terms.toString(), 'https://againgym.web.app/terms');
   });
 
   testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {

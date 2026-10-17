@@ -2095,6 +2095,7 @@ const arCatalog = <String, String>{
   'Targets kept as they were': 'بقيت الأهداف كما كانت',
   'Targets updated: {0}': 'حُدّثت الأهداف: {0}',
   'Tells you when rest between sets is over. Sound: {0}.': 'ينبهك عند انتهاء الراحة بين المجموعات. الصوت: {0}.',
+  'Terms of use': 'شروط الاستخدام',
   'Test store: purchases here are simulated and nothing is charged.': 'متجر تجريبي: المشتريات هنا محاكاة ولا يُخصم شيء.',
   'Thank you. Lifetime includes every Pro feature that runs on your phone, now and later.': 'شكرًا لك. الاشتراك مدى الحياة يشمل كل ميزة Pro تعمل على هاتفك، الآن ولاحقًا.',
   'That Google account is linked to a different account.': 'حساب Google هذا مرتبط بحساب مختلف.',

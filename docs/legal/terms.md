@@ -1,0 +1,102 @@
+# Terms of use: aGAIN
+
+_Draft of 17 October 2026, to be reviewed by a lawyer before Pro goes on sale. Remove this line
+once it has been._
+
+These terms cover the aGAIN app and aGAIN Pro. By using the app you agree to them. If you got
+aGAIN from the App Store, Apple's
+[Licensed Application End User License Agreement](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/)
+is your licence to use it, and these terms add what is particular to aGAIN. If you got it from
+Google Play, the Google Play Terms of Service also apply.
+
+## Free forever
+
+Everything below is free for good, with no limits and no account needed. Pro only adds extras on
+top.
+
+- **Logging:** Unlimited sets, set types, effort, left and right sides, previous values, PRs,
+  pause, notes and machine photos.
+- **Routines and programs:** Unlimited routines and custom exercises, and the beginner and
+  intermediate programs.
+- **Progression:** Every progression rule, deloads, calibration, and the "Why?" behind each.
+- **Body:** Body weight and waist history.
+- **Rest timer:** Per-set rest, rest before the next exercise and the lock-screen countdown.
+- **Charts:** Every chart in Trends with no time limit, PRs, goals and the left/right balance
+  trend.
+- **Tools:** Plate math, the warm-up ramp and one gym's equipment.
+- **Your data:** CSV export, Strong and Hevy import, backup files, Recently deleted, an account,
+  automatic cloud backup of one phone and restore onto a new one, and account deletion.
+- **Look:** Every theme and backdrop in the app today.
+
+And these promises:
+
+- No ads, ever.
+- If Pro ends, nothing you made is deleted, locked or blurred. Blocks carry on as ordinary
+  routines.
+- Lifetime means lifetime: every Pro feature that runs on your phone, now and later.
+- If we ever shut down, a final update unlocks every Pro feature offline for everyone.
+
+## aGAIN Pro
+
+Pro is optional. The app's Pro screen lists what it adds, and marks anything that isn't in the
+app yet. You can buy it as:
+
+- **Pro Monthly** or **Pro Yearly**: a subscription that renews automatically, at the price and
+  for the length shown before you buy, until you cancel it.
+- **Pro for 12 months, paid once** (Google Play, in some countries): one payment for 12 months.
+  It never renews by itself.
+- **Pro Lifetime**: one payment. No subscription, nothing renews.
+
+The price is the one Apple or Google shows you before you confirm, in your currency and with any
+tax. Payment is charged to your Apple ID or Google account when you confirm the purchase.
+
+## Renewing and cancelling
+
+A subscription renews at the end of each period, and your Apple ID or Google account is charged
+for the next period, unless you cancel it first. On the App Store, cancel at least 24 hours
+before the end of the period. You can cancel any time in your App Store account settings or in
+Google Play › Payments & subscriptions, or from the app's Pro screen (Manage subscription).
+Deleting the app or your aGAIN account doesn't cancel a subscription.
+
+When you cancel, Pro stays until the end of the period you paid for. Apple and Google handle
+refunds under their own rules; a refunded purchase ends Pro, and nothing you made is touched.
+
+If we ever raise a subscription's price, Apple or Google tells you first and, where their rules
+or the law require it, asks you to agree before you are charged the new price.
+
+## The free preview
+
+You can try Pro free for 14 days, once per phone and, when you are signed in, once per account.
+It needs no card, there is nothing to cancel, and it can never turn into a charge: it simply
+ends.
+
+## Lifetime
+
+Lifetime means lifetime: every Pro feature that runs on your phone, now and later. A feature
+that costs us money each time you use it (for example, an AI coach that runs on a server) may
+come with an allowance; lifetime includes the same allowance as a subscription, and anything
+beyond it may cost extra. Lifetime belongs to the Apple ID or Google account you bought it with:
+use Restore purchases on any phone signed in to that store account. It lasts as long as aGAIN
+does, and if we ever shut down, the final update below keeps it working.
+
+## If Pro ends
+
+If a subscription or the preview ends, nothing you made is deleted, locked or blurred. You keep
+seeing and exporting everything you recorded, and blocks carry on as ordinary routines.
+
+## If we ever shut down
+
+If we ever shut down, a final update unlocks every Pro feature offline for everyone, so the app
+keeps working on your phone without us.
+
+## Your data and your health
+
+Your workouts are yours. The [privacy policy](privacy.md) says what the app stores and where.
+aGAIN is a training log, not medical advice: check with a doctor before you start a new
+programme, and stop if something hurts.
+
+## Changes and contact
+
+If we change these terms, the app or this page says so before the change applies to you.
+Nothing in them limits rights you have under the law where you live. Questions:
+againapp.support@gmail.com.

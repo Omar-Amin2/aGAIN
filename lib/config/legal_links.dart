@@ -18,4 +18,11 @@ abstract final class LegalLinks {
 
   /// `docs/site/support.html`: the stores' support URL (launch, 12 Oct).
   static final support = Uri.https(host, '/support');
+
+  /// `docs/site/terms.html`: the terms of use, linked by the Pro screen's
+  /// plans (App Store guideline 3.1.2, Play's subscriptions policy) and the
+  /// App Store description. It names Apple's standard EULA as the licence
+  /// for App Store copies and adds the free promise, lifetime and shutdown
+  /// clauses, which that EULA doesn't cover.
+  static final terms = Uri.https(host, '/terms');
 }
