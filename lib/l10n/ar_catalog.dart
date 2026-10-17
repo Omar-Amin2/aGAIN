@@ -1116,7 +1116,7 @@ const arCatalog = <String, String>{
   'Include my weights': 'تضمين أوزاني',
   'Increase {0}': 'زيادة {0}',
   'Insights+': 'Insights+',
-  'Insights+ on your log': 'Insights+ على سجلك',
+  'Insights+ on your log': '⁦Insights+⁩ على سجلك',
   'Instead of {0}': 'بدلًا من {0}',
   'Intermediate': 'متوسط',
   'It changed after you left your edits, after a workout or from another phone. Put your edits over it, or keep them as a copy?': 'تغيّر بعد أن تركت تعديلاتك، بعد تمرين أو من هاتف آخر. هل تضع تعديلاتك فوقه، أم تحتفظ بها كنسخة؟',

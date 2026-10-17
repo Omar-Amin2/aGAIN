@@ -488,6 +488,10 @@ class _ProScreenState extends State<ProScreen> {
   };
 }
 
+/// [text] kept left to right when, in Arabic, it is still a Latin name:
+/// "Insights+" is drawn "+Insights" in a right-to-left line otherwise.
+String _latinName(String text) => RegExp('[\u0600-\u06FF]').hasMatch(text) ? text : ltrIsolate(text);
+
 void _snack(ScaffoldMessengerState messenger, String message) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(message)));
@@ -540,7 +544,7 @@ class _Hero extends StatelessWidget {
             )
           else ...[
             Text(
-              tr('{0} is part of Pro', [tr(f.title)]),
+              tr('{0} is part of Pro', [_latinName(tr(f.title))]),
               textAlign: TextAlign.center,
               style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
             ),
@@ -864,7 +868,7 @@ class _ExampleTrend extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Kicker(text: tr('Insights+'), tag: tr('Example')),
+          _Kicker(text: _latinName(tr('Insights+')), tag: tr('Example')),
           const SizedBox(height: AppSpacing.sm),
           Text(
             tr('Your most-trained lift, worked out for you'),
@@ -944,7 +948,10 @@ class _BenefitRow extends StatelessWidget {
                         spacing: AppSpacing.sm,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(tr(benefit.title), style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                          Text(
+                            _latinName(tr(benefit.title)),
+                            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
+                          ),
                           if (feature != null && !feature.isAvailable)
                             Text(tr('Coming soon'), style: TextStyle(color: p.textSecondary, fontSize: 12)),
                         ],
