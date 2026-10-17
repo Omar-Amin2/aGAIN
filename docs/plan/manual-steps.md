@@ -190,9 +190,12 @@ exactly, and the prices must match `lib/config/pricing.dart`.
   - [ ] each product needs a review screenshot of the Pro screen, and Arabic names if wanted;
   - [ ] the first subscription and first in-app purchase must be submitted **with a new app
     version** (1.0.1), never 1.0.0;
-  - [ ] *Omar*: sandbox testers; a newer Paid Apps agreement is waiting in Business;
+  - [ ] *Omar*: sandbox testers;
+  - [x] *Omar* (17 Oct): accepted the newer Paid Apps agreement;
   - [ ] the In-App Purchase capability on the Runner target in Xcode;
-  - [ ] *Omar*: the Small Business Program.
+  - [x] *Omar*: the Small Business Program. It covers the whole developer account, so
+    Masareefy's enrolment already includes aGAIN; Omar also resubmitted on 17 Oct, which
+    does no harm.
 - [ ] **RevenueCat project** "aGAIN" (`a1a48ed9`), set up 17 Oct (Claude):
   - [x] iOS app "aGAIN (App Store)" (`com.againgym.app`) with the account's existing in-app
     purchase key `W999DQ9DH3` and App Store Connect API key `TRZRHGCQA4` (the same keys

@@ -110,8 +110,9 @@ binary, no RevenueCat key. What is left, and who does it:
 
 - [ ] *Omar*: add Play license testers. Service account, real-time notifications (test
   received 17 Oct) and the 15% tier are done.
-- [ ] *Omar*: sandbox testers, the newer Paid Apps agreement in Business, and the Small
-  Business Program. (App Store grace period on, 3 days, 17 Oct.)
+- [ ] *Omar*: App Store sandbox testers. The newer Paid Apps agreement is accepted, the
+  Small Business Program covers the account (from Masareefy, resubmitted 17 Oct) and the
+  grace period is on (3 days), all 17 Oct.
 - [x] *Omar* (17 Oct): the "Free for now, then Pro" gates (decisions.md, 13 Oct) go live in
   1.0.1 as planned: advanced programs, extra measurements and new progress photos become Pro
   once sales open. What a lifter already has stays (a started program keeps running, logged
