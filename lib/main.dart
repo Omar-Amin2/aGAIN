@@ -225,8 +225,9 @@ Future<void> main() async {
     body.load(),
   ]);
   // Workouts that didn't reach Health yet go now, and on each return to the
-  // app (access allowed again in the Health app): F274.
-  health.retryOnResume(() => history.sessions);
+  // app (access allowed again in the Health app): F274. One History couldn't
+  // read back at its finish is read from the database.
+  health.retryOnResume(() => history.sessions, read: sessionRepo.getSession);
   // A rest left by an earlier run: its alert stays only while its workout
   // is still open (reopening it restores the rest).
   await restColdStart(

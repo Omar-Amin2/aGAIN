@@ -299,8 +299,8 @@ void main() {
       expect(await health.send(workout), isFalse);
       expect(health.unsent.value, {'w1': true}, reason: 'access is off: the summary says so');
       expect(prefs.getStringList(HealthExport.pendingKey), hasLength(1));
-      await health.retry(const []);
-      expect(prefs.getStringList(HealthExport.pendingKey), isNull, reason: 'gone from History, or in Recently deleted');
+      await health.retry(const [], read: (_) async => null);
+      expect(prefs.getStringList(HealthExport.pendingKey), isNull, reason: 'deleted for good');
       expect(await health.send(workout), isFalse);
       exporter.grants = true;
       // Moved to the day before in History meanwhile: it goes as moved.
@@ -324,6 +324,21 @@ void main() {
       await health.setEnabled(true);
       await health.retry([WorkoutSession(id: 'w1', date: workout.start, durationSeconds: 3600, finishedAt: workout.end)]);
       expect(exporter.saved, isEmpty);
+    });
+
+    test("a workout History hasn't read back yet waits for it, and goes once it is read by id (F274)", () async {
+      await health.setEnabled(true);
+      await health.later(workout);
+      await health.retry(const []);
+      expect(prefs.getStringList(HealthExport.pendingKey), hasLength(1), reason: 'not known to be deleted');
+      expect(exporter.saved, isEmpty);
+      await health.retry(const [], read: (_) async => throw StateError('locked'));
+      expect(prefs.getStringList(HealthExport.pendingKey), hasLength(1), reason: "a read that fails isn't a delete");
+
+      final stored = WorkoutSession(id: 'w1', date: workout.start, durationSeconds: 3600, finishedAt: workout.end);
+      await health.retry(const [], read: (id) async => id == 'w1' ? stored : null);
+      expect(exporter.saved.map((w) => (w.id, w.title)), [('w1', 'Leg Day')]);
+      expect(prefs.getStringList(HealthExport.pendingKey), isNull);
     });
 
     test('the sent list keeps the newest ids only', () async {

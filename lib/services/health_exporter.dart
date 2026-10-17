@@ -337,10 +337,14 @@ class HealthExport {
 
   /// Sends the workouts waiting, oldest first, each as History has it now
   /// ([finished]: its finished workouts), so a date or length changed
-  /// meanwhile goes as changed. One that is gone or in Recently deleted is
-  /// dropped, and noted as withdrawn: a restore sends it. The first that
-  /// fails stops the rest until next time.
-  Future<void> retry(Iterable<WorkoutSession> finished) async {
+  /// meanwhile goes as changed. One History hasn't got may be one it
+  /// couldn't read back yet ([later]), so it is read by id ([read]: the
+  /// database's row) and only one known to be deleted is dropped: in
+  /// Recently deleted it is noted as withdrawn, for a restore to send; gone
+  /// for good, it is forgotten. Without [read], or when the read fails, it
+  /// waits for the next try. The first that fails stops the rest until next
+  /// time.
+  Future<void> retry(Iterable<WorkoutSession> finished, {Future<WorkoutSession?> Function(String id)? read}) async {
     if (!enabled || _retrying) return;
     final pending = _pending;
     if (pending.isEmpty) return;
@@ -348,12 +352,25 @@ class HealthExport {
     try {
       final byId = {for (final s in finished) s.id: s};
       for (final w in pending) {
-        final s = byId[w.id];
-        if (s == null || _sent.contains(w.id)) {
-          if (s == null && !_sent.contains(w.id)) await _withdrawn(w.id);
+        if (_sent.contains(w.id)) {
           await _setPending(_pending..removeWhere((p) => p.id == w.id));
           continue;
         }
+        var s = byId[w.id];
+        if (s == null && read != null) {
+          try {
+            s = await read(w.id);
+          } catch (e) {
+            debugPrint('Health retry of ${w.id}: $e');
+            continue;
+          }
+          if (s == null || s.isDeleted) {
+            if (s != null) await _withdrawn(w.id);
+            await _setPending(_pending..removeWhere((p) => p.id == w.id));
+            continue;
+          }
+        }
+        if (s == null || !s.isFinished) continue;
         if (!await _save(HealthWorkout.of(s, title: w.title, sets: w.sets, volumeKg: w.volumeKg))) break;
       }
     } finally {
@@ -363,10 +380,12 @@ class HealthExport {
 
   /// [retry] now and each time the app comes back to the front: once the
   /// lifter allows access again in the Health app, what waited follows
-  /// without another workout. [finished] gives History's finished workouts.
-  void retryOnResume(Iterable<WorkoutSession> Function() finished) {
-    _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(retry(finished())));
-    unawaited(retry(finished()));
+  /// without another workout. [finished] gives History's finished workouts,
+  /// [read] one workout from the database by id.
+  void retryOnResume(Iterable<WorkoutSession> Function() finished,
+      {Future<WorkoutSession?> Function(String id)? read}) {
+    _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(retry(finished(), read: read)));
+    unawaited(retry(finished(), read: read));
   }
 
   /// Of [finished] (History's, newest first), the workouts that never went:

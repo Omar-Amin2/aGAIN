@@ -57,7 +57,10 @@ void main() {
       exporter.grants = true;
       expect(await health.remove('w1'), isFalse, reason: 'no copy in Health to take out');
       // The next retry finds it in Recently deleted: it isn't sent, and isn't lost.
-      await health.retry(const []);
+      final deleted = WorkoutSession(
+          id: 'w1', date: workout.start, durationSeconds: 3600, finishedAt: workout.end, deletedAt: workout.end);
+      await health.retry(const [], read: (_) async => deleted);
+      expect(prefs.getStringList(HealthExport.pendingKey), isNull);
       expect(exporter.saved, isEmpty);
       expect(await health.restore(workout), isTrue);
       expect(exporter.saved.map((w) => w.id), ['w1']);
