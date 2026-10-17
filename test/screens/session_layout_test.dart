@@ -35,12 +35,12 @@ void main() {
 
   /// The set table's rows wholly on screen above the bottom glass, logged
   /// or not (each row's SET cell; a Beginner's isn't a button, and a
-  /// record's reads as one).
+  /// record's medal opens its records, F261).
   int rowsInView(WidgetTester tester) {
     final dockTop = tester.getTopLeft(find.byType(DockSurface)).dy;
     var n = 0;
     for (final cell in find
-        .bySemanticsLabel(RegExp(r'^Set \d+, (normal|personal record)(\. Change set type)?$'))
+        .bySemanticsLabel(RegExp(r'^Set \d+, (normal|personal record)(\. Change set type|\. Show records)?$'))
         .evaluate()) {
       final box = cell.renderObject! as RenderBox;
       final rect = box.localToGlobal(Offset.zero) & box.size;
