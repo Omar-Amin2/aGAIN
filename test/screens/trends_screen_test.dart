@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/stats_service.dart';
+import 'package:workout_tracker/state/up_next_pick.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/charts.dart';
@@ -292,12 +295,43 @@ void main() {
   testWidgets('with no workouts every tab says what fills it', (tester) async {
     await _openTrends(tester, fill: false);
     expect(find.text('Trends need a workout'), findsOneWidget);
+    // No routine to start: freeform, with its bolt rather than a +.
+    final freeform = find.widgetWithText(ElevatedButton, 'Start freeform workout');
+    expect(freeform, findsOneWidget);
+    expect(find.descendant(of: freeform, matching: find.byIcon(Icons.bolt_rounded)), findsOneWidget);
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
     expect(find.text('No lifts to chart yet'), findsOneWidget);
     await tester.tap(find.widgetWithText(Tab, 'Goals'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Set a 1RM target or a weekly workout count'), findsOneWidget);
+  });
+
+  testWidgets('with routines and no workouts, the empty states start Up next, not a blank workout',
+      (tester) async {
+    final app = await _openTrends(tester, fill: false);
+    // A routine with nothing in it can't start: still freeform.
+    await app.routines.save(Routine(id: 'empty', name: 'Empty', createdAt: DateTime(2026)), []);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ElevatedButton, 'Start freeform workout'), findsOneWidget);
+
+    await savePushPullLegs(app);
+    await tester.pumpAndSettle();
+    final push = find.widgetWithText(ElevatedButton, 'Start Push');
+    expect(push, findsOneWidget, reason: 'the first routine, as Home offers it');
+    expect(find.descendant(of: push, matching: find.byIcon(Icons.play_arrow_rounded)), findsOneWidget);
+
+    // Home's Change pick is the one Trends names.
+    await app.settings.upNextPick.save(const UpNextPick(routineId: 'legs'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ElevatedButton, 'Start Legs'), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(find.text('No lifts to chart yet'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Start Legs'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
+        'legs');
   });
 
   for (final mode in ['dark', 'light']) {

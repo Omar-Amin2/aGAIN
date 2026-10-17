@@ -22,8 +22,10 @@ import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/pro_controller.dart';
+import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
+import '../state/up_next_pick.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -375,13 +377,55 @@ class _Parts {
 
   String _vol(double kg) => formatCompact(unit.fromKg(kg));
 
-  Widget emptyOverview(BuildContext context) => EmptyState(
+  /// The empty states' one button (decisions.md, "one rule"): the workout
+  /// Home's Up next offers ([offeredNext], its Change pick included), so a
+  /// lifter with a plan starts its day, not a blank freeform workout. With
+  /// no routine to start (none, or none with exercises), freeform, under
+  /// its one name. The pick is only read here; Home clears a stale one.
+  ({String label, IconData icon, VoidCallback onPressed}) _firstWorkout(BuildContext context) {
+    final routines = context.watch<RoutineStore>();
+    final withExercises = {
+      for (final r in routines.routines)
+        if (routines.itemsFor(r.id).isNotEmpty) r.id,
+    };
+    final next = offeredNext(routines, data.history, withExercises,
+        pick: context.read<SettingsController>().upNextPick.read());
+    if (next != null && !next.needsExercises) {
+      return (
+        // The name as the plan stored it, already in the lifter's language.
+        label: tr('Start {0}', [next.routine.name]),
+        icon: Icons.play_arrow_rounded,
+        onPressed: () => startWorkout(context, routine: next.routine),
+      );
+    }
+    return (label: tr(kStartFreeformLabel), icon: Icons.bolt_rounded, onPressed: () => startWorkout(context));
+  }
+
+  /// An [EmptyState] with [_firstWorkout]'s button, built again when Home's
+  /// Change pick moves: Home is built beside this tab, so a pick there
+  /// wouldn't rebuild it otherwise.
+  Widget _empty(BuildContext context, {required IconData icon, required String title, required String message}) =>
+      ListenableBuilder(
+        listenable: context.read<SettingsController>().upNextPick,
+        builder: (context, _) {
+          final start = _firstWorkout(context);
+          return EmptyState(
+            icon: icon,
+            title: title,
+            message: message,
+            actionLabel: start.label,
+            actionIcon: start.icon,
+            onAction: start.onPressed,
+          );
+        },
+      );
+
+  Widget emptyOverview(BuildContext context) => _empty(
+        context,
         icon: Icons.insights_rounded,
         title: tr('Trends need a workout'),
         message:
             tr('Finish your first workout to see weight lifted, personal records and estimated 1RM here.'),
-        actionLabel: tr(kStartFreeformLabel),
-        onAction: () => startWorkout(context),
       );
 
   Widget get statTiles => Row(
@@ -632,14 +676,13 @@ class _Parts {
         body: (_) => const _BodySummary(),
       );
 
-  Widget emptyLifts(BuildContext context) => EmptyState(
+  Widget emptyLifts(BuildContext context) => _empty(
+        context,
         icon: Icons.show_chart_rounded,
         title: strengthCharts ? tr('No lifts to chart yet') : tr('No best sets yet'),
         message: strengthCharts
             ? tr('Log a set and its estimated one-rep max shows here, workout by workout, with your personal records.')
             : tr('Log a set and your best one of each exercise shows here.'),
-        actionLabel: tr(kStartFreeformLabel),
-        onAction: () => startWorkout(context),
       );
 
   /// Lifts with sets, none of them with a weight (pull-ups, planks): no

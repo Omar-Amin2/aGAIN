@@ -101,6 +101,7 @@ class EmptyState extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.actionIcon,
     this.plateColor,
   });
 
@@ -112,6 +113,11 @@ class EmptyState extends StatelessWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// The button's icon, for what it does (ux.md's actionIcon): ▶ to start
+  /// a workout, the routines icon to go to them. A + ([AppIcons.add]) by
+  /// default, for one that adds.
+  final IconData? actionIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +136,7 @@ class EmptyState extends StatelessWidget {
           if (actionLabel != null) ...[
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(
-                label: actionLabel!, icon: Icons.add, onPressed: onAction),
+                label: actionLabel!, icon: actionIcon ?? AppIcons.add, onPressed: onAction),
           ],
         ],
       ),
