@@ -5,6 +5,7 @@ import '../config/pro_features.dart';
 import '../data/starter_programs.dart';
 import '../l10n/l10n.dart';
 import '../models/program.dart';
+import '../models/routine.dart';
 import '../screens/pro_screen.dart';
 import '../services/training_max_raise.dart';
 import '../state/history_store.dart';
@@ -59,8 +60,21 @@ Future<void> openTrainingMaxRaise(BuildContext context, Program program) async {
 /// with this cycle's maxes to raise by hand. The raise worked out for them
 /// stays Pro's (decisions.md, "Free 5/3/1 is unchanged").
 Future<void> reviewTrainingMaxes(BuildContext context, Program program) async {
+  if (context.read<ProController>().isPro) return openTrainingMaxRaise(context, program);
+  return _maxesByHand(context, program, nextCycle: true);
+}
+
+/// A free lifter's training maxes for [program], from its ⋯ in Routines
+/// (F253): the same sheet, the current maxes in it, so all of them change
+/// in one go rather than day by day in the builder. Setting a max by hand
+/// is free; the raise worked out from the "+" sets is Pro's (decisions.md
+/// p8d). A max changed starts the next cycle, as one changed in the
+/// builder does.
+Future<void> editTrainingMaxes(BuildContext context, Program program) =>
+    _maxesByHand(context, program, nextCycle: false);
+
+Future<void> _maxesByHand(BuildContext context, Program program, {required bool nextCycle}) async {
   final template = StarterPrograms.byId(program.templateId);
-  if (context.read<ProController>().isPro || template == null) return openTrainingMaxRaise(context, program);
   final store = context.read<RoutineStore>();
   final training = context.read<TrainingProfile>();
   final unit = context.read<SettingsController>().unit;
@@ -76,8 +90,13 @@ Future<void> reviewTrainingMaxes(BuildContext context, Program program) async {
   if (current.isEmpty) return;
   final given = await showGlassSheet<Map<String, double>>(
     context,
-    builder: (_) =>
-        TrainingMaxSheet(template: template, unit: unit, suggested: current, lifts: [...current.keys], nextCycle: true),
+    builder: (_) => TrainingMaxSheet(
+        template: template,
+        unit: unit,
+        suggested: current,
+        lifts: [...current.keys],
+        nextCycle: nextCycle,
+        edit: !nextCycle),
   );
   if (given == null || !context.mounted) return;
   try {
@@ -86,24 +105,31 @@ Future<void> reviewTrainingMaxes(BuildContext context, Program program) async {
     for (final MapEntry(key: routine, value: items) in changes.entries) {
       await store.save(routine, items);
     }
-    await training.markTrainingMaxRaised(program.id);
+    // Saved unchanged from the ⋯, the cycle goes on; the next cycle's
+    // sheet starts one either way, as Keep these maxes does.
+    if (nextCycle || changes.isNotEmpty) await training.markTrainingMaxRaised(program.id);
   } catch (e) {
     debugPrint('Training maxes not saved: $e');
     if (context.mounted) showSnack(context, tr('Couldn\'t save the training maxes. Try again.'));
   }
 }
 
-/// On a workout's summary, when it was a deload day of the running program
-/// and the cycle is done (every deload day done since the last raise): the
+/// On a workout's summary, when it was the deload day of the running
+/// program that ended a cycle (every deload day done since the last raise,
+/// or since the cycle before ended): the
 /// step that makes 5/3/1 progress, where the lifter is when the app knows,
 /// on their way back to Home and the next W1 (F253). A line in the Targets
 /// line's style, not a card, so it takes no NudgeQueue turn. Review opens
 /// [reviewTrainingMaxes]; Keep these maxes starts the next cycle on them.
 class CycleDoneLine extends StatelessWidget {
-  const CycleDoneLine({super.key, required this.routineId});
+  const CycleDoneLine({super.key, required this.routineId, required this.sessionId});
 
   /// The finished workout's routine.
   final String? routineId;
+
+  /// The finished workout: the line is on the one that ended the cycle
+  /// ([TrainingMaxRaise.lastCycleEnd]), not on each deload day after it.
+  final String sessionId;
 
   @override
   Widget build(BuildContext context) {
@@ -116,13 +142,13 @@ class CycleDoneLine extends StatelessWidget {
     }
     final history = context.watch<HistoryStore>();
     final training = context.watch<TrainingProfile>();
-    final done = TrainingMaxRaise.cycleDone(
+    final end = TrainingMaxRaise.lastCycleEnd(
       routines: days,
       itemsFor: store.itemsFor,
       sessions: history.sessions,
       since: training.trainingMaxRaisedAt(program.id) ?? program.startedAt,
     );
-    if (!done) return const SizedBox.shrink();
+    if (end?.id != sessionId) return const SizedBox.shrink();
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     return Padding(
@@ -344,6 +370,63 @@ class CycleDoneCard extends StatelessWidget {
               onPressed: () => openTrainingMaxRaise(context, program),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// On Home's Up next, under its "5/3/1 · workout 1 of 16", while [routine]
+/// is a first-week day of the running program, a cycle of it has ended
+/// ([TrainingMaxRaise.lastCycleEnd]) and no training max has changed since
+/// (a raise, Keep these maxes, either sheet or a max changed in the
+/// builder starts the next cycle): "Cycle done: raise your training maxes",
+/// which opens [reviewTrainingMaxes]. The lifter who goes Summary › Home ›
+/// Start never sees Routines (F253). A line, not a card, so it takes no
+/// NudgeQueue turn.
+class CycleDoneHint extends StatelessWidget {
+  const CycleDoneHint({super.key, required this.routine});
+
+  /// Up next's routine.
+  final Routine routine;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<RoutineStore>();
+    final program = store.activeProgram;
+    if (program == null || routine.programId != program.id) return const SizedBox.shrink();
+    final days = store.routinesIn(program.id);
+    final deload = TrainingMaxRaise.deloadDays(days, store.itemsFor);
+    // The first week: as many days as the deload week has (5/3/1's four W1
+    // days), so a program without training maxes has none.
+    final day = days.indexWhere((r) => r.id == routine.id);
+    if (day < 0 || day >= deload.length || deload.any((r) => r.id == routine.id)) return const SizedBox.shrink();
+    final history = context.watch<HistoryStore>();
+    final training = context.watch<TrainingProfile>();
+    final end = TrainingMaxRaise.lastCycleEnd(
+      routines: days,
+      itemsFor: store.itemsFor,
+      sessions: history.sessions,
+      since: training.trainingMaxRaisedAt(program.id) ?? program.startedAt,
+    );
+    if (end == null) return const SizedBox.shrink();
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: InkWell(
+        onTap: () => reviewTrainingMaxes(context, program),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(children: [
+            Icon(Icons.trending_up_rounded, size: 18, color: p.accent),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(tr('Cycle done: raise your training maxes'),
+                  style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w700)),
+            ),
+            Icon(Icons.chevron_right_rounded, size: 18, color: p.accentText),
+          ]),
         ),
       ),
     );

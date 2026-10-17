@@ -543,9 +543,12 @@ class TrainingMaxSheet extends StatefulWidget {
     this.suggested = const {},
     this.lifts,
     this.nextCycle = false,
+    this.edit = false,
   });
 
-  final ProgramTemplate template;
+  /// The program's template; null for a lifter's own program, asked only
+  /// with [lifts] and [nextCycle] or [edit].
+  final ProgramTemplate? template;
   final WeightUnit unit;
 
   /// Kilograms by exercise id.
@@ -558,6 +561,11 @@ class TrainingMaxSheet extends StatefulWidget {
   /// lifter's "Cycle done" on the summary (F253), by hand where Pro's raise
   /// proposes them.
   final bool nextCycle;
+
+  /// The program's maxes as they are ([suggested]), changed by hand from
+  /// its ⋯ in Routines, all in one sheet (F253): free, as a max set in the
+  /// builder is; the raise worked out from the "+" sets stays Pro's.
+  final bool edit;
 
   /// 90% of [oneRepMaxKg], rounded down to [unit]'s step: Wendler's
   /// training max.
@@ -593,7 +601,7 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final library = context.read<LibraryStore>();
-    final lifts = widget.lifts ?? widget.template.trainingMaxLifts;
+    final lifts = widget.lifts ?? widget.template!.trainingMaxLifts;
     final ready = lifts.every((id) => (_maxes[id] ?? 0) > 0);
     final unit = widget.unit;
     return SingleChildScrollView(
@@ -607,7 +615,10 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
             widget.nextCycle
                 ? tr('Raise your training maxes for the next one: about {0} on upper-body lifts, {1} on lower.',
                     [for (final lower in [false, true]) unit.format(TrainingMaxRaise.stepKg(lower, unit))])
-                : tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start light; you can change them in each routine.', [tr(widget.template.name)]),
+                : widget.edit
+                    ? tr('Every day of the program takes its weights from these. After each deload, raise them: about {0} on upper-body lifts, {1} on lower.',
+                        [for (final lower in [false, true]) unit.format(TrainingMaxRaise.stepKg(lower, unit))])
+                    : tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start light; you can change them in each routine.', [tr(widget.template!.name)]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -619,7 +630,10 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
                 minTileHeight: 56,
                 title: Text(library.find(id)?.displayName ?? id,
                     style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
-                subtitle: !widget.nextCycle && widget.suggested.containsKey(id) && _maxes[id] == widget.suggested[id]
+                subtitle: !widget.nextCycle &&
+                        !widget.edit &&
+                        widget.suggested.containsKey(id) &&
+                        _maxes[id] == widget.suggested[id]
                     ? Text(tr('From your history'), style: TextStyle(color: p.textSecondary))
                     : null,
                 trailing: Text(
@@ -635,7 +649,9 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
                 ? tr('Set every training max')
                 : widget.nextCycle
                     ? tr('Start the next cycle')
-                    : tr('Start {0}', [tr(widget.template.name)]),
+                    : widget.edit
+                        ? tr('Save')
+                        : tr('Start {0}', [tr(widget.template!.name)]),
             onPressed: ready ? () => Navigator.pop(context, Map<String, double>.of(_maxes)) : null,
           ),
         ],

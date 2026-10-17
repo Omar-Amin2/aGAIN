@@ -645,7 +645,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                                 onRetry: () => _applyTargets(_pending),
                               ),
                       ),
-                    CycleDoneLine(routineId: summary.session.routineId),
+                    CycleDoneLine(routineId: summary.session.routineId, sessionId: summary.session.id),
                     if (_askOwnRoutines) ...[
                       const SizedBox(height: AppSpacing.xl),
                       OwnRoutineSuggestionsCard(

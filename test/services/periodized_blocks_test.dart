@@ -173,6 +173,30 @@ void main() {
           reason: 'raised since');
     });
 
+    test('cycles end one after another, for a lifter who never raises too (F253)', () {
+      final since = DateTime(2026, 9, 1);
+      WorkoutSession? end() => TrainingMaxRaise.lastCycleEnd(
+          routines: days, itemsFor: store.itemsFor, sessions: sessions, since: since);
+      const lifts = ['Squat', 'Bench', 'Deadlift', 'Press'];
+      for (final (i, name) in lifts.indexed) {
+        log(day('5/3/1 Deload $name'), DateTime(2026, 9, 25 + i));
+      }
+      expect(end()?.id, sessions.last.id, reason: "the first cycle's last deload day");
+      final first = sessions.last.id;
+      log(day('5/3/1 W1 Squat'), DateTime(2026, 10, 2));
+      log(day('5/3/1 Deload Squat'), DateTime(2026, 10, 23));
+      expect(end()?.id, first, reason: "the next cycle's first deload day ends nothing");
+      for (final (i, name) in lifts.skip(1).indexed) {
+        log(day('5/3/1 Deload $name'), DateTime(2026, 10, 24 + i));
+      }
+      expect(end()?.id, sessions.last.id, reason: 'its last one does');
+      expect(
+          TrainingMaxRaise.lastCycleEnd(
+              routines: days, itemsFor: store.itemsFor, sessions: sessions, since: DateTime(2026, 10, 27)),
+          isNull,
+          reason: 'raised since');
+    });
+
     test('applying writes the new max to every day of the lift, nothing else', () async {
       final changes = TrainingMaxRaise.apply(
           routines: days, itemsFor: store.itemsFor, lifts: {'seed-back-squat': 125, 'seed-bench-press': 80});

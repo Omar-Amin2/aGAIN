@@ -1114,5 +1114,8 @@
   "Set next target": "حدّد الهدف التالي",
   "Weekly goal met: {0} of {1}": "تحقق الهدف الأسبوعي: {0} من {1}",
   "Goal met for the week of {0}": "تحقق الهدف لأسبوع {0}",
-  "{0}, at least {1}, as many as possible": "{0}، {1} على الأقل، أقصى تكرارات ممكنة"
+  "{0}, at least {1}, as many as possible": "{0}، {1} على الأقل، أقصى تكرارات ممكنة",
+  "Training maxes": "الحدود التدريبية",
+  "Every day of the program takes its weights from these. After each deload, raise them: about {0} on upper-body lifts, {1} on lower.": "كل أيام البرنامج تأخذ أوزانها من هذه. بعد كل أسبوع تخفيف ارفعها: نحو {0} في تمارين الجزء العلوي، و{1} في السفلي.",
+  "Cycle done: raise your training maxes": "انتهت الدورة: ارفع حدودك التدريبية"
 }

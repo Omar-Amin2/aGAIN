@@ -39,10 +39,10 @@ Future<Finder> _wave(WidgetTester tester) async {
   return tile;
 }
 
-Future<List<Routine>> _install531(AppHarness app) async {
+Future<List<Routine>> _install531(AppHarness app, {int daysAgo = 30}) async {
   final installed = await ProgramInstaller(routines: app.routines, findExercise: app.library.find, prefetch: (_) async {})
       .install(StarterPrograms.fiveThreeOne, WeightUnit.kg,
-          now: DateTime.now().subtract(const Duration(days: 30)),
+          now: DateTime.now().subtract(Duration(days: daysAgo)),
           trainingMaxes: {
         'seed-back-squat': 120,
         'seed-bench-press': 80,
@@ -243,6 +243,141 @@ void main() {
       expect(app.training.trainingMaxRaisedAt(squat.programId!), isNotNull);
       await openSummary(tester, last);
       expect(find.text('Cycle done'), findsNothing);
+    });
+  });
+
+  // F253: Home's Up next says so while the next day is W1, until a
+  // training max changes: the lifter who goes Summary › Home › Start never
+  // sees Routines.
+  group("Home's Up next after a cycle", () {
+    final hint = find.text('Cycle done: raise your training maxes');
+
+    testWidgets('free: W1 says Cycle done; the hint is the sheet, and a raise ends it', (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary);
+      final days = await _install531(app);
+      await tester.pumpAndSettle();
+      expect(find.text('5/3/1 W1 Squat'), findsOneWidget);
+      expect(hint, findsNothing, reason: 'no cycle yet');
+      for (final (i, r) in days.where((r) => r.name.contains('Deload')).indexed) {
+        await _logDay(app, r, daysAgo: 4 - i);
+      }
+      await app.history.load();
+      await tester.pumpAndSettle();
+      expect(find.text('5/3/1 W1 Squat'), findsOneWidget);
+      expect(hint, findsOneWidget);
+      await tester.tap(hint);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProScreen), findsNothing);
+      expect(find.text('Next cycle'), findsOneWidget);
+      await tester.tap(find.text('120 kg'));
+      await tester.pumpAndSettle();
+      await enterNumber(tester, '125');
+      await tester.tap(find.text('Start the next cycle'));
+      await tester.pumpAndSettle();
+      expect(app.routines.itemsFor(days.first.id).first.trainingMaxKg, 125);
+      expect(hint, findsNothing, reason: 'raised: the next cycle has begun');
+    });
+
+    testWidgets('a lifter who never raises hears it once a cycle: its last deload day and the W1 after',
+        (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary);
+      final days = await _install531(app, daysAgo: 40);
+      var ago = 39;
+      Future<void> log(Iterable<Routine> routines) async {
+        for (final r in routines) {
+          await _logDay(app, r, daysAgo: ago--);
+        }
+        await app.history.load();
+        await tester.pumpAndSettle();
+      }
+
+      await log(days);
+      expect(hint, findsOneWidget, reason: 'W1 after the first cycle');
+      await log(days.take(4));
+      expect(find.text('5/3/1 W2 Squat'), findsOneWidget);
+      expect(hint, findsNothing, reason: 'past W1');
+      await log(days.skip(4).take(9));
+      final firstDeload = app.history.sessions.first;
+      expect(firstDeload.routineId, days[12].id);
+      await log(days.skip(13));
+      expect(hint, findsOneWidget, reason: 'the second cycle is done, its maxes as they were');
+
+      Future<bool> saysCycleDone(String sessionId) async {
+        _nav(tester).pushNamed(AppRoutes.workoutSummary, arguments: WorkoutSummaryScreen.arguments(sessionId)).ignore();
+        await tester.pumpAndSettle();
+        final shown = find.byType(CycleDoneLine).evaluate().isNotEmpty && find.text('Cycle done').evaluate().isNotEmpty;
+        _nav(tester).pop();
+        await tester.pumpAndSettle();
+        return shown;
+      }
+
+      expect(await saysCycleDone(firstDeload.id), isFalse, reason: "the cycle's first deload day ends nothing");
+      expect(await saysCycleDone(app.history.sessions.first.id), isTrue, reason: 'its last one does');
+    });
+  });
+
+  group("the program's ⋯ Training maxes", () {
+    double tm(AppHarness app, List<Routine> days, String name) =>
+        app.routines.itemsFor(days.singleWhere((r) => r.name == name).id).first.trainingMaxKg!;
+
+    Future<void> openSheet(WidgetTester tester) async {
+      await _openRoutines(tester);
+      await tester.tap(find.byTooltip('5/3/1 options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Training maxes'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('free: all four in one sheet, by hand, written to every day of each lift', (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary);
+      final days = await _install531(app);
+      await openSheet(tester);
+      expect(find.text('Your training maxes'), findsOneWidget);
+      expect(find.textContaining('about 2.5 kg on upper-body lifts, 5 kg on lower'), findsOneWidget);
+      for (final kg in ['120 kg', '80 kg', '150 kg', '50 kg']) {
+        expect(find.text(kg), findsOneWidget);
+      }
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(app.training.trainingMaxRaisedAt(days.first.programId!), isNull,
+          reason: 'saved as they were: the cycle goes on');
+
+      await openSheet(tester);
+      await tester.tap(find.text('120 kg'));
+      await tester.pumpAndSettle();
+      await enterNumber(tester, '125');
+      await tester.tap(find.text('80 kg'));
+      await tester.pumpAndSettle();
+      await enterNumber(tester, '85');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProScreen), findsNothing);
+      expect([tm(app, days, '5/3/1 W1 Squat'), tm(app, days, '5/3/1 Deload Squat')], [125, 125]);
+      expect([tm(app, days, '5/3/1 W2 Bench'), tm(app, days, '5/3/1 W3 Bench')], [85, 85]);
+      expect([tm(app, days, '5/3/1 W1 Deadlift'), tm(app, days, '5/3/1 W2 Press')], [150, 50]);
+      expect(app.training.trainingMaxRaisedAt(days.first.programId!), isNotNull,
+          reason: 'a max changed by hand starts the next cycle, as in the builder');
+    });
+
+    testWidgets("in the lifter's unit", (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary);
+      await app.settings.setUnit(WeightUnit.lb);
+      await _install531(app);
+      await openSheet(tester);
+      expect(find.textContaining('about 5 lb on upper-body lifts, 10 lb on lower'), findsOneWidget);
+      expect(find.text(WeightUnit.lb.format(120)), findsOneWidget);
+    });
+
+    testWidgets('Pro has its raise instead', (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary, proOnSale: true);
+      app.billing.grantLifetime();
+      await app.pro.refresh();
+      await _install531(app);
+      await _openRoutines(tester);
+      await tester.tap(find.byTooltip('5/3/1 options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Raise training maxes'), findsOneWidget);
+      expect(find.text('Training maxes'), findsNothing);
     });
   });
 
