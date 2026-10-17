@@ -2083,6 +2083,7 @@ const arCatalog = <String, String>{
   'Switch to {0}': 'التحويل إلى {0}',
   'Switch to {0}?': 'التحويل إلى {0}؟',
   'Switched to {0}': 'تم التحويل إلى {0}',
+  'Switching to {0} is Pro. Its equipment stays as you set it.': 'التبديل إلى {0} من Pro. وتبقى معداته كما ضبطتها.',
   'System': 'النظام',
   'TIME': 'الوقت',
   'TM {0}': 'الحد التدريبي {0}',

@@ -992,11 +992,57 @@ class TrainingSettingsEntry extends StatelessWidget {
 /// Settings › Training › Gyms (Pro's gym profiles): one chip per gym, the
 /// one in use selected. Another gym's chip switches to it in one tap
 /// (roadmap §5.1); "Manage gyms" (and the selected chip) renames or
-/// forgets any of them; "Add a gym" keeps one more. Without Pro, all but
-/// the one in use open Pro. Today's equipment and steps belong to the gym
-/// in use, and the Equipment caption says whose they are.
+/// forgets any of them; "Add a gym" keeps one more. Without Pro, the gym in
+/// use keeps working and another gym's chip shows its equipment to read
+/// ([_view]); switching is Pro's. Today's equipment and steps belong to the
+/// gym in use, and the Equipment caption says whose they are.
 class _GymsRow extends StatelessWidget {
   const _GymsRow();
+
+  /// [gym]'s equipment and steps, read-only: after Pro ends gym profiles
+  /// stay readable (money.md §1.2; nothing the lifter made is locked), and
+  /// switching to one opens Pro from here, at the lifter's own tap.
+  Future<void> _view(BuildContext context, GymProfile gym) => showGlassSheet<void>(
+        context,
+        builder: (sheet) {
+          final p = sheet.palette;
+          final unit = sheet.read<SettingsController>().unit;
+          Widget row(String label, String value) => Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Row(children: [
+                  Expanded(child: Text(label, style: TextStyle(color: p.textSecondary))),
+                  Text(value, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+                ]),
+              );
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(gym.name, style: Theme.of(sheet).textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.md),
+              row(tr('Equipment'), gym.equipment.label),
+              if (unit == WeightUnit.kg) ...[
+                row(tr('Dumbbells'), '${formatNumber(gym.dumbbellKg)} kg'),
+                row(tr('Machines and cables'), '${formatNumber(gym.machineKg)} kg'),
+              ] else
+                Text(tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb.'),
+                    style: TextStyle(color: p.textSecondary)),
+              const SizedBox(height: AppSpacing.sm),
+              Text(tr('Switching to {0} is Pro. Its equipment stays as you set it.', [gym.name]),
+                  style: TextStyle(color: p.textSecondary, height: 1.35)),
+              const SizedBox(height: AppSpacing.md),
+              GlassButton(
+                label: tr('See what Pro adds'),
+                expand: true,
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  ProScreen.push(context, feature: ProFeature.gymProfiles);
+                },
+              ),
+            ],
+          );
+        },
+      );
 
   static String? _problem(String raw, List<GymProfile> gyms, {String? except}) {
     final name = raw.trim();
@@ -1116,7 +1162,7 @@ class _GymsRow extends StatelessWidget {
                       ? () => _manage(context)
                       : isPro
                           ? () => training.switchGym(g.id)
-                          : () => ProScreen.push(context, feature: ProFeature.gymProfiles),
+                          : () => _view(context, g),
                 ),
             if (gyms.length < GymProfile.max)
               GlassChip.action(label: tr('Add a gym'), onTap: () => _add(context)),

@@ -1148,5 +1148,6 @@
   "Longest hold on each side, by week": "أطول ثبات لكل جانب، أسبوعيًا",
   "The gap was {0} in the week of {1}.": "كان الفرق {0} في أسبوع {1}.",
   "Left against right for {0}, by week": "الأيسر مقارنةً بالأيمن في {0}، أسبوعيًا",
-  "The left/right balance trend of one-side exercises": "اتجاه التوازن بين اليمين واليسار في تمارين الجانب الواحد"
+  "The left/right balance trend of one-side exercises": "اتجاه التوازن بين اليمين واليسار في تمارين الجانب الواحد",
+  "Switching to {0} is Pro. Its equipment stays as you set it.": "التبديل إلى {0} من Pro. وتبقى معداته كما ضبطتها."
 }
