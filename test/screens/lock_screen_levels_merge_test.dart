@@ -46,6 +46,7 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 import 'package:workout_tracker/widgets/rest_timer_settings.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 import '../support/fake_notifications.dart';
 import '../support/fonts.dart';
@@ -443,7 +444,11 @@ void main() {
         await tester.tap(find.text('Log set $set'));
         await tester.pump();
       }
-      expect(find.text('Log set 4'), findsOneWidget, reason: 'the dock offers a set after the 3 planned');
+      // Every row is in: the dock's Finish takes Log's place, and the set
+      // after the 3 planned is a tap above it (F164), which the lock screen
+      // still offers. The rest goes on: the next exercise may be added yet.
+      expect(find.text(SetDock.finishLabel), findsOneWidget);
+      expect(find.text('Log set 4 · Back Squat'), findsOneWidget, reason: 'the dock offers a set after the 3 planned');
       expect(s.rest.isRunning, isTrue);
       lifecycle(tester, leave);
       expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 4 · 10 × 20 kg');
@@ -462,7 +467,7 @@ void main() {
       expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 5 · 10 × 20 kg');
       lifecycle(tester, comeBack);
       await tester.pump();
-      expect(find.text('Log set 5'), findsOneWidget);
+      expect(find.text('Log set 5 · Back Squat'), findsOneWidget);
       s.rest.skip();
     });
 
