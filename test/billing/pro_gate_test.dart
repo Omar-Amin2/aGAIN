@@ -216,10 +216,11 @@ void main() {
         '$BackupScreen',
         '$WorkoutImportScreen',
         '$RecentlyDeletedScreen',
-        '$ProgressPhotosScreen',
       ]) {
         expect(ProGate.isForbiddenScreen(name), isTrue, reason: name);
       }
+      // Its Add photos opens Pro: the photos moved to Pro (decisions.md, 12 Oct).
+      expect(ProGate.isForbiddenScreen('$ProgressPhotosScreen'), isFalse);
       expect(ProGate.isForbiddenScreen('TrendsScreen'), isFalse);
       expect(ProGate.isForbiddenScreen('SettingsScreen'), isFalse);
     });
@@ -267,41 +268,6 @@ void main() {
       for (final f in files) {
         expect(reach.upsellsIn(f.path), isEmpty, reason: f.path);
       }
-    });
-  });
-
-  group('Trends tile', () {
-    Future<void> launches(int n) async {
-      final policy = UpsellPolicy(prefs, clock: () => now);
-      for (var i = 0; i < n; i++) {
-        await policy.recordLaunch();
-      }
-    }
-
-    testWidgets('waits for 10 workouts and the 4th launch, then can be dismissed', (tester) async {
-      await launches(3);
-      await pump(tester, const ProTrendsTile(finishedWorkouts: 12));
-      expect(find.text('Insights+'), findsNothing, reason: 'first 3 launches');
-
-      await launches(1);
-      await pump(tester, const ProTrendsTile(finishedWorkouts: 9));
-      expect(find.text('Insights+'), findsNothing, reason: 'fewer than 10 workouts');
-
-      await pump(tester, const ProTrendsTile(finishedWorkouts: 10));
-      await tester.pump();
-      expect(find.text('Insights+'), findsOneWidget);
-      expect(prefs.getString(UpsellPolicy.kLastShownPlace), 'trends');
-
-      await tester.tap(find.byTooltip('Not now'));
-      await tester.pump();
-      expect(find.text('Insights+'), findsNothing);
-      expect(UpsellPolicy(prefs, clock: () => now).trendsTileDismissedAt, now);
-    });
-
-    testWidgets('never for Pro users', (tester) async {
-      await launches(10);
-      await pump(tester, const ProTrendsTile(finishedWorkouts: 50), lifetime: true);
-      expect(find.text('Insights+'), findsNothing);
     });
   });
 }

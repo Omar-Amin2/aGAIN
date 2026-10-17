@@ -23,7 +23,6 @@ import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/lift_chart_store.dart';
-import '../state/pro_controller.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -1749,11 +1748,10 @@ class _HardSetsBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final band = StatsService.hardSetBand;
-    // A Pro lifter's own targets (Insights+). When Pro ends they stay stored
-    // and the rows go back to the band, as Pro's other features do
-    // (roadmap.md: what was made with Pro stays, the feature doesn't).
-    final isPro = context.select<ProController, bool>((p) => p.isPro);
-    final targets = isPro ? context.watch<TrainingProfile>().setTargets : const <MuscleBucket, int>{};
+    // The lifter's own targets, set in Insights+ (Pro). When Pro ends they
+    // still show here, read-only: nothing the lifter made is locked (F106,
+    // owner 17 Oct). Changing them stays in Insights+, which is Pro's.
+    final targets = context.watch<TrainingProfile>().setTargets;
     // The 14 muscles always, so a week without one shows it; the coarse
     // groups (exercises without muscle data) only with sets.
     final rows = [

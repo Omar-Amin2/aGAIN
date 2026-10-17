@@ -169,7 +169,7 @@ class MeasurementForm extends StatefulWidget {
 
 class _MeasurementFormState extends State<MeasurementForm> {
   /// Once Pro is on sale, a free lifter logs only body weight and waist;
-  /// what they logged before stays editable ([EarlyAccess]).
+  /// what they logged before stays editable, in its own kind ([EarlyAccess]).
   late final bool _proLocked = !context.read<ProController>().earlyAccessUsable;
 
   /// Opened on a kind it can't log: it logs body weight instead, says so,
@@ -593,7 +593,10 @@ class _MeasurementFormState extends State<MeasurementForm> {
             spacing: AppSpacing.sm,
             children: [
               for (final k in MeasurementKind.values)
-                if (_proLocked && !_editing && EarlyAccess.isProMeasurement(k))
+                // Editing, the entry's own kind stays open even when it is
+                // Pro (the pledge: nothing you made is locked); switching it
+                // to another Pro kind would log that kind, so that opens Pro.
+                if (_proLocked && k != widget.editing?.kind && EarlyAccess.isProMeasurement(k))
                   GlassChip(
                     label: tr('{0} · Pro', [k.label]),
                     selected: false,

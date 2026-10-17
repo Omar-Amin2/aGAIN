@@ -60,8 +60,8 @@ class ProGate extends StatelessWidget {
     'BackupScreen',
     'WorkoutImportScreen',
     'RecentlyDeletedScreen',
-    // P2's progress photos: the lifter's own (body) photos.
-    'ProgressPhotosScreen',
+    // Not the progress photos screen: the photos moved to Pro (decisions.md,
+    // 12 Oct), and its Add photos opens Pro once Pro is on sale.
   };
   static const forbiddenScreenPrefixes = ['Onboarding'];
 
@@ -252,79 +252,6 @@ class ProPoint extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(text, style: TextStyle(color: p.textPrimary, height: 1.35)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The one unsolicited upsell: a dismissible Insights+ tile for Trends,
-/// shown only when [UpsellPolicy.mayShowTrendsTile] allows it.
-class ProTrendsTile extends StatefulWidget {
-  const ProTrendsTile({super.key, required this.finishedWorkouts, this.inWorkout = false});
-
-  final int finishedWorkouts;
-  final bool inWorkout;
-
-  @override
-  State<ProTrendsTile> createState() => _ProTrendsTileState();
-}
-
-class _ProTrendsTileState extends State<ProTrendsTile> {
-  var _dismissed = false;
-  var _recorded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final pro = context.watch<ProController>();
-    final show =
-        !_dismissed &&
-        pro.upsell.mayShowTrendsTile(
-          finishedWorkouts: widget.finishedWorkouts,
-          isPro: pro.isPro,
-          inWorkout: widget.inWorkout,
-        );
-    if (!show) return const SizedBox.shrink();
-    if (!_recorded) {
-      _recorded = true;
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => pro.upsell.recordShown(UpsellPlace.trends),
-      );
-    }
-    final p = context.palette;
-    const feature = ProFeature.insightsPlus;
-    return GlassPanel(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.xs,
-        AppSpacing.sm,
-      ),
-      onTap: () => ProScreen.push(context, feature: feature),
-      child: Row(
-        children: [
-          const ProBadge(),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr(feature.title),
-                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
-                ),
-                Text(tr(feature.summary), style: TextStyle(color: p.textSecondary, fontSize: 13)),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: tr('Not now'),
-            icon: Icon(Icons.close_rounded, color: p.textSecondary),
-            onPressed: () {
-              setState(() => _dismissed = true);
-              pro.upsell.dismissTrendsTile();
-            },
           ),
         ],
       ),

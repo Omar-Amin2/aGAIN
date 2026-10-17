@@ -1,6 +1,7 @@
 // Pro's gym profiles: each gym keeps its equipment and weight steps; a switch
 // keeps today's with the gym in use and applies the other's. Settings ›
-// Training shows them once Pro is on sale; without Pro, another gym opens Pro.
+// Training shows them once Pro is on sale; without Pro, another gym opens to
+// read, and switching to it opens Pro.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -156,6 +157,36 @@ void main() {
     await manage(tester, 'Home', 'Rename Home');
     expect(find.text('Rename gym'), findsOneWidget);
     expect(find.text('Forget Home'), findsNothing);
+  });
+
+  testWidgets("after Pro ends, another gym's equipment can be read, not switched to; the gym in use keeps working",
+      (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    await app.training.setEquipment(EquipmentAccess.none);
+    await app.training.setDumbbellStepKg(2.0);
+    await app.training.addGym('Hotel', firstName: 'Home');
+    final hotel = app.training.activeGymId;
+    expect(app.pro.isPro, isFalse);
+    await openTraining(tester);
+    final home = find.widgetWithText(ChoiceChip, 'Home');
+    await tester.scrollUntilVisible(home, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(home);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProScreen), findsNothing, reason: 'nothing the lifter made is locked');
+    Finder inSheet(String text) => find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
+    expect(inSheet('Home'), findsOneWidget);
+    expect(inSheet('No equipment'), findsOneWidget);
+    expect(inSheet('2 kg'), findsOneWidget, reason: "Home's dumbbell step");
+    expect(inSheet('5 kg'), findsOneWidget, reason: 'and its machine step');
+    expect(find.text('Switching to Home is Pro. Its equipment stays as you set it.'), findsOneWidget);
+    expect(app.training.activeGymId, hotel, reason: 'still in Hotel');
+
+    await tester.tap(find.text('See what Pro adds'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProScreen), findsOneWidget);
+    expect(find.text('Switching to Home is Pro. Its equipment stays as you set it.', skipOffstage: false), findsNothing,
+        reason: 'the sheet closed on the way');
+    expect(app.training.activeGymId, hotel);
   });
 
   testWidgets('without Pro, Manage gyms still renames and forgets (gyms stay readable after Pro)',

@@ -4,17 +4,62 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/muscle.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/lift_chart_store.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/widgets/charts.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 
+import '../support/arabic_audit.dart';
 import '../support/harness.dart';
 import '../support/workouts.dart';
+
+var _logged = 0;
+
+/// A finished workout [ago] before now with [sets] of [exerciseId]: (kg,
+/// reps, side, seconds). A left and right pair share a set number. History
+/// reloads.
+Future<void> _log(AppHarness app, String exerciseId, List<(double, int, Side?, int?)> sets,
+    {required Duration ago}) async {
+  final id = 'insights-${_logged++}';
+  final start = DateTime.now().subtract(ago);
+  await app.sessions.insertSession(WorkoutSession(id: id, date: start, durationSeconds: 0));
+  for (final (i, (kg, reps, side, seconds)) in sets.indexed) {
+    await app.sessions.insertSet(SetEntry(
+      id: '$id-$i',
+      sessionId: id,
+      exerciseId: exerciseId,
+      actualReps: reps,
+      actualWeight: kg,
+      setNumber: side == Side.right ? i : i + 1,
+      side: side,
+      durationSeconds: seconds,
+    ));
+  }
+  await app.sessions.finishSession(id, 3600, start.add(const Duration(hours: 1)));
+  await app.history.load();
+}
+
+/// Insights+ with lifetime Pro, on sale.
+Future<AppHarness> _withPro(WidgetTester tester, {Map<String, Object> prefs = const {}}) async {
+  final app = await pumpApp(tester, proOnSale: true, prefs: prefs);
+  app.billing.grantLifetime();
+  await app.pro.refresh();
+  return app;
+}
+
+/// Past the first 3 launches (money.md §1.4's quiet start): this one is the 4th.
+const _pastQuietStart = {UpsellPolicy.kLaunches: UpsellPolicy.quietLaunches};
 
 Future<void> _openTrends(WidgetTester tester) async {
   MainShell.openProgress(
@@ -24,7 +69,11 @@ Future<void> _openTrends(WidgetTester tester) async {
 }
 
 Future<void> _scrollTo(WidgetTester tester, Finder target) async {
-  await tester.scrollUntilVisible(target, 200, scrollable: find.byType(Scrollable).last);
+  // Insights+'s own list when it is open: its custom chart's lift picker
+  // (a text field, which scrolls too) can be the last scrollable.
+  final insights = find.descendant(of: find.byType(InsightsPlusScreen), matching: find.byType(Scrollable));
+  await tester.scrollUntilVisible(target, 200,
+      scrollable: insights.evaluate().isEmpty ? find.byType(Scrollable).last : insights.first);
   await tester.pumpAndSettle();
 }
 
@@ -66,8 +115,26 @@ void main() {
     expect(find.text('Insights+', skipOffstage: false), findsNothing);
   });
 
+  testWidgets('on sale, the first 3 launches are quiet: no Insights+ row for a free lifter, '
+      "but a Pro lifter's way in stays", (tester) async {
+    final app =
+        await pumpApp(tester, proOnSale: true, prefs: {UpsellPolicy.kLaunches: UpsellPolicy.quietLaunches - 1});
+    await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 1));
+    expect(app.pro.upsell.launches, UpsellPolicy.quietLaunches, reason: 'this is the 3rd');
+    await _openTrends(tester);
+    // The row is there, at the end of Overview, but shows nothing.
+    await _scrollTo(tester, find.byType(InsightsPlusRow));
+    expect(find.text('Insights+', skipOffstage: false), findsNothing);
+
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, find.text('Insights+'));
+    expect(find.descendant(of: find.byType(InsightsPlusRow), matching: find.byType(ProBadge)), findsNothing);
+  });
+
   testWidgets('on sale, a free lifter\'s Insights+ row shows PRO and opens Pro', (tester) async {
-    final app = await pumpApp(tester, proOnSale: true);
+    final app = await pumpApp(tester, proOnSale: true, prefs: _pastQuietStart);
     await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 1));
     await _openTrends(tester);
     final row = find.text('Insights+');
@@ -203,5 +270,92 @@ void main() {
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Heaviest weight')).selected, isTrue);
     expect(tester.widget<SegmentedButton<ChartRange>>(find.byType(SegmentedButton<ChartRange>)).selected,
         {ChartRange.threeMonths});
+  });
+
+  testWidgets("the custom chart charts any exercise with the metrics that fit it; a hold leaves Trends' lift alone",
+      (tester) async {
+    final app = await _withPro(tester);
+    final plank = await app.library.addCustom(
+        name: 'Plank', muscleGroup: MuscleGroups.core, equipmentType: 'Bodyweight', tracking: ExerciseTracking.duration);
+    await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 2));
+    await _log(app, plank.id, [(0, 0, null, 60), (0, 0, null, 75)], ago: const Duration(days: 1));
+    await app.prefs.setString(LiftChartStore.liftKey, 'seed-bench-press');
+    InsightsPlusScreen.push(tester.element(find.byType(MainShell)));
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, find.text('Custom chart'));
+    expect(find.widgetWithText(ChoiceChip, 'Est. 1RM, RPE-adjusted'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Sets per week'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownMenu<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Plank'));
+    await tester.pumpAndSettle();
+    expect([for (final c in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))) (c.label as Text).data],
+        ['Best time', 'Session time', 'Sets per week'],
+        reason: "a hold's own metrics, with something to chart; no 1RM");
+    expect(find.text('Latest: 1:15'), findsOneWidget, reason: 'the longest hold first');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Session time'));
+    await tester.pumpAndSettle();
+    expect(find.text('Latest: 2:15'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Sets per week'));
+    await tester.pumpAndSettle();
+    expect(find.text('Latest: 2 sets'), findsOneWidget);
+    expect(app.prefs.getString(LiftChartStore.insightsExerciseKey), plank.id);
+    expect(app.prefs.getString(LiftChartStore.liftKey), 'seed-bench-press', reason: "Trends' 1RM chart keeps its lift");
+
+    // Back on a lift, the metric picked stays (the bench has sets a week too).
+    await tester.tap(find.byType(DropdownMenu<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Barbell Bench Press'));
+    await tester.pumpAndSettle();
+    expect(app.prefs.containsKey(LiftChartStore.insightsExerciseKey), isFalse);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Sets per week')).selected, isTrue);
+    expect(find.text('Latest: 1 set'), findsOneWidget);
+  });
+
+  testWidgets("left/right balance: each side's best a week and the weaker side in words; how to start without",
+      (tester) async {
+    final app = await _withPro(tester);
+    await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 9));
+    InsightsPlusScreen.push(tester.element(find.byType(MainShell)));
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, find.text('Left/right balance'));
+    expect(find.textContaining('Turn on Log each side separately'), findsOneWidget);
+
+    final row = await app.library.addCustom(
+        name: 'One-Arm Row', muscleGroup: MuscleGroups.back, equipmentType: 'Dumbbell', isUnilateral: true);
+    // Even a week ago; the right 20% behind now.
+    await _log(app, row.id, [(30, 10, Side.left, null), (30, 10, Side.right, null)], ago: const Duration(days: 8));
+    await _log(app, row.id, [(30, 10, Side.left, null), (24, 10, Side.right, null)], ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, find.text('Your right side is 20% behind: 32 kg against 40 kg.'));
+    expect(find.text('Best est. 1RM of each side, by week'), findsOneWidget);
+    expect(find.textContaining('The gap was 0% in the week of'), findsOneWidget);
+    expect(find.textContaining('Turn on Log each side separately'), findsNothing);
+    expect(find.text('Left'), findsOneWidget, reason: "the chart's key");
+    expect(find.text('Right'), findsOneWidget);
+  });
+
+  group('in Arabic', () {
+    setUpAll(() async => L10n.init());
+    tearDown(L10n.reset);
+
+    testWidgets('the balance card reads right to left, all in Arabic', (tester) async {
+      final app = await _withPro(tester, prefs: {SettingsController.languageKey: 'arabic'});
+      expect(L10n.isArabic, isTrue);
+      // The lifter's own name for it, as they typed it.
+      final row = await app.library.addCustom(
+          name: 'تجديف بذراع', muscleGroup: MuscleGroups.back, equipmentType: 'Dumbbell', isUnilateral: true);
+      await _log(app, row.id, [(30, 10, Side.left, null), (24, 10, Side.right, null)], ago: const Duration(days: 1));
+      InsightsPlusScreen.push(tester.element(find.byType(MainShell)));
+      await tester.pumpAndSettle();
+      final status = find.text('جانبك الأيمن متأخر بنسبة 20%: 32 kg مقابل 40 kg.');
+      await _scrollTo(tester, status);
+      expect(find.text(tr('Left/right balance')), findsOneWidget);
+      expect(Directionality.of(tester.element(status)), TextDirection.rtl);
+      // The key reads from the start edge, on the right: left (يسار), then right (يمين).
+      expect(tester.getTopRight(find.text('يسار')).dx, greaterThan(tester.getTopRight(find.text('يمين')).dx));
+      expect(englishOnScreen(tester), isEmpty);
+    });
   });
 }

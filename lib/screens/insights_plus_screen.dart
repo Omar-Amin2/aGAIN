@@ -6,9 +6,12 @@ import 'package:provider/provider.dart';
 import '../config/app_info.dart';
 import '../config/pro_features.dart';
 import '../l10n/l10n.dart';
+import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
 import '../models/muscle.dart';
+import '../models/set_entry.dart';
 import '../services/file_sharer.dart';
+import '../services/stats/exercise_stats.dart';
 import '../services/stats/insights_plus.dart';
 import '../services/stats_service.dart';
 import '../state/history_store.dart';
@@ -34,9 +37,10 @@ import 'pro_screen.dart';
 import 'trends_screen.dart' show TrendsData;
 
 /// Insights+ (Pro): plateau alerts, the lifter's own weekly set targets, a
-/// custom chart of any lift (RPE-adjusted estimated 1RM among its metrics,
-/// year over year) and a monthly report to share. Opened from Trends once
-/// Pro is on sale ([InsightsPlusRow]); Trends' own charts stay free.
+/// custom chart of any exercise (the metrics that fit how it is logged,
+/// RPE-adjusted estimated 1RM among them, year over year), the left/right
+/// balance and a monthly report to share. Opened from Trends once Pro is on
+/// sale ([InsightsPlusRow]); Trends' own charts stay free.
 class InsightsPlusScreen extends StatelessWidget {
   const InsightsPlusScreen({super.key});
 
@@ -74,6 +78,7 @@ class InsightsPlusScreen extends StatelessWidget {
             _Plateaus(),
             _SetTargets(),
             _CustomChart(),
+            _SideBalanceCard(),
             _MonthlyReport(),
           ],
         ],
@@ -83,7 +88,9 @@ class InsightsPlusScreen extends StatelessWidget {
 }
 
 /// Trends' way in, shown once Pro is on sale: Insights+ with Pro, the Pro
-/// screen without.
+/// screen without. A free lifter doesn't see it during the first 3 launches
+/// (money.md §1.4's quiet start, `UpsellPolicy.inQuietLaunches`); a Pro
+/// lifter always does, since it is the only way to what they paid for.
 class InsightsPlusRow extends StatelessWidget {
   const InsightsPlusRow({super.key, this.margin = EdgeInsets.zero});
 
@@ -93,7 +100,7 @@ class InsightsPlusRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pro = context.watch<ProController>();
-    if (!pro.salesOpen) return const SizedBox.shrink();
+    if (!pro.salesOpen || (!pro.isPro && pro.upsell.inQuietLaunches)) return const SizedBox.shrink();
     final p = context.palette;
     const feature = ProFeature.insightsPlus;
     return Padding(
@@ -370,8 +377,8 @@ class _CustomChart extends StatefulWidget {
   State<_CustomChart> createState() => _CustomChartState();
 }
 
-/// Kept as it was left ([LiftChartStore]): the lift, which is the one
-/// Trends' 1RM chart follows too, and the metric, range and
+/// Kept as it was left ([LiftChartStore]): the exercise (a lift is the one
+/// Trends' 1RM chart follows too), and the metric, range and
 /// this-year-against-last switch, each back on its default when unread.
 class _CustomChartState extends State<_CustomChart> {
   late final LiftChartStore _charts = context.read<SettingsController>().liftCharts;
@@ -385,41 +392,65 @@ class _CustomChartState extends State<_CustomChart> {
     final history = context.watch<HistoryStore>();
     final library = context.watch<LibraryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final rules = context.watchVolumeRules();
+    final firstWeekday = context.select<SettingsController, int>((s) => s.weekStart);
     final p = context.palette;
     // The lifts Trends' 1RM chart lists (weight × reps, done with a
-    // weight), picked the same way.
+    // weight), whose pick it shares, then every other exercise with a
+    // working set: bodyweight work, holds, runs.
     final lifts = [for (final r in TrendsData.liftRecordsOf(history, library)) r.exerciseId];
-    if (lifts.isEmpty) return const SizedBox.shrink();
+    final weighted = lifts.toSet();
+    final others = <String>{
+      for (final s in history.sessions)
+        if (!s.isDeleted)
+          for (final e in history.setsBySession[s.id] ?? const <SetEntry>[])
+            if (e.setType.countsForVolume && e.hasMetric && !weighted.contains(e.exerciseId)) e.exerciseId,
+    };
+    final exercises = [...lifts, ...others];
+    if (exercises.isEmpty) return const SizedBox.shrink();
     final now = clock.now();
-    final saved = _charts.liftId;
-    final id = lifts.contains(saved)
+    final saved = _charts.insightsExerciseId ?? _charts.liftId;
+    final id = exercises.contains(saved)
         ? saved!
-        : defaultLift(lifts: lifts, sessions: history.sessions, setsBySession: history.setsBySession, now: now)!;
-    final points = InsightsPlus.series(
-      exerciseId: id,
-      metric: _metric,
-      sessions: history.sessions,
-      setsBySession: history.setsBySession,
-    );
+        : defaultLift(lifts: exercises, sessions: history.sessions, setsBySession: history.setsBySession, now: now)!;
+    final tracking = library.find(id)?.tracking ?? ExerciseTracking.weightReps;
+    List<OneRepMaxPoint> seriesOf(InsightMetric m) => InsightsPlus.series(
+          exerciseId: id,
+          metric: m,
+          sessions: history.sessions,
+          setsBySession: history.setsBySession,
+          rules: rules,
+          firstWeekday: firstWeekday,
+        );
+    // The exercise's metrics with something to chart. One saved for
+    // another kind of exercise shows its first, and stays saved for when a
+    // lift is picked again.
+    final series = {for (final m in InsightMetric.forTracking(tracking)) m: seriesOf(m)}
+      ..removeWhere((_, points) => points.isEmpty);
+    if (series.isEmpty) return const SizedBox.shrink();
+    final metric = series.containsKey(_metric) ? _metric : series.keys.first;
+    final points = series[metric]!;
+    String format(double v) => metric.format(v, unit);
 
     final Widget chart;
     final String latest;
     if (_yearOverYear) {
       final yoy = InsightsPlus.yearOverYear(points, now);
-      latest = yoy.thisYear.isEmpty ? '—' : unit.format(yoy.thisYear.last.value);
-      chart = _YearChart(yoy: yoy);
+      latest = yoy.thisYear.isEmpty ? '—' : format(yoy.thisYear.last.value);
+      chart = _YearChart(yoy: yoy, display: (v) => metric.display(v, unit));
     } else {
       final shown = [for (final pt in points) if (_range.includes(pt.date, now)) pt];
-      latest = shown.isEmpty ? '—' : unit.format(shown.last.value);
+      latest = shown.isEmpty ? '—' : format(shown.last.value);
       chart = shown.isEmpty
           ? SizedBox(
               height: SparkLine.minHeight,
               child: Center(child: Text(tr('Nothing in this range'), style: TextStyle(color: p.textSecondary))),
             )
           : SparkLine(
-              values: [for (final pt in shown) unit.fromKg(pt.value)],
+              values: [for (final pt in shown) metric.display(pt.value, unit)],
               positions: chartPositions([for (final pt in shown) pt.date], from: _range.start(now), now: now),
-              semanticLabel: tr('{0} of {1}, {2}: latest {3}', [tr(_metric.label), _name(context, id), _range.spoken, latest]),
+              semanticLabel:
+                  tr('{0} of {1}, {2}: latest {3}', [metric.label(tracking), _name(context, id), _range.spoken, latest]),
             );
     }
 
@@ -432,10 +463,14 @@ class _CustomChartState extends State<_CustomChart> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               LiftPicker(
-                names: {for (final l in lifts) l: _name(context, l)},
+                names: {for (final l in exercises) l: _name(context, l)},
                 selectedId: id,
                 onSelected: (chosen) {
-                  _charts.setLiftId(chosen);
+                  if (weighted.contains(chosen)) {
+                    _charts.setLiftId(chosen);
+                  } else {
+                    _charts.setInsightsExerciseId(chosen);
+                  }
                   setState(() {});
                 },
               ),
@@ -444,10 +479,10 @@ class _CustomChartState extends State<_CustomChart> {
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.xs,
                 children: [
-                  for (final m in InsightMetric.values)
+                  for (final m in series.keys)
                     GlassChip(
-                      label: tr(m.label),
-                      selected: m == _metric,
+                      label: m.label(tracking),
+                      selected: m == metric,
                       onTap: () {
                         _charts.setChoice(LiftChartStore.insightsMetricKey, m);
                         setState(() => _metric = m);
@@ -478,11 +513,18 @@ class _CustomChartState extends State<_CustomChart> {
               Text(tr('Latest: {0}', [latest]), style: TextStyle(color: p.textSecondary)),
               const SizedBox(height: AppSpacing.sm),
               chart,
-              if (_metric == InsightMetric.adjustedE1rm) ...[
+              if (metric == InsightMetric.adjustedE1rm) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   tr('Counts the reps you had left: a set at RPE 8 counts as two more reps. Sets without '
                       'an RPE count as logged.'),
+                  style: TextStyle(color: p.textTertiary, fontSize: 13, height: 1.35),
+                ),
+              ],
+              if (metric == InsightMetric.setsPerWeek) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  tr('Every working set of the week (warm-ups left out), a left and right pair counted once.'),
                   style: TextStyle(color: p.textTertiary, fontSize: 13, height: 1.35),
                 ),
               ],
@@ -496,13 +538,52 @@ class _CustomChartState extends State<_CustomChart> {
 
 /// Two lines across one year: this year's and, fainter, last year's.
 class _YearChart extends StatelessWidget {
-  const _YearChart({required this.yoy});
+  const _YearChart({required this.yoy, required this.display});
   final YearOverYear yoy;
+
+  /// A value in the lifter's unit ([InsightMetric.display]).
+  final double Function(double value) display;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    return _TwoLines(
+      label: tr('{0} against {1}', ['${yoy.year}', '${yoy.year - 1}']),
+      lines: [
+        (
+          points: [for (final pt in yoy.lastYear) (YearOverYear.dayOfYear(pt.date), display(pt.value))],
+          color: p.textTertiary,
+          width: 1.5,
+          name: '${yoy.year - 1}',
+        ),
+        (
+          points: [for (final pt in yoy.thisYear) (YearOverYear.dayOfYear(pt.date), display(pt.value))],
+          color: p.selectionEdge,
+          width: 2.5,
+          name: '${yoy.year}',
+        ),
+      ],
+    );
+  }
+}
+
+/// One line of a [_TwoLines]: its points (0 to 1 across, value), and its
+/// colour, width and name in the key.
+typedef _Line = ({List<(double, double)> points, Color color, double width, String name});
+
+/// Lines across one span, the last drawn on top, and their key (the top
+/// line's first): a year against the one before, or the left side against
+/// the right.
+class _TwoLines extends StatelessWidget {
+  const _TwoLines({required this.label, required this.lines});
+
+  /// What a screen reader says for the lines.
+  final String label;
+  final List<_Line> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
     Widget key(Color color, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 12, height: 3, color: color),
           const SizedBox(width: AppSpacing.xs),
@@ -512,47 +593,31 @@ class _YearChart extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
-          label: tr('{0} against {1}', ['${yoy.year}', '${yoy.year - 1}']),
+          label: label,
           child: SizedBox(
             height: SparkLine.minHeight,
-            // January at the start edge, as SparkLine's oldest point is
-            // (right to left in Arabic); the painter draws no text.
+            // The span's start at the start edge, as SparkLine's oldest
+            // point is (right to left in Arabic); the painter draws no text.
             child: Transform.flip(
               flipX: Directionality.of(context) == TextDirection.rtl,
-              child: CustomPaint(
-                painter: _YearPainter(
-                  thisYear: [for (final pt in yoy.thisYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
-                  lastYear: [for (final pt in yoy.lastYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
-                  color: p.selectionEdge,
-                  faint: p.textTertiary,
-                  grid: p.glassBorder,
-                ),
-              ),
+              child: CustomPaint(painter: _LinesPainter(lines: lines, grid: p.glassBorder)),
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
         Wrap(spacing: AppSpacing.md, children: [
-          key(p.selectionEdge, '${yoy.year}'),
-          key(p.textTertiary, '${yoy.year - 1}'),
+          for (final l in lines.reversed) key(l.color, l.name),
         ]),
       ],
     );
   }
 }
 
-class _YearPainter extends CustomPainter {
-  _YearPainter({
-    required this.thisYear,
-    required this.lastYear,
-    required this.color,
-    required this.faint,
-    required this.grid,
-  });
+class _LinesPainter extends CustomPainter {
+  _LinesPainter({required this.lines, required this.grid});
 
-  final List<(double, double)> thisYear;
-  final List<(double, double)> lastYear;
-  final Color color, faint, grid;
+  final List<_Line> lines;
+  final Color grid;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -562,7 +627,7 @@ class _YearPainter extends CustomPainter {
     for (var i = 0; i <= 3; i++) {
       canvas.drawLine(Offset(0, size.height * i / 3), Offset(size.width, size.height * i / 3), gridPaint);
     }
-    final all = [...thisYear, ...lastYear];
+    final all = [for (final l in lines) ...l.points];
     if (all.isEmpty) return;
     var lo = all.map((e) => e.$2).reduce((a, b) => a < b ? a : b);
     var hi = all.map((e) => e.$2).reduce((a, b) => a > b ? a : b);
@@ -593,13 +658,124 @@ class _YearPainter extends CustomPainter {
       }
     }
 
-    line(lastYear, faint, 1.5);
-    line(thisYear, color, 2.5);
+    for (final l in lines) {
+      line(l.points, l.color, l.width);
+    }
   }
 
   @override
-  bool shouldRepaint(_YearPainter old) =>
-      old.thisYear != thisYear || old.lastYear != lastYear || old.color != color;
+  bool shouldRepaint(_LinesPainter old) => old.lines != lines || old.grid != grid;
+}
+
+/// The left/right balance of the exercises logged one side at a time: each
+/// side's best a week, and how far apart they are. Pro (owner, 17 Oct:
+/// Strong and Hevy log no sides at all, so it is a reason for Pro);
+/// logging each side stays free.
+class _SideBalanceCard extends StatelessWidget {
+  const _SideBalanceCard();
+
+  /// The weeks a chart shows at most, the latest last.
+  static const weeks = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final history = context.watch<HistoryStore>();
+    final library = context.watch<LibraryStore>();
+    final p = context.palette;
+    final list = InsightsPlus.balance(
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
+      trackingOf: (id) => library.find(id)?.tracking ?? ExerciseTracking.weightReps,
+      firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(tr('Left/right balance')),
+        GlassPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                list.isEmpty
+                    ? tr('Turn on Log each side separately for a one-arm or one-leg exercise, and how its '
+                        'two sides compare shows here, week by week.')
+                    : tr('Each side\'s best each week, for the exercises you log one side at a time. Sides '
+                        'within 10% of each other are even.'),
+                style: TextStyle(color: p.textSecondary, height: 1.35),
+              ),
+              for (final b in list) ...[
+                const SizedBox(height: AppSpacing.lg),
+                _BalanceRow(balance: b),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One exercise's sides: the latest week in words, the gap where its
+/// weeks start, and both sides' lines.
+class _BalanceRow extends StatelessWidget {
+  const _BalanceRow({required this.balance});
+  final SideBalance balance;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final metric = balance.metric;
+    final name = _name(context, balance.exerciseId);
+    String value(double v) => metric.format(v, unit);
+    double display(double v) => metric.kind == MetricKind.weight ? unit.fromKg(v) : v;
+    String gap(SideWeek w) => '${(w.gap * 100).round()}%';
+    final latest = balance.latest;
+    final status = switch (latest.weaker) {
+      Side.left => tr('Your left side is {0} behind: {1} against {2}.',
+          [gap(latest), value(latest.left), value(latest.right)]),
+      Side.right => tr('Your right side is {0} behind: {1} against {2}.',
+          [gap(latest), value(latest.right), value(latest.left)]),
+      null => tr('Even: left {0}, right {1}.', [value(latest.left), value(latest.right)]),
+    };
+    final all = balance.weeks;
+    final shown = all.length > _SideBalanceCard.weeks ? all.sublist(all.length - _SideBalanceCard.weeks) : all;
+    final across = chartPositions([for (final w in shown) w.weekStart], now: shown.last.weekStart);
+    List<(double, double)> line(double Function(SideWeek w) side) => [
+          for (final (i, w) in shown.indexed) (across[i], display(side(w))),
+        ];
+    final caption = TextStyle(color: p.textTertiary, fontSize: 13, height: 1.35);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(name, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+        Text(
+          switch (metric) {
+            ExerciseMetric.e1rm => tr('Best est. 1RM of each side, by week'),
+            ExerciseMetric.mostReps => tr('Most reps in a set on each side, by week'),
+            _ => tr('Longest hold on each side, by week'),
+          },
+          style: caption,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(status, style: TextStyle(color: p.textPrimary, height: 1.35)),
+        if (shown.length > 1)
+          Text(
+            tr('The gap was {0} in the week of {1}.', [gap(shown.first), DateFormat.MMMd().format(shown.first.weekStart)]),
+            style: TextStyle(color: p.textSecondary, height: 1.35),
+          ),
+        const SizedBox(height: AppSpacing.sm),
+        _TwoLines(
+          label: tr('Left against right for {0}, by week', [name]),
+          lines: [
+            (points: line((w) => w.right), color: p.textSecondary, width: 2.5, name: Side.right.label),
+            (points: line((w) => w.left), color: p.selectionEdge, width: 2.5, name: Side.left.label),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// A month in numbers, and a way to share it.
