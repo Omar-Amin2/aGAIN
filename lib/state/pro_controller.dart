@@ -91,6 +91,10 @@ class ProController extends ChangeNotifier {
   Entitlements _ent;
   String? _uid;
 
+  /// Whether [setUser] has been called yet: until then a null [_uid] means
+  /// "not known yet", not "signed out".
+  var _userKnown = false;
+
   Future<void>? _started;
   Future<bool>? _configuring;
   var _billingReady = false;
@@ -205,8 +209,10 @@ class ProController extends ChangeNotifier {
     _billingFailure = null;
     await _sub?.cancel();
     _sub = _billing.changes.listen(_applyAnswer);
-    // Signed in or out while the store was starting.
-    if (_uid != uid) await _identify(_uid);
+    // Signed in or out while the store was starting. Signed out, too: a
+    // start without a user keeps the SDK's last customer, which may be an
+    // account this phone has since let go of.
+    if (_uid != uid || (_userKnown && _uid == null)) await _identify(_uid);
     return true;
   }
 
@@ -223,10 +229,17 @@ class ProController extends ChangeNotifier {
 
   /// Follows the account: a sign-in ([uid]) or sign-out (null). Called by
   /// whoever owns the `AccountController`.
+  ///
+  /// The first call goes to the store even when it is a guest's null: the
+  /// SDK keeps its last customer across launches, so after "use the phone as
+  /// a guest" (a lost sign-in let go of) or a sign-out whose `logOut` failed,
+  /// it would otherwise stay that account and keep its subscription here.
   Future<void> setUser(String? uid) async {
-    if (uid == _uid) return;
+    if (_userKnown && uid == _uid) return;
+    final signingOut = uid == null && _uid != null;
+    _userKnown = true;
     _uid = uid;
-    if (uid == null) {
+    if (signingOut) {
       // A subscription belongs to the account; a lifetime purchase stays
       // with this phone's store account.
       await _set(_ent.signedOut());

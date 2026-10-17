@@ -264,6 +264,50 @@ void main() {
       await started;
       expect(store.customerId, 'uid-1');
     });
+
+    // The SDK starts as its last customer. A phone that let go of a lost
+    // sign-in ("use the phone as a guest"), or whose sign-out couldn't log
+    // out, must not stay that account in the store.
+    test("a guest's first word logs out the store's leftover account", () async {
+      final s1 = FakeBilling(countryCode: 'EG', clock: () => now, prefs: prefs);
+      var pro = make(billing: s1);
+      await pro.start();
+      await pro.setUser('uid-1');
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+
+      // Next launch: the account's sign-in was lost, so Pro hears nothing...
+      final s2 = FakeBilling(countryCode: 'EG', clock: () => now, prefs: prefs);
+      pro = make(billing: s2);
+      await pro.start();
+      expect(s2.customerId, 'uid-1');
+      expect(pro.isPro, isTrue, reason: 'a subscriber stays Pro meanwhile');
+      // ...until the phone goes on as a guest.
+      now = now.add(const Duration(minutes: 1));
+      await pro.setUser(null);
+      expect(s2.isAnonymous, isTrue);
+      expect(pro.isPro, isFalse);
+
+      // The same when the guest is known before the store starts.
+      final s3 = FakeBilling(countryCode: 'EG', clock: () => now, prefs: prefs);
+      await s3.identify('uid-1');
+      pro = make(billing: s3);
+      await pro.setUser(null);
+      await pro.start();
+      expect(s3.isAnonymous, isTrue);
+    });
+
+    test('a guest who stays a guest keeps their customer', () async {
+      final pro = make();
+      await pro.start();
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+      final guest = store.customerId;
+      await pro.setUser(null);
+      await pro.setUser(null);
+      expect(store.customerId, guest);
+      expect(pro.isPro, isTrue);
+    });
   });
 
   group('the preview', () {
