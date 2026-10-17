@@ -1010,6 +1010,7 @@ class ActiveSessionController extends ChangeNotifier {
             rest: e.rest,
             choice: _choiceOf(e),
             supersetGroup: e.supersetGroup,
+            calibrated: e.progression?.calibration != null,
           ),
       ]);
 
@@ -1786,6 +1787,13 @@ class ActiveSessionController extends ChangeNotifier {
   /// two cards (P7) every card of it is measured again, in the order their
   /// sets were logged, so a second card's set equal to the first card's is
   /// no record. Those other cards are marked changed.
+  ///
+  /// A card finding its weight (a first workout's calibration, §4.8) sets
+  /// the baseline but earns no records (F266): each step up is one the app
+  /// chose from a rating, not the lifter's achievement, and a Beginner's
+  /// first workout would buzz on nearly every set. Its plan's calibration,
+  /// not [ExercisePlan.calibrating], so a calibration that has ended never
+  /// puts medals on the sets it moved.
   void _recomputePrs(SessionExercise e) {
     final cards = [
       for (final x in exercises)
@@ -1815,7 +1823,7 @@ class ActiveSessionController extends ChangeNotifier {
     for (final s in ordered) {
       final hits = book.record(s, at(s), assisted: assisted);
       final x = cardOf[s.id]!;
-      if (hits.isEmpty || !x.recordsReady) continue;
+      if (hits.isEmpty || !x.recordsReady || x.progression?.calibration != null) continue;
       x.prHits[s.id] = hits;
       if (PrService.headline(hits) != null) x.prEntryIds.add(s.id);
     }

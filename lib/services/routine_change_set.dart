@@ -34,6 +34,7 @@ class PlannedExercise {
     this.rest,
     this.choice,
     this.supersetGroup,
+    this.calibrated = false,
   });
 
   final String exerciseId;
@@ -80,6 +81,12 @@ class PlannedExercise {
   /// each other are one group, logging.md §15); null for none. Kept as
   /// `ss` only when set, so a layout without one reads as before.
   final int? supersetGroup;
+
+  /// It was finding its weight (a first workout's calibration, §4.8): its
+  /// sets are the baseline, not records (F266), in the summary as in the
+  /// workout. Not kept in the layout JSON: a reopened workout reads its
+  /// plan again.
+  final bool calibrated;
 
   /// Rows that count toward the target ([SetType.countsTowardTarget]).
   int get workingRows => rows.where((t) => t.countsTowardTarget).length;
