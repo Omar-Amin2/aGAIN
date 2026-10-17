@@ -208,6 +208,17 @@ abstract final class Founders {
     return end != null && !now.isBefore(end);
   }
 
-  /// Whether a lifetime bought at [purchasedAt] was a founders purchase.
-  static bool isFounder(DateTime? purchasedAt) => purchasedAt != null && openAt(purchasedAt);
+  /// Whether lifetime sells at its founders price at [now]: in a build with
+  /// the date, from before [opensAt] (a review or TestFlight build made
+  /// ahead of the day sells it, since sales need only the date set) until
+  /// [endsAt]. Nothing in [Pricing] raises it before then.
+  static bool foundersPriceAt(DateTime now) {
+    final end = endsAt;
+    return end != null && now.isBefore(end);
+  }
+
+  /// Whether a lifetime bought at [purchasedAt] was a founders purchase: one
+  /// sold at the founders price ([foundersPriceAt]), so a lifetime bought
+  /// before [opensAt] counts too; one bought after [endsAt] doesn't.
+  static bool isFounder(DateTime? purchasedAt) => purchasedAt != null && foundersPriceAt(purchasedAt);
 }

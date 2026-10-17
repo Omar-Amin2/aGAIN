@@ -192,8 +192,19 @@ void main() {
       );
     });
 
+    // Sold at the founders price by a build made before the window's first
+    // day (sales need only the date set): a Founder too.
+    testWidgets('a lifetime bought before the window opens shows it', (tester) async {
+      Founders.opensAt = DateTime(2026, 10, 1);
+      final (_, pro) = await open(tester);
+      store.grantLifetime(at: DateTime(2026, 9, 1));
+      await pro.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('Pro for life · Founder'), findsOneWidget);
+    });
+
     for (final (name, grant) in [
-      ('a lifetime bought before the window', (FakeBilling s) => s.grantLifetime(at: DateTime(2026, 9, 1))),
+      ('a lifetime bought after the window', (FakeBilling s) => s.grantLifetime(at: DateTime(2027, 1, 2))),
       ('a subscription', (FakeBilling s) => s.grantSubscription(endsAt: DateTime(2027, 10, 1))),
       ('no Pro', (FakeBilling s) {}),
     ]) {

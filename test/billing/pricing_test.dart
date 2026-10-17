@@ -154,8 +154,29 @@ void main() {
     test('a lifetime bought inside the window makes a Founder', () {
       Founders.opensAt = DateTime(2026, 11, 1);
       expect(Founders.isFounder(DateTime(2026, 11, 20)), isTrue);
+      expect(Founders.isFounder(DateTime(2027, 1, 31, 23)), isTrue);
+      expect(Founders.isFounder(DateTime(2027, 2, 1)), isFalse, reason: 'the window ends where it did');
       expect(Founders.isFounder(DateTime(2027, 3, 1)), isFalse);
       expect(Founders.isFounder(null), isFalse);
+    });
+
+    // Sales need FOUNDERS_OPENS set, not arrived (ProController.salesOpen): a
+    // review or TestFlight build made before the day sells lifetime at the
+    // founders price, so its buyer is a Founder too.
+    test('a lifetime bought before the window opens, at the founders price, makes a Founder', () {
+      Founders.opensAt = DateTime(2026, 11, 1);
+      final before = DateTime(2026, 10, 20);
+      expect(Founders.openAt(before), isFalse);
+      expect(Founders.foundersPriceAt(before), isTrue);
+      expect(Pricing.listPrice(ProPlan.lifetime, 'EG', at: before)!.format(), 'EGP 2,999.99');
+      expect(Founders.isFounder(before), isTrue);
+      expect(Founders.foundersPriceAt(DateTime(2027, 2, 1)), isFalse);
+    });
+
+    test('a build without the date makes no Founder', () {
+      Founders.opensAt = null;
+      expect(Founders.foundersPriceAt(DateTime(2026, 10, 20)), isFalse);
+      expect(Founders.isFounder(DateTime(2026, 10, 20)), isFalse);
     });
   });
 }

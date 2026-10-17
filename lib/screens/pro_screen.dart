@@ -734,7 +734,9 @@ class _PlanCard extends StatelessWidget {
         tr('Lifetime'),
         tr('once'),
         // The founders window's real end date (decisions.md); no countdown.
-        Founders.openAt(context.read<ProController>().now)
+        // Also in a build that sells before the window's first day: it sells
+        // at the founders price, and the buyer is a Founder.
+        Founders.foundersPriceAt(context.read<ProController>().now)
             ? tr('Founders price until {0}. Pay once, Pro for good.', [DateFormat.yMMMd().format(Founders.endsAt!.subtract(const Duration(days: 1)))])
             : tr('Pay once. Pro for good, honoured forever.'),
       ),
