@@ -1,7 +1,9 @@
-# Publishing aGAIN 1.0.0: what's left (updated 17 Oct)
+# Publishing aGAIN: what's left for 1.0.0 and 1.0.1 (updated 17 Oct)
 
 **Status:** 1.0.0 (build 6) **submitted to App Review on 15 Oct**, waiting for review.
 It releases automatically once approved. Google Play still needs its closed test.
+1.0.1 puts Pro on sale: the products are saved in both stores and RevenueCat, nothing sells
+yet, and what is left is below in order ("1.0.1: Pro on sale, in order").
 
 The one list for getting the app public on both stores. Tick items here as they're done;
 the long development checklists stay in `docs/plan/manual-steps.md`, the listing text in
@@ -9,6 +11,14 @@ the long development checklists stay in `docs/plan/manual-steps.md`, the listing
 
 **Who:** *Claude* = done from here. *Omar* = Omar does it (attestations, terms, anything that
 signs or submits, archives and production steps the permission check refuses).
+
+**For a Claude Code session on Omar's Mac** (driving Brave through the Claude in Chrome
+extension, with Omar there): this file is enough to carry on. Take the open boxes top to bottom;
+each 1.0.1 step says where its clicks are (`docs/plan/store-setup.md` §, `docs/plan/manual-steps.md`)
+and gives the commands. At every **STOP**, say what is on screen and hand over to Omar: legal
+agreements, sign-ins and 2FA, tax or banking, anything that costs money, saves an id for good,
+activates, publishes an attestation or submits for review. Never paste a secret into chat or
+into the repo. Tick boxes here as they're done and commit this file.
 
 ## Already done
 
@@ -102,33 +112,280 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
   "free for now" until sales open. The setup for 1.0.1 is below.
 - Arabic for the other 781 library exercises (core 95 done): later, per Omar.
 
-## Billing for 1.0.1 (products saved 17 Oct, nothing on sale)
+## 1.0.1: Pro on sale, in order (updated 17 Oct)
 
-Play and App Store products, prices and the RevenueCat project are set up and inactive; details
-and IDs are in `docs/plan/manual-steps.md` (Billing and Pro). Build 6 is untouched: no new
-binary, no RevenueCat key. What is left, and who does it:
+The products, prices and the RevenueCat project are saved and inactive (17 Oct; ids in
+`docs/plan/manual-steps.md`, Billing and Pro). The Pro code (the store trial and its reminder,
+progress-photo backup, one backed-up phone, the paywall) is on `claude/cool-wright-v47o0m`
+with main merged in (17 Oct); it reaches main when Omar merges that branch. Build 6 is
+untouched: no new binary, no RevenueCat key. Work top to bottom; each step needs the ones
+above it. The runbook with every click is `docs/plan/store-setup.md` (§ numbers below).
 
-- [ ] *Omar*: add Play license testers. Service account, real-time notifications (test
-  received 17 Oct) and the 15% tier are done.
-- [ ] *Omar*: App Store sandbox testers. The newer Paid Apps agreement is accepted, the
-  Small Business Program covers the account (from Masareefy, resubmitted 17 Oct) and the
-  grace period is on (3 days), all 17 Oct.
+Done for 1.0.1 already:
+
 - [x] *Omar* (17 Oct): the "Free for now, then Pro" gates (decisions.md, 13 Oct) go live in
   1.0.1 as planned: advanced programs, extra measurements and new progress photos become Pro
   once sales open. What a lifter already has stays (a started program keeps running, logged
-  measurements and taken photos stay visible).
-- [ ] *Claude* (code): progress-photo backup and one-phone sync for free lifters (decisions.md,
-  13 Oct). Both must exist before the Pro screen promises them, or the lines come off it.
-- [ ] *Claude* (code): In-App Purchase capability on the Runner target; a review screenshot of
-  the Pro screen for each App Store product; Arabic store names if wanted.
-- [ ] *Claude* drafts, *Omar* submits: Play Data safety and App Store privacy label gain
-  "purchase history" (RevenueCat). The privacy policy already lists RevenueCat.
-- [ ] *Claude* runs, *Omar* signs in as tester: billing QA from manual-steps (every plan,
-  restore, grace period, prepaid, pending, refund, offline), on a build with the public SDK
-  keys from RevenueCat › API keys passed as `--dart-define` (never committed).
-- [ ] *Omar*: Add for Review the subscription group, both subscriptions and `pro_lifetime`
-  **with** version 1.0.1 (Apple requires the first ones to ride on a new version); activate
-  the Play base plans and `pro_lifetime`. Then build with `FOUNDERS_OPENS=<that day>`.
+  measurements and taken photos stay visible). The 4-month chart window and the Pro looks
+  (decisions.md, 14 Oct) work the same way.
+- [x] *Claude* (code, 17 Oct): progress-photo backup and one backed-up phone for free lifters,
+  so the Pro screen's lines are real (decisions.md, "What the Pro build settled").
+- [x] Play: service account, real-time notifications (test received 17 Oct), the 15% tier.
+  App Store: the newer Paid Apps agreement, the Small Business Program (from Masareefy,
+  resubmitted 17 Oct), the in-app purchase key. RevenueCat: apps, entitlement `pro`, offerings
+  `default` and `prepaid_markets` with Egypt and India targeting, restore behaviour.
+
+### 1. The checkout on the Mac
+
+- [ ] Pull main once this merge is on it, then the iOS pods (`firebase_storage` is new for
+  photo backup; `ios/Podfile.lock` wasn't regenerated here):
+
+  ```bash
+  cd ~/Developer/aGAIN-main && git status --short && git checkout main && git pull
+  flutter pub get
+  cd ios && pod install && cd ..
+  git status --short ios/Podfile.lock   # changed: commit it ("iOS: pods for firebase_storage")
+  ```
+- [ ] Xcode, once: open `ios/Runner.xcworkspace` → **Runner** target → **Signing &
+  Capabilities** → **+ Capability** → **In-App Purchase** (store-setup.md §5). Commit the
+  project change.
+
+### 2. The keys file and the founders date
+
+- [ ] RevenueCat → project "aGAIN" (`a1a48ed9`) → **Project settings → API keys** → the
+  **public** app-specific keys of the Play app (`goog_…`) and the App Store app (`appl_…`).
+  Never a secret key (`sk_…`), never into chat or git (store-setup.md §4.8).
+- [ ] `cp config/billing.example.json config/billing.json`, put the two keys in, and check
+  `git check-ignore config/billing.json` prints the path.
+- [ ] **STOP: Omar picks the founders date**, the day Pro goes on sale on both stores, a day from
+  1 to 28 (`yyyy-mm-dd`), into `"FOUNDERS_OPENS"` (store-setup.md §5 says why: it is baked into
+  every build that sells and can't move without new builds; a lifetime bought before it gets no
+  Founder label, which founders were promised; the window is three calendar months, and day 29
+  to 31 can roll past a short month; the stores are released by hand on that day). If unsure,
+  the earlier day.
+- Every release build from now on needs the file, or says it sells nothing:
+
+  ```bash
+  flutter build ipa --release --dart-define-from-file=config/billing.json        # sells
+  flutter build appbundle --release --dart-define-from-file=config/billing.json  # sells
+  flutter build appbundle --release --dart-define=PRO_SALES=off                  # sells nothing
+  ```
+
+  Anything else fails to compile (`BillingConfig.releaseSetupChecked`). Debug and profile builds
+  need neither (the test store).
+
+### 3. Firebase (store-setup.md §8), before any 1.0.1 build reaches a tester
+
+From the checkout, on main, with a clean `git status`: `firebase login` (**STOP**: Omar signs
+in), then `firebase use workout-tracker-csen1114`.
+
+- [ ] §8.1 Cloud Storage: console → **Build → Storage → Get started**. **STOP**: Omar picks the
+  location, `europe-west1` (the privacy policy and the app say photos are kept in the EU; the
+  location is permanent and billed from the first byte outside the US no-cost regions).
+  Production-mode rules.
+- [ ] §8.2 and §8.3, right after the bucket: the rules tests, then both rule sets. Until the
+  Storage rules are live, Delete account fails for every signed-in user of a 1.0.1 build (the
+  erase lists the account's photos first) and App Review checks account deletion.
+
+  ```bash
+  npm --prefix tool/firestore_rules_test ci
+  npm --prefix tool/firestore_rules_test run test:emulator     # Java 21+; all pass (29 on 17 Oct)
+  firebase deploy --only firestore:rules -P workout-tracker-csen1114
+  firebase deploy --only storage -P workout-tracker-csen1114
+  ```
+- [ ] §8.5 Functions: `deleteUserData` now also deletes `users/{uid}/` in the bucket, and the
+  earlier changes in `functions/` go out with it (a deleted account's AI apps lose their access
+  even when a delete fails; the connector's reworded Settings paths). **STOP** if the deploy
+  offers to delete a function that isn't in the source.
+
+  ```bash
+  npm --prefix functions ci && npm --prefix functions run build
+  firebase deploy --only functions -P workout-tracker-csen1114
+  firebase functions:list -P workout-tracker-csen1114     # deleteUserData and mcp
+  curl -i -X POST https://againgym.web.app/mcp            # 401
+  ```
+- [ ] §8.4 Hosting: the privacy policy (photo backup in the EU, RevenueCat, the trial
+  reminder), the delete-account page and the terms.
+
+  ```bash
+  python3 tool/legal/build_pages.py && git status --short docs/site   # nothing changes
+  firebase deploy --only hosting -P workout-tracker-csen1114
+  curl -sI https://againgym.web.app/terms https://againgym.web.app/privacy   # 200 each
+  ```
+- [ ] **STOP: a lawyer reads the terms** (`docs/legal/terms.md`, still "Draft of 17 October
+  2026"). Then remove the draft line, `python3 tool/legal/build_pages.py`, commit, and deploy
+  hosting again. App Review must see the final page.
+
+### 4. The 1.0.1 builds
+
+- [ ] Version `1.0.1+7` (build numbers above 6) in `pubspec.yaml` and `AppInfo.version`
+  (`lib/config/app_info.dart`; `test/app_identity_test.dart` keeps them equal). Write
+  `docs/release/testflight-7.txt` (What to Test) and commit.
+- [ ] iOS, *Omar* (the archive steps of build 6 with the keys file; an Xcode archive uses the
+  defines of the last `flutter build ios`):
+
+  ```bash
+  cd ~/Developer/aGAIN-main && flutter build ios --release --dart-define-from-file=config/billing.json
+  cd ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/aGAIN-7.xcarchive archive -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
+  xcodebuild -exportArchive -archivePath /tmp/aGAIN-7.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/aGAIN-export-7 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
+  ```
+
+  Once App Store Connect has processed it, internal testers get it in TestFlight. After step
+  5 passes, `node tool/store/testflight-build.mjs 7` gives it `docs/release/testflight-7.txt`,
+  puts it in Public testers and sends it to beta review.
+- [ ] Android, *Omar*: `flutter build appbundle --release --dart-define-from-file=config/billing.json`,
+  then `build/app/outputs/bundle/release/app-release.aab` into a new **internal testing**
+  release; *Claude* writes the notes, *Omar* saves and publishes.
+- [ ] Play's **closed test** (12 testers opted in for 14 days, then apply for production), if
+  1.0.0's isn't done yet (Google Play, before production, above): 1.0.1 can be the closed
+  test's build.
+- Check on each build: the Pro screen never says "Test store", "Pro isn't on sale yet" or "This
+  build can't sell Pro: it was built without …"; from the founders date the Lifetime row says
+  "Founders price until …".
+
+### 5. The store side still open, then device QA
+
+- [ ] **STOP: the grace periods.** decisions.md (17 Oct) and store-setup.md §2.9 / §3.4 say
+  Apple 16 days and Play 14 days plus account hold; what was saved on 17 Oct is Apple **3 days**
+  and Play **7 days** monthly / 14 yearly. Omar picks; the agent then sets Apple's (Subscriptions
+  → Billing Grace Period) and the Play base plans' before activating them.
+- [ ] The 7-day free trial on yearly, not saved on 17 Oct: App Store §2.6 (introductory offer
+  Free, 1 week, on `pro_yearly` only; **STOP**, it can't be edited) and Play §3.5 (offer
+  `free-week` on base plan `yearly`; **STOP** before Activate). The app shows the trial only
+  when the store says it applies.
+- [ ] Apple's server notifications into RevenueCat, §4.6 (Production and Sandbox URL, Version
+  2). Google's are done.
+- [ ] Arabic display names for the three App Store products and Play's two (§1's table), if
+  Omar wants them now.
+- [ ] Testers: *Omar* adds Play license testers (§3.7; their emails) and App Store sandbox
+  testers (§2.11).
+- [ ] **STOP**, then activate the Play base plans `monthly`, `yearly`, `yearly-prepaid` and
+  `pro_lifetime` (§3.4, §3.6; ids are fixed once active; license testers can only buy active
+  products). Nothing sells to the public: 1.0.0 has no store key.
+- [ ] Device QA, store-setup.md §7.3, on step 4's builds (§7.2: sandbox account on the iPhone,
+  license tester on Android); *Claude* runs, *Omar* signs in as the tester. One line each in the
+  hand-back:
+  - every plan (monthly, yearly, lifetime; prepaid in Egypt) and Restore, including a sandbox
+    account that already owns a plan (App Review's case);
+  - the trial: a new account sees "7 days free, then …"; one that had Pro Yearly doesn't;
+  - grace and hold: a declining test card keeps Pro with the payment-problem line, then
+    account hold ends it with nothing lost, and fixing the card brings it back;
+  - the guest restore question: "already owned" while signed out asks "Restore as a guest?",
+    signed in it restores by itself; a guest restore after buying signed in (§4.2);
+  - the two-phone backup handover (free account: "Back up this phone?", "Backup moved to …";
+    then Pro: both phones sync live);
+  - progress-photo backup, watched in the Firebase console (off by default, on, offline, Undo,
+    a second phone, off deletes the cloud copies, account deletion empties the folder);
+  - the trial reminder: a sandbox trial can't show it (Play's test trial is 3 minutes, Apple's
+    week about 3), so check the quiet case and leave the real one to Omar's first real trial
+    (§7.3 says how); `flutter test test/billing/trial_reminder_test.dart` covers the timing;
+  - lifetime over a renewing subscription, Manage subscription, pending, refund, a week offline,
+    the Terms and Privacy links under the buy button, RevenueCat's customer page.
+
+### 6. What only a sandbox shows (FakeBilling models RevenueCat's SDK as assumed)
+
+The app's tests run on `FakeBilling` and RevenueCat objects built by hand
+(`test/billing/revenuecat_billing_test.dart`); these readings of the SDK were never seen on a
+real store. During step 5, look at the RevenueCat customer page and the app for each:
+
+- [ ] **A lifetime beside a subscription still billed**: which product the `pro` entitlement
+  names (the code takes a non-expiring entitlement as lifetime and reads the subscription from
+  `subscriptionsByProductIdentifier`, `RevenueCatBilling.renewingBeside`). Look: the Pro screen
+  says lifetime and asks to cancel the subscription.
+- [ ] **The trial's period type**: `periodType == PeriodType.trial` on the entitlement and on
+  the subscription (`entitlementFrom`, `renewingBeside`). Look: the Pro screen shows the trial
+  and its end date.
+- [ ] **`willRenew` during a billing issue**: assumed false while `billingIssueDetectedAt` is set
+  and the store retries in grace (`StoreEntitlement.stillBilling` counts the billing issue as
+  still billing; `FakeBilling` answers the same), and account hold assumed to take the
+  entitlement away. Look: in grace Pro stays with the payment-problem line, and Delete account
+  opens on the "your subscription isn't cancelled" warning; in hold Pro ends.
+- [ ] **Play's one-time product id**: `BillingConfig.planForProduct` expects `pro_lifetime`;
+  Play's purchase option (saved as `lifetime` on 17 Oct; store-setup.md §3.6 says `buy`) may
+  come back as `pro_lifetime:lifetime`, which maps to no plan. Look: RevenueCat's product id on
+  a lifetime purchase, and the Pro screen's "Your plan".
+- [ ] **Play plan switches**: monthly to yearly passes `productChangeInfo` with the old
+  subscription's id (`RevenueCatBilling._replacing`). Look: Play replaces the plan rather than
+  saying "already owned" or selling a second subscription; one active subscription afterwards.
+- [ ] **`logIn` after a guest purchase**: buying as a guest, then signing in, should alias the
+  anonymous customer to the account (`FakeBilling` models it; `ProController` checks the store
+  customer matches the account before buying or restoring). Look: RevenueCat shows one
+  customer with the account id and the purchase; a second phone signed in to the account gets
+  Pro.
+
+### 7. Native code never run on a device
+
+Built here without Xcode or a phone; each needs a device run on the Mac.
+
+- [ ] `ios/Runner/Runner.entitlements`: Time Sensitive notifications (the rest-over alert
+  breaks through a Focus). Check the App ID gets the capability on signing, and that a rest
+  alert sounds with a Focus on.
+- [ ] The lock-screen card: `ios/RestTimerLive/*.swift` (its ±15, Skip and Complete set, the
+  next rest counted ahead, "Rest over · X") and `ios/Runner/LiveActivityChannel.swift`.
+- [ ] `ios/RunnerTests`: `xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`.
+- [ ] `ios/Runner/AppDelegate.swift`'s HealthChannel: canWrite, a save that is idempotent (the
+  retry at launch writes once), delete, and replace (a date change).
+- [ ] `ios/Runner/Info.plist`'s CSV document type, and Android's CSV intent filters
+  (`AndroidManifest.xml`) with `OpenFileActivity.kt`: Share a Strong and a Hevy export to
+  aGAIN from Files / the share sheet on both phones, then import them (real export files, not
+  the test fixtures).
+- [ ] `MainActivity.kt`'s `deviceModel` (the phone's name in "Backup moved to …" and the
+  backed-up phone line).
+
+### 8. Integration tests edited without a device run
+
+Each was changed for the 17 Oct work (three tabs, the audit fixes) and only compiled here. Run
+each on the iPhone simulator, then an Android emulator (`-d <device>`; add the defines each
+file's header names, e.g. `--dart-define=DEMO_DATA=true`):
+
+```bash
+for t in onboarding_flow p7ab_flow p8ui_flow demo_script tips_flow ux2_flow p8d_flow rest_flow reps_flow p5b_flow \
+         la_flow p7_rest_flow p7b_folders_files_flow ux1_flow; do
+  flutter test integration_test/${t}_test.dart -d <device> || echo "FAILED $t"
+done
+```
+
+- [ ] All pass (a run uninstalls the app at its end).
+- [ ] The screenshots they write (`docs/devices/`, git-ignored since 15 Oct) for Trends,
+  History, Measures and the Pro screen look right: Trends and History are now pages of Progress,
+  charts open on 4M, and Settings' looks carry PRO badges.
+- [ ] The store screenshots: `flutter test tool/store/screenshots_test.dart`, then
+  `python3 tool/store/frame_screenshots.py`. The tool runs on the merged app (checked 17 Oct),
+  but every frame changed: the tab bar is Home · Routines · Progress, and Trends opens under
+  Progress's header. Upload the new set with 1.0.1 if Omar wants it.
+
+### 9. Store paperwork for 1.0.1, then submitting
+
+- [ ] *Claude* drafts, *Omar* publishes (**STOP**, it attests): **Play Data safety** and the
+  **App Store App Privacy** answers gain purchase history (RevenueCat; linked to the account
+  when signed in), photos (cloud progress-photo backup, optional, App Functionality, linked)
+  and diagnostics (Crashlytics now also gets billing error codes, a step and a code, nothing
+  about the lifter). Keep `docs/plan/store-listing.md`'s Data safety notes in step.
+- [ ] The App Store description gains the **Legal block** with Apple's standard EULA link
+  (store-setup.md §2.3; keep Apple's standard licence agreement, not a custom EULA), and
+  `docs/plan/store-listing.md` the same.
+- [ ] Each App Store product's review screenshot (the Pro screen with the plans, 1320 × 2868)
+  and the **App Review notes** (§2.8).
+- [ ] **STOP, Omar**: on the 1.0.1 version page add `pro_yearly`, `again_pro_monthly` and
+  `pro_lifetime` under In-App Purchases and Subscriptions, then Add for Review and Submit
+  (§6; the first subscriptions must ride on a new version, never 1.0.0). Before it: the terms
+  page is final (step 3), the Storage rules are live, and the build is a step 4 one.
+- [ ] **STOP, Omar**: release both stores on the founders date (App Store: Manually release
+  this version; Play: production the same day). Three months later raise lifetime by hand in
+  both stores, never back down (manual-steps.md, founders date).
+
+### 10. Still open from earlier
+
+- [ ] A native Arabic speaker reads the app (manual-steps.md, "Arabic (P8 l10n, 13 Oct)"):
+  `lib/l10n/ar_catalog.dart` and `lib/l10n/ar_exercises.dart`, fixes in
+  `tool/l10n/ar/extra.json`, then `python3 tool/l10n/build_catalog.py`; and the app in Arabic on
+  a phone, light and dark. The Arabic store listings follow.
+- [x] The AI connector: `McpConnect.enabled` is true in the code and `mcp` was deployed 13 Oct
+  (manual-steps.md, "Launch, 13 Oct"). Its later changes go out with step 3's functions deploy.
+- [ ] Try the AI connector from Claude and ChatGPT (manual-steps.md, "Connect an AI app").
+- [ ] Shorebird (over-the-air updates), postponed by Omar on 13 Oct (manual-steps.md, "Launch,
+  13 Oct"); when it comes, `shorebird release … -- --dart-define-from-file=config/billing.json`.
 
 ## Ideas for 1.0.1: say what the name means (15 Oct, waiting on Omar's pick)
 

@@ -4,6 +4,11 @@ _Written 17 October 2026 against the code at that date. Store dashboards change;
 on screen differs from this page, use the matching control and write the new label down for the
 hand-back (section 9)._
 
+_Status (17 Oct, evening): much of sections 2 to 4 was saved the same day; the record is
+`docs/plan/manual-steps.md` (Billing and Pro), and what is left, in order, is
+`docs/release/publish-checklist.md` (1.0.1). Where what was saved differs from this page (the
+grace periods, Play's lifetime purchase option `lifetime`), the checklist says what to do._
+
 ## 0. Read this first
 
 ### Who this is for
