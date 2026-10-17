@@ -74,6 +74,10 @@ abstract class HealthExporter {
 
   /// Saves [workout]; false when it couldn't (no access, the store said no).
   Future<bool> save(HealthWorkout workout);
+
+  /// Moves the copy of [workout] (by its id) saved before to its start and
+  /// end now (F273); false when there is none, or it couldn't.
+  Future<bool> replace(HealthWorkout workout);
 }
 
 /// None on this platform or build: Settings shows no row.
@@ -91,6 +95,9 @@ class NoHealthExporter implements HealthExporter {
 
   @override
   Future<bool> save(HealthWorkout workout) async => false;
+
+  @override
+  Future<bool> replace(HealthWorkout workout) async => false;
 }
 
 /// Apple Health through HealthKit (`ios/Runner/AppDelegate.swift`'s
@@ -114,6 +121,9 @@ class ChannelHealthExporter implements HealthExporter {
   @override
   Future<bool> save(HealthWorkout workout) => _call('saveWorkout', workout.toMap());
 
+  @override
+  Future<bool> replace(HealthWorkout workout) => _call('replaceWorkout', workout.toMap());
+
   Future<bool> _call(String method, [Object? arguments]) async {
     try {
       return await _channel.invokeMethod<bool>(method, arguments) ?? false;
@@ -133,6 +143,7 @@ class FakeHealthExporter implements HealthExporter {
   bool available;
   bool grants;
   final saved = <HealthWorkout>[];
+  final replaced = <HealthWorkout>[];
   int accessRequests = 0;
 
   @override
@@ -151,6 +162,13 @@ class FakeHealthExporter implements HealthExporter {
   Future<bool> save(HealthWorkout workout) async {
     if (!available || !grants) return false;
     saved.add(workout);
+    return true;
+  }
+
+  @override
+  Future<bool> replace(HealthWorkout workout) async {
+    if (!available || !grants || !saved.any((w) => w.id == workout.id)) return false;
+    replaced.add(workout);
     return true;
   }
 }
@@ -200,4 +218,31 @@ class HealthExport {
     await _prefs.setStringList(sentKey, next.length > keep ? next.sublist(next.length - keep) : next);
     return true;
   }
+
+  /// Moves a workout's copy to where [workout] is now (F273): History's
+  /// Change date, for a late finish or a backfill on the wrong day, is the
+  /// lifter's way to fix exactly the workouts whose copy is on the wrong
+  /// day. While the switch is on; a workout never sent (or sent before the
+  /// [keep] last) has no copy, which the store itself answers, so [sentKey]
+  /// isn't asked. One move of a workout at a time: two quick ones would
+  /// race. Returns whether it moved. Never throws.
+  Future<bool> replace(HealthWorkout workout) {
+    if (!enabled) return Future.value(false);
+    final id = workout.id;
+    final run = (_moving[id] ?? Future.value(false)).then((_) async {
+      try {
+        return await exporter.replace(workout);
+      } catch (e) {
+        debugPrint('Health move of $id: $e');
+        return false;
+      }
+    });
+    _moving[id] = run;
+    return run.whenComplete(() {
+      if (identical(_moving[id], run)) _moving.remove(id);
+    });
+  }
+
+  /// The move under way of each workout, in [replace].
+  final _moving = <String, Future<bool>>{};
 }

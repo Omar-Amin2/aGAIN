@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
@@ -23,6 +24,7 @@ import '../state/library_store.dart';
 import '../state/live_workout.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../services/health_exporter.dart' show HealthExport, HealthWorkout;
 import '../services/routine_change_set.dart' show RoutineChangeSet;
 import '../services/stats_service.dart';
 import '../services/supersets.dart';
@@ -492,6 +494,7 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// its length; its sets move with it.
   void _changeDate(WorkoutSession session) {
     final history = context.read<HistoryStore>();
+    final health = context.read<HealthExport?>();
     final now = clock.now();
     final today = DateUtils.dateOnly(now);
     // From 2000, so old logs brought in from elsewhere stay valid.
@@ -512,7 +515,11 @@ class _SessionDetailState extends State<_SessionDetail> {
             start: movedSessionStart(session, picked, now: clock.now()));
       } catch (_) {
         if (mounted) setState(() => _dateError = tr('Couldn\'t change the date. Try again.'));
+        return;
       }
+      // Its Apple Health copy moves with it (F273), its title kept there.
+      final moved = history.find(session.id);
+      if (health != null && moved != null) unawaited(health.replace(HealthWorkout.of(moved, title: '')));
     });
   }
 
