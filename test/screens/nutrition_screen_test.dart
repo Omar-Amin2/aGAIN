@@ -14,6 +14,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/nutrition_screen.dart';
 import 'package:workout_tracker/services/nutrition_calculator.dart';
 import 'package:workout_tracker/state/nutrition_profile.dart';
+import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart';
 
@@ -89,6 +90,41 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Turn off targets'));
     expect(app.settings.nutrition.isSetUp, isFalse);
+  });
+
+  testWidgets('with lb, height is feet and inches; untouched it stays exact, typed it is stored in cm',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await app.settings.setUnit(WeightUnit.lb);
+    await ProfileRepository(app.db.db).save(const UserProfile(heightCm: 180));
+    await app.body.add(kind: MeasurementKind.weight, value: 80, measuredAt: DateTime(2026, 1, 1));
+    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
+    await tester.pumpAndSettle();
+    expect(find.text('Height (cm)'), findsNothing);
+    final feet = find.widgetWithText(TextField, 'Height'), inches = find.widgetWithText(TextField, 'Inches');
+    expect(find.descendant(of: feet, matching: find.text('5')), findsOneWidget);
+    expect(find.descendant(of: inches, matching: find.text('10.9')), findsOneWidget);
+    await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
+    await tester.enterText(_field('Birth year'), '1990');
+    await _tap(tester, find.text('Save targets'));
+    Future<double?> stored() async => (await ProfileRepository(app.db.db).get()).heightCm;
+    expect(await stored(), 180, reason: 'not 180.09 through 5 ft 10.9 in');
+    ScaffoldMessenger.of(tester.element(find.byType(MainShell))).removeCurrentSnackBar();
+
+    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
+    await tester.pumpAndSettle();
+    await tester.enterText(feet, '3');
+    await tester.enterText(inches, '2');
+    await _tap(tester, find.text('Save targets'));
+    expect(find.text('From 4 ft 0 in to 8 ft 2 in'), findsOneWidget, reason: 'the limits in the shown unit');
+    await tester.enterText(inches, '12');
+    await _tap(tester, find.text('Save targets'));
+    expect(find.text('Under 12 inches'), findsOneWidget);
+    await tester.enterText(feet, '6');
+    await tester.enterText(inches, '0');
+    await _tap(tester, find.text('Save targets'));
+    expect(find.byType(NutritionScreen), findsNothing);
+    expect(await stored(), closeTo(182.88, 1e-9));
   });
 
   testWidgets("Turn off targets has the app's Undo, which puts every answer back", (tester) async {
