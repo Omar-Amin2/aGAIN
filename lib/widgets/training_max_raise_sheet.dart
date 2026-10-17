@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/pro_features.dart';
+import '../data/starter_programs.dart';
 import '../l10n/l10n.dart';
 import '../models/program.dart';
 import '../screens/pro_screen.dart';
@@ -18,6 +19,7 @@ import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';
+import 'program_sheets.dart' show TrainingMaxSheet;
 
 /// Whether [program] has lifts with a training max (5/3/1's four).
 bool usesTrainingMax(BuildContext context, Program program, {bool listen = false}) {
@@ -49,6 +51,127 @@ Future<void> openTrainingMaxRaise(BuildContext context, Program program) async {
   );
   if (lifts.isEmpty) return;
   await showGlassSheet<void>(context, builder: (_) => _RaiseSheet(program: program, lifts: lifts));
+}
+
+/// The next cycle's training maxes for [program] from a done cycle (the
+/// summary's [CycleDoneLine], F253): Pro's raise ([openTrainingMaxRaise]),
+/// or for a free lifter the training max sheet that started the program,
+/// with this cycle's maxes to raise by hand. The raise worked out for them
+/// stays Pro's (decisions.md, "Free 5/3/1 is unchanged").
+Future<void> reviewTrainingMaxes(BuildContext context, Program program) async {
+  final template = StarterPrograms.byId(program.templateId);
+  if (context.read<ProController>().isPro || template == null) return openTrainingMaxRaise(context, program);
+  final store = context.read<RoutineStore>();
+  final training = context.read<TrainingProfile>();
+  final unit = context.read<SettingsController>().unit;
+  // This cycle's maxes, the highest where the days differ.
+  final current = <String, double>{};
+  for (final r in store.routinesIn(program.id)) {
+    for (final i in store.itemsFor(r.id)) {
+      if ((i.setPlan?.usesTrainingMax ?? false) && i.trainingMaxKg != null) {
+        current[i.exerciseId] = [current[i.exerciseId] ?? 0, i.trainingMaxKg!].reduce((a, b) => a > b ? a : b);
+      }
+    }
+  }
+  if (current.isEmpty) return;
+  final given = await showGlassSheet<Map<String, double>>(
+    context,
+    builder: (_) =>
+        TrainingMaxSheet(template: template, unit: unit, suggested: current, lifts: [...current.keys], nextCycle: true),
+  );
+  if (given == null || !context.mounted) return;
+  try {
+    final changes =
+        TrainingMaxRaise.apply(routines: store.routinesIn(program.id), itemsFor: store.itemsFor, lifts: given);
+    for (final MapEntry(key: routine, value: items) in changes.entries) {
+      await store.save(routine, items);
+    }
+    await training.markTrainingMaxRaised(program.id);
+  } catch (e) {
+    debugPrint('Training maxes not saved: $e');
+    if (context.mounted) showSnack(context, tr('Couldn\'t save the training maxes. Try again.'));
+  }
+}
+
+/// On a workout's summary, when it was a deload day of the running program
+/// and the cycle is done (every deload day done since the last raise): the
+/// step that makes 5/3/1 progress, where the lifter is when the app knows,
+/// on their way back to Home and the next W1 (F253). A line in the Targets
+/// line's style, not a card, so it takes no NudgeQueue turn. Review opens
+/// [reviewTrainingMaxes]; Keep these maxes starts the next cycle on them.
+class CycleDoneLine extends StatelessWidget {
+  const CycleDoneLine({super.key, required this.routineId});
+
+  /// The finished workout's routine.
+  final String? routineId;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<RoutineStore>();
+    final program = store.activeProgram;
+    if (routineId == null || program == null) return const SizedBox.shrink();
+    final days = store.routinesIn(program.id);
+    if (!TrainingMaxRaise.deloadDays(days, store.itemsFor).any((r) => r.id == routineId)) {
+      return const SizedBox.shrink();
+    }
+    final history = context.watch<HistoryStore>();
+    final training = context.watch<TrainingProfile>();
+    final done = TrainingMaxRaise.cycleDone(
+      routines: days,
+      itemsFor: store.itemsFor,
+      sessions: history.sessions,
+      since: training.trainingMaxRaisedAt(program.id) ?? program.startedAt,
+    );
+    if (!done) return const SizedBox.shrink();
+    final p = context.palette;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xl),
+      child: GlassPanel(
+        radius: AppRadii.md,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              Icon(Icons.trending_up_rounded, size: 20, color: p.accent),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(tr('Cycle done'), style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ]),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+                tr('Raise your training maxes for the next one: about {0} on upper-body lifts, {1} on lower.',
+                    [for (final lower in [false, true]) unit.format(TrainingMaxRaise.stepKg(lower, unit))]),
+                style: TextStyle(color: p.textSecondary, height: 1.35)),
+            const SizedBox(height: AppSpacing.xs),
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              spacing: AppSpacing.sm,
+              overflowSpacing: AppSpacing.xs,
+              overflowAlignment: OverflowBarAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => training.markTrainingMaxRaised(program.id),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: Text(tr('Keep these maxes'), style: TextStyle(color: p.textSecondary)),
+                ),
+                TextButton(
+                  onPressed: () => reviewTrainingMaxes(context, program),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: Text(tr('Review the training maxes'),
+                      style: TextStyle(color: p.accentText, fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _RaiseSheet extends StatefulWidget {

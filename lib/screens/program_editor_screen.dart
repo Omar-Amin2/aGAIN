@@ -209,7 +209,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
         final first = store
             .find(days.firstWhere((id) => store.itemsFor(id).isNotEmpty, orElse: () => days.first))
             ?.name;
-        _say(messenger, tr('{0} is your plan.{1}', [name, first == null ? '' : tr(' Up next: {0}.', [first])]));
+        _say(messenger,
+            first == null ? tr('{0} is your plan.', [name]) : tr('{0} is your plan. Up next: {1}.', [name, first]));
       } else {
         await store.updateProgram(
           program.copyWith(

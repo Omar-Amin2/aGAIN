@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import '../models/exercise.dart';
 import '../models/muscle.dart';
 import '../models/routine.dart';
@@ -44,6 +45,12 @@ abstract final class TrainingMaxRaise {
   /// One raise in kg: 2.5 or 5 kg, or 5 or 10 lb in kg.
   static double stepKg(bool lower, WeightUnit unit) =>
       unit == WeightUnit.kg ? (lower ? 5 : 2.5) : unit.toKg(lower ? 10 : 5);
+
+  /// A program's "How it progresses" ([text]; 5/3/1's "about {0} upper,
+  /// {1} lower") with one raise in [unit], so a lifter in pounds reads 5 lb
+  /// and 10 lb, not kilograms (F253).
+  static String progressIn(String text, WeightUnit unit) =>
+      tr(text, [unit.format(stepKg(false, unit)), unit.format(stepKg(true, unit))]);
 
   /// The lifts of [routines] (one program's days) with a training max, each
   /// with its next one and its "+" sets since [since] (the last raise, or

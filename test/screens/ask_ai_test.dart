@@ -75,7 +75,12 @@ Want me to add a third day?''';
     expect(find.text('AI Upper'), findsOneWidget);
     expect(find.text('AI Lower'), findsOneWidget);
     expect(find.text('Put them in AI Upper Lower'), findsOneWidget);
+    // Its new names, each once, to map to one of this phone's (F70).
+    expect(find.text('New exercises'), findsOneWidget);
+    expect(find.text('Banded Hip Thrust'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Add 2 routines'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add 2 routines'));
     await tester.pumpAndSettle();
     final added = {for (final r in app.routines.routines) r.name: r};

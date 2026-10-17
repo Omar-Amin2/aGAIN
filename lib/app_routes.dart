@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'models/program.dart';
 import 'models/routine.dart';
+import 'state/builder_draft_store.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
 import 'screens/exercise_detail_screen.dart';
@@ -35,7 +36,7 @@ import 'widgets/adaptive.dart';
 /// | [trainingSettings] | `{'focus': Feature?}` (the switch to scroll to and mark) | |
 /// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'added': Set<String>, 'holder': ExerciseHolder, 'single': bool?, 'title': String?, 'action': String?}` | `List<Exercise>` in pick mode |
 /// | [exerciseDetail] | `{'exerciseId': String, 'tab': ExerciseDetailTab?, 'holder': ExerciseHolder?}` | |
-/// | [routineBuilder] | `{'routine': Routine?, 'name': String?}` (no routine for a new one, which is called `name` until named) | |
+/// | [routineBuilder] | `{'routine': Routine?, 'name': String?, 'draft': BuilderDraft?}` (no routine for a new one, which is called `name` until named; `draft`, the work kept when the app left it) | |
 /// | [programEditor] | `{'program': Program?}` (none for a new one) | |
 /// | [progressPhotos] | none | |
 /// | [body] | `{'kind': MeasurementKind?}` (the chart to open on; body weight by default) | |
@@ -111,7 +112,9 @@ abstract final class AppRoutes {
     routineBuilder: (context) {
       final args = _arguments(context);
       return RoutineBuilderScreen(
-          routine: args['routine'] as Routine?, suggestedName: args['name'] as String?);
+          routine: args['routine'] as Routine?,
+          suggestedName: args['name'] as String?,
+          draft: args['draft'] as BuilderDraft?);
     },
     // As the builder: the editor reads its program once, in initState.
     programEditor: (context) =>

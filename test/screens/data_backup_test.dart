@@ -801,6 +801,37 @@ void main() {
       expect(items.last.targetRepsLabel, '8–12');
     });
 
+    // F70: an AI's days share their unknown names; one pick covers them all,
+    // and Add then makes no custom exercise for it.
+    testWidgets('two routines that use one close name: picked once, no custom exercise is made',
+        (tester) async {
+      final app = await pumpApp(tester);
+      const curl = SharedExercise(name: 'Curl', muscleGroup: 'Biceps', equipment: 'Dumbbell', sets: 3, reps: 10);
+      final message = SharedRoutine.encodeFolderText('Arms', const [
+        SharedRoutine(name: 'Arms A', folder: 'Arms', exercises: [curl]),
+        SharedRoutine(name: 'Arms B', folder: 'Arms', exercises: [curl]),
+      ], app.settings.unit);
+      final customs = app.library.all.where((e) => e.isCustom).length;
+
+      await _openSettings(tester);
+      await _tapRow(tester, 'Add a shared routine');
+      await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
+      await tester.pumpAndSettle();
+      expect(find.text('New exercises'), findsOneWidget);
+      expect(find.text('Closest: Dumbbell Bicep Curl'), findsOneWidget, reason: 'one row for both routines');
+      await _tapRow(tester, 'Curl');
+      expect(find.text('Use instead of Curl'), findsOneWidget);
+      expect(find.text('Keep as a new exercise'), findsOneWidget);
+      await tester.tap(find.text('Dumbbell Bicep Curl').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Instead of Curl'), findsOneWidget);
+      await _tapRow(tester, 'Add 2 routines');
+
+      expect(app.library.all.where((e) => e.isCustom), hasLength(customs));
+      expect([for (final r in app.routines.routines) ...app.routines.itemsFor(r.id).map((i) => i.exerciseId)],
+          ['seed-bicep-curl', 'seed-bicep-curl']);
+    });
+
     testWidgets('a .wtroutine file is added through Choose a file', (tester) async {
       final app = await pumpApp(tester);
       const shared = SharedRoutine(name: 'Back Day', exercises: [

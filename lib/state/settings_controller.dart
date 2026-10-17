@@ -11,6 +11,7 @@ import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
 import '../utils/week_start.dart';
+import 'builder_draft_store.dart';
 import 'rest_store.dart';
 import 'session_layout_store.dart';
 import 'tips.dart';
@@ -367,6 +368,10 @@ class SettingsController extends ChangeNotifier {
   /// being minimised or closed and reopened. It reads prefs on each call,
   /// so it holds nothing for [reload] to refresh.
   late final SessionLayoutStore sessionLayouts = SessionLayoutStore(_prefs);
+
+  /// The routine builder's unsaved work, kept when the app goes to the
+  /// background (F69). It reads prefs on each call too.
+  late final BuilderDraftStore builderDraft = BuilderDraftStore(_prefs);
 
   /// The no-nagging caps every unasked-for card goes through (roadmap P3
   /// item 10), and the cards waiting for a screen that may show them. It

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/config/timed_sets.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
@@ -17,6 +18,7 @@ import 'package:workout_tracker/state/library_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/utils/units.dart';
 
+import '../support/arabic_audit.dart';
 import '../support/harness.dart';
 
 final _routine = Routine(id: 'push', name: 'Push Day', createdAt: DateTime(2026));
@@ -110,6 +112,29 @@ void main() {
         expect(back.exercises.map((e) => e.weightKg), [60, 40, 25]);
         expect(back.exercises.map((e) => e.name), shared.exercises.map((e) => e.name));
       }
+    });
+
+    test("sent from Arabic the message is still English, and the sheet's lines are all Arabic (F71)", () async {
+      await L10n.init();
+      final shared = SharedRoutine.of(_routine, _items, sharerLibrary(), includeWeights: true);
+      final english = shared.encodeText(WeightUnit.lb);
+      L10n.apply(AppLanguage.arabic);
+      addTearDown(L10n.reset);
+      expect(shared.encodeText(WeightUnit.lb), english);
+
+      final lines = [
+        for (final e in [
+          ...shared.exercises,
+          const SharedExercise(name: 'Row', muscleGroup: 'Back', equipment: 'Machine', sets: 3, reps: 0,
+              durationSeconds: 300, distanceM: 1000, restSeconds: 90),
+          SharedExercise(name: 'Squat', muscleGroup: 'Legs', equipment: 'Barbell', sets: 3, reps: 5,
+              warmupSets: 2, trainingMaxKg: 100,
+              setPlan: SetPlan(const [PlannedSet(reps: 5, percent: 65), PlannedSet(reps: 5, percent: 85)])),
+        ])
+          e.describe(WeightUnit.kg),
+      ];
+      final word = RegExp('[A-Za-z]{3,}');
+      expect([for (final l in lines) if (word.allMatches(l).any((m) => !keptInArabic.contains(m[0]))) l], isEmpty);
     });
 
     test("a folder's routines: each carries the folder, and one message adds them all", () {
@@ -265,6 +290,39 @@ void main() {
       });
       expect(made, 1);
       expect(items.map((i) => i.exerciseId).toSet(), hasLength(1));
+    });
+
+    test('a close name is offered, never used for the lifter; their pick goes for every item of that name '
+        '(F70)', () async {
+      final shared = SharedRoutine.fromJson({
+        'format': SharedRoutine.format,
+        'version': 1,
+        'name': 'Arms',
+        'exercises': [
+          {'name': 'Curl', 'muscle_group': 'Biceps', 'equipment': 'Dumbbell', 'sets': 3, 'reps': 10},
+          {'name': 'Zercher Carry', 'muscle_group': 'Core', 'equipment': 'Barbell', 'sets': 2, 'reps': 1},
+          {'name': 'curl', 'muscle_group': 'Biceps', 'equipment': 'Dumbbell', 'sets': 2, 'reps': 15},
+        ],
+      });
+      final plan = RoutineShareImport.plan(shared, library.all);
+      final curl = plan.exercises.first;
+      expect(curl.isNew, isTrue, reason: 'never a guess');
+      expect(curl.closest?.id, 'seed-bicep-curl');
+      expect(curl.suggestions.first.id, 'seed-bicep-curl');
+      expect(plan.newExercises, 2);
+
+      plan.use('CURL', library.find('seed-bicep-curl'));
+      expect(plan.newExercises, 1, reason: 'Zercher Carry is still new');
+      expect(plan.exercises.map((e) => (e.exercise?.id, e.picked)),
+          [('seed-bicep-curl', true), (null, false), ('seed-bicep-curl', true)]);
+      final (_, items) = await plan.build((spec) async {
+        expect(spec.name, 'Zercher Carry');
+        return library.addCustom(name: spec.name, muscleGroup: spec.muscleGroup, equipmentType: spec.equipment);
+      });
+      expect([items.first.exerciseId, items.last.exerciseId], ['seed-bicep-curl', 'seed-bicep-curl']);
+
+      plan.use('curl', null);
+      expect(plan.newExercises, 2, reason: 'back to new');
     });
   });
 

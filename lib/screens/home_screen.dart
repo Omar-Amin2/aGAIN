@@ -208,6 +208,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // A routine the builder lost to the app being closed (F69).
+              const UnsavedRoutineCard(),
               const HomeNudges(),
               if (noData) ...[
                 if (beginner) ...[

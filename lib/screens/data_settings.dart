@@ -48,6 +48,7 @@ class DataSettingsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final deleted = context.select<HistoryStore, int>((h) => h.recentlyDeleted.length);
+    final routinesDeleted = context.select<RoutineStore, int>((r) => r.recentlyDeleted.length);
     final days = SessionRepository.deletedRetention.inDays;
     TextStyle sub(Color c) => TextStyle(color: c, fontSize: 12);
     return Column(
@@ -121,9 +122,15 @@ class DataSettingsSection extends StatelessWidget {
                   leading: const Icon(Icons.restore_from_trash_outlined),
                   title: Text(tr('Recently deleted')),
                   subtitle: Text(
-                    deleted == 0
-                        ? tr('Deleted workouts stay here for {0} days', [days])
-                        : tr('{0} · kept for {1} days', [plural(deleted, 'workout'), days]),
+                    deleted == 0 && routinesDeleted == 0
+                        ? tr('Deleted workouts and routines stay here for {0} days', [days])
+                        : tr('{0} · kept for {1} days', [
+                            listAnd([
+                              if (deleted > 0) plural(deleted, 'workout'),
+                              if (routinesDeleted > 0) plural(routinesDeleted, 'routine'),
+                            ]),
+                            days,
+                          ]),
                     style: sub(p.textSecondary),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),

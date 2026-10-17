@@ -393,6 +393,63 @@ class RoutineRepository {
         }
       });
 
+  /// Puts back a routine kept in Recently deleted ([RemovedRoutines.each],
+  /// F193), after its Undo is long gone: as a new routine, under new ids for
+  /// it and its exercises ([newId]), so a delete another phone already
+  /// synced stays final and only this copy travels. It goes in its folder
+  /// if [folders] still has it, else at the end of My routines; it rejoins
+  /// its program, at its day, only if the program is still here, and never
+  /// starts or ends one. Its workouts name it again, and an exercise deleted
+  /// since takes its row with it. Returns the new routines' ids.
+  Future<List<String>> restoreCopy(RemovedRoutines removed, String Function() newId,
+          {Set<String> folders = const {}}) =>
+      _db.transaction((txn) async {
+        final programs = {
+          for (final r in await txn.query(ProgramRepository.table, columns: ['id'])) r['id'] as String,
+        };
+        final exerciseIds = {for (final r in removed.items) r['exercise_id'] as String}.toList();
+        final exercises = exerciseIds.isEmpty
+            ? const <String>{}
+            : {
+                for (final r in await txn.query('exercises',
+                    columns: ['id'], where: 'id IN (${_marks(exerciseIds.length)})', whereArgs: exerciseIds))
+                  r['id'] as String,
+              };
+        final last = Sqflite.firstIntValue(await txn.rawQuery('SELECT MAX(position) FROM $routines')) ?? -1;
+        final made = <String>[];
+        final touched = <String>{};
+        for (final row in removed.routines) {
+          final id = newId();
+          final programId = row['program_id'] as String?;
+          final known = programId != null && programs.contains(programId);
+          final folder = row['folder'] as String?;
+          await txn.insert(routines, {
+            ...row,
+            'id': id,
+            'position': last + 1 + made.length,
+            'program_id': known ? programId : null,
+            'program_day': known ? row['program_day'] : null,
+            'folder': folder != null && folders.contains(folder) ? folder : null,
+          });
+          for (final item in removed.items) {
+            if (item['routine_id'] != row['id'] || !exercises.contains(item['exercise_id'])) continue;
+            await txn.insert(items, {...item, 'id': newId(), 'routine_id': id});
+          }
+          for (final MapEntry(key: session, value: routine) in removed.sessions.entries) {
+            if (routine != row['id']) continue;
+            await txn.update('workout_sessions', {'routine_id': id},
+                where: 'id = ? AND routine_id IS NULL', whereArgs: [session]);
+          }
+          if (known) touched.add(programId);
+          made.add(id);
+        }
+        // Two days on one number go in their list order.
+        for (final id in touched) {
+          await _renumberDays(txn, id);
+        }
+        return made;
+      });
+
   /// The list's order now with [back] where [before] had them: each after
   /// the routine it came after then (the nearest one still here), or first.
   static Future<List<String>> _orderWith(
@@ -479,4 +536,47 @@ class RemovedRoutines {
 
   /// How many workouts named a deleted routine (they stay, unlinked).
   int get workouts => sessions.length;
+
+  /// Each routine that went, on its own: its row, its exercises and its
+  /// workouts, for Recently deleted (F193). The program, the days it kept
+  /// and the programs ended are Undo's alone.
+  List<RemovedRoutines> get each => [
+        for (final r in routines)
+          RemovedRoutines._(
+            routines: [r],
+            items: [for (final i in items) if (i['routine_id'] == r['id']) i],
+            sessions: {
+              for (final MapEntry(:key, :value) in sessions.entries)
+                if (value == r['id']) key: value,
+            },
+            order: order,
+          ),
+      ];
+
+  /// As kept on this phone between launches (Recently deleted): the rows
+  /// as the database had them.
+  Map<String, Object?> toJson() => {
+        'routines': routines,
+        'items': items,
+        'sessions': sessions,
+        'order': order,
+        'program': program,
+        'kept_days': keptDays,
+        'ended': ended,
+      };
+
+  /// What [toJson] wrote.
+  factory RemovedRoutines.fromJson(Map<String, Object?> json) {
+    List<Map<String, Object?>> rows(Object? v) =>
+        [for (final r in (v as List? ?? const [])) Map<String, Object?>.of(r as Map<String, Object?>)];
+    return RemovedRoutines._(
+      routines: rows(json['routines']),
+      items: rows(json['items']),
+      sessions: (json['sessions'] as Map<String, Object?>? ?? const {}).cast<String, String>(),
+      order: (json['order'] as List? ?? const []).cast<String>(),
+      program: json['program'] as Map<String, Object?>?,
+      keptDays: (json['kept_days'] as Map<String, Object?>? ?? const {}).cast<String, int?>(),
+      ended: (json['ended'] as List? ?? const []).cast<String>(),
+    );
+  }
 }

@@ -708,7 +708,7 @@ class _NoRuleLine extends StatelessWidget {
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                'Progression: $why',
+                tr('Progression: {0}', [why]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: p.textSecondary),
@@ -768,7 +768,7 @@ class _HiddenRule extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      'Rule: ${progressionSummary(rule, rpe)}',
+                      tr('Rule: {0}', [progressionSummary(rule, rpe)]),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
@@ -925,7 +925,7 @@ class _TargetTable extends StatelessWidget {
     final work = draft.workTokens;
     final rows = [
       for (var i = 0; i < warmups.length; i++)
-        _PlanRow(token: warmups[i], warmup: true, index: i, label: tr('W'), name: 'warm-up ${i + 1}'),
+        _PlanRow(token: warmups[i], warmup: true, index: i, label: tr('W'), name: tr('warm-up {0}', [i + 1])),
       for (var i = 0; i < work.length; i++)
         _PlanRow(token: work[i], warmup: false, index: i, label: '${i + 1}', name: tr('set {0}', [i + 1])),
     ];
@@ -1228,8 +1228,9 @@ class _Row extends StatelessWidget {
             Expanded(
               child: _button(
                 label: tr('{0} weight', [name]),
-                value: '${spokenWeight(weight, unit)}'
-                    '${weightCaption == null ? '' : tr(', {0} of the training max', [weightCaption])}',
+                value: weightCaption == null
+                    ? spokenWeight(weight, unit)
+                    : tr('{0} {1}, {2} of the training max', [weight, unitName, weightCaption]),
                 onTap: onWeightTap ?? table.onWeight,
                 child: _value(context, weight, strong: true, caption: weightCaption),
               ),
@@ -1397,7 +1398,7 @@ class _TimedRow extends StatelessWidget {
         : unit.format(warmupKg ?? draft.weightKg, withUnit: false);
     final firstSpoken = cardio
         ? (metres == null ? tr('none') : '$first ${spokenDistanceUnit(unit)}')
-        : tr('{0} added', ['$first ${spokenWeightUnit(unit)}']);
+        : tr('{0} {1} added', [first, spokenWeightUnit(unit)]);
     final timeSpoken = seconds == null ? tr('none') : spokenTime(seconds);
     final warm = row.warmup;
     // Reuses the reps table's cells, so both read alike.
@@ -1421,7 +1422,7 @@ class _TimedRow extends StatelessWidget {
               flex: 2,
               child: Semantics(
                 container: true,
-                label: '$name: $firstSpoken, $timeSpoken',
+                label: tr('{0}: {1}, {2}', [name, firstSpoken, timeSpoken]),
                 excludeSemantics: true,
                 child: Row(
                   children: [
@@ -1434,7 +1435,7 @@ class _TimedRow extends StatelessWidget {
           else ...[
             Expanded(
               child: cells._button(
-                label: cardio ? '$name distance' : tr('{0} added weight', [name]),
+                label: cardio ? tr('{0} distance', [name]) : tr('{0} added weight', [name]),
                 value: firstSpoken,
                 onTap: cardio ? table.onDistance : table.onWeight,
                 child: cells._value(context, first, strong: true),

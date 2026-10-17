@@ -590,7 +590,8 @@ abstract final class StarterPrograms {
     code: 'F1',
     name: '5/3/1',
     blurb: tr('Wendler\'s classic: four main lifts, three sets each from your training max, the last one as many reps as you can. Three weeks building, one deload.'),
-    howItProgresses: tr('Each week the percentages climb; beat your reps on the "+" set. After the deload, raise your training maxes (about 2.5 kg upper, 5 kg lower) and go again.'),
+    // One raise in the lifter's unit: TrainingMaxRaise.progressIn.
+    howItProgresses: tr('Each week the percentages climb; beat your reps on the "+" set. After the deload, raise your training maxes (about {0} upper, {1} lower) and go again.'),
     level: ExperienceLevel.intermediate,
     equipment: EquipmentAccess.gym,
     rule: ProgressionRule.none,

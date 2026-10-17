@@ -174,7 +174,7 @@ class RepsPresetSheet extends StatelessWidget {
           ],
           heading(tr('Sets and reps')),
           for (final s in repSchemes)
-            if (advanced || !s.advanced) row(s.label, s.detail, () => pick(RepsSchemePick(s))),
+            if (advanced || !s.advanced) row(s.label, tr(s.detail), () => pick(RepsSchemePick(s))),
           const Divider(height: AppSpacing.lg),
           if (advanced && canPlan)
             row(tr('Different reps each set'), tr('Set each working set on its own, like 10, 8, 6'),

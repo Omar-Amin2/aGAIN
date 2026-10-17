@@ -37,6 +37,7 @@ import '../widgets/tip_card.dart';
 import '../widgets/training_max_raise_sheet.dart';
 import 'exercise_library_view.dart';
 import 'program_editor_screen.dart';
+import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
@@ -229,6 +230,7 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
   Widget build(BuildContext context) {
     final controller = _controller;
     final count = context.select<RoutineStore, int>((s) => s.routines.length);
+    final deleted = context.select<RoutineStore, bool>((s) => s.recentlyDeleted.isNotEmpty);
     final listEnd =
         navClearance(context) + (RoutinesFab.shown ? RoutinesFab.clearance : AppSpacing.lg);
     return DefaultTabController(
@@ -245,6 +247,14 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
                 title: tr('Routines'),
                 subtitle: count == 0 ? null : plural(count, 'saved routine'),
                 actions: [
+                  // Routines deleted in the last 30 days (F193), as History
+                  // shows its workouts'.
+                  if (deleted && section == RoutinesSection.routines)
+                    GlassIconButton(
+                      icon: Icons.restore_from_trash_outlined,
+                      tooltip: tr('Recently deleted'),
+                      onPressed: () => openRecentlyDeleted(context),
+                    ),
                   // The page's one "+" (Android's is the floating button).
                   if (!RoutinesFab.shown)
                     GlassIconButton(
@@ -672,6 +682,8 @@ class _RoutineListState extends State<_RoutineList> {
             // What joining an account left here twice, offered for removal
             // until done or kept (sync's DuplicatesPanel).
             sides(const SliverToBoxAdapter(child: DuplicatesPanel(padding: EdgeInsets.only(top: AppSpacing.sm)))),
+            // A routine the builder lost to the app being closed (F69).
+            sides(const SliverToBoxAdapter(child: UnsavedRoutineCard(padding: EdgeInsets.only(top: AppSpacing.sm)))),
             // A first-time tip (owner, 11 Oct), once there is a routine to
             // try it on.
             if (routines.isNotEmpty)

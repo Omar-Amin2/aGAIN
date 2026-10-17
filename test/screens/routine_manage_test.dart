@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
@@ -164,7 +165,7 @@ void main() {
 
       await routineMenu(tester, 'Push', 'Delete');
       expect(find.byType(AlertDialog), findsNothing, reason: 'Undo instead of a confirm');
-      expect(find.text('Deleted "Push".'), findsOneWidget);
+      expect(find.text('Deleted "Push". It stays in Recently deleted for 30 days.'), findsOneWidget);
       expect(find.text('Push'), findsNothing);
       expect(app.routines.find('push'), isNull);
       expect(app.history.sessions.single.id, pushed.id, reason: 'the workout stays');
@@ -202,12 +203,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(app.routines.find('legs'), isNull);
-    expect(find.text('Deleted "Legs".'), findsOneWidget);
+    expect(find.text('Deleted "Legs". It stays in Recently deleted for 30 days.'), findsOneWidget);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(app.routines.find('legs'), isNotNull);
     expect(card('Legs'), findsOneWidget);
     expect(app.routines.itemsFor('legs').single.exerciseId, 'seed-back-squat');
+  });
+
+  // F193: a routine's Undo lasts 5 s; Recently deleted keeps it 30 days,
+  // as a workout's delete does.
+  testWidgets('once Undo is gone, Recently deleted puts a routine back: in its folder, or My routines, '
+      'its workouts naming it again', (tester) async {
+    final app = await pumpApp(tester);
+    await fill(app);
+    await logFinished(app, app.routines.find('push'), ago: const Duration(days: 1));
+    await openRoutinesTab(tester);
+    expect(find.byTooltip('Recently deleted'), findsNothing, reason: 'nothing deleted yet');
+    await routineMenu(tester, 'Pull', 'Delete');
+    await routineMenu(tester, 'Push', 'Delete');
+    ScaffoldMessenger.of(tester.element(find.byTooltip('Recently deleted'))).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Recently deleted'));
+    await tester.pumpAndSettle();
+    expect(find.text('Routines'), findsOneWidget);
+    expect(find.text('Push'), findsOneWidget);
+    expect(find.text('2 exercises · Removed in 30 days'), findsOneWidget);
+    await tester.tap(find.widgetWithText(GlassButton, 'Restore').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Push is back in My routines.'), findsOneWidget);
+    final push = app.routines.routines.singleWhere((r) => r.name == 'Push');
+    expect(app.routines.itemsFor(push.id).map((i) => i.exerciseId), ['seed-bench-press', 'seed-overhead-press']);
+    expect(app.history.sessions.single.routineId, push.id);
+
+    await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pull is back in Summer.'), findsOneWidget, reason: 'its folder, kept as it emptied');
+    expect(app.routines.routines.singleWhere((r) => r.name == 'Pull').folder, 'Summer');
+    expect(find.text('Nothing here'), findsOneWidget);
+  });
+
+  testWidgets('Recently deleted with a workout and a routine fits a 360 dp phone at 200% text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = await pumpApp(tester, size: const Size(360, 640));
+    await fill(app);
+    final done = await logFinished(app, app.routines.find('legs'), ago: const Duration(days: 1));
+    await app.history.deleteSession(done.id);
+    await app.routines.delete('push');
+    await openRoutinesTab(tester);
+    await tester.tap(find.byTooltip('Recently deleted'));
+    await tester.pumpAndSettle();
+    expect(find.text('Workouts'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Push'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Routines'), findsOneWidget);
+    // A RenderFlex overflow would have failed the test by now.
   });
 
   testWidgets("the builder's Delete closes it and offers Undo on the tab", (tester) async {
@@ -224,7 +275,7 @@ void main() {
     expect(find.text('Delete Legs?'), findsNothing, reason: 'nothing unsaved: no question');
     expect(find.byType(RoutineBuilderScreen), findsNothing);
     expect(app.routines.find('legs'), isNull);
-    expect(find.text('Deleted "Legs".'), findsOneWidget);
+    expect(find.text('Deleted "Legs". It stays in Recently deleted for 30 days.'), findsOneWidget);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(card('Legs'), findsOneWidget);
