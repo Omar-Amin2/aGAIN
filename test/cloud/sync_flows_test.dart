@@ -333,6 +333,68 @@ void main() {
       expect(app.routines.find('push'), isNotNull);
       expect(app.remote.doc('uid-1', 'routines', 'push')?['deleted'], isFalse);
     });
+
+    // A program's Undo after its delete went up: the program comes back as
+    // a new one, its day with it (kept, or deleted with it), here and on
+    // another phone.
+    Future<void> programUndoneAfterSync(WidgetTester tester, {required bool withRoutines}) async {
+      final app = await synced(tester);
+      final program = await app.routines.createProgram('My plan', ['push']);
+      await syncHere(tester, app);
+      final removed = await app.routines.deleteProgram(program.id, withRoutines: withRoutines);
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'programs', program.id)?['deleted'], isTrue, reason: 'the delete went up');
+      await app.routines.restore(removed);
+      await tester.pumpAndSettle();
+      final copy = app.routines.programs.single;
+      expect(copy.id, isNot(program.id), reason: 'a delete in the account is final');
+      expect(copy.name, 'My plan');
+      expect(copy.isActive, isTrue);
+      expect(app.routines.routinesIn(copy.id).map((r) => r.name), ['Push']);
+      await syncHere(tester, app);
+      await syncHere(tester, app);
+      expect(app.routines.programs.map((p) => p.id), [copy.id], reason: 'the next syncs kept it');
+      expect(app.routines.routinesIn(copy.id).map((r) => r.name), ['Push']);
+      expect(app.remote.doc('uid-1', 'programs', copy.id)?['deleted'], isFalse);
+      final other = await SyncPhone.open('B', remote: app.remote);
+      try {
+        await other.signIn(tester);
+        await drive(tester, other.sync.syncNow());
+        await SyncPhone.settle(tester);
+        expect(other.routines.programs.map((p) => p.name), ['My plan']);
+        expect(other.routines.routinesIn(copy.id).map((r) => r.name), ['Push']);
+      } finally {
+        await other.close();
+      }
+    }
+
+    testWidgets("a program's Undo after its delete reached the account: back as a new program with its days",
+        (tester) async {
+      await programUndoneAfterSync(tester, withRoutines: false);
+    });
+
+    testWidgets("a program deleted with its routines, undone after a sync: both back under new ids", (tester) async {
+      await programUndoneAfterSync(tester, withRoutines: true);
+    });
+
+    testWidgets("a program's last day undone after its delete reached the account: back in it, running again",
+        (tester) async {
+      final app = await synced(tester);
+      final program = await app.routines.createProgram('My plan', ['push']);
+      await syncHere(tester, app);
+      final removed = await app.routines.delete('push');
+      expect(app.routines.findProgram(program.id)?.isActive, isFalse, reason: 'left with no day, it ended');
+      await syncHere(tester, app);
+      await app.routines.restore(removed);
+      await tester.pumpAndSettle();
+      final day = app.routines.routines.single;
+      expect(day.id, isNot('push'));
+      expect(day.programId, program.id);
+      expect(app.routines.findProgram(program.id)?.isActive, isTrue);
+      await syncHere(tester, app);
+      expect(app.remote.doc('uid-1', 'programs', program.id)?['archivedAt'], isNull);
+      expect(app.remote.doc('uid-1', 'routines', day.id)?['programId'], program.id);
+    });
   });
 
   testWidgets('a routine twice after joining: "Keep them" closes the offer for good', (tester) async {

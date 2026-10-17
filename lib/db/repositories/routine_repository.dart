@@ -401,12 +401,25 @@ class RoutineRepository {
   /// its program, at its day, only if the program is still here, and never
   /// starts or ends one. Its workouts name it again, and an exercise deleted
   /// since takes its row with it. Returns the new routines' ids.
+  ///
+  /// An Undo whose delete reached the account first (`RoutineStore.restore`)
+  /// passes all of [deleteForUndo]'s: then a deleted program comes back too,
+  /// as a new one ([newId]) with its days and the days it kept, and a
+  /// program the delete ended runs again, as [restore] has them. Recently
+  /// deleted's entries carry neither ([RemovedRoutines.each]).
   Future<List<String>> restoreCopy(RemovedRoutines removed, String Function() newId,
           {Set<String> folders = const {}}) =>
       _db.transaction((txn) async {
         final programs = {
           for (final r in await txn.query(ProgramRepository.table, columns: ['id'])) r['id'] as String,
         };
+        // Its old id is final in the account, like the routines'.
+        final program = removed.program;
+        final copy = program == null ? null : newId();
+        if (copy != null) {
+          await txn.insert(ProgramRepository.table, {...program!, 'id': copy});
+          programs.add(copy);
+        }
         final exerciseIds = {for (final r in removed.items) r['exercise_id'] as String}.toList();
         final exercises = exerciseIds.isEmpty
             ? const <String>{}
@@ -420,7 +433,8 @@ class RoutineRepository {
         final touched = <String>{};
         for (final row in removed.routines) {
           final id = newId();
-          final programId = row['program_id'] as String?;
+          final was = row['program_id'] as String?;
+          final programId = copy != null && was == program!['id'] ? copy : was;
           final known = programId != null && programs.contains(programId);
           final folder = row['folder'] as String?;
           await txn.insert(routines, {
@@ -443,6 +457,17 @@ class RoutineRepository {
           if (known) touched.add(programId);
           made.add(id);
         }
+        if (copy != null) {
+          for (final MapEntry(key: id, value: day) in removed.keptDays.entries) {
+            final n = await txn.update(routines, {'program_id': copy, 'program_day': day},
+                where: 'id = ? AND program_id IS NULL', whereArgs: [id]);
+            if (n > 0) touched.add(copy);
+          }
+        }
+        for (final id in removed.ended) {
+          await txn.update(ProgramRepository.table, {'archived_at': null}, where: 'id = ?', whereArgs: [id]);
+        }
+        if (copy != null || removed.ended.isNotEmpty) await ProgramRepository.endAllButNewestIn(txn);
         // Two days on one number go in their list order.
         for (final id in touched) {
           await _renumberDays(txn, id);
