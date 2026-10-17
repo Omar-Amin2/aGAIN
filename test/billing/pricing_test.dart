@@ -96,6 +96,22 @@ void main() {
       expect(File('.gitignore').readAsLinesSync(), contains('/config/billing.json'));
     });
 
+    test("the simulator's StoreKit file sells the App Store products at the US list prices", () {
+      final sk = jsonDecode(File('ios/Runner/Products.storekit').readAsStringSync()) as Map;
+      final group = (sk['subscriptionGroups'] as List).single as Map;
+      final prices = {
+        for (final p in [...sk['products'] as List, ...group['subscriptions'] as List])
+          (p as Map)['productID']: p['displayPrice'],
+      };
+      String usd(ProPlan plan) => Pricing.tierAPrices[plan]!.amount.toStringAsFixed(2);
+      expect(prices, {
+        BillingConfig.appStoreMonthly: usd(ProPlan.monthly),
+        BillingConfig.appStoreYearly: usd(ProPlan.yearly),
+        BillingConfig.appStoreLifetime: usd(ProPlan.lifetime),
+      });
+      expect(group['name'], 'Pro');
+    });
+
     test('the Play package name matches the Android application id', () {
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(gradle, contains('applicationId = "${BillingConfig.androidPackageName}"'));
