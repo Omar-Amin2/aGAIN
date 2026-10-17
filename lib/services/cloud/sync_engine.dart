@@ -797,8 +797,9 @@ class SyncEngine {
       ctx.report.backedUpHereBefore = s.lastPulledHeadMicros != null || s.cursors.isNotEmpty;
       throw const _Stop(SyncOutcome.otherPhoneBacksUp);
     }
-    final name = (await _thisDevice())?.name ?? named?.name ?? '';
-    if (named?.deviceId == ctx.deviceId && named?.name == name) {
+    final mine = named?.deviceId == ctx.deviceId;
+    final name = (await _thisDevice())?.name ?? (mine ? named!.name : '');
+    if (mine && named!.name == name) {
       ctx.report.backupPhone = named;
       return;
     }
@@ -806,7 +807,7 @@ class SyncEngine {
     ctx.claim = BackupPhone(
       deviceId: ctx.deviceId,
       name: name,
-      movedAtMs: named?.deviceId == ctx.deviceId ? named?.movedAtMs ?? _nowMs : _nowMs,
+      movedAtMs: mine ? named!.movedAtMs ?? _nowMs : _nowMs,
     );
     // A missing head is written by the first upload, never on its own.
     ctx.claimAlone = head != null && (holder == null || !ctx.account.liveSync);

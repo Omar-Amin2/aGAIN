@@ -1283,7 +1283,8 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _lastOutcome = null;
     _movedAway = false;
     final id = installId;
-    if (id != null) _backupPhone = BackupPhone(deviceId: id, name: _backupPhone?.name ?? '');
+    // This phone's name comes with the next sync's report.
+    if (id != null) _backupPhone = BackupPhone(deviceId: id);
     // The restore is this phone's first sync with the account, with its sheet.
     _firstSyncPending = true;
     _attachCount++;

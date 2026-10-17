@@ -395,6 +395,30 @@ void main() {
       expect(fake.headData(h.uid)!['backupDevice'], 'install-W', reason: 'no phone was named: this one is');
     });
 
+    test("a phone that takes over names itself, never with the other phone's name", () async {
+      final clock = h.TestClock();
+      final fake = h.fakeRemote(clock);
+      // The harness's phone has no description (as when it couldn't be read).
+      final x = h.Device('X', remote: fake, clock: clock);
+      await x.install();
+      await x.signIn();
+      fake.seedHead(h.uid, const BackupPhone(deviceId: 'install-B', name: 'Phone B', movedAtMs: 1).toHead());
+      await x.saveRoutine('Push', ['seed-bench']);
+      final live = await x.sync(); // live sync: its upload names it
+      expect(live.outcome, SyncOutcome.synced);
+      expect(fake.headData(h.uid)!['backupDevice'], 'install-X');
+      expect(fake.headData(h.uid)!['backupDeviceName'], '');
+
+      fake.seedHead(h.uid, const BackupPhone(deviceId: 'install-B', name: 'Phone B', movedAtMs: 2).toHead());
+      x.account = SyncAccount(uid: h.uid, consent: h.consent, liveSync: false);
+      expect((await x.sync()).outcome, SyncOutcome.otherPhoneBacksUp);
+      await x.engine.claimBackup(h.uid);
+      final report = await x.sync();
+      expect(report.outcome, SyncOutcome.synced);
+      expect(report.backupPhone?.deviceId, 'install-X');
+      expect(fake.headData(h.uid)!['backupDeviceName'], '');
+    });
+
     test('the fake refuses what firestore.rules refuses of the backed-up phone and the list', () async {
       final fake = FakeSyncRemote();
       Future<SyncErrorKind?> refusal(Future<void> Function() write) async {
