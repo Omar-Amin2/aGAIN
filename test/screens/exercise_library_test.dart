@@ -127,6 +127,21 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("the form's single-side switch: a one-arm row of the lifter's own logs each side (F210)",
+      (tester) async {
+    final app = await pumpApp(tester);
+    unawaited(_openPicker(tester));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(_nameField, 'Single-Arm Cable Row');
+    await _tapVisible(tester, find.text('Log each side separately'));
+    await _tapVisible(tester, find.text('Create exercise'));
+    expect(app.library.all.singleWhere((e) => e.name == 'Single-Arm Cable Row').isUnilateral, isTrue);
+    final saved = (await app.db.db.query('exercises', where: 'name = ?', whereArgs: ['Single-Arm Cable Row'])).single;
+    expect(saved['is_unilateral'], 1, reason: 'kept in the database too');
+  });
+
   testWidgets('the + button also starts from the search, keeping its capitals', (tester) async {
     await pumpApp(tester);
     unawaited(_openPicker(tester));

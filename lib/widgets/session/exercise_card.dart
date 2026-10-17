@@ -38,6 +38,7 @@ import '../rest_plan_strip.dart';
 import '../suggestion_chip.dart';
 import '../superset_tag.dart';
 import '../swap_sheet.dart';
+import '../undo_snack.dart';
 import 'exercise_menu.dart';
 import 'exercise_notes_sheet.dart';
 import 'hold_controls.dart';
@@ -206,6 +207,8 @@ class SessionExerciseCard extends StatelessWidget {
       switchUnitTo: exercise.tracking.usesWeight
           ? ((exercise.unitOverride ?? settingsUnit) == WeightUnit.kg ? WeightUnit.lb : WeightUnit.kg)
           : null,
+      // Not for a card that handed its sets on (as Replace), nor a run.
+      unilateral: item.switchedTo != null || exercise.tracking == ExerciseTracking.cardio ? null : exercise.isUnilateral,
     );
     if (!context.mounted) return;
     switch (choice) {
@@ -223,6 +226,8 @@ class SessionExerciseCard extends StatelessWidget {
         c.addWarmups(item, exercise: exercise);
       case ExerciseMenuChoice.notes:
         await showExerciseNotes(context, exercise);
+      case ExerciseMenuChoice.sides:
+        await _toggleSides(context);
       case ExerciseMenuChoice.unit:
         await toggleExerciseUnit(context, exercise, settingsUnit);
       case ExerciseMenuChoice.addBelow:
@@ -232,6 +237,31 @@ class SessionExerciseCard extends StatelessWidget {
       case null:
         break;
     }
+  }
+
+  /// Log each side separately, or both together (F210): the exercise's
+  /// single-side setting, with Undo. The table lays out again at once, the
+  /// sets already logged on their rows.
+  Future<void> _toggleSides(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final store = context.read<LibraryStore>();
+    // As the store holds it now: the menu's copy may be older.
+    final exercise = store.find(item.exercise.id);
+    if (exercise == null) return;
+    final on = !exercise.isUnilateral;
+    final side = exercise.weakerSide;
+    final name = exercise.displayName;
+    try {
+      await store.setUnilateral(exercise.id, on);
+    } catch (_) {
+      if (context.mounted) showSnack(context, tr("Couldn't save that change. Please try again."));
+      return;
+    }
+    showUndoSnack(
+      messenger,
+      on ? tr('{0}: each side logged separately', [name]) : tr('{0}: both sides logged together', [name]),
+      undo: () => store.setUnilateral(exercise.id, !on, weakerSide: side),
+    );
   }
 
   /// Replace exercise (H10, roadmap §4.9): the swap sheet, then the switch.

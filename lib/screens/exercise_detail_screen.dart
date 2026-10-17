@@ -1579,7 +1579,8 @@ class _SideSection extends StatelessWidget {
             child: SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               activeTrackColor: p.success,
-              title: Text(tr('Single side'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+              // The workout ⋮'s name for it (F210; UX round 2, one name per action).
+              title: Text(tr('Log each side separately'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
               subtitle: Text(tr('One arm or leg at a time'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
               value: exercise.isUnilateral,
               onChanged: (v) => onChanged(v, v ? exercise.weakerSide : null),

@@ -141,14 +141,14 @@ void main() {
     await _openSheet(tester, app);
 
     await tester.enterText(_notes, 'Left leg first');
-    await tester.tap(find.text('Single side'));
+    await tester.tap(find.text('Log each side separately'));
     await tester.pump(const Duration(milliseconds: 700));
     var stored = await _stored(app);
     expect(stored.notes, 'Left leg first');
     expect(stored.isUnilateral, isTrue);
 
     // The other order, closing at once: the switch, then more notes.
-    await tester.tap(find.text('Single side'));
+    await tester.tap(find.text('Log each side separately'));
     await tester.enterText(_notes, 'Left leg first, slow down');
     await _closeSheet(tester);
     stored = await _stored(app);

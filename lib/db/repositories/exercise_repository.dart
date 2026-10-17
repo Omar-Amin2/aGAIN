@@ -95,6 +95,15 @@ class ExerciseRepository {
         whereArgs: [e.id],
       );
 
+  /// The single-side setting alone ([LibraryStore.setUnilateral]): notes
+  /// are another sheet's to write.
+  Future<void> updateSides(String exerciseId, {required bool isUnilateral, Side? weakerSide}) => _db.update(
+        table,
+        {'is_unilateral': isUnilateral ? 1 : 0, 'weaker_side': weakerSide?.name},
+        where: 'id = ?',
+        whereArgs: [exerciseId],
+      );
+
   Future<void> updatePhoto(String exerciseId, String? path) => _db.update(
         table,
         {'machine_photo_url': path},
