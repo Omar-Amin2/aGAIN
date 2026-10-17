@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -74,6 +75,7 @@ void main() {
     bool? featuresReady,
     AppPalette palette = AppPalettes.competition,
     AccountController? account,
+    bool releaseBuild = false,
   }) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
@@ -84,6 +86,7 @@ void main() {
       upsell: UpsellPolicy(prefs, clock: () => now),
       clock: () => now,
       featuresReady: featuresReady,
+      releaseBuild: releaseBuild,
     );
     addTearDown(pro.dispose);
     await tester.pumpWidget(
@@ -236,13 +239,11 @@ void main() {
     expect(find.text('No purchases found for this Google account.'), findsOneWidget);
   });
 
-  testWidgets('Restore purchases sits right under the plans, above the preview and the free promise',
-      (tester) async {
+  testWidgets('Restore purchases sits right under the plans, above the free promise', (tester) async {
     await open(tester);
     double top(Finder f) => tester.getTopLeft(f).dy;
     final restore = top(find.text('Restore purchases'));
     expect(restore, greaterThan(top(find.widgetWithText(PrimaryButton, 'Subscribe yearly'))));
-    expect(restore, lessThan(top(find.text('Try Pro free for 14 days'))));
     expect(restore, lessThan(top(find.text(FreePromise.headline))));
   });
 
@@ -266,6 +267,44 @@ void main() {
     expect(LegalLinks.terms.toString(), 'https://againgym.web.app/terms');
   });
 
+  // Masareefy lesson 2 (an Apple rejection): the billed amount is the
+  // biggest number on the card, the per-month figure smaller under it.
+  testWidgets("the yearly card's largest text is the billed price", (tester) async {
+    await open(tester);
+    final card = find.ancestor(of: find.text('Yearly'), matching: find.byType(GlassPanel)).first;
+    final sizes = {
+      for (final e in find.descendant(of: card, matching: find.byType(Text)).evaluate())
+        if (e.findRenderObject() case final RenderParagraph p) p.text.toPlainText(): p.text.style!.fontSize!,
+    };
+    final largest = sizes.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    expect(largest.key, 'E£299.99');
+    expect(sizes.values.where((v) => v >= largest.value), hasLength(1), reason: 'nothing else as large: $sizes');
+    expect(sizes.keys, contains(startsWith('About E£25.00')));
+  });
+
+  // Masareefy lesson 11: after the store refuses, the button stays off with
+  // its sentence instead of inviting the same failure.
+  testWidgets('an account that may not buy: the button stays off, with the reason', (tester) async {
+    await open(tester);
+    store.nextFailure = const BillingFailure(BillingErrorCode.notAllowed);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    expect(find.text("This Google account can't make purchases."), findsOneWidget);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
+    await tapVisible(tester, find.text('Monthly'));
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe monthly')).onPressed, isNull);
+  });
+
+  testWidgets('a plan not for sale: off for that plan only, said under it only', (tester) async {
+    await open(tester);
+    store.nextFailure = const BillingFailure(BillingErrorCode.productUnavailable);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    expect(find.text("This plan isn't available right now."), findsOneWidget);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
+    await tapVisible(tester, find.text('Monthly'));
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe monthly')).onPressed, isNotNull);
+    expect(find.text("This plan isn't available right now."), findsNothing);
+  });
+
   // The owner's 7-day trial on the yearly plan (17 Oct), when the store
   // gives it to this customer: the price after it, and how to pay nothing.
   testWidgets("a store trial on Yearly says what it costs after, and how to cancel in time", (tester) async {
@@ -283,7 +322,74 @@ void main() {
     expect(find.textContaining('It renews automatically until you cancel, and you can cancel anytime'), findsOneWidget);
   });
 
-  testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {
+  // While in that trial, the status says so, when it ends and what it then
+  // costs (owner, 17 Oct).
+  testWidgets("in the store's trial: says so, when it ends and what it then costs", (tester) async {
+    store.grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Pro, yearly'), findsOneWidget);
+    expect(
+      find.text('Free trial until Oct 13, 2026. Then E£299.99 a year, unless you cancel in Google Play at least '
+          'a day before.'),
+      findsOneWidget,
+    );
+    expect(find.text('A reminder comes 2 days before, if notifications are on for aGAIN.'), findsOneWidget);
+    expect(find.text('Manage subscription'), findsOneWidget);
+
+    store.cancelRenewal();
+    now = now.add(const Duration(minutes: 1));
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Free trial until Oct 13, 2026. You cancelled it, so nothing will be charged.'), findsOneWidget);
+    expect(find.textContaining('A reminder comes'), findsNothing);
+  });
+
+  testWidgets('in a trial, offline: the price after it is never a remembered one', (tester) async {
+    await EntitlementCache(prefs).write(Entitlements(
+      store: StoreEntitlement(
+        source: ProSource.subscription,
+        verifiedAt: now,
+        expiresAt: now.add(const Duration(days: 5)),
+        willRenew: true,
+        trial: true,
+        plan: ProPlan.yearly,
+      ),
+    ));
+    store.online = false;
+    await open(tester);
+    expect(
+      find.text("Free trial until Oct 11, 2026. Then the plan's price, unless you cancel in Google Play at least "
+          'a day before.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a declined renewal: Pro stays, with the payment problem and Manage subscription; account hold ends it',
+      (tester) async {
+    // RevenueCat: active until the grace period's end, no "will renew".
+    store.grantSubscription(endsAt: now.add(const Duration(days: 16)));
+    store.billingIssue = true;
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Pro stays on until Oct 22, 2026 while Google Play tries the payment again.'), findsOneWidget);
+    expect(find.textContaining("It won't renew"), findsNothing);
+    expect(find.text('Payment problem: update your payment method in Google Play. You keep Pro meanwhile.'), findsOneWidget);
+    await tapVisible(tester, find.text('Manage subscription'));
+    expect(opened.single.host, 'play.google.com');
+
+    store.accountHold();
+    now = now.add(const Duration(days: 1));
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(pro.isPro, isFalse);
+    expect(find.textContaining('Payment problem'), findsNothing);
+    expect(find.text('Optional extras'), findsOneWidget, reason: 'free again, as after an expiry');
+  });
+
+  Future<AccountController> guest(WidgetTester tester) async {
     final auth = FakeAuthService();
     addTearDown(auth.dispose);
     final account = AccountController(
@@ -296,8 +402,41 @@ void main() {
     await account.start();
     await tester.pump();
     expect(account.status, AccountStatus.signedOut);
-    await open(tester, account: account);
+    return account;
+  }
+
+  testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {
+    await open(tester, account: await guest(tester));
     expect(find.text('Subscribed while signed in? Sign in to get Pro back.'), findsOneWidget);
+  });
+
+  // A guest's restore can move Pro off an account (Masareefy lesson 16).
+  testWidgets('a guest restore asks first', (tester) async {
+    await open(tester, account: await guest(tester));
+    await tapVisible(tester, find.text('Restore purchases'));
+    expect(find.text('Restore as a guest?'), findsOneWidget);
+    expect(find.textContaining('sign in instead'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('No purchases found for this Google account.'), findsNothing, reason: 'nothing restored');
+
+    await tapVisible(tester, find.text('Restore purchases'));
+    await tester.tap(find.text('Restore here'));
+    await tester.pumpAndSettle();
+    expect(find.text('No purchases found for this Google account.'), findsOneWidget);
+  });
+
+  // Apple 2.1(b): App Review's sandbox account already owned it, and the
+  // red error got Masareefy rejected.
+  testWidgets('"already owned" on Subscribe restores and says so, with no red error', (tester) async {
+    final pro = await open(tester);
+    store
+      ..grantSubscription(endsAt: now.add(const Duration(days: 300)))
+      ..nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    expect(find.text('Purchases restored.'), findsOneWidget);
+    expect(pro.error, isNull);
+    expect(find.textContaining('already'), findsNothing);
   });
 
   testWidgets("a lifetime owner finds it at the end; offline, its failure shows by it", (tester) async {
@@ -324,37 +463,39 @@ void main() {
     expect(find.text('Google Play had a problem. Try again in a moment.'), findsOneWidget);
   });
 
-  testWidgets('the free preview: no card, starts on a tap, then shows its end', (tester) async {
+  // The store trial replaced the 14-day no-card preview (owner, 17 Oct).
+  testWidgets('no preview: no "Try Pro free" button and no preview lines', (tester) async {
     await open(tester);
-    expect(find.textContaining('No card, nothing to cancel'), findsOneWidget);
-    await tapVisible(tester, find.text('Try Pro free for 14 days'));
-    expect(find.textContaining('Pro preview started'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, 3000));
-    await tester.pumpAndSettle();
-    expect(find.text('Pro preview'), findsOneWidget);
-    expect(find.textContaining('Ends on Oct 20, 2026'), findsOneWidget);
-    expect(find.text('Try Pro free for 14 days'), findsNothing);
-    expect(store.purchases, isEmpty);
+    for (final gone in ['Try Pro free', 'No card, nothing to cancel', 'preview']) {
+      expect(find.textContaining(gone, skipOffstage: false), findsNothing, reason: gone);
+    }
   });
 
   testWidgets('a real store with nothing shipped sells nothing and says why', (tester) async {
     store = _Store(clock: () => now, real: true);
     await open(tester, featuresReady: false);
     expect(find.textContaining("Pro isn't on sale yet"), findsOneWidget);
-    expect(find.text('Try Pro free for 14 days'), findsNothing);
-    expect(find.textContaining('opens when the first Pro feature ships'), findsOneWidget);
     final buy = tester.widget<PrimaryButton>(
       find.widgetWithText(PrimaryButton, 'Subscribe yearly'),
     );
     expect(buy.onPressed, isNull);
   });
 
-  testWidgets('a release build without a store key: no test-store note, no preview', (tester) async {
+  testWidgets('a release build without a store key: no test-store note', (tester) async {
     store = _Store(clock: () => now, purchasesEnabled: false);
     await open(tester, featuresReady: false);
     expect(find.textContaining('Test store'), findsNothing);
     expect(find.textContaining("Pro isn't on sale yet"), findsOneWidget);
-    expect(find.text('Try Pro free for 14 days'), findsNothing);
+  });
+
+  // Masareefy lesson 14: a release build missing its store setup must not
+  // look like a build that means to sell nothing.
+  testWidgets('a release build without FOUNDERS_OPENS says so and sells nothing', (tester) async {
+    store = _Store(clock: () => now, real: true);
+    await open(tester, releaseBuild: true);
+    expect(find.text("This build can't sell Pro: it was built without FOUNDERS_OPENS."), findsOneWidget);
+    expect(find.textContaining("Pro isn't on sale yet"), findsNothing);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
   });
 
   testWidgets('fits a 320 dp phone at text scale 1.3', (tester) async {
@@ -362,7 +503,7 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -6000));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tapVisible(tester, find.text('Try Pro free for 14 days'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
     await tester.drag(find.byType(ListView), const Offset(0, 6000));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

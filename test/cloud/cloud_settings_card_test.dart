@@ -9,7 +9,6 @@ import 'package:workout_tracker/screens/free_promise_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
-import 'package:workout_tracker/services/billing/preview_ledger.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
@@ -47,7 +46,6 @@ void main() {
       billing: store,
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs),
-      ledger: FakePreviewLedger(),
     );
   });
 

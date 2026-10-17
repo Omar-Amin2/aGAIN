@@ -1,8 +1,8 @@
 import 'package:intl/intl.dart';
 
-/// Pro prices: roadmap §5.2, with the owner's override in
-/// `docs/plan/IMPLEMENTATION.md` (lifetime EGP 2,499.99 in Egypt and $49.99
-/// in the US). This is the one place prices live.
+/// Pro prices: roadmap §5.2, with the owner's overrides (lifetime $49.99 in
+/// the US, `docs/plan/IMPLEMENTATION.md`; EGP 2,999.99 in Egypt, the
+/// founders price, decisions.md 12 Oct). This is the one place prices live.
 ///
 /// These are **list prices**: what we set by hand per country in Play
 /// Console and App Store Connect (never the stores' auto-converted
@@ -12,14 +12,14 @@ import 'package:intl/intl.dart';
 ///
 /// Rules that come with the prices (roadmap §5.2, §7 decision 5):
 /// - Lifetime is never sold cheaper in your country within
-///   [lifetimeNeverCheaperMonths] months, so there is no Founding lifetime
-///   offer.
+///   [lifetimeNeverCheaperMonths] months: it opens at the [Founders] price
+///   and only rises after the window (decisions.md 12 Oct, replacing
+///   roadmap §7's "no Founding lifetime offer").
 /// - Revisit the regional tiers after 90 days of conversion data.
-/// - The Pro preview is free and needs no card (see
-///   `Entitlements.previewLength`). The yearly plan also carries the
-///   stores' 7-day free trial for new subscribers (owner, 17 Oct; set in
-///   the stores, `docs/plan/store-setup.md`), shown only when the store
-///   says it applies (`PlanOffer.freeTrialDays`).
+/// - The yearly plan carries the stores' 7-day free trial for new
+///   subscribers (owner, 17 Oct: it replaced the 14-day no-card preview;
+///   set in the stores, `docs/plan/store-setup.md`), shown only when the
+///   store says it applies (`PlanOffer.freeTrialDays`).
 enum ProPlan {
   monthly,
   yearly,

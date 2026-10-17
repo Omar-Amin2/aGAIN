@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../cloud/cloud_bootstrap.dart';
 import '../config/legal_links.dart';
+import '../config/pricing.dart';
 import '../services/billing/billing_config.dart';
 import '../services/billing/entitlements.dart';
 import '../services/cloud/auth_service.dart';
@@ -966,7 +967,7 @@ class _SignedInView extends StatelessWidget {
     final nav = Navigator.of(context);
     // A subscription belongs to the account and leaves the phone with it
     // (money.md §2.5): said before, and read now, since sign-out clears it
-    // at once. A lifetime purchase and a preview stay.
+    // at once. A lifetime purchase stays.
     ProController? pro;
     try {
       pro = Provider.of<ProController>(context, listen: false);
@@ -1012,11 +1013,22 @@ class _SignedInView extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
     account.clearError();
+    // Deleting the account doesn't stop a store subscription: one the store
+    // will charge again opens the sheet on that (Masareefy lesson 13), from
+    // the cached answer, without waiting for the store.
+    ProController? pro;
+    try {
+      pro = Provider.of<ProController>(context, listen: false);
+    } on ProviderNotFoundException {
+      pro = null;
+    }
+    final billing = pro != null && pro.hasPurchase && (pro.store?.stillBilling ?? false);
     final choice = await showGlassSheet<_DeleteChoice>(
       context,
       builder: (_) => _DeleteAccountSheet(
         onManageSubscription: () => _openManage(context),
         canEraseLocal: account.canEraseLocalData,
+        subscriptionStore: billing ? BillingConfig.storeName(Theme.of(context).platform) : null,
       ),
     );
     if (choice == null || !context.mounted) return;
@@ -1184,6 +1196,7 @@ class _SignedInView extends StatelessWidget {
     final withdrawing = account.busy == AccountTask.withdraw;
     final email = user.email;
     final provider = _providerLine(user);
+    final founder = _founder(context);
     return ListView(
       padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
       children: [
@@ -1228,6 +1241,7 @@ class _SignedInView extends StatelessWidget {
                                 provider,
                                 style: TextStyle(color: p.textSecondary, fontSize: 13),
                               ),
+                              if (founder) const _FounderBadge(),
                             ],
                           ),
                         ),
@@ -1332,6 +1346,43 @@ class _SignedInView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Whether the lifter bought lifetime in the founders window: the Pro
+/// screen says so, and so does their profile (decisions.md 12 Oct, audit C7).
+bool _founder(BuildContext context) {
+  try {
+    return context.select<ProController, bool>(
+      (pro) => pro.source == ProSource.lifetime && Founders.isFounder(pro.store?.purchasedAt),
+    );
+  } on ProviderNotFoundException {
+    return false;
+  }
+}
+
+/// "Pro for life · Founder" under the name, as on the Pro screen.
+class _FounderBadge extends StatelessWidget {
+  const _FounderBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Row(
+        children: [
+          Icon(Icons.workspace_premium_rounded, size: 18, color: p.accent),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              tr('Pro for life · Founder'),
+              style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1657,7 +1708,11 @@ class _DeleteChoice {
 
 /// What deletion does, and a typed confirmation before it can start.
 class _DeleteAccountSheet extends StatefulWidget {
-  const _DeleteAccountSheet({required this.onManageSubscription, required this.canEraseLocal});
+  const _DeleteAccountSheet({
+    required this.onManageSubscription,
+    required this.canEraseLocal,
+    this.subscriptionStore,
+  });
 
   /// Typed in English or the app's Arabic (حذف), as Erase's word is.
   static const word = 'DELETE';
@@ -1668,6 +1723,11 @@ class _DeleteAccountSheet extends StatefulWidget {
   /// engine; see [AccountController.canEraseLocalData]).
   final bool canEraseLocal;
 
+  /// The store that will charge the lifter's Pro subscription again ("the
+  /// App Store", "Google Play"); null when nothing renews, and then the
+  /// sheet says nothing about subscriptions.
+  final String? subscriptionStore;
+
   @override
   State<_DeleteAccountSheet> createState() => _DeleteAccountSheetState();
 }
@@ -1675,6 +1735,9 @@ class _DeleteAccountSheet extends StatefulWidget {
 class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
   final _typed = TextEditingController();
   var _eraseLocal = false;
+
+  /// Past the subscription warning ("Continue deleting").
+  var _warned = false;
 
   bool get _matches => Validators.typedConfirmMatches(_typed.text, _DeleteAccountSheet.word);
 
@@ -1703,6 +1766,37 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
         ],
       ),
     );
+    final store = widget.subscriptionStore;
+    if (store != null && !_warned) {
+      // The main button deletes nothing: it opens the store's page.
+      return SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Your Pro subscription is still on'), style: t.titleLarge),
+            const SizedBox(height: AppSpacing.lg),
+            point(
+              Icons.receipt_long_outlined,
+              tr('Deleting your account doesn\'t stop it: {0} keeps charging you until you cancel it there.', [store]),
+            ),
+            PrimaryButton(
+              label: tr('Cancel the subscription first'),
+              onPressed: () {
+                Navigator.pop(context);
+                widget.onManageSubscription();
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextButton(
+              onPressed: () => setState(() => _warned = true),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(tr('Continue deleting'), style: TextStyle(color: p.textSecondary)),
+            ),
+          ],
+        ),
+      );
+    }
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1720,19 +1814,21 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
                 ? tr('Workouts on this phone are removed too, once the account is gone.')
                 : tr('Workouts on this phone stay, and the app keeps working offline.'),
           ),
-          point(
-            Icons.receipt_long_outlined,
-            tr('Deleting doesn\'t cancel a subscription bought in Google Play or the App Store. Cancel it there.'),
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: widget.onManageSubscription,
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              icon: const Icon(Icons.open_in_new_rounded, size: 18),
-              label: Text(tr('Manage subscription')),
+          if (store != null) ...[
+            point(
+              Icons.receipt_long_outlined,
+              tr('Deleting doesn\'t cancel a subscription bought in Google Play or the App Store. Cancel it there.'),
             ),
-          ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: widget.onManageSubscription,
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: Text(tr('Manage subscription')),
+              ),
+            ),
+          ],
           if (widget.canEraseLocal)
             Material(
               type: MaterialType.transparency,

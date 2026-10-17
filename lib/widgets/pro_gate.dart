@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../config/pro_features.dart';
@@ -328,41 +327,6 @@ class _ProTrendsTileState extends State<ProTrendsTile> {
             },
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// "Your Pro preview ends Friday": shown in Trends two days before the end
-/// (no push notification, money.md §1.4).
-class ProPreviewBanner extends StatelessWidget {
-  const ProPreviewBanner({super.key, this.margin = EdgeInsets.zero});
-
-  /// Space around the banner, only while it shows.
-  final EdgeInsetsGeometry margin;
-
-  @override
-  Widget build(BuildContext context) {
-    final pro = context.watch<ProController>();
-    final end = pro.previewEndsAt;
-    if (!pro.previewEndingSoon || end == null) return const SizedBox.shrink();
-    final p = context.palette;
-    return Padding(
-      padding: margin,
-      child: GlassPanel(
-        onTap: () => ProScreen.push(context),
-        child: Row(
-          children: [
-            Icon(Icons.hourglass_bottom_rounded, color: p.accent),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(
-                tr('Your Pro preview ends {0}. Nothing you made will be locked.', [DateFormat.EEEE().format(end)]),
-                style: TextStyle(color: p.textPrimary, height: 1.35),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

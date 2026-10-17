@@ -32,6 +32,7 @@ EntitlementInfo entitlement({
   String? basePlan = 'yearly',
   String? billingIssue,
   PeriodType period = PeriodType.normal,
+  Store store = Store.unknownStore,
 }) => EntitlementInfo(
   'pro',
   active,
@@ -44,6 +45,7 @@ EntitlementInfo entitlement({
   billingIssueDetectedAt: billingIssue,
   productPlanIdentifier: basePlan,
   periodType: period,
+  store: store,
 );
 
 Package package(
@@ -109,6 +111,7 @@ class FakeClient implements RevenueCatClient {
   Offerings offerings = const Offerings({});
   Object? nextError;
   bool anonymous = true;
+  String appUser = r'$RCAnonymousID:abc';
   Map<String, IntroEligibilityStatus> eligibility = {};
   final calls = <String>[];
   final listeners = <CustomerInfoUpdateListener>[];
@@ -136,8 +139,8 @@ class FakeClient implements RevenueCatClient {
   Future<Offerings> getOfferings() async => _maybeThrow('getOfferings', offerings);
 
   @override
-  Future<PurchaseResult> purchase(Package p) async => _maybeThrow(
-    'purchase ${p.identifier}',
+  Future<PurchaseResult> purchase(Package p, {StoreProductChangeInfo? replacing}) async => _maybeThrow(
+    'purchase ${p.identifier}${replacing == null ? '' : ' replacing ${replacing.oldProductIdentifier}'}',
     PurchaseResult(current, const StoreTransaction('t1', 'pro', '2026-10-06T12:00:00Z')),
   );
 
@@ -147,17 +150,22 @@ class FakeClient implements RevenueCatClient {
   @override
   Future<LogInResult> logIn(String appUserId) async {
     anonymous = false;
+    appUser = appUserId;
     return _maybeThrow('logIn $appUserId', LogInResult(created: false, customerInfo: current));
   }
 
   @override
   Future<CustomerInfo> logOut() async {
     anonymous = true;
+    appUser = r'$RCAnonymousID:def';
     return _maybeThrow('logOut', current);
   }
 
   @override
   Future<bool> get isAnonymous async => anonymous;
+
+  @override
+  Future<String> get appUserId async => appUser;
 
   @override
   Future<void> showInAppMessages() async => _maybeThrow('showInAppMessages', null);
@@ -247,6 +255,20 @@ void main() {
       );
       expect(e.willRenew, isFalse);
       expect(e.plan, ProPlan.yearlyPrepaid);
+    });
+
+    test("the store's free trial is marked, ending when the first payment is due", () {
+      final e = RevenueCatBilling.entitlementFrom(
+        info(pro: entitlement(expires: '2026-10-13T12:00:00Z', period: PeriodType.trial)),
+        now: now,
+      );
+      expect(e.trial, isTrue);
+      expect(e.willRenew, isTrue);
+      expect(e.expiresAt, DateTime.utc(2026, 10, 13, 12));
+      expect(
+        RevenueCatBilling.entitlementFrom(info(pro: entitlement(expires: '2027-10-01T00:00:00Z')), now: now).trial,
+        isFalse,
+      );
     });
 
     test('no active entitlement is "none", stamped with the request date', () {
@@ -376,6 +398,38 @@ void main() {
       const stale = PlanOffer(id: 'gone', plan: ProPlan.yearly, priceString: r'$1');
       await expectLater(billing.purchase(stale), throwsA(isA<BillingFailure>()));
     });
+
+    // Play: monthly to yearly names the plan it replaces, or Play may say
+    // "already owned" or sell a second subscription.
+    test("Play: a switch between the subscription's plans names the one it replaces", () async {
+      client.offerings = Offerings(
+        const {},
+        current: Offering('default', '', const {}, [
+          package(r'$rc_monthly', PackageType.monthly, r'$2.99', option: playOption()),
+          package(r'$rc_annual', PackageType.annual, r'$19.99', option: playOption()),
+          package(r'$rc_lifetime', PackageType.lifetime, r'$49.99'),
+        ]),
+      );
+      final offers = {for (final o in await billing.offerings()) o.plan: o};
+      client.current = info(
+        pro: entitlement(
+          expires: '2026-11-06T12:00:00Z',
+          product: 'pro:monthly',
+          basePlan: 'monthly',
+          store: Store.playStore,
+        ),
+      );
+      await billing.purchase(offers[ProPlan.yearly]!);
+      expect(client.calls.last, r'purchase $rc_annual replacing pro');
+      await billing.purchase(offers[ProPlan.monthly]!);
+      expect(client.calls.last, r'purchase $rc_monthly', reason: 'the same plan: "already owned" restores');
+      await billing.purchase(offers[ProPlan.lifetime]!);
+      expect(client.calls.last, r'purchase $rc_lifetime', reason: 'lifetime replaces nothing');
+
+      client.current = info();
+      await billing.purchase(offers[ProPlan.yearly]!);
+      expect(client.calls.last, r'purchase $rc_annual', reason: 'nothing to replace');
+    });
   });
 
   test('RevenueCat errors become typed failures', () {
@@ -420,6 +474,15 @@ void main() {
     expect(client.calls, ['logIn uid-1', 'logOut']);
     await billing.identify(null);
     expect(client.calls.last, 'getCustomerInfo', reason: 'already anonymous');
+  });
+
+  test("the store's customer is checked against the account before money moves", () async {
+    expect(await billing.isIdentifiedAs(null), isTrue, reason: 'a guest: anonymous');
+    expect(await billing.isIdentifiedAs('uid-1'), isFalse, reason: r'still $RCAnonymousID');
+    await billing.identify('uid-1');
+    expect(await billing.isIdentifiedAs('uid-1'), isTrue);
+    expect(await billing.isIdentifiedAs('uid-2'), isFalse);
+    expect(await billing.isIdentifiedAs(null), isFalse);
   });
 
   test('pushed CustomerInfo updates reach the changes stream', () async {

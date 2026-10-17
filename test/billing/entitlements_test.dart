@@ -138,30 +138,11 @@ void main() {
     });
   });
 
-  group('the preview', () {
-    test('lasts 14 days from the start', () {
-      final e = const Entitlements().withPreviewStart(t0);
-      expect(e.sourceAt(t0), ProSource.preview);
-      expect(e.isProAt(t0.add(const Duration(days: 13, hours: 23))), isTrue);
-      expect(e.isProAt(t0.add(const Duration(days: 14))), isFalse);
-      expect(e.previewEndsAt, t0.add(const Duration(days: 14)));
-      expect(e.previewUsed, isTrue);
-    });
-
-    test('a clock set back before the start ends it', () {
-      final e = const Entitlements().withPreviewStart(t0);
-      expect(e.isProAt(t0.subtract(const Duration(days: 30))), isFalse);
-    });
-
-    test('a purchase outranks it, and sign-out keeps the record', () {
-      final e = const Entitlements().withPreviewStart(t0).withStoreAnswer(lifetime());
-      expect(e.sourceAt(t0), ProSource.lifetime);
-      final guest = const Entitlements()
-          .withPreviewStart(t0)
-          .withStoreAnswer(yearly(expires: t0.add(const Duration(days: 30))))
-          .signedOut();
-      expect(guest.previewStartedAt, t0);
-    });
+  test('sign-out keeps only a lifetime purchase', () {
+    final sub = const Entitlements().withStoreAnswer(yearly(expires: t0.add(const Duration(days: 30))));
+    expect(sub.signedOut(), Entitlements.none);
+    final life = const Entitlements().withStoreAnswer(lifetime());
+    expect(life.signedOut(), life);
   });
 
   group('EntitlementCache', () {
@@ -180,12 +161,12 @@ void main() {
           expiresAt: t0.add(const Duration(days: 365)),
           willRenew: true,
           billingIssue: true,
+          trial: true,
           customerId: 'uid-1',
           productId: 'pro:yearly',
           plan: ProPlan.yearly,
           managementUrl: 'https://play.google.com/store/account/subscriptions',
         ),
-        previewStartedAt: t0.subtract(const Duration(days: 40)),
       );
       await EntitlementCache(prefs).write(e);
       expect(EntitlementCache(prefs).read(), e);
@@ -213,7 +194,6 @@ void main() {
       await cache.write(const Entitlements().withStoreAnswer(lifetime()));
       await cache.write(Entitlements.none);
       expect(prefs.getString(EntitlementCache.kStore), isNull);
-      expect(prefs.getInt(EntitlementCache.kPreviewStartedAt), isNull);
     });
   });
 

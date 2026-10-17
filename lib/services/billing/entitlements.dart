@@ -3,12 +3,12 @@ import 'package:flutter/foundation.dart';
 import '../../config/pricing.dart';
 
 /// Where the user's Pro comes from. Order matters: the strongest wins.
-enum ProSource { none, preview, subscription, lifetime }
+enum ProSource { none, subscription, lifetime }
 
 /// What the store said about the `pro` entitlement, at [verifiedAt].
 ///
 /// [source] is [ProSource.none], [ProSource.subscription] or
-/// [ProSource.lifetime]; the preview is ours, not the store's.
+/// [ProSource.lifetime].
 @immutable
 class StoreEntitlement {
   const StoreEntitlement({
@@ -17,12 +17,13 @@ class StoreEntitlement {
     this.expiresAt,
     this.willRenew = false,
     this.billingIssue = false,
+    this.trial = false,
     this.customerId,
     this.productId,
     this.plan,
     this.managementUrl,
     this.purchasedAt,
-  }) : assert(source != ProSource.preview, 'the store never grants the preview');
+  });
 
   /// The store has no active Pro for this customer.
   const StoreEntitlement.none({
@@ -50,6 +51,11 @@ class StoreEntitlement {
   /// The store couldn't take the renewal payment (grace period or hold).
   final bool billingIssue;
 
+  /// In the store's free trial (the yearly plan's 7 days; owner, 17 Oct):
+  /// nothing paid yet, and [expiresAt] is when the first payment is due if
+  /// it [willRenew].
+  final bool trial;
+
   /// The store customer this answer is about (RevenueCat's original app
   /// user id). A lifetime purchase is only revoked by its own customer.
   final String? customerId;
@@ -65,12 +71,19 @@ class StoreEntitlement {
 
   bool get isActive => source != ProSource.none;
 
+  /// The store will charge again unless the lifter cancels: set to renew,
+  /// or retrying a declined renewal. RevenueCat reports a billing issue with
+  /// `willRenew` false while the store keeps trying (its grace period, then
+  /// Play's account hold).
+  bool get stillBilling => source == ProSource.subscription && (willRenew || billingIssue);
+
   Map<String, Object?> toJson() => {
     'source': source.name,
     'verifiedAt': verifiedAt.millisecondsSinceEpoch,
     'expiresAt': expiresAt?.millisecondsSinceEpoch,
     'willRenew': willRenew,
     'billingIssue': billingIssue,
+    'trial': trial,
     'customerId': customerId,
     'productId': productId,
     'plan': plan?.name,
@@ -89,7 +102,7 @@ class StoreEntitlement {
 
     final source = ProSource.values.where((s) => s.name == json['source']).firstOrNull;
     final verifiedAt = time('verifiedAt');
-    if (source == null || source == ProSource.preview || verifiedAt == null) {
+    if (source == null || verifiedAt == null) {
       throw FormatException('bad store entitlement', json);
     }
     return StoreEntitlement(
@@ -98,6 +111,7 @@ class StoreEntitlement {
       expiresAt: time('expiresAt'),
       willRenew: json['willRenew'] == true,
       billingIssue: json['billingIssue'] == true,
+      trial: json['trial'] == true,
       customerId: json['customerId'] as String?,
       productId: json['productId'] as String?,
       plan: ProPlan.values.where((p) => p.name == json['plan']).firstOrNull,
@@ -114,6 +128,7 @@ class StoreEntitlement {
       other.expiresAt == expiresAt &&
       other.willRenew == willRenew &&
       other.billingIssue == billingIssue &&
+      other.trial == trial &&
       other.customerId == customerId &&
       other.productId == productId &&
       other.plan == plan &&
@@ -127,6 +142,7 @@ class StoreEntitlement {
     expiresAt,
     willRenew,
     billingIssue,
+    trial,
     customerId,
     productId,
     plan,
@@ -141,7 +157,8 @@ class StoreEntitlement {
 }
 
 /// Everything that decides whether the user has Pro on this phone: the
-/// store's last answer (cached by [EntitlementCache]) and the free preview.
+/// store's last answer, cached by [EntitlementCache]. (The 14-day no-card
+/// preview is gone: the yearly plan's store trial replaced it; owner, 17 Oct.)
 ///
 /// The rules (money.md §2.4, roadmap §5.2):
 /// - **Lifetime never expires on the device.** It stays Pro offline
@@ -153,38 +170,25 @@ class StoreEntitlement {
 /// - **Only a fresh, successful answer downgrades.** Network errors never
 ///   reach this class, and an answer no newer than the one we have (the
 ///   SDK's own offline copy) never takes Pro away.
-/// - **The preview** lasts [previewLength] from the moment the user started
-///   it, once per account or phone.
 /// - **A clock moved back** more than [clockSlack] before the last
 ///   verification is treated as the verification time, so a paying user
 ///   isn't locked out by a wrong clock. Nothing fights tampering beyond that.
 @immutable
 class Entitlements {
-  const Entitlements({this.store, this.previewStartedAt});
+  const Entitlements({this.store});
 
   static const none = Entitlements();
 
-  static const previewLength = Duration(days: 14);
   static const offlineGrace = Duration(days: 7);
   static const clockSlack = Duration(days: 1);
 
-  /// The preview-ending banner shows this long before the end.
-  static const previewEndingNotice = Duration(days: 2);
-
   final StoreEntitlement? store;
-
-  /// When the user started the 14-day preview; null if never.
-  final DateTime? previewStartedAt;
 
   // ---- reading ----------------------------------------------------------------
 
   bool isProAt(DateTime now) => sourceAt(now) != ProSource.none;
 
-  ProSource sourceAt(DateTime now) {
-    if (storeProAt(now)) return store!.source;
-    if (previewActiveAt(now)) return ProSource.preview;
-    return ProSource.none;
-  }
+  ProSource sourceAt(DateTime now) => storeProAt(now) ? store!.source : ProSource.none;
 
   /// Whether the store's part alone makes the user Pro at [now].
   bool storeProAt(DateTime now) {
@@ -199,21 +203,21 @@ class Entitlements {
         final end = s.willRenew ? expires.add(offlineGrace) : expires;
         return _effectiveNow(now).isBefore(end);
       case ProSource.none:
-      case ProSource.preview:
         return false;
     }
   }
 
-  bool get previewUsed => previewStartedAt != null;
-
-  DateTime? get previewEndsAt => previewStartedAt?.add(previewLength);
-
-  bool previewActiveAt(DateTime now) {
-    final start = previewStartedAt;
-    if (start == null) return false;
-    // A clock set back to before the start ends the preview: it costs
-    // nobody anything, so it fails closed.
-    return !now.isBefore(start.subtract(clockSlack)) && now.isBefore(start.add(previewLength));
+  /// The next moment after [now] when time alone changes what the user has
+  /// or is told: a subscription's expiry, then the end of its offline grace.
+  /// Null for lifetime, or with nothing to wait for.
+  DateTime? nextChangeAt(DateTime now) {
+    final s = store;
+    final expires = s?.expiresAt;
+    if (s == null || s.source != ProSource.subscription || expires == null) return null;
+    for (final at in [expires, if (s.willRenew) expires.add(offlineGrace)]) {
+      if (at.isAfter(now)) return at;
+    }
+    return null;
   }
 
   /// [now], unless the clock was moved back more than [clockSlack] before
@@ -252,29 +256,23 @@ class Entitlements {
   }
 
   /// After sign-out the cache is cleared, except a lifetime purchase, which
-  /// belongs to the phone's store account (money.md §2.5). The preview
-  /// record stays: it is per phone.
+  /// belongs to the phone's store account (money.md §2.5).
   Entitlements signedOut() {
     if (store?.source == ProSource.lifetime) return this;
-    return Entitlements(previewStartedAt: previewStartedAt);
+    return none;
   }
 
-  Entitlements withPreviewStart(DateTime start) =>
-      Entitlements(store: store, previewStartedAt: start);
-
-  Entitlements _withStore(StoreEntitlement s) =>
-      Entitlements(store: s, previewStartedAt: previewStartedAt);
+  Entitlements _withStore(StoreEntitlement s) => Entitlements(store: s);
 
   static bool _otherCustomer(StoreEntitlement a, StoreEntitlement b) =>
       a.customerId != null && b.customerId != null && a.customerId != b.customerId;
 
   @override
-  bool operator ==(Object other) =>
-      other is Entitlements && other.store == store && other.previewStartedAt == previewStartedAt;
+  bool operator ==(Object other) => other is Entitlements && other.store == store;
 
   @override
-  int get hashCode => Object.hash(store, previewStartedAt);
+  int get hashCode => store.hashCode;
 
   @override
-  String toString() => 'Entitlements($store, preview $previewStartedAt)';
+  String toString() => 'Entitlements($store)';
 }

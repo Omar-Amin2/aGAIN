@@ -68,6 +68,11 @@ class RevenueCatBilling implements Billing {
   });
 
   @override
+  Future<bool> isIdentifiedAs(String? appUserId) => _guard(
+    () async => appUserId == null ? await _client.isAnonymous : await _client.appUserId == appUserId,
+  );
+
+  @override
   Future<StoreEntitlement> refresh() =>
       _guard(() async => entitlementFrom(await _client.getCustomerInfo(), now: _now()));
 
@@ -127,7 +132,7 @@ class RevenueCatBilling implements Billing {
       throw const BillingFailure(BillingErrorCode.productUnavailable, 'offer not loaded');
     }
     try {
-      final result = await _client.purchase(package);
+      final result = await _client.purchase(package, replacing: await _replacing(package));
       return PurchaseOutcome(
         PurchaseStatus.purchased,
         entitlementFrom(result.customerInfo, now: _now()),
@@ -141,6 +146,31 @@ class RevenueCatBilling implements Billing {
       };
     } on MissingPluginException catch (e) {
       throw BillingFailure(BillingErrorCode.storeUnavailable, e.message);
+    }
+  }
+
+  /// Google Play: a switch between plans of the `pro` subscription names
+  /// the one it replaces (`productChangeInfo`, the SDK's successor to
+  /// `googleProductChangeInfo`), or Play may say "already owned" or sell a
+  /// second subscription (Masareefy, noticed in passing). Play's default
+  /// replacement keeps the time left. The App Store moves plans within the
+  /// subscription group by itself, and lifetime replaces nothing.
+  Future<StoreProductChangeInfo?> _replacing(Package package) async {
+    final plan = planForPackage(package);
+    // Play's base plans come with a default option; App Store products don't.
+    if (plan == null || !plan.isSubscription || package.storeProduct.defaultOption == null) return null;
+    try {
+      final current = (await _client.getCustomerInfo()).entitlements.active[BillingConfig.entitlementId];
+      if (current == null || !current.isActive || current.store != Store.playStore || current.expirationDate == null) {
+        return null;
+      }
+      final from = BillingConfig.planForProduct(current.productIdentifier, basePlan: current.productPlanIdentifier);
+      // The same plan again is Play's "already owned", which restores.
+      if (from == null || from == plan) return null;
+      return StoreProductChangeInfo(current.productIdentifier.split(':').first);
+    } catch (e) {
+      debugPrint('Current subscription unknown, buying without a replacement: $e');
+      return null;
     }
   }
 
@@ -213,6 +243,7 @@ class RevenueCatBilling implements Billing {
       expiresAt: expires,
       willRenew: e.willRenew && e.periodType != PeriodType.prepaid,
       billingIssue: e.billingIssueDetectedAt != null,
+      trial: e.periodType == PeriodType.trial,
       customerId: customer,
       productId: e.productIdentifier,
       plan: BillingConfig.planForProduct(e.productIdentifier, basePlan: e.productPlanIdentifier),
@@ -318,11 +349,13 @@ class RevenueCatClient {
   Future<void> configure(PurchasesConfiguration c) => Purchases.configure(c);
   Future<CustomerInfo> getCustomerInfo() => Purchases.getCustomerInfo();
   Future<Offerings> getOfferings() => Purchases.getOfferings();
-  Future<PurchaseResult> purchase(Package p) => Purchases.purchase(PurchaseParams.package(p));
+  Future<PurchaseResult> purchase(Package p, {StoreProductChangeInfo? replacing}) =>
+      Purchases.purchase(PurchaseParams.package(p, productChangeInfo: replacing));
   Future<CustomerInfo> restorePurchases() => Purchases.restorePurchases();
   Future<LogInResult> logIn(String appUserId) => Purchases.logIn(appUserId);
   Future<CustomerInfo> logOut() => Purchases.logOut();
   Future<bool> get isAnonymous => Purchases.isAnonymous;
+  Future<String> get appUserId => Purchases.appUserID;
   Future<void> showInAppMessages() => Purchases.showInAppMessages();
   Future<Map<String, IntroEligibility>> trialEligibility(List<String> productIds) =>
       Purchases.checkTrialOrIntroductoryPriceEligibility(productIds);

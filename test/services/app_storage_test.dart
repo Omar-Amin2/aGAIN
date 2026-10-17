@@ -190,7 +190,6 @@ void main() {
       await CloudConsentStore(prefs).save(CloudConsent(
           version: CloudConsent.currentVersion, cloudAt: DateTime(2026, 10), bodyDataAt: DateTime(2026, 10)));
       await prefs.setString(EntitlementCache.kStore, '{}');
-      await prefs.setInt(EntitlementCache.kPreviewStartedAt, 1);
       final kept = prefs.getKeys();
       await prefs.setInt(UpsellPolicy.kLaunches, 4);
       await prefs.setString('settings.unit', 'lb');

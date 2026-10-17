@@ -62,6 +62,10 @@ class FakeBilling implements Billing {
   /// The next purchase ends this way instead of completing.
   PurchaseStatus? nextPurchaseStatus;
 
+  /// Signing in to the store fails (as offline) and leaves the customer as
+  /// it was: the anonymous id a purchase must not land on.
+  bool logInFails = false;
+
   /// When set, purchases wait for it (to test busy states).
   Completer<void>? purchaseGate;
 
@@ -74,10 +78,16 @@ class FakeBilling implements Billing {
 
   // The store account on this phone.
   var _ownsLifetime = false;
+  DateTime? _lifetimeBoughtAt;
   DateTime? _subscriptionEnds;
   ProPlan? _subscriptionPlan;
   var _subscriptionRenews = false;
+  var _subscriptionTrial = false;
   var _billingIssue = false;
+
+  /// Play's account hold: the grace period ran out with the payment still
+  /// declined, so the store reports no Pro until it is fixed.
+  var _onHold = false;
 
   /// The store customer the purchases are attached to.
   String? _ownedBy;
@@ -115,6 +125,9 @@ class FakeBilling implements Billing {
   @override
   Future<StoreEntitlement> identify(String? appUserId) async {
     _check();
+    if (appUserId != null && logInFails) {
+      throw const BillingFailure(BillingErrorCode.network, 'logIn failed');
+    }
     if (appUserId == null) {
       if (!isAnonymous) _customer = _newAnonymous();
     } else if (appUserId != _customer) {
@@ -125,6 +138,10 @@ class FakeBilling implements Billing {
     _save();
     return _answer();
   }
+
+  @override
+  Future<bool> isIdentifiedAs(String? appUserId) async =>
+      appUserId == null ? isAnonymous : _customer == appUserId;
 
   @override
   Future<StoreEntitlement> refresh() async {
@@ -196,36 +213,59 @@ class FakeBilling implements Billing {
   // ---- test helpers -------------------------------------------------------------
 
   /// The store account bought lifetime, attached to the current customer.
-  void grantLifetime() {
+  void grantLifetime({DateTime? at}) {
     _grant(ProPlan.lifetime);
+    if (at != null) _lifetimeBoughtAt = at;
     _ownedBy = _customer;
     _save();
   }
 
+  /// [trial]: in the store's free trial, which ends at [endsAt].
   void grantSubscription({
     ProPlan plan = ProPlan.yearly,
     required DateTime endsAt,
     bool renews = true,
+    bool trial = false,
   }) {
     _subscriptionPlan = plan;
     _subscriptionEnds = endsAt;
     _subscriptionRenews = renews;
+    _subscriptionTrial = trial;
     _ownedBy = _customer;
+    _save();
+  }
+
+  /// The lifter turned off auto-renew in the store (still Pro until the end).
+  void cancelRenewal() {
+    _subscriptionRenews = false;
     _save();
   }
 
   /// Every purchase is refunded and revoked.
   void refund() {
     _ownsLifetime = false;
+    _lifetimeBoughtAt = null;
     _subscriptionEnds = null;
     _subscriptionPlan = null;
     _subscriptionRenews = false;
+    _subscriptionTrial = false;
     _save();
   }
 
+  /// The renewal payment was declined: the store's grace period keeps the
+  /// subscription active (until its [grantSubscription] end) while it
+  /// retries. Off: the payment went through.
   set billingIssue(bool on) {
     _billingIssue = on;
+    if (!on) _onHold = false;
     _save();
+  }
+
+  /// The grace period ended unpaid (Play's account hold): Pro ends, as at
+  /// an expiry, until [billingIssue] is set false.
+  void accountHold() {
+    _billingIssue = true;
+    _onHold = true;
   }
 
   /// Pushes the current answer to [changes], as the store does after a
@@ -250,6 +290,7 @@ class FakeBilling implements Billing {
     switch (plan) {
       case ProPlan.lifetime:
         _ownsLifetime = true;
+        _lifetimeBoughtAt ??= now;
       case ProPlan.monthly:
       case ProPlan.yearly:
       case ProPlan.yearlyPrepaid:
@@ -259,6 +300,7 @@ class FakeBilling implements Billing {
         _subscriptionPlan = plan;
         _subscriptionEnds = start.add(Duration(days: plan == ProPlan.monthly ? 30 : 365));
         _subscriptionRenews = plan.renews;
+        _subscriptionTrial = false;
     }
   }
 
@@ -274,14 +316,17 @@ class FakeBilling implements Billing {
         customerId: _customer,
         productId: BillingConfig.playLifetime,
         plan: ProPlan.lifetime,
+        purchasedAt: _lifetimeBoughtAt,
       );
-    } else if (mine && ends != null && now.isBefore(ends)) {
+    } else if (mine && ends != null && now.isBefore(ends) && !_onHold) {
       answer = StoreEntitlement(
         source: ProSource.subscription,
         verifiedAt: now,
         expiresAt: ends,
-        willRenew: _subscriptionRenews,
+        // As RevenueCat's SDK says it: no "will renew" during a billing issue.
+        willRenew: _subscriptionRenews && !_billingIssue,
         billingIssue: _billingIssue,
+        trial: _subscriptionTrial,
         customerId: _customer,
         productId: BillingConfig.playSubscription,
         plan: _subscriptionPlan,
@@ -320,10 +365,13 @@ class FakeBilling implements Billing {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       _ownsLifetime = j['lifetime'] == true;
+      final bought = j['lifetimeBoughtAt'] as int?;
+      _lifetimeBoughtAt = bought == null ? null : DateTime.fromMillisecondsSinceEpoch(bought);
       final ends = j['subscriptionEnds'] as int?;
       _subscriptionEnds = ends == null ? null : DateTime.fromMillisecondsSinceEpoch(ends);
       _subscriptionPlan = ProPlan.values.where((p) => p.name == j['plan']).firstOrNull;
       _subscriptionRenews = j['renews'] == true;
+      _subscriptionTrial = j['trial'] == true;
       _ownedBy = j['ownedBy'] as String?;
       _anonymousCount = (j['anonymousCount'] as int?) ?? _anonymousCount;
       _customer = (j['customer'] as String?) ?? _customer;
@@ -339,9 +387,11 @@ class FakeBilling implements Billing {
       kState,
       jsonEncode({
         'lifetime': _ownsLifetime,
+        'lifetimeBoughtAt': _lifetimeBoughtAt?.millisecondsSinceEpoch,
         'subscriptionEnds': _subscriptionEnds?.millisecondsSinceEpoch,
         'plan': _subscriptionPlan?.name,
         'renews': _subscriptionRenews,
+        'trial': _subscriptionTrial,
         'ownedBy': _ownedBy,
         'customer': _customer,
         'anonymousCount': _anonymousCount,

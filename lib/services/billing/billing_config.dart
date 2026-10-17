@@ -20,6 +20,42 @@ abstract final class BillingConfig {
   /// (`--dart-define=BILLING_TEST_COUNTRY=EG`). Empty: the phone's region.
   static const testCountry = String.fromEnvironment('BILLING_TEST_COUNTRY');
 
+  /// `--dart-define=PRO_SALES=off`: a release build that sells nothing on
+  /// purpose (Pro not on sale yet), so it has no store key and no
+  /// `FOUNDERS_OPENS`. [releaseSetupChecked] wants one or the other.
+  static const salesOff = String.fromEnvironment('PRO_SALES') == 'off';
+
+  /// As passed; `Founders.opensAt` parses it.
+  static const _foundersOpens = String.fromEnvironment('FOUNDERS_OPENS');
+
+  /// Stops a release build (`flutter build ... --release`, `shorebird
+  /// release`) that would ship as the test store, or with sales closed, by
+  /// mistake (Masareefy lesson 14): a build made without
+  /// `--dart-define-from-file=config/billing.json` said only "Pro isn't on
+  /// sale yet", which looks the same as a build that means it. A constant
+  /// that can't be evaluated fails the compile with [_releaseSetupMissing]
+  /// as its message, before anything ships; debug and profile builds, the
+  /// tests and the analyzer never take that branch. A release build either
+  /// sells (a store key and `FOUNDERS_OPENS`, which release builds need to
+  /// open sales) or says it doesn't ([salesOff], with neither). What a
+  /// constant can't see, this platform's own key or a date that doesn't
+  /// parse, the Pro screen says (`ProController.missingSetup`).
+  static const int releaseSetupChecked = !kReleaseMode ||
+          (salesOff
+              ? androidKey == '' && iosKey == '' && _foundersOpens == ''
+              : (androidKey != '' || iosKey != '') && _foundersOpens != '')
+      ? 0
+      : _releaseSetupMissing as int;
+
+  static const Object _releaseSetupMissing =
+      'This release build has no Pro store setup. Build it with --dart-define-from-file=config/billing.json '
+      '(REVENUECAT_ANDROID_KEY, REVENUECAT_IOS_KEY and FOUNDERS_OPENS; docs/plan/store-setup.md section 5), '
+      'or with --dart-define=PRO_SALES=off and none of them for a build that sells nothing.';
+
+  /// The define that holds [platform]'s key.
+  static String keyNameFor(TargetPlatform platform) =>
+      platform == TargetPlatform.iOS ? 'REVENUECAT_IOS_KEY' : 'REVENUECAT_ANDROID_KEY';
+
   /// The key for [platform], or null when none is configured.
   static String? apiKeyFor(TargetPlatform platform) {
     final key = switch (platform) {

@@ -187,7 +187,7 @@ Future<void> main() async {
   final body = BodyStore(BodyMeasurementRepository(db));
   // Pro shows from the cached entitlement at once; the store starts after
   // the first frame and never holds up launch (see ProController).
-  final pro = ProController.create(prefs: prefs, cloud: cloud);
+  final pro = ProController.create(prefs: prefs);
   // The optional account (Settings › Back up & sync). Nothing waits for
   // it, and Pro follows its sign-ins. Its sign-out, deletion and
   // withdrawal stop the engine before they let go of the account; "remove
@@ -413,7 +413,7 @@ List<SingleChildWidget> appProviders({
       // tap that arrives before any screen asks for it isn't missed.
       Provider<LiveWorkout>(
         lazy: false,
-        create: (context) => LiveWorkout(context.read<HistoryStore>(),
+        create: (context) => _withProAfterWorkouts(pro, LiveWorkout(context.read<HistoryStore>(),
             layouts: context.read<SettingsController>().sessionLayouts,
             // A minimised rest follows Settings' rest switches.
             settings: context.read<SettingsController>(),
@@ -423,7 +423,7 @@ List<SingleChildWidget> appProviders({
             // And, on iOS, its lock-screen card, in the app's theme.
             liveActivities: liveActivities,
             themeId: () => AppPalettes.forPro(context.read<SettingsController>().palette.id,
-                hasPro: pro.isPro)),
+                hasPro: pro.isPro))),
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),
@@ -464,6 +464,36 @@ VoidCallback linkRestSoundToSettings(SettingsController settings, RestAlerts ale
   apply();
   settings.addListener(apply);
   return () => settings.removeListener(apply);
+}
+
+/// Pro is looked at again when a workout closes (audit D6): the shell's
+/// refresh on coming back to the app skips an open workout, so an end that
+/// passed while it was open shows now, not at the next store answer.
+/// [changes] ticks when a workout opens, is minimised or closes (as
+/// `LiveWorkout.changes`); [inWorkout] says whether one is open. Returns
+/// how to stop.
+VoidCallback refreshProAfterWorkouts(
+  ProController pro, {
+  required Listenable changes,
+  required bool Function() inWorkout,
+}) {
+  var open = inWorkout();
+  void follow() {
+    final now = inWorkout();
+    // After the frame that closed it: `changes` may tick during a build.
+    if (open && !now) scheduleMicrotask(() => unawaited(pro.catchUp()));
+    open = now;
+  }
+
+  changes.addListener(follow);
+  return () => changes.removeListener(follow);
+}
+
+/// [live], followed by [refreshProAfterWorkouts] for as long as it lives
+/// (its `changes` go with it).
+LiveWorkout _withProAfterWorkouts(ProController pro, LiveWorkout live) {
+  refreshProAfterWorkouts(pro, changes: live.changes, inWorkout: () => live.onScreen || live.keeping);
+  return live;
 }
 
 /// The store, the account and sync start once the first frame is up, so

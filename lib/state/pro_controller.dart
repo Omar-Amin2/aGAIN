@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../cloud/cloud_bootstrap.dart';
 import '../config/pricing.dart';
 import '../config/pro_features.dart';
 import '../services/billing/billing.dart';
@@ -11,14 +10,15 @@ import '../services/billing/billing_config.dart';
 import '../services/billing/entitlement_cache.dart';
 import '../services/billing/entitlements.dart';
 import '../services/billing/fake_billing.dart';
-import '../services/billing/preview_ledger.dart';
 import '../services/billing/revenuecat_billing.dart';
+import '../services/billing/trial_reminder.dart';
+import '../services/crash_reports.dart';
 import '../services/upsell_policy.dart';
 
 enum OffersState { idle, loading, ready, failed }
 
 /// What the controller is doing (one thing at a time).
-enum ProTask { purchase, restore, preview }
+enum ProTask { purchase, restore }
 
 /// Something to tell the user once (a snackbar or dialog).
 enum ProNotice {
@@ -30,16 +30,16 @@ enum ProNotice {
   restored,
   nothingToRestore,
 
+  /// "Already owned" while buying, and the restore that followed found
+  /// nothing yet: said calmly, not as an error.
+  ownedElsewhere,
+
   /// Paid with a method that confirms later.
   pending,
-  previewStarted,
-
-  /// This account already had its preview (on another phone).
-  previewAlreadyUsed,
 }
 
-/// Pro on this phone: the store's answer, the free preview and the offline
-/// cache, merged by [Entitlements]. Widgets read [isPro]; `ProGate` and the
+/// Pro on this phone: the store's answer and the offline cache, merged by
+/// [Entitlements]. Widgets read [isPro]; `ProGate` and the
 /// Pro screen are the only places that act on it.
 ///
 /// Offline-first like the rest of the app: the cached entitlement is read
@@ -52,20 +52,28 @@ class ProController extends ChangeNotifier {
     required Billing billing,
     required EntitlementCache cache,
     required this.upsell,
-    PreviewLedger? ledger,
     DateTime Function()? clock,
     bool? featuresReady,
+    TrialReminder? trialReminder,
+    void Function(BillingProblem problem)? reportProblem,
+    bool? releaseBuild,
+    Timer Function(Duration wait, void Function() then)? timer,
   }) : _billing = billing,
        _cache = cache,
-       _ledger = ledger,
        _now = clock ?? DateTime.now,
+       _reminder = trialReminder,
+       _report = reportProblem ?? CrashReports.recordNonFatal,
+       _release = releaseBuild ?? kReleaseMode,
+       _timer = timer,
        featuresReady = featuresReady ?? ProFeature.anyAvailable,
-       _ent = cache.read();
+       _ent = cache.read() {
+    _scheduleChange();
+  }
 
   /// The app's controller: RevenueCat when a key was passed at build time
   /// (`REVENUECAT_ANDROID_KEY` / `REVENUECAT_IOS_KEY`), otherwise the test
-  /// store, which sells nothing in release builds.
-  factory ProController.create({required SharedPreferences prefs, CloudBootstrap? cloud}) {
+  /// store, which sells nothing in release builds. With the trial reminder.
+  factory ProController.create({required SharedPreferences prefs}) {
     final key = kIsWeb ? null : BillingConfig.apiKeyFor(defaultTargetPlatform);
     return ProController(
       billing: key != null
@@ -73,19 +81,44 @@ class ProController extends ChangeNotifier {
           : FakeBilling(prefs: prefs, purchasesEnabled: !kReleaseMode),
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs),
-      ledger: cloud == null ? null : FirestorePreviewLedger.forCloud(cloud),
+      trialReminder: kIsWeb ? null : TrialReminder(PluginTrialReminderNotifications()),
+      timer: Timer.new,
     );
   }
 
   final Billing _billing;
   final EntitlementCache _cache;
-  final PreviewLedger? _ledger;
   final DateTime Function() _now;
   final UpsellPolicy upsell;
 
-  /// Whether any Pro feature works in this build. Real purchases and the
-  /// preview stay closed until one does: selling (or starting the one free
-  /// preview) for features that don't exist yet would not be honest.
+  /// The notification two days before a store trial charges; it follows
+  /// every store answer ([_set]) and the cached one at [start].
+  final TrialReminder? _reminder;
+
+  /// A billing step that failed, as a non-fatal crash report by its code
+  /// (no behaviour analytics): configure, identify, the identity check,
+  /// offers, purchases and restores. Offline (`network`) is left out where
+  /// it is everyday: starting, signing in, loading the plans.
+  final void Function(BillingProblem problem) _report;
+
+  /// A release build: sales open only with the founders date set (audit
+  /// E6, owner's pick 17 Oct), so one build-time date opens both stores and
+  /// no lifetime is sold outside its dated window. Debug runs (sandbox
+  /// purchases with a key) don't need it.
+  final bool _release;
+
+  /// Makes the one-shot timer of [_scheduleChange]; none in tests that
+  /// don't pass one (a widget test fails on a timer still pending).
+  final Timer Function(Duration wait, void Function() then)? _timer;
+  Timer? _changeTimer;
+
+  /// The longest wait between looks: a year's timer is fine on a phone, and
+  /// this keeps it short where timers aren't (a browser's 24.8 days).
+  static const _longestWait = Duration(days: 20);
+
+  /// Whether any Pro feature works in this build. Real purchases stay
+  /// closed until one does: selling features that don't exist yet would not
+  /// be honest.
   final bool featuresReady;
 
   Entitlements _ent;
@@ -108,6 +141,7 @@ class ProController extends ChangeNotifier {
 
   ProTask? _busy;
   BillingErrorCode? _error;
+  ProPlan? _errorPlan;
   ProNotice? _notice;
 
   // ---- state ------------------------------------------------------------------------
@@ -122,37 +156,39 @@ class ProController extends ChangeNotifier {
   /// The store's last answer (active or not), if any.
   StoreEntitlement? get store => _ent.store;
 
-  /// Pro from a purchase (not the preview).
+  /// Pro from a purchase (every Pro is one now).
   bool get hasPurchase => _ent.storeProAt(_now());
 
   bool get billingIssue => hasPurchase && (store?.billingIssue ?? false);
 
-  bool get previewActive => _ent.previewActiveAt(_now());
-  bool get previewUsed => _ent.previewUsed;
-  DateTime? get previewEndsAt => _ent.previewEndsAt;
-
-  /// The preview ends within two days and nothing was bought: the Trends
-  /// banner says so (no push notification).
-  bool get previewEndingSoon {
-    final end = previewEndsAt;
-    return previewActive &&
-        !hasPurchase &&
-        end != null &&
-        end.difference(_now()) <= Entitlements.previewEndingNotice;
-  }
+  /// In the store's free trial: nothing paid yet ([StoreEntitlement.trial]).
+  bool get inTrial => hasPurchase && (store?.trial ?? false);
 
   bool get isTestStore => _billing.isTestStore;
 
   /// The test store simulating purchases (debug and profile builds only).
   bool get simulatesSales => _billing.simulatesSales;
 
-  /// Purchases and the preview are open: in a test store that simulates
-  /// sales (for QA), and otherwise once a Pro feature ships and a real store
-  /// sells it. A release build without a store key keeps both closed, so the
-  /// one free preview isn't used up where nothing can be bought after it.
-  bool get salesOpen => _billing.simulatesSales || (featuresReady && !_billing.isTestStore);
+  /// Purchases are open: in a test store that simulates sales (for QA),
+  /// and otherwise once a Pro feature ships and a real store sells it,
+  /// and in a release build once `FOUNDERS_OPENS` is set. A release build
+  /// without a store key keeps them closed.
+  bool get salesOpen =>
+      _billing.simulatesSales ||
+      (featuresReady && !_billing.isTestStore && (!_release || Founders.opensAt != null));
 
-  bool get canStartPreview => salesOpen && !previewUsed && !hasPurchase;
+  /// What this release build lacks to sell Pro on this phone, by define:
+  /// the platform's store key, `FOUNDERS_OPENS` (or one that doesn't parse).
+  /// Empty in debug and profile builds and in a `PRO_SALES=off` build. The
+  /// build check (`BillingConfig.releaseSetupChecked`) stops a release build
+  /// with neither; this is the rest, said on the Pro screen and recorded at
+  /// [start], so it can't ship unnoticed either.
+  List<String> get missingSetup => !_release || BillingConfig.salesOff
+      ? const []
+      : [
+          if (_billing.isTestStore) BillingConfig.keyNameFor(defaultTargetPlatform),
+          if (Founders.opensAt == null) 'FOUNDERS_OPENS',
+        ];
 
   /// Whether the Pro features that launched free ([EarlyAccess]: advanced
   /// programs, measurements beyond weight and waist, progress photos) can be
@@ -176,6 +212,9 @@ class ProController extends ChangeNotifier {
 
   /// The last action's failure, as a typed code (the screen words it).
   BillingErrorCode? get error => _error;
+
+  /// The plan a failed purchase was for ([error]).
+  ProPlan? get errorPlan => _errorPlan;
   ProNotice? get notice => _notice;
 
   // ---- lifecycle ----------------------------------------------------------------------
@@ -186,10 +225,14 @@ class ProController extends ChangeNotifier {
 
   Future<void> _start() async {
     await upsell.recordLaunch();
+    final missing = missingSetup;
+    if (missing.isNotEmpty) {
+      _report(BillingProblem('setup without ${missing.join(', ')}', BillingErrorCode.notConfigured));
+    }
+    // Set right from the cache too: a phone restarted, or offline now.
+    unawaited(_reminder?.follow(_ent.store));
     if (!await _ensureBilling()) return;
     await refresh();
-    final uid = _uid;
-    if (uid != null) await _reconcilePreview(uid);
   }
 
   Future<bool> _ensureBilling() => _configuring ??= _configure();
@@ -200,6 +243,7 @@ class ProController extends ChangeNotifier {
       await _billing.configure(appUserId: uid);
     } on BillingFailure catch (f) {
       debugPrint('Billing unavailable: $f');
+      _report(BillingProblem('configure', f.code));
       _billingFailure = f.code;
       _configuring = null; // a later call may try again
       _notify();
@@ -246,7 +290,6 @@ class ProController extends ChangeNotifier {
     }
     if (!_billingReady) return;
     await _identify(uid);
-    if (uid != null) await _reconcilePreview(uid);
   }
 
   Future<void> _identify(String? uid) async {
@@ -254,6 +297,7 @@ class ProController extends ChangeNotifier {
       await _applyAnswer(await _billing.identify(uid));
     } on BillingFailure catch (f) {
       debugPrint('Billing identify failed: $f');
+      if (f.code != BillingErrorCode.network) _report(BillingProblem('identify', f.code));
     }
   }
 
@@ -262,7 +306,9 @@ class ProController extends ChangeNotifier {
   Future<void> _set(Entitlements next) async {
     if (next == _ent) return;
     _ent = next;
+    _scheduleChange();
     _notify();
+    unawaited(_reminder?.follow(next.store));
     await _cache.write(next);
   }
 
@@ -286,6 +332,7 @@ class ProController extends ChangeNotifier {
       _offers = const [];
       _offersState = OffersState.failed;
       _offersError = f.code;
+      if (f.code != BillingErrorCode.network) _report(BillingProblem('offers', f.code));
     }
     _notify();
   }
@@ -293,10 +340,10 @@ class ProController extends ChangeNotifier {
   /// Buys [offer]. True once the store confirmed the purchase.
   Future<bool> buy(PlanOffer offer) async {
     if (_busy != null || !salesOpen || !_billingReady) return false;
-    final hadRenewing =
-        hasPurchase && store?.source == ProSource.subscription && (store?.willRenew ?? false);
+    final hadRenewing = hasPurchase && (store?.stillBilling ?? false);
     _begin(ProTask.purchase);
     try {
+      if (!await _identified()) return false;
       final outcome = await _billing.purchase(offer);
       switch (outcome.status) {
         case PurchaseStatus.cancelled:
@@ -314,11 +361,51 @@ class ProController extends ChangeNotifier {
       }
     } on BillingFailure catch (f) {
       debugPrint('Purchase failed: $f');
+      _report(BillingProblem('purchase', f.code));
+      if (f.code == BillingErrorCode.alreadyOwned) return await _restoreOwned();
       _error = f.code;
+      _errorPlan = offer.plan;
       return false;
     } finally {
       _end();
     }
+  }
+
+  /// "Already owned" while buying: App Review's sandbox account bought it in
+  /// an earlier build, and the red error it got Masareefy rejected (Apple
+  /// 2.1(b)). The lifter asked for Pro, so restore it and say so; a restore
+  /// that finds nothing says it calmly.
+  Future<bool> _restoreOwned() async {
+    try {
+      await _applyAnswer(await _billing.restore());
+    } on BillingFailure catch (f) {
+      _report(BillingProblem('restore', f.code));
+      _error = f.code;
+      return false;
+    }
+    _notice = hasPurchase ? ProNotice.restored : ProNotice.ownedElsewhere;
+    return hasPurchase;
+  }
+
+  /// Whether the store's customer is this phone's account before money
+  /// moves: the signed-in uid, or an anonymous one for a guest. A paid
+  /// trial landed on an anonymous id in Masareefy when a failed `logIn` was
+  /// only logged (lesson 4). One more `logIn` (or `logOut`) when it isn't,
+  /// and otherwise nothing is bought or restored. Before the account is
+  /// known ([setUser] not called yet) there is nothing to check against.
+  Future<bool> _identified() async {
+    if (!_userKnown) return true;
+    final uid = _uid;
+    try {
+      if (await _billing.isIdentifiedAs(uid)) return true;
+      await _applyAnswer(await _billing.identify(uid));
+      if (await _billing.isIdentifiedAs(uid)) return true;
+    } on BillingFailure catch (f) {
+      debugPrint('Store identity not confirmed: $f');
+    }
+    _report(const BillingProblem('identity', BillingErrorCode.notIdentified));
+    _error = BillingErrorCode.notIdentified;
+    return false;
   }
 
   /// Restore purchases (always the user's choice, never automatic).
@@ -330,10 +417,12 @@ class ProController extends ChangeNotifier {
         _error = _billingFailure ?? BillingErrorCode.storeUnavailable;
         return false;
       }
+      if (!await _identified()) return false;
       await _applyAnswer(await _billing.restore());
       _notice = hasPurchase ? ProNotice.restored : ProNotice.nothingToRestore;
       return hasPurchase;
     } on BillingFailure catch (f) {
+      _report(BillingProblem('restore', f.code));
       _error = f.code;
       return false;
     } finally {
@@ -361,54 +450,38 @@ class ProController extends ChangeNotifier {
     await _billing.showStoreMessages();
   }
 
-  // ---- the preview ------------------------------------------------------------------------
+  // ---- time ---------------------------------------------------------------------------------
 
-  /// Starts the free 14-day preview: no card, nothing to cancel, once per
-  /// phone and, when signed in, once per account.
-  Future<bool> startPreview() async {
-    if (_busy != null || !canStartPreview) return false;
-    _begin(ProTask.preview);
-    try {
-      var start = _now();
-      final uid = _uid;
-      final ledger = _ledger;
-      if (uid != null && ledger != null) {
-        try {
-          start = await ledger.recordStart(uid, start);
-        } on BillingFailure catch (f) {
-          // Offline: the phone's record holds for now, and the account gets
-          // it on the next launch or sign-in.
-          debugPrint('Preview not recorded on the account yet: $f');
-        }
-      }
-      await _set(_ent.withPreviewStart(start));
-      if (!previewActive) {
-        _notice = ProNotice.previewAlreadyUsed;
-        return false;
-      }
-      _notice = ProNotice.previewStarted;
-      return true;
-    } finally {
-      _end();
-    }
+  /// Pro is looked at again the moment a subscription expires and when its
+  /// offline grace ends (audit D6): until then nothing rebuilt before the
+  /// store spoke or a screen did, so the Pro look and features stayed on.
+  void _scheduleChange() {
+    _changeTimer?.cancel();
+    _changeTimer = null;
+    final make = _timer;
+    final at = _ent.nextChangeAt(_now());
+    if (make == null || at == null || _disposed) return;
+    // A moment past the edge, so the clock reads beyond it.
+    var wait = at.difference(_now()) + const Duration(seconds: 1);
+    if (wait > _longestWait) wait = _longestWait;
+    _changeTimer = make(wait, _onTimeChange);
   }
 
-  /// Makes the phone and the account agree on the preview: the earliest
-  /// start wins, so it happens once per account.
-  Future<void> _reconcilePreview(String uid) async {
-    final ledger = _ledger;
-    if (ledger == null) return;
-    try {
-      final local = _ent.previewStartedAt;
-      final remote = local == null
-          ? await ledger.startedAt(uid)
-          : await ledger.recordStart(uid, local);
-      if (remote != null && (local == null || remote.isBefore(local))) {
-        await _set(_ent.withPreviewStart(remote));
-      }
-    } on BillingFailure catch (f) {
-      debugPrint('Preview record not checked: $f');
-    }
+  void _onTimeChange() {
+    _changeTimer = null;
+    _notify();
+    _scheduleChange();
+    // A renewal the store hasn't pushed yet keeps Pro on.
+    unawaited(refresh());
+  }
+
+  /// After a workout closes (audit D6): the shell's refresh on coming back
+  /// to the app skips a workout, so the store is asked here, and an end that
+  /// passed meanwhile shows now.
+  Future<void> catchUp() async {
+    await refresh();
+    _notify();
+    _scheduleChange();
   }
 
   // ---- helpers ------------------------------------------------------------------------------
@@ -416,6 +489,7 @@ class ProController extends ChangeNotifier {
   void clearMessages() {
     if (_error == null && _notice == null) return;
     _error = null;
+    _errorPlan = null;
     _notice = null;
     _notify();
   }
@@ -423,6 +497,7 @@ class ProController extends ChangeNotifier {
   void _begin(ProTask task) {
     _busy = task;
     _error = null;
+    _errorPlan = null;
     _notice = null;
     _notify();
   }
@@ -439,6 +514,7 @@ class ProController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _changeTimer?.cancel();
     _sub?.cancel();
     _billing.dispose();
     super.dispose();

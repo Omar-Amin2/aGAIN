@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 
@@ -29,9 +31,13 @@ class FirebaseCrashRecorder implements CrashRecorder {
 /// Debug builds send nothing. Whatever handled errors before (Flutter's
 /// console dump, a test's handler) still runs.
 abstract final class CrashReports {
+  /// Where [recordNonFatal] goes once [install] turned reports on.
+  static CrashRecorder? _recorder;
+
   static Future<void> install({CrashRecorder recorder = const FirebaseCrashRecorder(), bool? enabled}) async {
     final on = enabled ?? !kDebugMode;
     await recorder.setEnabled(on);
+    _recorder = on ? recorder : null;
     if (!on) return;
     final previousFlutter = FlutterError.onError;
     FlutterError.onError = (details) {
@@ -43,5 +49,19 @@ abstract final class CrashReports {
       recorder.recordError(error, stack, fatal: true);
       return previousPlatform?.call(error, stack) ?? true;
     };
+  }
+
+  /// A failure the app handled but wants counted, as a non-fatal report:
+  /// a billing step that failed, by its error code (Masareefy lesson 5: 47
+  /// paywall views and no buyer, with every failure only a debugPrint).
+  /// [problem]'s text is all it carries, so it names nothing about the
+  /// lifter. Dropped before [install] (Firebase not up yet) and in debug
+  /// builds.
+  static void recordNonFatal(Object problem) {
+    final recorder = _recorder;
+    if (recorder == null) return;
+    unawaited(recorder.recordError(problem, StackTrace.current, fatal: false).catchError((Object e) {
+      debugPrint('Couldn\'t record $problem: $e');
+    }));
   }
 }

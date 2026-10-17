@@ -1,15 +1,46 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/pricing.dart';
+import 'package:workout_tracker/main.dart' show refreshProAfterWorkouts;
 import 'package:workout_tracker/services/billing/billing.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
-import 'package:workout_tracker/services/billing/preview_ledger.dart';
+import 'package:workout_tracker/services/billing/trial_reminder.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/pro_controller.dart';
+
+/// The trial reminder's notifications: the one pending, if any.
+class _Notifications implements TrialReminderNotifications {
+  DateTime? pending;
+
+  @override
+  Future<void> schedule({required int id, required DateTime at, required String title, required String body}) async =>
+      pending = at;
+
+  @override
+  Future<void> cancel(int id) async => pending = null;
+}
+
+/// A one-shot timer the test fires by hand.
+class _Timer implements Timer {
+  _Timer(this.wait, this.fire);
+  final Duration wait;
+  final void Function() fire;
+  var cancelled = false;
+
+  @override
+  void cancel() => cancelled = true;
+
+  @override
+  bool get isActive => !cancelled;
+
+  @override
+  int get tick => 0;
+}
 
 /// A store that is real (not the test store), for the "sales closed" rules.
 class _RealStore extends FakeBilling {
@@ -22,24 +53,33 @@ void main() {
   late SharedPreferences prefs;
   late DateTime now;
   late FakeBilling store;
-  late FakePreviewLedger ledger;
+  late List<BillingProblem> problems;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     now = DateTime(2026, 10, 6, 12);
     store = FakeBilling(countryCode: 'EG', clock: () => now);
-    ledger = FakePreviewLedger();
+    problems = [];
   });
 
-  ProController make({Billing? billing, bool? featuresReady}) {
+  ProController make({
+    Billing? billing,
+    bool? featuresReady,
+    TrialReminder? reminder,
+    bool releaseBuild = false,
+    Timer Function(Duration wait, void Function() then)? timer,
+  }) {
     final pro = ProController(
       billing: billing ?? store,
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs, clock: () => now),
-      ledger: ledger,
       clock: () => now,
       featuresReady: featuresReady,
+      trialReminder: reminder,
+      reportProblem: problems.add,
+      releaseBuild: releaseBuild,
+      timer: timer,
     );
     addTearDown(pro.dispose);
     return pro;
@@ -212,6 +252,69 @@ void main() {
     });
   });
 
+  // Masareefy's billing lessons (17 Oct).
+  group('lessons from Masareefy', () {
+    late ProController pro;
+
+    setUp(() async {
+      pro = make();
+      await pro.start();
+      await pro.loadOffers();
+    });
+
+    test('"already owned" while buying restores by itself and says so, with no error', () async {
+      store.grantLifetime(); // bought on this store account in an earlier build
+      store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+      expect(await pro.buy(pro.offerFor(ProPlan.lifetime)!), isTrue);
+      expect(pro.source, ProSource.lifetime);
+      expect(pro.notice, ProNotice.restored);
+      expect(pro.error, isNull);
+    });
+
+    test('"already owned" and the restore finds nothing: a calm notice, not an error', () async {
+      store.nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
+      expect(pro.notice, ProNotice.ownedElsewhere);
+      expect(pro.error, isNull);
+    });
+
+    test("never buys or restores on the wrong customer: one more logIn, then a refusal", () async {
+      store.logInFails = true;
+      await pro.setUser('uid-1'); // the logIn failed: the store is still anonymous
+      expect(store.isAnonymous, isTrue);
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
+      expect(pro.error, BillingErrorCode.notIdentified);
+      expect(store.purchases, isEmpty, reason: 'nothing bought on the anonymous id');
+      expect(await pro.restore(), isFalse);
+      expect(pro.error, BillingErrorCode.notIdentified);
+      expect(problems.where((p) => p.step == 'identity'), hasLength(2));
+
+      store.logInFails = false;
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isTrue, reason: 'the retried logIn worked');
+      expect(store.customerId, 'uid-1');
+    });
+
+    test("a guest's purchase waits for the store to leave a lost account", () async {
+      await pro.setUser('uid-1');
+      store.nextFailure = const BillingFailure(BillingErrorCode.network);
+      await pro.setUser(null); // the logOut failed: still uid-1 in the store
+      expect(store.customerId, 'uid-1');
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isTrue);
+      expect(store.isAnonymous, isTrue, reason: 'logged out first, then bought');
+    });
+
+    test('billing failures are recorded by step and code only; offline starts are not', () async {
+      store.nextFailure = const BillingFailure(BillingErrorCode.storeProblem, 'details stay on the phone');
+      await pro.buy(pro.offerFor(ProPlan.monthly)!);
+      store.nextFailure = const BillingFailure(BillingErrorCode.network);
+      await pro.restore();
+      store.online = false;
+      await pro.loadOffers();
+      await pro.setUser('uid-2');
+      expect(problems.map((p) => '$p'), ['BillingProblem(purchase: storeProblem)', 'BillingProblem(restore: network)']);
+    });
+  });
+
   group('restore and accounts', () {
     test('restore finds nothing, or brings purchases back to this customer', () async {
       final pro = make();
@@ -310,71 +413,11 @@ void main() {
     });
   });
 
-  group('the preview', () {
-    test('needs no purchase, lasts 14 days and starts once per phone', () async {
-      final pro = make();
-      await pro.start();
-      expect(pro.canStartPreview, isTrue);
-      expect(await pro.startPreview(), isTrue);
-      expect(pro.notice, ProNotice.previewStarted);
-      expect(pro.source, ProSource.preview);
-      expect(store.purchases, isEmpty);
-
-      now = now.add(const Duration(days: 12, hours: 1));
-      expect(pro.previewEndingSoon, isTrue);
-      now = now.add(const Duration(days: 2));
-      expect(pro.isPro, isFalse);
-      expect(pro.canStartPreview, isFalse);
-      expect(await pro.startPreview(), isFalse);
-
-      // Still used after a relaunch.
-      final again = relaunch(pro);
-      expect(again.previewUsed, isTrue);
-      expect(again.canStartPreview, isFalse);
-    });
-
-    test('once per account: a second phone gets the earlier start', () async {
-      ledger.records['uid-1'] = now.subtract(const Duration(days: 20));
-      final pro = make();
-      await pro.start();
-      await pro.setUser('uid-1');
-      expect(pro.previewUsed, isTrue, reason: 'adopted from the account on sign-in');
-      expect(pro.canStartPreview, isFalse);
-    });
-
-    test('a race with another phone keeps the account start', () async {
-      final pro = make();
-      await pro.start();
-      // Not adopted yet: the other phone records it after this sign-in.
-      ledger.online = false;
-      await pro.setUser('uid-1');
-      ledger.online = true;
-      ledger.records['uid-1'] = now.subtract(const Duration(days: 20));
-      expect(await pro.startPreview(), isFalse);
-      expect(pro.notice, ProNotice.previewAlreadyUsed);
-    });
-
-    test('offline it starts on the phone and reaches the account later', () async {
-      ledger.online = false;
-      final pro = make();
-      await pro.start();
-      await pro.setUser('uid-1');
-      expect(await pro.startPreview(), isTrue);
-      expect(ledger.records, isEmpty);
-
-      ledger.online = true;
-      final again = relaunch(pro);
-      await again.start();
-      await again.setUser('uid-1');
-      expect(ledger.records['uid-1'], now);
-    });
-
-    test('a real store with no shipped Pro feature sells nothing and opens no preview', () async {
+  group('sales open only where something can be bought', () {
+    test('a real store with no shipped Pro feature sells nothing', () async {
       final pro = make(billing: _RealStore(clock: () => now), featuresReady: false);
       await pro.start();
       expect(pro.salesOpen, isFalse);
-      expect(pro.canStartPreview, isFalse);
-      expect(await pro.startPreview(), isFalse);
       await pro.loadOffers();
       expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
       expect(pro.isPro, isFalse);
@@ -387,40 +430,191 @@ void main() {
       expect(pro.offersError, BillingErrorCode.storeUnavailable);
     });
 
-    test('a release build without a store key opens no preview before a Pro feature ships', () async {
-      final pro = make(
-        billing: FakeBilling(clock: () => now, purchasesEnabled: false),
-        featuresReady: false,
-      );
-      await pro.start();
-      await pro.setUser('uid-1');
-      expect(pro.isTestStore, isTrue);
-      expect(pro.simulatesSales, isFalse);
-      expect(pro.salesOpen, isFalse);
-      expect(pro.canStartPreview, isFalse);
-      expect(await pro.startPreview(), isFalse);
-      expect(pro.isPro, isFalse);
-      expect(pro.previewUsed, isFalse, reason: 'the one free preview is still there');
-      expect(ledger.records, isEmpty, reason: 'nothing written to the account');
-      expect(EntitlementCache(prefs).read().previewStartedAt, isNull);
-    });
-
-    test('the same build opens the preview once a Pro feature ships, with a real store', () async {
+    test('the same build sells once a Pro feature ships, with a real store', () async {
       final pro = make(billing: _RealStore(clock: () => now), featuresReady: true);
       await pro.start();
       expect(pro.salesOpen, isTrue);
-      expect(await pro.startPreview(), isTrue);
     });
 
-    test('a release build without a store key keeps sales and the preview closed (13 Oct)',
-        () async {
+    // Audit E6 (owner's pick, 17 Oct): one build-time date opens both stores.
+    test('a release build sells only with FOUNDERS_OPENS set; debug runs need none', () async {
+      addTearDown(() => Founders.opensAt = null);
+      Founders.opensAt = null;
+      final release = make(billing: _RealStore(clock: () => now), featuresReady: true, releaseBuild: true);
+      await release.start();
+      expect(release.salesOpen, isFalse);
+      expect(release.missingSetup, ['FOUNDERS_OPENS']);
+      expect(problems.map((p) => '$p'), ['BillingProblem(setup without FOUNDERS_OPENS: notConfigured)']);
+      await release.loadOffers();
+      expect(await release.buy(release.offerFor(ProPlan.yearly)!), isFalse);
+
+      Founders.opensAt = DateTime(2026, 11, 1);
+      expect(release.salesOpen, isTrue);
+      expect(release.missingSetup, isEmpty);
+
+      Founders.opensAt = null;
+      final debug = make(billing: _RealStore(clock: () => now), featuresReady: true);
+      expect(debug.salesOpen, isTrue, reason: 'sandbox purchases with a key');
+      expect(debug.missingSetup, isEmpty);
+    });
+
+    test('a release build on the test store names the missing key and date', () async {
+      final pro = make(billing: FakeBilling(clock: () => now, purchasesEnabled: false), releaseBuild: true);
+      expect(pro.missingSetup, ['REVENUECAT_ANDROID_KEY', 'FOUNDERS_OPENS']);
+    });
+
+    test('a release build without a store key keeps sales closed (13 Oct)', () async {
       final pro = make(
         billing: FakeBilling(clock: () => now, purchasesEnabled: false),
         featuresReady: true,
       );
       await pro.start();
-      expect(pro.salesOpen, isFalse, reason: 'nothing could be bought once the preview ends');
-      expect(await pro.startPreview(), isFalse);
+      expect(pro.isTestStore, isTrue);
+      expect(pro.simulatesSales, isFalse);
+      expect(pro.salesOpen, isFalse);
+    });
+  });
+
+  // The store's billing grace period keeps Pro; account hold ends it like
+  // an expiry (owner, 17 Oct). RevenueCat moves the expiry to the grace
+  // period's end and reports no "will renew" meanwhile.
+  group('a declined renewal', () {
+    test('the grace period keeps Pro with a payment problem; account hold ends it; a fixed card brings it back',
+        () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 16)));
+      store.billingIssue = true;
+      final pro = make();
+      await pro.start();
+      expect(pro.isPro, isTrue);
+      expect(pro.billingIssue, isTrue);
+      expect(pro.store!.stillBilling, isTrue, reason: 'the store keeps trying to charge');
+
+      now = now.add(const Duration(days: 3));
+      store.accountHold();
+      await pro.refresh();
+      expect(pro.isPro, isFalse, reason: 'a fresh "no Pro" from the store, as at an expiry');
+      expect(pro.billingIssue, isFalse);
+
+      now = now.add(const Duration(days: 1));
+      store.billingIssue = false;
+      await pro.refresh();
+      expect(pro.isPro, isTrue);
+    });
+
+    test('offline through the grace period: Pro ends with it, with no extra week', () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 16)));
+      store.billingIssue = true;
+      final pro = make();
+      await pro.start();
+      store.online = false;
+      now = now.add(const Duration(days: 15));
+      expect(pro.isPro, isTrue);
+      now = now.add(const Duration(days: 1, minutes: 1));
+      expect(pro.isPro, isFalse);
+    });
+  });
+
+  // The yearly plan's store trial (owner, 17 Oct): one reminder two days
+  // before it charges, only while it will renew.
+  test('a trial that will renew sets the reminder; cancelled in the store, it goes', () async {
+    final notifications = _Notifications();
+    store.grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    final pro = make(reminder: TrialReminder(notifications, clock: () => now));
+    await pro.start();
+    await pumpEventQueue();
+    expect(pro.inTrial, isTrue);
+    expect(notifications.pending, DateTime(2026, 10, 11, 12), reason: 'two days before Tue 13 Oct, noon');
+
+    store.cancelRenewal();
+    now = now.add(const Duration(minutes: 1));
+    await pro.refresh();
+    await pumpEventQueue();
+    expect(notifications.pending, isNull);
+    expect(pro.isPro, isTrue, reason: 'Pro until the trial ends');
+
+    // A relaunch sets it from the cache before the store answers.
+    store.grantSubscription(endsAt: now.add(const Duration(days: 6)), trial: true);
+    await pro.refresh();
+    final again = _Notifications();
+    final offline = FakeBilling(countryCode: 'EG', clock: () => now)..online = false;
+    final relaunched = make(billing: offline, reminder: TrialReminder(again, clock: () => now));
+    await relaunched.start();
+    await pumpEventQueue();
+    expect(again.pending, isNotNull);
+  });
+
+  // Audit D6: Pro is looked at again when time alone ends it, and when a
+  // workout closes (the shell's refresh on coming back skips a workout).
+  group('time', () {
+    late List<_Timer> timers;
+    Timer timer(Duration wait, void Function() then) {
+      final t = _Timer(wait, then);
+      timers.add(t);
+      return t;
+    }
+
+    _Timer pending() => timers.lastWhere((t) => !t.cancelled);
+
+    setUp(() => timers = []);
+
+    test('a subscription that won\'t renew ends at its end, on its own', () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 3)), renews: false);
+      final pro = make(timer: timer);
+      await pro.start();
+      var heard = 0;
+      pro.addListener(() => heard++);
+      expect(pending().wait, const Duration(days: 3, seconds: 1));
+
+      store.online = false; // nothing else would say so
+      now = now.add(pending().wait);
+      pending().fire();
+      expect(heard, greaterThan(0));
+      expect(pro.isPro, isFalse);
+    });
+
+    test('one that renews: at its end, then once the offline grace is over', () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 3)));
+      final pro = make(timer: timer);
+      await pro.start();
+      store.online = false;
+      now = now.add(pending().wait);
+      pending().fire();
+      expect(pro.isPro, isTrue, reason: 'the renewal may not have been seen yet');
+      expect(pending().wait, const Duration(days: 7));
+      now = now.add(pending().wait);
+      pending().fire();
+      expect(pro.isPro, isFalse);
+    });
+
+    test('a year ahead waits in shorter steps; lifetime and nothing wait for nothing', () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 365)));
+      final pro = make(timer: timer);
+      await pro.start();
+      expect(pending().wait, const Duration(days: 20));
+      store.refund();
+      store.grantLifetime();
+      now = now.add(const Duration(minutes: 1));
+      await pro.refresh();
+      expect(timers.where((t) => !t.cancelled), isEmpty);
+    });
+
+    test('a workout closing asks the store again', () async {
+      final changes = ValueNotifier(0);
+      addTearDown(changes.dispose);
+      var inWorkout = true;
+      final pro = make();
+      await pro.start();
+      // Renewed elsewhere while the lifter trained; the app hasn't heard.
+      store.grantSubscription(endsAt: now.add(const Duration(days: 30)));
+      final stop = refreshProAfterWorkouts(pro, changes: changes, inWorkout: () => inWorkout);
+      changes.value++; // still training
+      await pumpEventQueue();
+      expect(pro.isPro, isFalse);
+      inWorkout = false;
+      changes.value++;
+      await pumpEventQueue();
+      expect(pro.isPro, isTrue);
+      stop();
     });
   });
 

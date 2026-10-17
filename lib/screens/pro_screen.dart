@@ -24,12 +24,12 @@ import 'free_promise_screen.dart';
 import '../l10n/l10n.dart';
 
 /// Pro: what it adds, what stays free, the plans with the store's own
-/// prices, the free 14-day preview, restore and manage.
+/// prices (the yearly plan's store trial when the store gives it), restore
+/// and manage.
 ///
 /// Honest by construction (roadmap §5): it lists the free line in full,
-/// marks features that haven't shipped, shows prices only as the store
-/// gives them (offline: "connect to see prices", never a stale price), and
-/// the preview needs no card and can't turn into a charge.
+/// marks features that haven't shipped, and shows prices only as the store
+/// gives them (offline: "connect to see prices", never a stale price).
 ///
 /// Opened only by the user ([UpsellPolicy.mayOpenProScreen]): a Pro badge
 /// pushes it with `{'feature': name}` as the route arguments, Settings
@@ -104,13 +104,22 @@ class _ProScreenState extends State<ProScreen> {
 
   Future<void> _restorePurchases() async {
     final pro = context.read<ProController>();
+    // A guest's restore moves the purchase to this phone's anonymous store
+    // customer ("Transfer to new App User ID", store-setup.md), off the
+    // account it may belong to (Masareefy lesson 16): asked first.
+    final guest = context.read<AccountController?>()?.status == AccountStatus.signedOut;
+    if (guest &&
+        !await confirmDialog(
+          context,
+          title: tr('Restore as a guest?'),
+          message: tr('If this Pro belongs to your aGAIN account, sign in instead. Restoring here moves it to this phone as a guest.'),
+          confirmLabel: tr('Restore here'),
+          destructive: false,
+        )) {
+      return;
+    }
+    if (!mounted) return;
     await pro.restore();
-    if (mounted) await _tellNotice(pro);
-  }
-
-  Future<void> _preview() async {
-    final pro = context.read<ProController>();
-    await pro.startPreview();
     if (mounted) await _tellNotice(pro);
   }
 
@@ -137,15 +146,12 @@ class _ProScreenState extends State<ProScreen> {
       ProNotice.nothingToRestore =>
         _ios ? tr('No purchases found for this Apple ID.') : tr('No purchases found for this Google account.'),
       ProNotice.pending => tr('Payment pending. Pro unlocks when {0} confirms it.', [_store]),
-      ProNotice.previewStarted =>
-        tr('Pro preview started. It ends on {0}, with nothing to cancel.', [_date(pro.previewEndsAt)]),
-      ProNotice.previewAlreadyUsed => tr('This account has already used its free preview.'),
+      ProNotice.ownedElsewhere =>
+        tr('{0} says you already have this, but nothing came back to restore yet. Try Restore purchases in a moment.', [_store]),
       ProNotice.cancelOldSubscription => '',
     };
     _snack(ScaffoldMessenger.of(context), text);
   }
-
-  static String _date(DateTime? d) => d == null ? '' : DateFormat.yMMMd().format(d);
 
   /// One sentence per failure; null shows nothing.
   String _messageFor(BillingErrorCode code, {required bool testStore}) => switch (code) {
@@ -157,9 +163,12 @@ class _ProScreenState extends State<ProScreen> {
     BillingErrorCode.storeProblem => tr('{0} had a problem. Try again in a moment.', [_store]),
     BillingErrorCode.notAllowed =>
       _ios ? tr('This Apple ID can\'t make purchases.') : tr('This Google account can\'t make purchases.'),
-    BillingErrorCode.alreadyOwned => tr('You already own this. Tap Restore purchases.'),
+    // Only a restore gets here (a purchase restores by itself): the store
+    // ties the purchase to another account.
+    BillingErrorCode.alreadyOwned => tr('This purchase belongs to another aGAIN account. Sign in to it to use Pro.'),
     BillingErrorCode.productUnavailable => tr('This plan isn\'t available right now.'),
     BillingErrorCode.notConfigured => tr('Purchases aren\'t set up yet. Try again later.'),
+    BillingErrorCode.notIdentified => tr('Couldn\'t reach your account. Try again.'),
     BillingErrorCode.unknown => tr('Something went wrong. Try again.'),
   };
 
@@ -192,6 +201,14 @@ class _ProScreenState extends State<ProScreen> {
                     icon: Icons.science_outlined,
                     text: tr('Test store: purchases here are simulated and nothing is charged.'),
                   ),
+                ] else if (pro.missingSetup.isNotEmpty) ...[
+                  // A release build made without its store setup (Masareefy
+                  // lesson 14): said plainly, for whoever tests the build.
+                  const SizedBox(height: AppSpacing.md),
+                  _Note(
+                    icon: Icons.error_outline_rounded,
+                    text: tr('This build can\'t sell Pro: it was built without {0}.', [pro.missingSetup.join(', ')]),
+                  ),
                 ] else if (!pro.salesOpen) ...[
                   const SizedBox(height: AppSpacing.md),
                   _Note(
@@ -216,11 +233,9 @@ class _ProScreenState extends State<ProScreen> {
                   tr('Also in Pro: live sync between several phones and progress-photo backup, and later an AI coach with a monthly allowance (lifetime included).'),
                   style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
                 ),
-                // Restore right under the plans, where "You already own
-                // this. Tap Restore purchases." points; a lifetime owner has
+                // Restore right under the plans; a lifetime owner has
                 // nothing to buy, and finds it at the end.
                 if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro), _restore(pro)],
-                if (!pro.hasPurchase) _previewSection(pro),
                 SectionLabel(tr(FreePromise.headline)),
                 const FreePromisePanel(),
                 Align(
@@ -292,6 +307,12 @@ class _ProScreenState extends State<ProScreen> {
       selected = shown.isEmpty ? null : shown.first;
     }
     final error = pro.error;
+    // A store that won't sell (Masareefy lesson 11): the button stays off
+    // with its sentence, rather than inviting taps that fail the same way.
+    // An account that may not buy can't buy any plan; a plan that isn't for
+    // sale leaves the others.
+    final refused = error == BillingErrorCode.notAllowed ||
+        (error == BillingErrorCode.productUnavailable && pro.errorPlan == selected?.plan);
     final hasSubscription = pro.hasPurchase && pro.source == ProSource.subscription;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -327,9 +348,12 @@ class _ProScreenState extends State<ProScreen> {
           PrimaryButton(
             label: _buyLabel(selected.plan),
             loading: pro.busy == ProTask.purchase,
-            onPressed: pro.isBusy || !pro.salesOpen ? null : () => _buy(selected!),
+            onPressed: pro.isBusy || !pro.salesOpen || refused ? null : () => _buy(selected!),
           ),
-          if (error != null && pro.busy == null)
+          // A plan not for sale is said under that plan only.
+          if (error != null &&
+              pro.busy == null &&
+              (error != BillingErrorCode.productUnavailable || pro.errorPlan == selected.plan))
             _ErrorText(_messageFor(error, testStore: pro.isTestStore)),
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -420,43 +444,6 @@ class _ProScreenState extends State<ProScreen> {
       tr('One payment through {0} for 12 months. It never renews by itself.', [_store]),
     ProPlan.lifetime => tr('One payment through {0}. No subscription, nothing renews.', [_store]),
   };
-
-  Widget _previewSection(ProController pro) {
-    final p = context.palette;
-    if (pro.previewActive) return const SizedBox.shrink();
-    final String text;
-    if (!pro.salesOpen) {
-      text = tr('A free 14-day preview opens when the first Pro feature ships.');
-    } else if (pro.previewUsed) {
-      text = tr('You\'ve used your free 14-day preview.');
-    } else {
-      text =
-          pro.userId == null
-              ? tr('No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per phone.')
-              : tr('No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per account.');
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (pro.canStartPreview)
-            GlassButton(
-              label: pro.busy == ProTask.preview ? tr('Starting…') : tr('Try Pro free for 14 days'),
-              icon: Icons.hourglass_top_rounded,
-              expand: true,
-              onPressed: pro.isBusy ? null : _preview,
-            ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 void _snack(ScaffoldMessengerState messenger, String message) => messenger
@@ -546,6 +533,22 @@ class _StatusPanel extends StatelessWidget {
     final s = pro.store;
     final now = pro.now;
     String date(DateTime? d) => d == null ? '' : DateFormat.yMMMd().format(d);
+    // The store's trial (owner, 17 Oct): when it ends and what it then
+    // costs, at the store's price for the plan once the plans have loaded
+    // (never a remembered one).
+    String trial(StoreEntitlement s) {
+      final end = date(s.expiresAt);
+      if (!s.willRenew) return tr('Free trial until {0}. You cancelled it, so nothing will be charged.', [end]);
+      final plan = s.plan ?? ProPlan.yearly;
+      final price = pro.offerFor(plan)?.priceString;
+      if (price == null) {
+        return tr('Free trial until {0}. Then the plan\'s price, unless you cancel in {1} at least a day before.', [end, store]);
+      }
+      return plan == ProPlan.monthly
+          ? tr('Free trial until {0}. Then {1} a month, unless you cancel in {2} at least a day before.', [end, price, store])
+          : tr('Free trial until {0}. Then {1} a year, unless you cancel in {2} at least a day before.', [end, price, store]);
+    }
+
     final (String title, String body) = switch (pro.source) {
       ProSource.lifetime => (
         Founders.isFounder(s?.purchasedAt) ? tr('Pro for life · Founder') : tr('Pro for life'),
@@ -559,13 +562,16 @@ class _StatusPanel extends StatelessWidget {
         },
         s?.expiresAt != null && s!.expiresAt!.isBefore(now)
             ? tr('Waiting for {0} to confirm your renewal. You keep Pro meanwhile.', [store])
+            // A declined renewal: the store's grace period keeps Pro while
+            // it retries (and RevenueCat says it "won't renew"), so never
+            // "It won't renew" here; the payment-problem line says what to do.
+            : pro.billingIssue
+            ? tr('Pro stays on until {0} while {1} tries the payment again.', [date(s?.expiresAt), store])
+            : pro.inTrial
+            ? trial(s!)
             : (s?.willRenew ?? false)
             ? tr('Renews on {0}. Cancel anytime in {1}.', [date(s?.expiresAt), store])
             : tr('Ends on {0}. It won\'t renew.', [date(s?.expiresAt)]),
-      ),
-      ProSource.preview => (
-        tr('Pro preview'),
-        tr('Ends on {0}. Nothing you make will be locked when it ends, and there is nothing to cancel.', [date(pro.previewEndsAt)]),
       ),
       ProSource.none => ('', ''),
     };
@@ -588,6 +594,13 @@ class _StatusPanel extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(body, style: TextStyle(color: p.textPrimary, height: 1.35)),
+          if (pro.inTrial && (s?.willRenew ?? false)) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              tr('A reminder comes 2 days before, if notifications are on for aGAIN.'),
+              style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
+            ),
+          ],
           if (pro.billingIssue) ...[
             const SizedBox(height: AppSpacing.sm),
             Semantics(
