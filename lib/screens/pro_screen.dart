@@ -299,6 +299,12 @@ class _ProScreenState extends State<ProScreen> {
       selected = shown.isEmpty ? null : shown.first;
     }
     final error = pro.error;
+    // A store that won't sell (Masareefy lesson 11): the button stays off
+    // with its sentence, rather than inviting taps that fail the same way.
+    // An account that may not buy can't buy any plan; a plan that isn't for
+    // sale leaves the others.
+    final refused = error == BillingErrorCode.notAllowed ||
+        (error == BillingErrorCode.productUnavailable && pro.errorPlan == selected?.plan);
     final hasSubscription = pro.hasPurchase && pro.source == ProSource.subscription;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -334,9 +340,12 @@ class _ProScreenState extends State<ProScreen> {
           PrimaryButton(
             label: _buyLabel(selected.plan),
             loading: pro.busy == ProTask.purchase,
-            onPressed: pro.isBusy || !pro.salesOpen ? null : () => _buy(selected!),
+            onPressed: pro.isBusy || !pro.salesOpen || refused ? null : () => _buy(selected!),
           ),
-          if (error != null && pro.busy == null)
+          // A plan not for sale is said under that plan only.
+          if (error != null &&
+              pro.busy == null &&
+              (error != BillingErrorCode.productUnavailable || pro.errorPlan == selected.plan))
             _ErrorText(_messageFor(error, testStore: pro.isTestStore)),
           const SizedBox(height: AppSpacing.sm),
           Text(

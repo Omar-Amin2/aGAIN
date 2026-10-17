@@ -119,6 +119,7 @@ class ProController extends ChangeNotifier {
 
   ProTask? _busy;
   BillingErrorCode? _error;
+  ProPlan? _errorPlan;
   ProNotice? _notice;
 
   // ---- state ------------------------------------------------------------------------
@@ -173,6 +174,9 @@ class ProController extends ChangeNotifier {
 
   /// The last action's failure, as a typed code (the screen words it).
   BillingErrorCode? get error => _error;
+
+  /// The plan a failed purchase was for ([error]).
+  ProPlan? get errorPlan => _errorPlan;
   ProNotice? get notice => _notice;
 
   // ---- lifecycle ----------------------------------------------------------------------
@@ -317,6 +321,7 @@ class ProController extends ChangeNotifier {
       _report(BillingProblem('purchase', f.code));
       if (f.code == BillingErrorCode.alreadyOwned) return await _restoreOwned();
       _error = f.code;
+      _errorPlan = offer.plan;
       return false;
     } finally {
       _end();
@@ -407,6 +412,7 @@ class ProController extends ChangeNotifier {
   void clearMessages() {
     if (_error == null && _notice == null) return;
     _error = null;
+    _errorPlan = null;
     _notice = null;
     _notify();
   }
@@ -414,6 +420,7 @@ class ProController extends ChangeNotifier {
   void _begin(ProTask task) {
     _busy = task;
     _error = null;
+    _errorPlan = null;
     _notice = null;
     _notify();
   }

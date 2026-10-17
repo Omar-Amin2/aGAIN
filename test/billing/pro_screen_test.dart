@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -262,6 +263,44 @@ void main() {
     await tapVisible(tester, find.text('Privacy policy'));
     expect(opened, [LegalLinks.terms, LegalLinks.privacyPolicy]);
     expect(LegalLinks.terms.toString(), 'https://againgym.web.app/terms');
+  });
+
+  // Masareefy lesson 2 (an Apple rejection): the billed amount is the
+  // biggest number on the card, the per-month figure smaller under it.
+  testWidgets("the yearly card's largest text is the billed price", (tester) async {
+    await open(tester);
+    final card = find.ancestor(of: find.text('Yearly'), matching: find.byType(GlassPanel)).first;
+    final sizes = {
+      for (final e in find.descendant(of: card, matching: find.byType(Text)).evaluate())
+        if (e.findRenderObject() case final RenderParagraph p) p.text.toPlainText(): p.text.style!.fontSize!,
+    };
+    final largest = sizes.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    expect(largest.key, 'E£299.99');
+    expect(sizes.values.where((v) => v >= largest.value), hasLength(1), reason: 'nothing else as large: $sizes');
+    expect(sizes.keys, contains(startsWith('About E£25.00')));
+  });
+
+  // Masareefy lesson 11: after the store refuses, the button stays off with
+  // its sentence instead of inviting the same failure.
+  testWidgets('an account that may not buy: the button stays off, with the reason', (tester) async {
+    await open(tester);
+    store.nextFailure = const BillingFailure(BillingErrorCode.notAllowed);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    expect(find.text("This Google account can't make purchases."), findsOneWidget);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
+    await tapVisible(tester, find.text('Monthly'));
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe monthly')).onPressed, isNull);
+  });
+
+  testWidgets('a plan not for sale: off for that plan only, said under it only', (tester) async {
+    await open(tester);
+    store.nextFailure = const BillingFailure(BillingErrorCode.productUnavailable);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    expect(find.text("This plan isn't available right now."), findsOneWidget);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
+    await tapVisible(tester, find.text('Monthly'));
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe monthly')).onPressed, isNotNull);
+    expect(find.text("This plan isn't available right now."), findsNothing);
   });
 
   // The owner's 7-day trial on the yearly plan (17 Oct), when the store

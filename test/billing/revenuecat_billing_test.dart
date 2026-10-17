@@ -32,6 +32,7 @@ EntitlementInfo entitlement({
   String? basePlan = 'yearly',
   String? billingIssue,
   PeriodType period = PeriodType.normal,
+  Store store = Store.unknownStore,
 }) => EntitlementInfo(
   'pro',
   active,
@@ -44,6 +45,7 @@ EntitlementInfo entitlement({
   billingIssueDetectedAt: billingIssue,
   productPlanIdentifier: basePlan,
   periodType: period,
+  store: store,
 );
 
 Package package(
@@ -137,8 +139,8 @@ class FakeClient implements RevenueCatClient {
   Future<Offerings> getOfferings() async => _maybeThrow('getOfferings', offerings);
 
   @override
-  Future<PurchaseResult> purchase(Package p) async => _maybeThrow(
-    'purchase ${p.identifier}',
+  Future<PurchaseResult> purchase(Package p, {StoreProductChangeInfo? replacing}) async => _maybeThrow(
+    'purchase ${p.identifier}${replacing == null ? '' : ' replacing ${replacing.oldProductIdentifier}'}',
     PurchaseResult(current, const StoreTransaction('t1', 'pro', '2026-10-06T12:00:00Z')),
   );
 
@@ -395,6 +397,38 @@ void main() {
     test('an offer that was never loaded is refused', () async {
       const stale = PlanOffer(id: 'gone', plan: ProPlan.yearly, priceString: r'$1');
       await expectLater(billing.purchase(stale), throwsA(isA<BillingFailure>()));
+    });
+
+    // Play: monthly to yearly names the plan it replaces, or Play may say
+    // "already owned" or sell a second subscription.
+    test("Play: a switch between the subscription's plans names the one it replaces", () async {
+      client.offerings = Offerings(
+        const {},
+        current: Offering('default', '', const {}, [
+          package(r'$rc_monthly', PackageType.monthly, r'$2.99', option: playOption()),
+          package(r'$rc_annual', PackageType.annual, r'$19.99', option: playOption()),
+          package(r'$rc_lifetime', PackageType.lifetime, r'$49.99'),
+        ]),
+      );
+      final offers = {for (final o in await billing.offerings()) o.plan: o};
+      client.current = info(
+        pro: entitlement(
+          expires: '2026-11-06T12:00:00Z',
+          product: 'pro:monthly',
+          basePlan: 'monthly',
+          store: Store.playStore,
+        ),
+      );
+      await billing.purchase(offers[ProPlan.yearly]!);
+      expect(client.calls.last, r'purchase $rc_annual replacing pro');
+      await billing.purchase(offers[ProPlan.monthly]!);
+      expect(client.calls.last, r'purchase $rc_monthly', reason: 'the same plan: "already owned" restores');
+      await billing.purchase(offers[ProPlan.lifetime]!);
+      expect(client.calls.last, r'purchase $rc_lifetime', reason: 'lifetime replaces nothing');
+
+      client.current = info();
+      await billing.purchase(offers[ProPlan.yearly]!);
+      expect(client.calls.last, r'purchase $rc_annual', reason: 'nothing to replace');
     });
   });
 
