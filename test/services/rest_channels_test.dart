@@ -20,21 +20,27 @@ void main() {
 
   final choices = [
     for (final sound in RestSound.values)
-      for (final vibrate in const [true, false]) RestAlertSound(sound, vibrate: vibrate),
+      for (final vibrate in const [true, false])
+        for (final onSilent in const [true, false]) RestAlertSound(sound, vibrate: vibrate, onSilent: onSilent),
   ];
 
   group('the channel matrix', () {
     test('every choice has a pair of its own, versioned; nothing else is mistaken for one', () {
       final alarmIds = {for (final c in choices) RestChannels.alarmId(c)};
-      final inAppIds = {for (final s in RestSound.values) RestChannels.inAppId(s)};
+      final inAppIds = {
+        for (final s in RestSound.values)
+          for (final onSilent in const [true, false]) RestChannels.inAppId(s, onSilent: onSilent),
+      };
       expect(alarmIds, hasLength(choices.length));
-      expect(inAppIds, hasLength(RestSound.values.length));
+      expect(inAppIds, hasLength(RestSound.values.length * 2));
       expect(alarmIds.intersection(inAppIds), isEmpty);
       for (final id in [...alarmIds, ...inAppIds]) {
         expect(id, contains('_v${RestChannels.version}_'), reason: id);
         expect(RestChannels.isOurs(id), isTrue, reason: id);
       }
       expect(RestChannels.alarmId(const RestAlertSound(RestSound.bell)),
+          'rest_end_v${RestChannels.version}_bell${RestSound.bell.version}_buzz_alarm');
+      expect(RestChannels.alarmId(const RestAlertSound(RestSound.bell, onSilent: false)),
           'rest_end_v${RestChannels.version}_bell${RestSound.bell.version}_buzz');
       // P4's pair is ours too (deleted once the new one exists); the
       // countdown's channel is not.
@@ -51,7 +57,10 @@ void main() {
         expect(alarm.enableVibration, choice.vibrate);
         expect(alarm.playSound, choice.sound != RestSound.none);
         expect((alarm.sound as RawResourceAndroidNotificationSound?)?.sound, file);
-        final inApp = RestChannels.inApp(choice.sound);
+        final usage = choice.onSilent ? AudioAttributesUsage.alarm : AudioAttributesUsage.notification;
+        expect(alarm.audioAttributesUsage, usage, reason: 'silent mode mutes notifications, not alarms');
+        final inApp = RestChannels.inApp(choice.sound, onSilent: choice.onSilent);
+        expect(inApp.audioAttributesUsage, usage);
         expect(inApp.importance, Importance.defaultImportance, reason: 'no heads-up over the workout');
         expect(inApp.enableVibration, isFalse, reason: 'the app buzzes by itself');
         expect(inApp.playSound, alarm.playSound);

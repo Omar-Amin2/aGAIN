@@ -61,7 +61,7 @@ enum RestSound {
 /// the phone vibrates with it (`settings.restVibrate`).
 @immutable
 class RestAlertSound {
-  const RestAlertSound(this.sound, {this.vibrate = true});
+  const RestAlertSound(this.sound, {this.vibrate = true, this.onSilent = true});
 
   static const fallback = RestAlertSound(RestSound.fallback);
 
@@ -69,9 +69,13 @@ class RestAlertSound {
   /// has only the preferences (the background isolate).
   static const soundKey = 'settings.restSound';
   static const vibrateKey = 'settings.restVibrate';
+  static const onSilentKey = 'settings.restOnSilent';
 
-  static RestAlertSound read(SharedPreferences prefs) =>
-      RestAlertSound(RestSound.byId(prefs.getString(soundKey)), vibrate: prefs.getBool(vibrateKey) ?? true);
+  static RestAlertSound read(SharedPreferences prefs) => RestAlertSound(
+        RestSound.byId(prefs.getString(soundKey)),
+        vibrate: prefs.getBool(vibrateKey) ?? true,
+        onSilent: prefs.getBool(onSilentKey) ?? true,
+      );
 
   final RestSound sound;
 
@@ -80,14 +84,24 @@ class RestAlertSound {
   /// say, which no app can change.
   final bool vibrate;
 
-  @override
-  bool operator ==(Object other) => other is RestAlertSound && other.sound == sound && other.vibrate == vibrate;
+  /// The sound plays with the phone on silent (`settings.restOnSilent`, on
+  /// by default; owner, 18 Oct), and ducks the lifter's music rather than
+  /// stopping it. Android: the channels play on the alarm stream, which
+  /// silent and vibrate modes don't mute. iOS: the app plays the bundled
+  /// tone itself ([RestTone]); the phone's own sound can't, and stays a
+  /// notification's.
+  final bool onSilent;
 
   @override
-  int get hashCode => Object.hash(sound, vibrate);
+  bool operator ==(Object other) =>
+      other is RestAlertSound && other.sound == sound && other.vibrate == vibrate && other.onSilent == onSilent;
 
   @override
-  String toString() => 'RestAlertSound(${sound.id}${vibrate ? ', vibrate' : ''})';
+  int get hashCode => Object.hash(sound, vibrate, onSilent);
+
+  @override
+  String toString() =>
+      'RestAlertSound(${sound.id}${vibrate ? ', vibrate' : ''}${onSilent ? ', on silent' : ''})';
 }
 
 /// The Android notification channels of the end-of-rest alert, one pair per
@@ -104,6 +118,10 @@ class RestAlertSound {
 ///   on the lock screen; it vibrates when [RestAlertSound.vibrate] is on.
 /// - The in-app channel (app in front): default importance, so no heads-up
 ///   over the workout; never vibrates, since the app buzzes by itself.
+/// - With [RestAlertSound.onSilent] both play on the alarm stream
+///   (`USAGE_ALARM`), which silent and vibrate modes don't mute; its ids end
+///   in `_alarm`. A sound that doesn't loop only ducks other audio while it
+///   plays, so the lifter's music carries on.
 /// - The countdown (1115) stays the silent `rest_countdown`.
 class RestChannels {
   RestChannels._();
@@ -120,13 +138,19 @@ class RestChannels {
 
   static String _sound(RestSound s) => '${s.id}${s.version}';
 
-  /// `rest_end_v2_bell1_buzz`: the channels' [version], the sound and its
-  /// own version, and whether it vibrates.
-  static String alarmId(RestAlertSound s) =>
-      '${_alarmPrefix}v${version}_${_sound(s.sound)}_${s.vibrate ? 'buzz' : 'still'}';
+  static String _usage(bool onSilent) => onSilent ? '_alarm' : '';
 
-  /// `rest_inapp_v2_bell1`.
-  static String inAppId(RestSound s) => '${_inAppPrefix}v${version}_${_sound(s)}';
+  /// `rest_end_v2_bell1_buzz_alarm`: the channels' [version], the sound and
+  /// its own version, whether it vibrates, and whether it plays on silent.
+  static String alarmId(RestAlertSound s) =>
+      '${_alarmPrefix}v${version}_${_sound(s.sound)}_${s.vibrate ? 'buzz' : 'still'}${_usage(s.onSilent)}';
+
+  /// `rest_inapp_v2_bell1_alarm`.
+  static String inAppId(RestSound s, {bool onSilent = true}) =>
+      '${_inAppPrefix}v${version}_${_sound(s)}${_usage(onSilent)}';
+
+  static AudioAttributesUsage _audioUsage(bool onSilent) =>
+      onSilent ? AudioAttributesUsage.alarm : AudioAttributesUsage.notification;
 
   /// The alert with the app away: heads-up and on the lock screen.
   static AndroidNotificationChannel alarm(RestAlertSound s) => AndroidNotificationChannel(
@@ -137,16 +161,18 @@ class RestChannels {
         playSound: s.sound.plays,
         sound: _resource(s.sound),
         enableVibration: s.vibrate,
+        audioAttributesUsage: _audioUsage(s.onSilent),
       );
 
   /// The alert with the app in front: the sound only.
-  static AndroidNotificationChannel inApp(RestSound s) => AndroidNotificationChannel(
-        inAppId(s),
+  static AndroidNotificationChannel inApp(RestSound s, {bool onSilent = true}) => AndroidNotificationChannel(
+        inAppId(s, onSilent: onSilent),
         tr('Rest timer (in the app)'),
         description: tr('The sound when rest is over while the app is open. Sound: {0}.', [s.label]),
         playSound: s.plays,
         sound: _resource(s),
         enableVibration: false,
+        audioAttributesUsage: _audioUsage(onSilent),
       );
 
   static AndroidNotificationSound? _resource(RestSound s) {
@@ -155,7 +181,8 @@ class RestChannels {
   }
 
   /// The pair [s] posts on.
-  static List<AndroidNotificationChannel> forSound(RestAlertSound s) => [alarm(s), inApp(s.sound)];
+  static List<AndroidNotificationChannel> forSound(RestAlertSound s) =>
+      [alarm(s), inApp(s.sound, onSilent: s.onSilent)];
 
   /// Whether channel [id] is one of the end alert's, of any choice or
   /// version (the countdown's isn't).
@@ -165,10 +192,12 @@ class RestChannels {
   /// Every channel a choice can have, for the build checks.
   static Iterable<AndroidNotificationChannel> get all sync* {
     for (final sound in RestSound.values) {
-      for (final vibrate in const [true, false]) {
-        yield alarm(RestAlertSound(sound, vibrate: vibrate));
+      for (final onSilent in const [true, false]) {
+        for (final vibrate in const [true, false]) {
+          yield alarm(RestAlertSound(sound, vibrate: vibrate, onSilent: onSilent));
+        }
+        yield inApp(sound, onSilent: onSilent);
       }
-      yield inApp(sound);
     }
   }
 }

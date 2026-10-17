@@ -381,10 +381,17 @@ enum WorkoutCardFallback {
     return Shown(rest: rest, before: before, after: after)
   }
 
+  /// Runner's `RestToneChannel` follows the alert with this: the tone it
+  /// plays at the end of a rest moves or goes with it. Set once, on the
+  /// main thread, as the app starts; nil in RestTimerLive.
+  @MainActor static var toneFollows: ((WorkoutCardAlertChange) -> Void)?
+
   /// The rest-over alert follows a tap the card followed and Dart didn't
-  /// take.
+  /// take, and so does the tone.
   static func followAlert(of shown: Shown) async {
-    switch alertChange(from: shown.before, to: shown.after) {
+    let change = alertChange(from: shown.before, to: shown.after)
+    await MainActor.run { toneFollows?(change) }
+    switch change {
     case .move(let end): await moveAlert(of: shown.rest, to: end)
     case .takeDown: await takeAlertDown(of: shown.rest)
     case .none: break

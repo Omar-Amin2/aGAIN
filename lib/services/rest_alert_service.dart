@@ -11,6 +11,7 @@ import '../config/app_info.dart';
 import '../config/rest_limits.dart';
 import 'rest_action_bridge.dart';
 import 'rest_sounds.dart';
+import 'rest_tone.dart';
 import '../l10n/l10n.dart';
 
 export 'rest_action_bridge.dart' show RestAction, RestActionKind, RestActionTarget;
@@ -303,7 +304,8 @@ abstract class NotificationsGateway {
   /// deliver it a little late. [inApp] picks the in-app channel, [sound]
   /// the pair of channels (Android) or the file (iOS). [payload] goes back
   /// with a button's tap; [completeAction] gives iOS's alert its Complete
-  /// set (the `rest_end` category).
+  /// set (the `rest_end` category). [muted]: iOS posts it without a sound,
+  /// since the app plays the tone itself ([RestTone]).
   Future<void> schedule({
     required int id,
     required DateTime at,
@@ -314,6 +316,7 @@ abstract class NotificationsGateway {
     required RestAlertSound sound,
     String? payload,
     bool completeAction = false,
+    bool muted = false,
   });
 
   /// Shows (or updates) the ongoing countdown [id] to [endsAt], which the
@@ -487,6 +490,7 @@ class PluginNotificationsGateway implements NotificationsGateway {
         playSound: channel.playSound,
         sound: channel.sound,
         enableVibration: channel.enableVibration,
+        audioAttributesUsage: channel.audioAttributesUsage,
         category: AndroidNotificationCategory.alarm,
         visibility: NotificationVisibility.public,
         icon: androidSmallIcon,
@@ -494,15 +498,16 @@ class PluginNotificationsGateway implements NotificationsGateway {
       );
 
   /// iOS: [sound]'s file from the bundle (the phone's sound for
-  /// [RestSound.phone], none for [RestSound.none]).
-  static DarwinNotificationDetails _darwinDetails(RestAlertSound sound, {required bool inApp, String? category}) =>
+  /// [RestSound.phone], none for [RestSound.none], nor when [muted]).
+  static DarwinNotificationDetails _darwinDetails(RestAlertSound sound,
+          {required bool inApp, String? category, bool muted = false}) =>
       DarwinNotificationDetails(
         // In front, the app buzzes; only play the sound.
         presentAlert: !inApp,
         presentBanner: !inApp,
         presentList: !inApp,
-        presentSound: sound.sound.plays,
-        sound: sound.sound.iosFile,
+        presentSound: sound.sound.plays && !muted,
+        sound: muted ? null : sound.sound.iosFile,
         categoryIdentifier: category,
         interruptionLevel: InterruptionLevel.timeSensitive,
       );
@@ -518,8 +523,9 @@ class PluginNotificationsGateway implements NotificationsGateway {
     required RestAlertSound sound,
     String? payload,
     bool completeAction = false,
+    bool muted = false,
   }) {
-    final channel = inApp ? RestChannels.inApp(sound.sound) : RestChannels.alarm(sound);
+    final channel = inApp ? RestChannels.inApp(sound.sound, onSilent: sound.onSilent) : RestChannels.alarm(sound);
     return _plugin.zonedSchedule(
       id: id,
       scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
@@ -528,7 +534,7 @@ class PluginNotificationsGateway implements NotificationsGateway {
       payload: payload,
       notificationDetails: NotificationDetails(
         android: _androidDetails(channel, inApp: inApp),
-        iOS: _darwinDetails(sound, inApp: inApp, category: completeAction ? restEndCategory : null),
+        iOS: _darwinDetails(sound, inApp: inApp, category: completeAction ? restEndCategory : null, muted: muted),
       ),
       androidScheduleMode:
           exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
@@ -541,7 +547,7 @@ class PluginNotificationsGateway implements NotificationsGateway {
         title: tr('Rest over'),
         body: tr('This is how the end of a rest sounds: {0}.', [sound.sound.label]),
         notificationDetails: NotificationDetails(
-          android: _androidDetails(RestChannels.inApp(sound.sound), inApp: true),
+          android: _androidDetails(RestChannels.inApp(sound.sound, onSilent: sound.onSilent), inApp: true),
           iOS: _darwinDetails(sound, inApp: true),
         ),
       );
@@ -680,8 +686,14 @@ class _Slot<T> {
 /// channels for a new sound go through the same loop, ahead of the alert
 /// that is then posted again on them.
 class RestAlertService implements RestAlerts {
-  RestAlertService([NotificationsGateway? gateway])
-      : _gateway = gateway ?? PluginNotificationsGateway();
+  /// [tone] plays the end's sound itself where a notification's is muted on
+  /// silent (iOS, [RestAlertSound.onSilent]). The app's own service (no
+  /// [gateway]) has Runner's on iOS; elsewhere none: Android's channels play
+  /// on the alarm stream, and the background isolate's engine has no tone.
+  RestAlertService([NotificationsGateway? gateway, RestTone? tone])
+      : _gateway = gateway ?? PluginNotificationsGateway(),
+        _tone = tone ??
+            (gateway == null && defaultTargetPlatform == TargetPlatform.iOS ? MethodChannelRestTone() : null);
 
   static const endId = 1114;
   static const ongoingId = 1115;
@@ -704,6 +716,10 @@ class RestAlertService implements RestAlerts {
   static const lateAfter = Duration(seconds: 5);
 
   final NotificationsGateway _gateway;
+  final RestTone? _tone;
+
+  /// Whether [_tone] is armed for the alert posted last.
+  bool _toneArmed = false;
   bool _ready = false;
   bool _exact = false;
   bool _draining = false;
@@ -884,25 +900,50 @@ class RestAlertService implements RestAlerts {
       ..known = true;
     try {
       await _gateway.cancel(endId);
-      if (alert == null || !alert.endsAt.isAfter(clock.now().add(_minLead))) return;
+      if (alert == null || !alert.endsAt.isAfter(clock.now().add(_minLead))) {
+        await _disarmTone();
+        return;
+      }
       // Changed while cancelling: the loop goes round for the newer wish.
       if (_end.want != alert) return;
+      final muted = await _armTone(alert);
+      if (_end.want != alert) return;
       try {
-        await _schedule(alert, exact: _exact);
+        await _schedule(alert, exact: _exact, muted: muted);
       } on PlatformException catch (e) {
         if (!_exact) rethrow;
         // Exact alarms were turned off in system settings.
         debugPrint('Exact rest alert refused, using an inexact one: $e');
         _exact = false;
         if (_end.want != alert) return;
-        await _schedule(alert, exact: false);
+        await _schedule(alert, exact: false, muted: muted);
       }
     } catch (e) {
       debugPrint('Couldn\'t schedule the rest alert: $e');
     }
   }
 
-  Future<void> _schedule(RestEndAlert alert, {required bool exact}) => _gateway.schedule(
+  /// Arms [_tone] for [alert] when the sound is to play on silent and the
+  /// tone can play it; true when it is armed, and the alert goes without a
+  /// sound of its own.
+  Future<bool> _armTone(RestEndAlert alert) async {
+    final tone = _tone;
+    final s = _sound;
+    if (tone == null || !s.onSilent || s.sound.iosFile == null) {
+      await _disarmTone();
+      return false;
+    }
+    _toneArmed = await tone.arm(endsAt: alert.endsAt, sound: s.sound, vibrate: s.vibrate);
+    return _toneArmed;
+  }
+
+  Future<void> _disarmTone() async {
+    if (!_toneArmed) return;
+    _toneArmed = false;
+    await _tone?.disarm();
+  }
+
+  Future<void> _schedule(RestEndAlert alert, {required bool exact, bool muted = false}) => _gateway.schedule(
         id: endId,
         at: alert.endsAt,
         title: alert.title,
@@ -912,6 +953,7 @@ class RestAlertService implements RestAlerts {
         sound: _sound,
         payload: alert.target?.encode(),
         completeAction: alert.canComplete && alert.target != null,
+        muted: muted,
       );
 
   Future<void> _applyOngoing() async {

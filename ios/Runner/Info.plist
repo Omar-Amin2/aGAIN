@@ -163,6 +163,10 @@
 			</dict>
 		</dict>
 	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>WTAppGroup</key>
 	<string>group.$(APP_BUNDLE_ID)</string>
 	<key>WTLinkScheme</key>

@@ -62,6 +62,7 @@ class SettingsController extends ChangeNotifier {
     _compactRestBar = _prefs.getBool(_kCompactRestBar) ?? false;
     _restSound = RestSound.byId(_prefs.getString(RestAlertSound.soundKey));
     _restVibrate = _prefs.getBool(RestAlertSound.vibrateKey) ?? true;
+    _restOnSilent = _prefs.getBool(RestAlertSound.onSilentKey) ?? true;
     final week = _prefs.getInt(_kWeekStart);
     _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
     _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
@@ -129,6 +130,7 @@ class SettingsController extends ChangeNotifier {
   late bool _compactRestBar;
   late RestSound _restSound;
   late bool _restVibrate;
+  late bool _restOnSilent;
   late int _weekStart;
   late PrefillFrom _prefillFrom;
   late AppLanguage _language;
@@ -257,8 +259,20 @@ class SettingsController extends ChangeNotifier {
     await _prefs.setBool(RestAlertSound.vibrateKey, on);
   }
 
-  /// [restSound] and [restVibrate] together, as the alerts take them.
-  RestAlertSound get restAlertSound => RestAlertSound(_restSound, vibrate: _restVibrate);
+  /// Whether the end of a rest sounds with the phone on silent
+  /// (`settings.restOnSilent`, on by default; [RestAlertSound.onSilent]).
+  bool get restOnSilent => _restOnSilent;
+
+  Future<void> setRestOnSilent(bool on) async {
+    _restOnSilent = on;
+    notifyListeners();
+    await _prefs.setBool(RestAlertSound.onSilentKey, on);
+  }
+
+  /// [restSound], [restVibrate] and [restOnSilent] together, as the alerts
+  /// take them.
+  RestAlertSound get restAlertSound =>
+      RestAlertSound(_restSound, vibrate: _restVibrate, onSilent: _restOnSilent);
 
   /// Rest's own prefs: the running rest, each open workout's rest edits,
   /// the permission flow's flags. It reads prefs on each call, so it holds

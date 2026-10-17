@@ -72,7 +72,10 @@ const liveActivityDetail = 'Your exercise, the next set and the rest countdown o
 ///    H22: never an audio session). Greyed out with alerts off.
 /// 7. **Vibrate** (`settings.restVibrate`): the timer's buzz in the app and,
 ///    on Android, the alert's channel. iOS vibrates its alerts as its own
-///    settings say, which the subtitle tells.
+///    settings say, which the subtitle tells. Then **Play on silent mode**
+///    (`settings.restOnSilent`, [RestAlertSound.onSilent]): the sound on
+///    the alarm stream (Android) or played by the app itself (iOS), over
+///    the lifter's music without stopping it.
 /// 8. **Exact timing**, Android only ([AppPlatform.isAndroid]) and only
 ///    where the phone has the switch: the one place besides the cards that
 ///    opens Alarms & reminders ([RestPermissionFlow.requestExact]).
@@ -390,6 +393,14 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
                 : tr('When rest is over in the app. With the phone locked, iOS follows its Sounds & Haptics settings.'),
             value: settings.restVibrate,
             onChanged: on ? settings.setRestVibrate : null,
+          ),
+          _Switch(
+            title: tr('Play on silent mode'),
+            subtitle: android
+                ? tr('Uses your alarm volume. Music keeps playing.')
+                : tr('Uses your media volume. Music keeps playing. Not for the phone\'s default sound.'),
+            value: settings.restOnSilent,
+            onChanged: on && alertsOn ? settings.setRestOnSilent : null,
           ),
 
           // 8. Exact timing: Android 12+, where the phone has the switch.

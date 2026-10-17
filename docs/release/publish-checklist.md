@@ -130,6 +130,25 @@ binary, no RevenueCat key. What is left, and who does it:
   **with** version 1.0.1 (Apple requires the first ones to ride on a new version); activate
   the Play base plans and `pro_lifetime`. Then build with `FOUNDERS_OPENS=<that day>`.
 
+## App Review note for 1.0.1: background audio (18 Oct)
+
+The rest tone that plays on silent mode (Settings › Workout › Rest timer › Play on silent mode)
+adds `UIBackgroundModes: audio`. Apple rejects apps that use background audio for anything but
+audible content (guideline 2.5.4), so the first build with it needs this in App Store Connect ›
+App Review Information › Notes. Build 6 doesn't have it.
+
+- [ ] *Omar*: paste this into the review notes when submitting the first build with the tone:
+
+  > Background audio (UIBackgroundModes: audio) is used only by the rest timer between
+  > sets. When a rest starts, aGAIN keeps a mixable audio session so it can play the
+  > rest-over tone the user picked (Settings › Workout › Rest timer › Sound) when the rest
+  > ends, including with the ring/silent switch on silent. The session mixes with other
+  > audio: the user's music keeps playing and is only lowered briefly while the tone plays.
+  > aGAIN sets no Now Playing info and releases the session once the tone has played or the
+  > rest is skipped. Users can turn it off in Settings › Workout › Rest timer › Play on
+  > silent mode. To see it: start any workout, log a set, lock the phone and wait for the
+  > rest to end.
+
 ## Ideas for 1.0.1: say what the name means (15 Oct, waiting on Omar's pick)
 
 Nothing in the app or the listings explains the name yet. The idea: progress comes from doing
