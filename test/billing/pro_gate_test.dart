@@ -138,6 +138,17 @@ void main() {
     expect(pressed, 1);
   });
 
+  // D8: PRO marks what Pro adds for someone without it; the Pro screen's
+  // status keeps its own.
+  testWidgets('PRO badges hide for a lifter with Pro, except the one that says so', (tester) async {
+    const badges = Column(children: [ProBadge(), EarlyAccessBadge(), ProBadge(alsoForPro: true)]);
+    await pump(tester, badges);
+    expect(find.text('PRO'), findsNWidgets(3), reason: 'free: all three');
+    await pump(tester, badges, lifetime: true);
+    expect(find.text('PRO'), findsOneWidget);
+    expect(find.text('Free for now'), findsNothing);
+  });
+
   testWidgets('the locked panel lists what the feature does, never the user data', (tester) async {
     await pump(
       tester,
@@ -201,6 +212,69 @@ void main() {
       }
     });
 
+    // D4: one way into Pro, which checks where it is.
+    test('only ProGate.open opens the Pro screen: no ProScreen.push, route or ProScreen() elsewhere in lib/', () {
+      final direct = RegExp(r'\bProScreen\s*\.\s*(?:push|route|routeName)\b|\bProScreen\s*\(');
+      final found = [
+        for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
+          if (f.path.endsWith('.dart') &&
+              !f.path.endsWith('screens/pro_screen.dart') &&
+              !f.path.endsWith('widgets/pro_gate.dart'))
+            for (final (i, line) in UpsellReach.code(f.readAsStringSync()).split('\n').indexed)
+              if (direct.hasMatch(line)) '${f.path}:${i + 1}: ${line.trim()}',
+      ];
+      expect(found, isEmpty, reason: 'open Pro with ProGate.open(context, from: <its UpsellPlace>)');
+      // And the helper itself is the only caller in its own file.
+      final gate = UpsellReach.code(File('lib/widgets/pro_gate.dart').readAsStringSync());
+      expect(RegExp(r'ProScreen\.push\(').allMatches(gate), hasLength(1));
+    });
+
+    testWidgets('ProGate.open from an allowed place opens /pro on the feature', (tester) async {
+      final recorder = _Recorder();
+      await pump(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.gymProfiles),
+            child: const Text('Gyms'),
+          ),
+        ),
+        recorder: recorder,
+      );
+      await tester.tap(find.text('Gyms'));
+      await tester.pumpAndSettle();
+      expect(recorder.pushed.last.name, ProScreen.routeName);
+      expect(recorder.pushed.last.arguments, {'feature': 'gymProfiles'});
+    });
+
+    testWidgets('ProGate.open from a never-place, or inside a forbidden screen, asserts and opens nothing',
+        (tester) async {
+      for (final place in UpsellPolicy.neverPlaces) {
+        final recorder = _Recorder();
+        late BuildContext context;
+        await pump(
+          tester,
+          Builder(builder: (c) {
+            context = c;
+            return Text(place.name);
+          }),
+          recorder: recorder,
+        );
+        expect(() => ProGate.open(context, from: place), throwsA(isA<FlutterError>()), reason: place.name);
+        await tester.pumpAndSettle();
+        expect(recorder.pushed.where((s) => s.name == ProScreen.routeName), isEmpty, reason: place.name);
+      }
+      late BuildContext inWorkout;
+      await pump(tester, ActiveSessionScreen(child: Builder(builder: (c) {
+        inWorkout = c;
+        return const Text('set');
+      })));
+      expect(
+        () => ProGate.open(inWorkout, from: UpsellPlace.home),
+        throwsA(isA<FlutterError>().having((e) => '$e', 'message', contains('ActiveSessionScreen'))),
+      );
+    });
+
     test('the forbidden screens cover the workout, builder, History and onboarding', () {
       for (final name in [
         'ActiveSessionScreen',
@@ -230,15 +304,15 @@ void main() {
       final forbidden = RegExp(
         r'(active_session|routine_builder|history|session_tile|onboarding|summary|'
         r'workout_launcher|welcome|data_settings|backup_screen|recently_deleted|/import/|'
-        r'progress_photo)',
+        // Comparing photos and showing them stay free; the progress photos
+        // screen isn't here (its Add photos opens Pro once Pro is on sale:
+        // the photos moved to Pro, owner 12 Oct).
+        r'progress_photo_(?:compare|image))',
       );
       final files = Directory('lib')
           .listSync(recursive: true)
           .whereType<File>()
           .where((f) => f.path.endsWith('.dart') && forbidden.hasMatch(f.path))
-          // Progress photos moved to Pro before launch (owner, 12 Oct): once Pro
-          // is on sale, Add photos opens Pro there; the photos taken stay free.
-          .where((f) => !f.path.endsWith('progress_photos_screen.dart'))
           .toList();
       final names = files.map((f) => f.uri.pathSegments.last).toSet();
       expect(
@@ -255,8 +329,9 @@ void main() {
           'progress_photo_compare_screen.dart',
         ]),
       );
+      expect(names, isNot(contains('progress_photos_screen.dart')));
       final upsell = RegExp(
-        r'\b(ProGate|ProScreen|ProLockedPanel|ProTrendsTile|ProPreviewBanner|ProBadge)\b|'
+        r'\b(ProGate|ProScreen|ProLockedPanel|ProBadge|EarlyAccessBadge)\b|'
         r'pro_gate\.dart|pro_screen\.dart',
       );
       for (final f in files) {

@@ -23,7 +23,8 @@ import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/measurement_sheet.dart';
 import 'nutrition_screen.dart';
-import 'pro_screen.dart';
+import '../services/upsell_policy.dart';
+import '../widgets/pro_gate.dart';
 import 'progress_photos_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -293,7 +294,7 @@ class _ChartCard extends StatelessWidget {
               // Not "Log chest": the sheet would open on body weight.
               Text(proLine, style: context.secondaryText),
               const SizedBox(height: AppSpacing.lg),
-              PrimaryButton(label: tr('See what Pro adds'), onPressed: () => ProScreen.push(context)),
+              PrimaryButton(label: tr('See what Pro adds'), onPressed: () => ProGate.open(context, from: UpsellPlace.measures)),
             ] else ...[
               Text(tr('No {0} entries yet. Log one and it charts here.', [name]), style: context.secondaryText),
               const SizedBox(height: AppSpacing.lg),

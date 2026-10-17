@@ -5,7 +5,7 @@ import '../app_routes.dart';
 import '../config/pro_features.dart';
 import '../data/starter_programs.dart';
 import '../models/experience_level.dart';
-import 'pro_screen.dart';
+import '../services/upsell_policy.dart';
 import '../state/library_store.dart';
 import '../state/pro_controller.dart';
 import '../theme/app_palette.dart';
@@ -192,8 +192,9 @@ class _PlanTile extends StatelessWidget {
     final proOnly = showPro && ProPrograms.ids.contains(template.id);
     // Once Pro is on sale, a free lifter sees what a Pro plan is and opens
     // Pro from it; the plans they already started keep running.
+    final isPro = context.select<ProController, bool>((p) => p.isPro);
     final locked = (early && !context.select<ProController, bool>((p) => p.earlyAccessUsable)) ||
-        (proOnly && !context.select<ProController, bool>((p) => p.isPro));
+        (proOnly && !isPro);
     final facts =
         '${template.level.label} · ${placeLabel(template.equipment)} · '
         '${plural(template.days.length, 'workout')}';
@@ -205,12 +206,13 @@ class _PlanTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(
         onTap: () => locked
-            ? ProScreen.push(context, feature: proOnly ? ProFeature.periodizedBlocks : null)
+            ? ProGate.open(context, from: UpsellPlace.programs, feature: proOnly ? ProFeature.periodizedBlocks : null)
             : _choose(context),
         child: Semantics(
           button: true,
           label: '${tr(template.name)}. $facts. '
-              '${locked ? tr('Pro. ') : early ? tr('Pro, free for now. ') : ''}${tr(template.blurb)}',
+              // As its badge, which a Pro lifter doesn't see (D8).
+              '${locked ? tr('Pro. ') : early && !isPro ? tr('Pro, free for now. ') : ''}${tr(template.blurb)}',
           hint: locked ? tr('Opens Pro') : tr('Choose this plan'),
           excludeSemantics: true,
           child: ConstrainedBox(
@@ -225,7 +227,7 @@ class _PlanTile extends StatelessWidget {
                         tr(template.name),
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
                       ),
-                      if (early || proOnly) ...[
+                      if ((early || proOnly) && !isPro) ...[
                         const SizedBox(height: 4),
                         if (proOnly) const ProBadge() else const EarlyAccessBadge(),
                       ],

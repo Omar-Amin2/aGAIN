@@ -59,24 +59,24 @@ void main() {
     expect(queue.mayShow(NudgeScreen.home, Nudge.backup), isTrue);
   });
 
-  test("Pro's tile shares the day's one with the app's nudges", () async {
+  test("an unsolicited Pro upsell shares the day's one with the app's nudges", () async {
     final upsell = UpsellPolicy(prefs, clock: () => now);
     for (var i = 0; i <= UpsellPolicy.quietLaunches; i++) {
       await upsell.recordLaunch();
     }
-    expect(upsell.mayShowTrendsTile(finishedWorkouts: 20, isPro: false), isTrue);
+    expect(upsell.mayShowUnsolicited(UpsellPlace.trends, isPro: false), isTrue);
 
-    // A nudge first: the tile waits for tomorrow.
+    // A nudge first: the upsell waits for tomorrow.
     await queue.recordShown(NudgeScreen.home, Nudge.backup);
-    expect(upsell.mayShowTrendsTile(finishedWorkouts: 20, isPro: false), isFalse);
+    expect(upsell.mayShowUnsolicited(UpsellPlace.trends, isPro: false), isFalse);
     now = now.add(const Duration(days: 1));
-    expect(upsell.mayShowTrendsTile(finishedWorkouts: 20, isPro: false), isTrue);
+    expect(upsell.mayShowUnsolicited(UpsellPlace.trends, isPro: false), isTrue);
 
-    // The tile first: no nudge that day.
+    // The upsell first: no nudge that day.
     await upsell.recordShown(UpsellPlace.trends);
     expect(queue.mayShow(NudgeScreen.workoutSummary, Nudge.rating), isFalse);
-    expect(upsell.mayShowTrendsTile(finishedWorkouts: 20, isPro: false), isTrue,
-        reason: 'the tile already shown may stay');
+    expect(upsell.mayShowUnsolicited(UpsellPlace.trends, isPro: false), isTrue,
+        reason: 'the one already shown may stay');
     expect(queue.pick(NudgeScreen.activeSession, [Nudge.restPermission]), [Nudge.restPermission]);
   });
 

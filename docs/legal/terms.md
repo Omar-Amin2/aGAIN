@@ -16,16 +16,18 @@ top.
 
 - **Logging:** Unlimited sets, set types, effort, left and right sides, previous values, PRs,
   pause, notes and machine photos.
-- **Routines and programs:** Unlimited routines and custom exercises, and the beginner and
-  intermediate programs.
-- **Progression:** Every progression rule, deloads, calibration, and the "Why?" behind each.
+- **Routines and programs:** Unlimited routines and custom exercises, and seven starter
+  programs: Starter Full Body, Dumbbell Basics, No-Equipment Starter, Barbell Basics 3×5,
+  Upper/Lower, Push Pull Legs and Dumbbell Upper/Lower.
+- **Progression:** The Linear, Rep range and RPE rules, deloads, calibration, training maxes you
+  set by hand, and the "Why?" behind each.
 - **Body:** Body weight and waist history.
 - **Rest timer:** Per-set rest, rest before the next exercise and the lock-screen countdown.
 - **Charts:** Every chart in Trends with no time limit, PRs and goals.
 - **Tools:** Plate math, the warm-up ramp and one gym's equipment.
 - **Your data:** CSV export, Strong and Hevy import, backup files, Recently deleted, an account,
   automatic cloud backup of one phone and restore onto a new one, and account deletion.
-- **Look:** Every theme and backdrop in the app today.
+- **Look:** 3 themes and 5 backdrops, in light and dark.
 
 And these promises:
 

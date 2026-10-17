@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../config/legal_links.dart';
 import '../screens/account_screen.dart';
-import '../screens/pro_screen.dart';
+import '../services/upsell_policy.dart';
+import 'pro_gate.dart';
 import '../state/account_controller.dart';
 import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
@@ -73,7 +74,7 @@ class CloudSettingsCard extends StatelessWidget {
               Icons.workspace_premium_outlined,
               tr('Pro'),
               tr('What Pro adds, and what stays free'),
-              () => ProScreen.push(context),
+              () => ProGate.open(context, from: UpsellPlace.settings),
             ),
             Divider(color: p.glassBorder, height: 1),
             row(

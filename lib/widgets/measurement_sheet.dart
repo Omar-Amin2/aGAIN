@@ -11,7 +11,8 @@ import '../config/pro_features.dart';
 import '../models/body_measurement.dart';
 import '../models/progress_photo.dart';
 import '../state/body_store.dart';
-import '../screens/pro_screen.dart';
+import '../services/upsell_policy.dart';
+import 'pro_gate.dart';
 import '../screens/progress_photos_screen.dart';
 import '../services/photo_service.dart';
 import '../state/pro_controller.dart';
@@ -600,7 +601,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
                   GlassChip(
                     label: tr('{0} · Pro', [k.label]),
                     selected: false,
-                    onTap: _saving ? null : () => ProScreen.push(context),
+                    onTap: _saving ? null : () => ProGate.open(context, from: UpsellPlace.measures),
                   )
                 else
                   GlassChip(

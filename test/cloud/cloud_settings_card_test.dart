@@ -84,7 +84,7 @@ void main() {
     expect(find.byType(ProScreen), findsOneWidget);
     expect(routes.names.last, ProScreen.routeName);
 
-    final link = find.text('The free promise on its own page');
+    final link = find.text('What stays free, for good');
     await tester.ensureVisible(link);
     await tester.pumpAndSettle();
     await tester.tap(link);

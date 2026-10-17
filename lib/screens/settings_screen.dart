@@ -40,7 +40,7 @@ import '../widgets/session/workout_settings_sheet.dart' show keepScreenAwakeDeta
 import '../widgets/sync_widgets.dart';
 import '../widgets/week_start_setting.dart';
 import 'body_screen.dart';
-import 'pro_screen.dart';
+import '../services/upsell_policy.dart';
 import 'data_settings.dart';
 import 'tips_screen.dart';
 import 'training_settings_screen.dart';
@@ -319,7 +319,7 @@ class _AppearanceCard extends StatelessWidget {
                       selected: preset.id == shownTheme,
                       onTap: () => pro.isPro
                           ? settings.setPalette(preset)
-                          : ProScreen.push(context, feature: ProFeature.themes),
+                          : ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.themes),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),

@@ -307,6 +307,8 @@ void main() {
     expect(offers[2].priceString, 'E£2,999.99');
     expect(offers[0].pricePerMonthString, 'EGP 25.00');
     expect(offers[1].pricePerMonthString, isNull);
+    // The number and currency behind the string, for Yearly's saving.
+    expect((offers[0].price, offers[0].currencyCode), (1, 'EGP'));
   });
 
   // The owner's 7-day trial on the yearly plan (17 Oct): shown only when

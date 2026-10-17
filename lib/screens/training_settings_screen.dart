@@ -36,7 +36,7 @@ import '../widgets/undo_snack.dart';
 import '../widgets/glass.dart';
 import '../widgets/level_up_card.dart';
 import '../l10n/l10n.dart';
-import 'pro_screen.dart';
+import '../services/upsell_policy.dart';
 import 'trends_screen.dart' show showGoalForm;
 import '../config/pro_features.dart';
 
@@ -1036,7 +1036,7 @@ class _GymsRow extends StatelessWidget {
                 expand: true,
                 onPressed: () {
                   Navigator.of(sheet).pop();
-                  ProScreen.push(context, feature: ProFeature.gymProfiles);
+                  ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.gymProfiles);
                 },
               ),
             ],
@@ -1057,7 +1057,7 @@ class _GymsRow extends StatelessWidget {
   Future<void> _add(BuildContext context) async {
     final training = context.read<TrainingProfile>();
     if (!context.read<ProController>().isPro) {
-      await ProScreen.push(context, feature: ProFeature.gymProfiles);
+      await ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.gymProfiles);
       return;
     }
     await showRenameSheet(

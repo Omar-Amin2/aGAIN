@@ -72,6 +72,11 @@ class FakeBilling implements Billing {
   /// When set, [refresh] waits for it (a slow network answer).
   Completer<void>? refreshGate;
 
+  /// The free days the store gives this customer on Yearly ([PlanOffer.freeTrialDays];
+  /// the stores' 7 for new subscribers), to see the trial's wording in QA
+  /// and tests; none by default.
+  int? yearlyTrialDays;
+
   var configured = false;
   var storeMessagesShown = 0;
   final purchases = <ProPlan>[];
@@ -162,11 +167,18 @@ class FakeBilling implements Billing {
     _check();
     return [
       for (final plan in Pricing.plansFor(countryCode))
-        PlanOffer(
-          id: _packageFor(plan),
-          plan: plan,
-          priceString: Pricing.display(plan, countryCode: countryCode)!,
-        ),
+        if (Pricing.listPrice(plan, countryCode) case final money?)
+          PlanOffer(
+            id: _packageFor(plan),
+            plan: plan,
+            priceString: money.format(),
+            // As a store works it out, from the list price.
+            pricePerMonthString:
+                plan == ProPlan.yearly ? Money(money.currency, (money.minor / 12).round()).format() : null,
+            freeTrialDays: plan == ProPlan.yearly ? yearlyTrialDays : null,
+            price: money.amount,
+            currencyCode: money.currency,
+          ),
     ];
   }
 

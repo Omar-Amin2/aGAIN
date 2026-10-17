@@ -30,7 +30,7 @@ class UpsellReach {
   }
 
   /// The upsells: the Pro screen, and what shows Pro in place.
-  static const roots = {'ProScreen', 'ProGate', 'ProLockedPanel', 'ProTrendsTile', 'ProPreviewBanner', 'ProBadge'};
+  static const roots = {'ProScreen', 'ProGate', 'ProLockedPanel', 'ProBadge', 'EarlyAccessBadge'};
 
   /// Ways out to everywhere, besides the screens.
   static const _hubs = {'AppRoutes', 'MainShell', 'main', 'WorkoutTrackerApp'};
