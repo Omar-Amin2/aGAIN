@@ -356,6 +356,29 @@ void main() {
         s.rest.skip();
       });
 
+      testWidgets("a weight set by hand and logged unrated: the chip and Why? say it's the next set's, not the start "
+          'weight (F227)', (tester) async {
+        final squat = testRoutineItems.single.copyWith(targetWeight: 50);
+        final s = await pumpSession(tester, size: _wider, prefs: _beginner, items: [squat]);
+        final c = s.controller;
+        final e = c.exercises.single;
+        expect(find.text('Finding your weight. Start with 50 kg.'), findsOneWidget);
+        c.updateDraft(e, weight: 60);
+        await tester.pump();
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        s.rest.skip();
+        await tester.pump();
+        expect(e.sets.single.effort, isNull);
+        expect(_rows(c, e)[1], (5, 60.0), reason: 'set 2 goes from set 1');
+        expect(find.text('Finding your weight. Next set: 60 kg.'), findsOneWidget);
+        expect(find.text('Finding your weight. Start with 50 kg.'), findsNothing);
+
+        await tester.tap(find.text('Finding your weight. Next set: 60 kg.'));
+        await tester.pumpAndSettle();
+        expect(find.text('Finding your weight. Next set: 60 kg.'), findsNWidgets(2), reason: 'the card and the sheet');
+      });
+
       testWidgets('rating switched to RPE mid-workout: the chip and Why? stop promising, and Feel picks it up (F235)',
           (tester) async {
         final s = await pumpSession(tester, size: _wide, prefs: _beginner, items: const [_legPress]);

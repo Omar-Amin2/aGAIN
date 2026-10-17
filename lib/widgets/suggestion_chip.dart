@@ -253,7 +253,10 @@ class SuggestionCopy {
         icon: icon,
       );
     }
-    final next = calibration.weightKg;
+    // Once a working set is logged with none rated (a weight set by hand
+    // and logged unrated, F227), the row's weight is the next set's: the
+    // start weight is behind it.
+    final next = calibration.weightKg ?? (last == null ? null : state.nextSetKg);
     if (next != null) {
       // A weight the lifter set on the row is the next set's (F227).
       final w = unit.format(state.nextSetKg ?? next);

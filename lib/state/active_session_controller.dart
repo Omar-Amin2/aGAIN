@@ -765,8 +765,10 @@ class SuggestionState {
   final double? lastWorkKg;
 
   /// While calibrating, the current working row's weight when the lifter
-  /// set it by hand: the next set's, so the card says what the dock shows
-  /// (F227). Null otherwise.
+  /// set it by hand, or once a working set is logged with no calibrated
+  /// weight yet (none rated: a weight set by hand and logged unrated leaves
+  /// none, F227): the next set's, so the card says what the dock shows.
+  /// Null otherwise.
   final double? nextSetKg;
 
   /// While calibrating, where next time starts from the newest working set
@@ -2004,12 +2006,14 @@ class ActiveSessionController extends ChangeNotifier {
       if (last == null || (_logOrder[s.id] ?? -1) > (_logOrder[last.id] ?? -1)) last = s;
     }
     final draft = plan.calibrating && work.contains(currentRowOf(e, exercise: ex)) ? draftOf(e, exercise: ex) : null;
+    final rowLeads = draft != null &&
+        (draft.source == PrefillSource.userEdit || (last != null && plan.calibration!.weightKg == null));
     return SuggestionState(
       plan: plan,
       canToggle: plan.suggestion.action != ProgressionAction.start && _toggleChanges(e, ex, work),
       workDone: work.isEmpty,
       lastWorkKg: last?.actualWeight,
-      nextSetKg: draft?.source == PrefillSource.userEdit ? draft!.weightKg : null,
+      nextSetKg: rowLeads ? draft.weightKg : null,
       nextTimeKg: plan.calibrating && last != null
           ? ProgressionService.calibratedStart(last.actualWeight,
               effort: last.effort, reps: last.actualReps, item: plan.item, exercise: ex, settings: _progression)
