@@ -284,10 +284,10 @@ void main() {
 
     await tap(find.text('Start 5/3/1 W1 Squat'));
     for (var i = 0; i < StarterPrograms.fiveThreeOne.trainingMaxLifts.length; i++) {
-      await tester.tap(find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Set')).first);
+      await tester.tap(find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Add')).first);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '100');
-      await tester.tap(find.widgetWithText(TextButton, 'Set'));
+      await tester.tap(find.widgetWithText(TextButton, 'Save'));
       await tester.pumpAndSettle();
     }
     await tester.ensureVisible(find.text('Start 5/3/1'));

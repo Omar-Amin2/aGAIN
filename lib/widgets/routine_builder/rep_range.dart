@@ -193,7 +193,7 @@ class _RepRangeDialogState extends State<_RepRangeDialog> {
   @override
   void initState() {
     super.initState();
-    _unbindDone = bindKeyboardDone([_fromFocus, _toFocus], KeyboardDoneAction(tr('Set'), _submit));
+    _unbindDone = bindKeyboardDone([_fromFocus, _toFocus], KeyboardDoneAction(tr('Save'), _submit));
   }
 
   @override
@@ -270,7 +270,7 @@ class _RepRangeDialogState extends State<_RepRangeDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-        TextButton(onPressed: _submit, child: Text(tr('Set'))),
+        TextButton(onPressed: _submit, child: Text(tr('Save'))),
       ],
     );
   }

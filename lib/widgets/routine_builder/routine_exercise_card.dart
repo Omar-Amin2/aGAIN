@@ -1043,7 +1043,7 @@ class _TrainingMaxLine extends StatelessWidget {
               Icon(Icons.trending_up_rounded, size: 18, color: p.textSecondary),
               const SizedBox(width: AppSpacing.sm),
               Expanded(child: Text(text, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600))),
-              if (onTap != null) Text(tm == null ? tr('Set') : tr('Change'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
+              if (onTap != null) Text(tm == null ? tr('Add') : tr('Change'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
             ],
           ),
         ),

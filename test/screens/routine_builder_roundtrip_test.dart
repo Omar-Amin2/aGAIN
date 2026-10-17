@@ -143,7 +143,7 @@ void main() {
     expect(find.text('Rep range for all 3 sets'), findsOneWidget);
     final range = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
     await tester.enterText(range.first, '10');
-    await tester.tap(find.text('Set'));
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
     await tester.pumpAndSettle();
     await setWeight(tester, bench, '45');
 

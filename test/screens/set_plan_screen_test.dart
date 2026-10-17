@@ -267,10 +267,10 @@ void main() {
     final start = find.widgetWithText(PrimaryButton, 'Set every training max');
     expect(tester.widget<PrimaryButton>(start).onPressed, isNull, reason: 'the press has no history');
 
-    await tester.tap(find.text('Set'));
+    await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '45');
-    await tester.tap(find.widgetWithText(TextButton, 'Set'));
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Start 5/3/1'));
     await tester.pumpAndSettle();

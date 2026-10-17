@@ -13,7 +13,7 @@ void dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 /// * on iOS, a "Done" bar sits on top of the keyboard, because the number
 ///   pad (weights, reps, height) has no return key to close it. While a
 ///   field registers a [doneAction] ([bindKeyboardDone]: a number dialog's
-///   "Set", the measurement sheet's "Save"), the bar shows its label and
+///   "Save", the measurement sheet's), the bar shows its label and
 ///   runs it instead, as Android's done key does.
 ///
 /// The bar's height is added to the keyboard inset seen by the app, so

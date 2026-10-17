@@ -140,7 +140,7 @@ void main() {
     expect(inBench('6'), findsNWidgets(3));
     // Untouched in a dialog: nothing changes.
     await tapInCard(tester, bench, 'Set 1 weight');
-    await tester.tap(find.text('Set'));
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
     await tester.pumpAndSettle();
 
     await save(tester);
@@ -216,11 +216,11 @@ void main() {
     expect(tester.widget<TextField>(fields.last).controller!.text, '12', reason: 'a top to start from');
     // The top must be above the bottom.
     await tester.enterText(fields.last, '6');
-    await tester.tap(find.text('Set'));
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
     await tester.pumpAndSettle();
     expect(find.text('More than 8'), findsOneWidget);
     await tester.enterText(fields.last, '10');
-    await tester.tap(find.text('Set'));
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
     await tester.pumpAndSettle();
     expect(inBench('8–10'), findsNWidgets(3));
     await save(tester);
