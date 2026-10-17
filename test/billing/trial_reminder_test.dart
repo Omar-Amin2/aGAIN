@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/pricing.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/services/billing/trial_reminder.dart';
@@ -28,14 +29,16 @@ void main() {
   // Monday 12 Oct 2026, noon; a 7-day trial bought now ends Monday 19th.
   final now = DateTime(2026, 10, 12, 12);
 
-  StoreEntitlement trial({required DateTime ends, bool renews = true, bool isTrial = true}) => StoreEntitlement(
-    source: ProSource.subscription,
-    verifiedAt: now,
-    expiresAt: ends,
-    willRenew: renews,
-    trial: isTrial,
-    plan: ProPlan.yearly,
-  );
+  StoreEntitlement trial({required DateTime ends, bool renews = true, bool isTrial = true, String? customer}) =>
+      StoreEntitlement(
+        source: ProSource.subscription,
+        verifiedAt: now,
+        expiresAt: ends,
+        willRenew: renews,
+        trial: isTrial,
+        customerId: customer,
+        plan: ProPlan.yearly,
+      );
 
   group('when', () {
     DateTime? at(DateTime ends, {bool renews = true}) => TrialReminder.timeFor(trial(ends: ends, renews: renews), now: now);
@@ -111,9 +114,31 @@ void main() {
       expect(notifications.pending[TrialReminder.id]!.at, DateTime(2026, 10, 18, 15));
       await reminder.follow(trial(ends: DateTime(2026, 10, 20, 15), renews: false));
       expect(notifications.pending, isEmpty);
-      // Paid now, or signed out: nothing to remind of.
+      // No answer at all, and no trial known: nothing either.
       await reminder.follow(null);
       expect(notifications.pending, isEmpty);
+    });
+
+    // The trial is billed to the phone's store account whatever the app's
+    // account: a sign-out's cleared cache and a guest's new customer leave
+    // it on, across launches; its own customer's word takes it down.
+    test("only the trial's own customer takes it down, across launches too", () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      StoreEntitlement none(String customer) => StoreEntitlement.none(verifiedAt: now, customerId: customer);
+      reminder = TrialReminder(notifications, clock: () => now, prefs: prefs);
+      await reminder.follow(trial(ends: DateTime(2026, 10, 19, 15), customer: 'uid-1'));
+      await reminder.follow(null);
+      await reminder.follow(none(r'$RCAnonymousID:2'));
+      expect(notifications.pending, hasLength(1));
+
+      final relaunched = TrialReminder(notifications, clock: () => now, prefs: prefs);
+      await relaunched.follow(null);
+      await relaunched.follow(none(r'$RCAnonymousID:2'));
+      expect(notifications.pending, hasLength(1));
+      await relaunched.follow(none('uid-1'));
+      expect(notifications.pending, isEmpty, reason: 'cancelled in the store, signed in again');
+      expect(prefs.getString(TrialReminder.kCustomer), isNull);
     });
 
     test("a run's first word always reaches the phone, so an earlier run's reminder is set right", () async {

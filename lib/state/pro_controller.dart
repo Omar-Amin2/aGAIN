@@ -87,7 +87,7 @@ class ProController extends ChangeNotifier {
           : FakeBilling(prefs: prefs, purchasesEnabled: !kReleaseMode),
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs),
-      trialReminder: kIsWeb ? null : TrialReminder(PluginTrialReminderNotifications()),
+      trialReminder: kIsWeb ? null : TrialReminder(PluginTrialReminderNotifications(), prefs: prefs),
       timer: Timer.new,
     );
   }

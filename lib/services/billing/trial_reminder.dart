@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../l10n/l10n.dart';
@@ -13,6 +14,10 @@ import 'entitlements.dart';
 /// has no server): two days before the trial ends, in the daytime, and only
 /// while the store says it will renew. It follows each store answer, so a
 /// cancellation seen by the app takes it down and a moved end moves it.
+/// Only its own customer's answers take it down: the trial is billed to the
+/// phone's store account whatever the app's account, so a sign-out or a
+/// deleted account (the cache cleared, then a guest's new customer) leaves
+/// it on.
 ///
 /// It asks for nothing: like the rest alerts' notifications it shows only
 /// if the lifter allowed the app's notifications, and the only prompt stays
@@ -20,7 +25,13 @@ import 'entitlements.dart';
 /// A cancellation made in the store while the app stays closed can't take
 /// it down, so its words are true either way.
 class TrialReminder {
-  TrialReminder(this._notifications, {DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+  TrialReminder(this._notifications, {DateTime Function()? clock, SharedPreferences? prefs})
+    : _now = clock ?? DateTime.now,
+      _prefs = prefs,
+      _owner = prefs?.getString(kCustomer);
+
+  /// The store customer whose trial the reminder on the phone is for.
+  static const kCustomer = 'pro.trialReminder.customer';
 
   /// Beside the rest alerts' 1114-1116.
   static const id = 1117;
@@ -35,6 +46,11 @@ class TrialReminder {
 
   final TrialReminderNotifications _notifications;
   final DateTime Function() _now;
+  final SharedPreferences? _prefs;
+
+  /// Whose trial the reminder on the phone is for (null: none known), kept
+  /// across launches in [kCustomer].
+  String? _owner;
 
   /// Changes one at a time, in order.
   Future<void> _last = Future.value();
@@ -62,16 +78,19 @@ class TrialReminder {
 
   /// Puts the reminder on, moves it or takes it down to match [store], the
   /// app's latest word from the store. The first call of a run always
-  /// reaches the phone, so a reminder an earlier run left is set right.
+  /// reaches the phone, so a reminder an earlier run left is set right,
+  /// unless it is another customer's trial (above).
   Future<void> follow(StoreEntitlement? store) => _last = _last.then((_) => _apply(store));
 
   Future<void> _apply(StoreEntitlement? store) async {
     final at = timeFor(store, now: _now());
+    if (at == null && !_isOwner(store)) return;
     // The weekday on the lifter's clock and in the app's language.
     final want = at == null
         ? null
         : (at: at, title: tr('Your Pro free trial ends on {0}', [DateFormat.EEEE().format(store!.trialChargesAt!.toLocal())]));
-    if (_synced && want == _shown) return;
+    final owner = want == null ? null : store!.customerId;
+    if (_synced && want == _shown) return _remember(owner);
     try {
       if (want == null) {
         await _notifications.cancel(id);
@@ -88,6 +107,29 @@ class TrialReminder {
     } catch (e) {
       // Notifications unavailable here: the next answer tries again.
       debugPrint('Couldn\'t set the trial reminder: $e');
+      return;
+    }
+    await _remember(owner);
+  }
+
+  /// Whether [store] may take the reminder down: an answer from the
+  /// customer whose trial it is (or with no customer), or any answer once
+  /// no trial is known. No answer at all (a cleared cache) never does.
+  bool _isOwner(StoreEntitlement? store) {
+    final owner = _owner;
+    if (owner == null) return true;
+    return store != null && (store.customerId == null || store.customerId == owner);
+  }
+
+  Future<void> _remember(String? customer) async {
+    if (customer == _owner) return;
+    _owner = customer;
+    final prefs = _prefs;
+    if (prefs == null) return;
+    if (customer == null) {
+      await prefs.remove(kCustomer);
+    } else {
+      await prefs.setString(kCustomer, customer);
     }
   }
 }

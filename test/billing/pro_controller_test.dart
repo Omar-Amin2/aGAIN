@@ -594,6 +594,34 @@ void main() {
     expect(again.pending, isNotNull);
   });
 
+  // The trial is billed to the phone's store account, so signing out (or
+  // deleting the account) leaves its reminder on, across launches.
+  test('signing out during the trial keeps the reminder', () async {
+    final notifications = _Notifications();
+    final pro = make(reminder: TrialReminder(notifications, clock: () => now, prefs: prefs));
+    await pro.start();
+    await pro.setUser('uid-1');
+    store.grantSubscription(endsAt: now.add(const Duration(days: 7)), trial: true);
+    await pro.refresh();
+    await pumpEventQueue();
+    expect(notifications.pending, DateTime(2026, 10, 11, 12));
+
+    now = now.add(const Duration(minutes: 1));
+    await pro.setUser(null);
+    await pumpEventQueue();
+    expect(pro.isPro, isFalse, reason: 'Pro stays with the account');
+    expect(notifications.pending, DateTime(2026, 10, 11, 12));
+
+    final guest = make(
+      billing: FakeBilling(countryCode: 'EG', clock: () => now),
+      reminder: TrialReminder(notifications, clock: () => now, prefs: prefs),
+    );
+    await guest.start();
+    await guest.setUser(null);
+    await pumpEventQueue();
+    expect(notifications.pending, DateTime(2026, 10, 11, 12), reason: 'the next launch, as a guest');
+  });
+
   // Buying lifetime cancels no subscription: the trial still turns into a
   // yearly payment, so its reminder stays (money.md §1.4).
   test('lifetime bought during the trial keeps the reminder', () async {
