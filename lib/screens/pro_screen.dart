@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -7,30 +8,53 @@ import '../config/app_info.dart';
 import '../config/legal_links.dart';
 import '../config/pricing.dart';
 import '../config/pro_features.dart';
+import '../models/exercise.dart' show Side;
+import '../models/exercise_tracking.dart';
+import '../models/set_entry.dart';
 import '../services/billing/billing.dart';
 import '../services/billing/billing_config.dart';
 import '../services/billing/entitlements.dart';
+import '../services/pr_service.dart';
+import '../services/stats/insights_plus.dart';
+import '../services/stats_service.dart';
 import '../services/upsell_policy.dart';
 import '../state/account_controller.dart';
+import '../state/history_store.dart';
+import '../state/library_store.dart';
 import '../state/pro_controller.dart';
+import '../state/routine_store.dart';
+import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../utils/units.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
+import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/legal_link.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/training_max_raise_sheet.dart' show usesTrainingMax;
 import 'free_promise_screen.dart';
 import '../l10n/l10n.dart';
 
-/// Pro: what it adds, what stays free, the plans with the store's own
-/// prices (the yearly plan's store trial when the store gives it), restore
-/// and manage.
+/// Pro: what it does for this lifter, what it adds, the plans with the
+/// store's own prices (the yearly plan's store trial when the store gives
+/// it), restore and manage.
 ///
-/// Honest by construction (roadmap §5): it lists the free line in full,
-/// marks features that haven't shipped, and shows prices only as the store
-/// gives them (offline: "connect to see prices", never a stale price).
+/// The owner (17 Oct): "the paywall should show real value and look nice".
+/// So it leads with Insights+ worked out on the lifter's own log (an
+/// example, marked as one, before there is a log), lists every Pro feature
+/// in one line each by what keeps lifters, and reaches the plans fast
+/// (Masareefy's paywall lessons). Yearly comes first, with its saving
+/// against 12 months of Monthly worked out from the two store prices.
+///
+/// Honest by construction (roadmap §5): only features that are built,
+/// prices only as the store gives them (offline: "connect to see prices",
+/// never a stale price), the billed price the biggest number, nothing made
+/// up from the log, no countdown (money.md §1.4). The free promise is a tap
+/// away, not repeated after the plans (Masareefy: the free-plan recap
+/// argued against buying right after the ask).
 ///
 /// Opened only by the user, through [ProGate.open] (which checks the place,
 /// [UpsellPolicy.mayOpenProScreen]): a Pro badge pushes it with
@@ -63,6 +87,19 @@ class ProScreen extends StatefulWidget {
 class _ProScreenState extends State<ProScreen> {
   ProPlan _selected = ProPlan.yearly;
   var _showPrepaid = false;
+
+  /// The plans' heading, for the hero's "See the plans".
+  final _plansKey = GlobalKey();
+
+  Future<void> _seePlans() async {
+    final target = _plansKey.currentContext;
+    if (target == null) return;
+    await Scrollable.ensureVisible(
+      target,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   @override
   void initState() {
@@ -180,6 +217,7 @@ class _ProScreenState extends State<ProScreen> {
     final pro = context.watch<ProController>();
     final feature = _featureArg(context);
     final source = pro.source;
+    final free = source == ProSource.none;
     return GlassScaffold(
       appBar: AppBar(title: Text(tr('Pro'))),
       body: ListView(
@@ -190,13 +228,9 @@ class _ProScreenState extends State<ProScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (source == ProSource.none) ...[
-                  const _Intro(),
-                  if (feature != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _FeatureHighlight(feature: feature),
-                  ],
-                ] else
+                if (free)
+                  _Hero(feature: feature, onSeePlans: pro.salesOpen ? _seePlans : null)
+                else
                   _StatusPanel(store: _store, onManage: _openManage),
                 if (pro.simulatesSales) ...[
                   const SizedBox(height: AppSpacing.md),
@@ -213,43 +247,39 @@ class _ProScreenState extends State<ProScreen> {
                     text: tr('This build can\'t sell Pro: it was built without {0}.', [pro.missingSetup.join(', ')]),
                   ),
                 ] else if (!pro.salesOpen) ...[
+                  // Plainly, before sales (audit D2): nothing is on sale, and
+                  // what is free until then.
                   const SizedBox(height: AppSpacing.md),
                   _Note(
-                    icon: Icons.construction_rounded,
-                    text:
-                        tr('Pro isn\'t on sale yet: its features are still being built. Until then, the Pro features below marked free for now are yours to use.'),
+                    icon: Icons.schedule_rounded,
+                    text: tr('Pro isn\'t on sale yet. Until it is, the Pro features under "Free for now" are yours to use.'),
                   ),
                 ],
+                // What Pro does with the lifter's own log, while it is theirs
+                // to buy (Insights+ shows only once Pro is on sale).
+                if (free && pro.salesOpen) ...[const SizedBox(height: AppSpacing.md), const _FromYourLog()],
                 SectionLabel(tr('What Pro adds')),
-                for (final f in ProFeature.values) ...[
-                  _FeatureRow(feature: f, highlighted: f == feature),
+                _Benefits(highlight: feature),
+                // Only while sales aren't open (audit D2): after that these are
+                // Pro like the rest.
+                if (!pro.salesOpen) ...[
+                  SectionLabel(tr(EarlyAccess.badge)),
+                  Text(tr(EarlyAccess.intro), style: context.secondaryText),
                   const SizedBox(height: AppSpacing.sm),
+                  for (final (what, detail) in EarlyAccess.areas) ...[
+                    _EarlyRow(what: what, detail: detail),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                 ],
-                SectionLabel(tr(EarlyAccess.badge)),
-                Text(tr(EarlyAccess.intro), style: context.secondaryText),
-                const SizedBox(height: AppSpacing.sm),
-                for (final (what, detail) in EarlyAccess.areas) ...[
-                  _EarlyRow(what: what, detail: detail),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-                Text(
-                  tr('Also in Pro: live sync between several phones and progress-photo backup, and later an AI coach with a monthly allowance (lifetime included).'),
-                  style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
-                ),
                 // Restore right under the plans; a lifetime owner has
                 // nothing to buy, and finds it at the end.
-                if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro), _restore(pro)],
-                SectionLabel(tr(FreePromise.headline)),
-                const FreePromisePanel(),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    onPressed: () => FreePromiseScreen.push(context),
-                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                    icon: const Icon(Icons.verified_user_outlined, size: 18),
-                    label: Text(tr('The free promise on its own page')),
-                  ),
-                ),
+                if (source != ProSource.lifetime) ...[
+                  KeyedSubtree(key: _plansKey, child: SectionLabel(tr('Plans'))),
+                  _plans(pro),
+                  _restore(pro),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                _Reassurance(store: _store, subscriptions: source != ProSource.lifetime),
                 if (source == ProSource.lifetime) ...[const SizedBox(height: AppSpacing.sm), _restore(pro)],
               ],
             ),
@@ -317,6 +347,8 @@ class _ProScreenState extends State<ProScreen> {
     final refused = error == BillingErrorCode.notAllowed ||
         (error == BillingErrorCode.productUnavailable && pro.errorPlan == selected?.plan);
     final hasSubscription = pro.hasPurchase && pro.source == ProSource.subscription;
+    final yearly = pro.offerFor(ProPlan.yearly), monthly = pro.offerFor(ProPlan.monthly);
+    final saving = yearly == null || monthly == null ? null : PlanOffer.yearlySaving(yearly: yearly, monthly: monthly);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -327,6 +359,8 @@ class _ProScreenState extends State<ProScreen> {
             offer: offer,
             selected: offer == selected,
             current: hasSubscription && pro.store?.plan == offer.plan,
+            saving: offer.plan == ProPlan.yearly ? saving : null,
+            allPrices: [for (final o in shown) o.priceString],
             onTap: pro.isBusy ? null : () => setState(() => _selected = offer.plan),
           ),
           if (offer.plan == ProPlan.yearly && prepaid != null && !_showPrepaid)
@@ -348,8 +382,12 @@ class _ProScreenState extends State<ProScreen> {
         ],
         if (selected != null) ...[
           const SizedBox(height: AppSpacing.sm),
+          // One button, its label the chosen plan's: the trial when the
+          // store gives it, otherwise on to the store's own sheet, which
+          // shows the price again before anything is charged.
           PrimaryButton(
-            label: _buyLabel(selected.plan),
+            label: _buyLabel(selected),
+            wrap: true,
             loading: pro.busy == ProTask.purchase,
             onPressed: pro.isBusy || !pro.salesOpen || refused ? null : () => _buy(selected!),
           ),
@@ -402,7 +440,8 @@ class _ProScreenState extends State<ProScreen> {
         ),
         if (error != null && pro.busy == null && !_plansShowError(pro))
           _ErrorText(_messageFor(error, testStore: pro.isTestStore)),
-        if (signedOut && pro.salesOpen && pro.source != ProSource.lifetime)
+        // Not to a lifter with Pro on this phone: nothing to get back.
+        if (signedOut && pro.salesOpen && pro.source == ProSource.none)
           Text(
             tr('Subscribed while signed in? Sign in to get Pro back.'),
             textAlign: TextAlign.center,
@@ -429,11 +468,11 @@ class _ProScreenState extends State<ProScreen> {
     );
   }
 
-  static String _buyLabel(ProPlan plan) => switch (plan) {
-    ProPlan.yearly => tr('Subscribe yearly'),
-    ProPlan.monthly => tr('Subscribe monthly'),
-    ProPlan.yearlyPrepaid => tr('Pay for 12 months'),
-    ProPlan.lifetime => tr('Buy lifetime'),
+  /// The main button: "Start 7-day free trial" when the store gives this
+  /// customer the chosen plan's trial, "Continue" otherwise (owner, 17 Oct).
+  static String _buyLabel(PlanOffer offer) => switch (offer.freeTrialDays) {
+    final days? => tr('Start {0}-day free trial', ['$days']),
+    null => tr('Continue'),
   };
 
   String _finePrint(PlanOffer offer) => switch (offer.plan) {
@@ -453,37 +492,472 @@ void _snack(ScaffoldMessengerState messenger, String message) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(message)));
 
-IconData _iconFor(ProFeature f) => switch (f) {
-  ProFeature.periodizedBlocks => Icons.view_week_rounded,
-  ProFeature.insightsPlus => Icons.insights_rounded,
-  ProFeature.gymProfiles => Icons.fitness_center_rounded,
-  ProFeature.themes => Icons.palette_outlined,
+IconData _iconFor(ProBenefit b) => switch (b) {
+  ProBenefit.programs => Icons.view_week_rounded,
+  ProBenefit.insights => Icons.insights_rounded,
+  ProBenefit.gyms => Icons.fitness_center_rounded,
+  ProBenefit.liveSync => Icons.devices_rounded,
+  ProBenefit.body => Icons.straighten_rounded,
+  ProBenefit.photoBackup => Icons.cloud_upload_outlined,
+  ProBenefit.looks => Icons.palette_outlined,
 };
 
-class _Intro extends StatelessWidget {
-  const _Intro();
+/// The top of the screen for a lifter without Pro: the plate, "aGAIN Pro"
+/// and what it is for; opened from a Pro badge, which feature that was
+/// (Masareefy's paywall lesson 2: the headline names the gate).
+class _Hero extends StatelessWidget {
+  const _Hero({this.feature, this.onSeePlans});
+  final ProFeature? feature;
+
+  /// Down to the plans, past what the lifter may already have read.
+  final VoidCallback? onSeePlans;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final f = feature;
+    return GlassPanel(
+      strong: true,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, AppSpacing.md),
+      child: Column(
+        children: [
+          const ExcludeSemantics(child: PlateGlyph(color: PlateColors.yellow, size: 56, icon: Icons.workspace_premium)),
+          const SizedBox(height: AppSpacing.md),
+          Semantics(
+            header: true,
+            child: Text(
+              tr('{0} Pro', [AppInfo.name]),
+              textAlign: TextAlign.center,
+              style: AppType.title(34, color: p.textPrimary),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (f == null)
+            Text(
+              tr('Programs that progress on their own, and charts that show what\'s working.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.textSecondary, fontSize: 16, height: 1.35),
+            )
+          else ...[
+            Text(
+              tr('{0} is part of Pro', [tr(f.title)]),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              tr(f.summary),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.textSecondary, height: 1.35),
+            ),
+            if (!f.isAvailable)
+              Text(
+                tr('It isn\'t in the app yet.'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.textSecondary, fontSize: 13),
+              ),
+          ],
+          if (onSeePlans != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            TextButton.icon(
+              onPressed: onSeePlans,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+              label: Text(tr('See the plans')),
+            ),
+          ] else
+            const SizedBox(height: AppSpacing.sm),
+        ],
+      ),
+    );
+  }
+}
+
+/// What Insights+ makes of a free lifter's most-logged lift: worked out by
+/// Insights+'s own code from their log, never made up (owner, 17 Oct: real
+/// numbers only). Null without a weight × reps lift done twice.
+class _LiftTrend {
+  const _LiftTrend({
+    required this.name,
+    required this.points,
+    required this.best,
+    this.plateau,
+    this.balance,
+    this.balanceName,
+  });
+
+  final String name;
+
+  /// RPE-adjusted estimated 1RMs (kg), oldest first, at least two: the
+  /// last 3 months', or all of them when the 3 months hold fewer than two.
+  final List<OneRepMaxPoint> points;
+
+  /// The best of all its workouts: the first to reach it, as Insights+'s
+  /// plateaus count a new best only once it beats the last.
+  final OneRepMaxPoint best;
+  final Plateau? plateau;
+
+  /// The one-side exercise trained most recently, when the lifter logs sides.
+  final SideBalance? balance;
+  final String? balanceName;
+
+  static _LiftTrend? of(HistoryStore history, LibraryStore library, DateTime now, {required int firstWeekday}) {
+    final workouts = <String, int>{};
+    final lastDone = <String, DateTime>{};
+    for (final s in history.sessions) {
+      if (s.isDeleted) continue;
+      final ids = {
+        for (final e in history.setsBySession[s.id] ?? const <SetEntry>[])
+          if (e.setType.countsForPr && e.actualWeight > 0 && e.actualReps > 0) e.exerciseId,
+      };
+      for (final id in ids) {
+        if (library.find(id)?.tracking != ExerciseTracking.weightReps) continue;
+        workouts[id] = (workouts[id] ?? 0) + 1;
+        final last = lastDone[id];
+        if (last == null || s.date.isAfter(last)) lastDone[id] = s.date;
+      }
+    }
+    if (workouts.isEmpty) return null;
+    // The most workouts; of two alike, the one done last.
+    final id = workouts.keys.reduce((a, b) {
+      final byCount = workouts[a]!.compareTo(workouts[b]!);
+      if (byCount != 0) return byCount > 0 ? a : b;
+      return lastDone[b]!.isAfter(lastDone[a]!) ? b : a;
+    });
+    final all = InsightsPlus.series(
+      exerciseId: id,
+      metric: InsightMetric.adjustedE1rm,
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
+    );
+    if (all.length < 2) return null;
+    final recent = [for (final p in all) if (ChartRange.threeMonths.includes(p.date, now)) p];
+    final best = all.reduce((a, b) => b.value > a.value + PrService.epsilonKg ? b : a);
+    final plateau = InsightsPlus.plateaus(sessions: history.sessions, setsBySession: history.setsBySession, now: now)
+        .where((p) => p.exerciseId == id)
+        .firstOrNull;
+    final balance = InsightsPlus.balance(
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
+      trackingOf: (e) => library.find(e)?.tracking ?? ExerciseTracking.weightReps,
+      firstWeekday: firstWeekday,
+    ).firstOrNull;
+    return _LiftTrend(
+      name: library.find(id)!.displayName,
+      points: recent.length >= 2 ? recent : all,
+      best: best,
+      plateau: plateau,
+      balance: balance,
+      balanceName: balance == null ? null : library.find(balance.exerciseId)?.displayName ?? tr('Exercise'),
+    );
+  }
+}
+
+/// Insights+ on the lifter's own log, or an example of it before there is
+/// one to work from.
+class _FromYourLog extends StatelessWidget {
+  const _FromYourLog();
+
+  @override
+  Widget build(BuildContext context) {
+    final history = context.watch<HistoryStore?>();
+    final library = context.watch<LibraryStore?>();
+    final weekStart = context.select<SettingsController?, int>((s) => s?.weekStart ?? DateTime.monday);
+    final trend = history == null || library == null
+        ? null
+        : _LiftTrend.of(history, library, clock.now(), firstWeekday: weekStart);
+    return trend == null ? const _ExampleTrend() : _YourTrend(trend: trend);
+  }
+}
+
+/// The small line over a card: what it is.
+class _Kicker extends StatelessWidget {
+  const _Kicker({required this.text, this.tag});
+  final String text;
+  final String? tag;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.insights_rounded, size: 18, color: p.accentLarge),
+            const SizedBox(width: AppSpacing.xs),
+            Flexible(
+              child: Text(text, style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+        if (tag != null) _Tag(tag!, filled: false),
+      ],
+    );
+  }
+}
+
+/// One of Insights+'s checks on the lifter's log: plateau, left and right,
+/// their program.
+class _Check extends StatelessWidget {
+  const _Check({required this.icon, required this.color, required this.title, required this.body});
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: MergeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                  Text(body, style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _YourTrend extends StatelessWidget {
+  const _YourTrend({required this.trend});
+  final _LiftTrend trend;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final unit = context.select<SettingsController?, WeightUnit>((s) => s?.unit ?? WeightUnit.kg);
+    final t = trend;
+    final first = t.points.first, last = t.points.last;
+    final delta = last.value - first.value;
+    final day = DateFormat.MMMd();
+    final since = day.format(first.date);
+    final sign = delta > 0 ? '+' : '−';
+    final change = delta.abs() <= PrService.epsilonKg
+        ? tr('Level since {0}', [since])
+        : tr('{0} since {1}', [ltrIsolate('$sign${unit.format(delta.abs())}'), since]);
+    final now = clock.now();
+    final plateau = t.plateau;
+    final balance = t.balance;
+    // The running program that has training maxes: Pro's raise is for it
+    // (Routines offers it there once Pro is on sale).
+    final routines = context.watch<RoutineStore?>();
+    final program = routines?.activeProgram;
+    final raises = program != null && usesTrainingMax(context, program);
+    String side(double v) => balance!.metric.format(v, unit);
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Kicker(text: tr('Insights+ on your log')),
+          const SizedBox(height: AppSpacing.sm),
+          Text(t.name, style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700)),
+          const SizedBox(height: AppSpacing.xs),
+          MergeSemantics(
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                // Under the plans' prices: the billed price is the biggest
+                // number on the screen (Masareefy row 2).
+                Text(unit.format(last.value), style: AppType.numeral(22, color: p.textPrimary)),
+                Text(tr('Est. 1RM, RPE-adjusted'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            change,
+            style: TextStyle(
+              color: delta > PrService.epsilonKg ? p.successText : p.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          // From its first point to today, by date, oldest at the start.
+          SparkLine(
+            values: [for (final x in t.points) unit.fromKg(x.value)],
+            positions: chartPositions([for (final x in t.points) x.date], now: now),
+            height: 104,
+            semanticLabel: tr('{0}, estimated 1RM: {1} on {2}, {3} on {4}',
+                [t.name, unit.format(first.value), since, unit.format(last.value), day.format(last.date)]),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          ExcludeSemantics(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(since, style: Theme.of(context).textTheme.bodySmall),
+                Text(day.format(now), style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          _Check(
+            icon: plateau != null ? Icons.trending_flat_rounded : Icons.trending_up_rounded,
+            color: plateau != null ? p.warningText : p.successText,
+            title: tr('Plateau check'),
+            body: plateau != null
+                ? tr('No new best in {0}, over {1}. Best: {2} est. 1RM on {3}.', [
+                    plural(plateau.weeks, 'week'),
+                    plural(plateau.workoutsSince, 'workout'),
+                    unit.format(plateau.best),
+                    day.format(plateau.bestOn),
+                  ])
+                : tr('Not stalled: your best, {0}, was on {1}.', [unit.format(t.best.value), day.format(t.best.date)]),
+          ),
+          if (balance != null)
+            _Check(
+              icon: Icons.balance_rounded,
+              color: p.accentLarge,
+              title: tr('Left and right: {0}', [t.balanceName!]),
+              body: switch (balance.latest.weaker) {
+                Side.left => tr('Your left side is {0} behind: {1} against {2}.',
+                    ['${(balance.latest.gap * 100).round()}%', side(balance.latest.left), side(balance.latest.right)]),
+                Side.right => tr('Your right side is {0} behind: {1} against {2}.',
+                    ['${(balance.latest.gap * 100).round()}%', side(balance.latest.right), side(balance.latest.left)]),
+                null => tr('Even: left {0}, right {1}.', [side(balance.latest.left), side(balance.latest.right)]),
+              },
+            ),
+          if (raises)
+            _Check(
+              icon: Icons.view_week_rounded,
+              color: p.accentLarge,
+              title: tr(program.name),
+              body: tr('After each cycle, Pro works out its new training maxes from your + sets.'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Before there is a log to work from: what the card shows, marked as an
+/// example, with no numbers on it.
+class _ExampleTrend extends StatelessWidget {
+  const _ExampleTrend();
+
+  /// The shape of a lift climbing, levelling off and climbing again.
+  static const _shape = [100.0, 101.5, 101.0, 103.5, 105.0, 104.5, 105.0, 107.5, 109.0, 108.5, 111.0, 112.5];
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return GlassPanel(
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PlateGlyph(color: PlateColors.yellow, size: 52, icon: Icons.workspace_premium),
-          const SizedBox(width: AppSpacing.lg),
+          _Kicker(text: tr('Insights+'), tag: tr('Example')),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            tr('Your most-trained lift, worked out for you'),
+            style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SparkLine(
+            values: _shape,
+            height: 96,
+            semanticLabel: tr('An example chart of an estimated 1RM going up over three months'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            tr('Log a lift in two workouts and this is yours: its RPE-adjusted estimated 1RM over time, and a heads-up when it stalls.'),
+            style: TextStyle(color: p.textSecondary, height: 1.35),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Every Pro feature, one line each with its icon ([ProBenefit]); the one a
+/// Pro badge opened the screen on with its points.
+class _Benefits extends StatelessWidget {
+  const _Benefits({this.highlight});
+  final ProFeature? highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, b) in ProBenefit.values.indexed) ...[
+            if (i > 0) Divider(height: 1, color: p.glassBorder),
+            _BenefitRow(benefit: b, open: b.feature != null && b.feature == highlight),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BenefitRow extends StatelessWidget {
+  const _BenefitRow({required this.benefit, required this.open});
+  final ProBenefit benefit;
+
+  /// Opened from this feature's Pro badge: its points under it.
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final feature = benefit.feature;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(color: p.accentLarge.withValues(alpha: 0.16), shape: BoxShape.circle),
+            child: SizedBox.square(dimension: 36, child: Icon(_iconFor(benefit), size: 20, color: p.accentLarge)),
+          ),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tr('Optional extras'),
-                  style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
+                MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(tr(benefit.title), style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                          if (feature != null && !feature.isAvailable)
+                            Text(tr('Coming soon'), style: TextStyle(color: p.textSecondary, fontSize: 12)),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(tr(benefit.detail), style: TextStyle(color: p.textSecondary, fontSize: 13.5, height: 1.3)),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  tr('Everything in the free promise stays free. Pro adds depth for lifters who want it, and pays for the app. No ads, ever.'),
-                  style: TextStyle(color: p.textSecondary, height: 1.35),
-                ),
+                if (open && feature != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  for (final point in feature.points) ProPoint(tr(point)),
+                ],
               ],
             ),
           ),
@@ -493,31 +967,45 @@ class _Intro extends StatelessWidget {
   }
 }
 
-class _FeatureHighlight extends StatelessWidget {
-  const _FeatureHighlight({required this.feature});
-  final ProFeature feature;
+/// Under the plans, in two lines: how to cancel, and that nothing is ever
+/// locked; then the free promise, a tap away.
+class _Reassurance extends StatelessWidget {
+  const _Reassurance({required this.store, required this.subscriptions});
+  final String store;
+
+  /// Whether to say how a subscription is cancelled (not to a lifetime owner).
+  final bool subscriptions;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return GlassPanel(
-      strong: true,
-      child: Column(
+    Widget line(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            tr('{0} is part of Pro', [tr(feature.title)]),
-            style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(tr(feature.summary), style: TextStyle(color: p.textSecondary, height: 1.35)),
-          const SizedBox(height: AppSpacing.md),
-          for (final point in feature.points) ProPoint(tr(point)),
-          if (!feature.isAvailable)
-            Text(
-              tr('It isn\'t in the app yet.'),
-              style: TextStyle(color: p.textSecondary, fontSize: 13),
+          Icon(icon, size: 18, color: p.success),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(text, style: TextStyle(color: p.textSecondary, fontSize: 13.5, height: 1.35))),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: AppSpacing.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (subscriptions) line(Icons.event_available_rounded, tr('Cancel a subscription anytime in {0}.', [store])),
+          line(Icons.lock_open_rounded, tr(FreePromise.whenProEnds)),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => FreePromiseScreen.push(context),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              icon: const Icon(Icons.verified_user_outlined, size: 18),
+              label: Text(tr('What stays free, for good')),
             ),
+          ),
         ],
       ),
     );
@@ -653,44 +1141,33 @@ class _Note extends StatelessWidget {
   }
 }
 
-class _FeatureRow extends StatelessWidget {
-  const _FeatureRow({required this.feature, required this.highlighted});
-  final ProFeature feature;
-  final bool highlighted;
+/// A short label on a plan or a card: filled with the 15 kg plate's yellow
+/// (dark text, about 8:1, as the PRO badge), or outlined in the accent's
+/// text shade.
+class _Tag extends StatelessWidget {
+  const _Tag(this.text, {required this.filled});
+  final String text;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return GlassPanel(
-      strong: highlighted,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(_iconFor(feature), color: p.accent),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      tr(feature.title),
-                      style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
-                    ),
-                    if (!feature.isAvailable)
-                      Text(tr('Coming soon'), style: TextStyle(color: p.textSecondary, fontSize: 12)),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(tr(feature.summary), style: TextStyle(color: p.textSecondary, height: 1.3)),
-              ],
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: filled ? PlateColors.yellow : null,
+        border: filled ? null : Border.all(color: p.accentText),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: filled ? PlateColors.rubber : p.accentText,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
           ),
-        ],
+        ),
       ),
     );
   }
@@ -702,6 +1179,8 @@ class _PlanCard extends StatelessWidget {
     required this.selected,
     required this.current,
     required this.onTap,
+    required this.allPrices,
+    this.saving,
   });
 
   final PlanOffer offer;
@@ -709,20 +1188,29 @@ class _PlanCard extends StatelessWidget {
   final bool current;
   final VoidCallback? onTap;
 
+  /// Yearly's saving against 12 × Monthly, in whole percent
+  /// ([PlanOffer.yearlySaving]).
+  final int? saving;
+
+  /// Every plan's price on screen: the cards lay their prices out alike.
+  final List<String> allPrices;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     // A store trial says what it costs after it (guideline 3.1.2, Play's
     // free-trial rules): the price the card shows, from its first charge.
     final trial = offer.freeTrialDays;
+    // The founders window's real end date (decisions.md); no countdown.
+    // Also in a build that sells before the window's first day: it sells
+    // at the founders price, and the buyer is a Founder.
+    final founders = offer.plan == ProPlan.lifetime && Founders.foundersPriceAt(context.read<ProController>().now);
     final (String name, String per, String detail) = switch (offer.plan) {
       ProPlan.yearly => (
         tr('Yearly'),
         tr('/ year'),
         trial != null
             ? tr('{0} days free, then {1} a year. Cancel anytime.', ['$trial', offer.priceString])
-            : offer.pricePerMonthString != null
-            ? tr('About {0} a month. Renews every year.', [offer.pricePerMonthString])
             : tr('Renews every year. Cancel anytime.'),
       ),
       ProPlan.monthly => (
@@ -736,89 +1224,107 @@ class _PlanCard extends StatelessWidget {
       ProPlan.lifetime => (
         tr('Lifetime'),
         tr('once'),
-        // The founders window's real end date (decisions.md); no countdown.
-        // Also in a build that sells before the window's first day: it sells
-        // at the founders price, and the buyer is a Founder.
-        Founders.foundersPriceAt(context.read<ProController>().now)
+        founders
             ? tr('Founders price until {0}. Pay once, Pro for good.', [DateFormat.yMMMd().format(Founders.endsAt!.subtract(const Duration(days: 1)))])
             : tr('Pay once. Pro for good, honoured forever.'),
       ),
     };
+    // The yearly plan's per-month equivalent, smaller and under it: the
+    // billed price stays the biggest number (Masareefy row 2: Apple
+    // rejected a card whose per-month figure was).
+    final perMonth = offer.plan == ProPlan.yearly ? offer.pricePerMonthString : null;
     // Exactly what the store says.
-    final price = Text(
-      offer.priceString,
-      style: TextStyle(
-        color: p.textPrimary,
-        fontWeight: FontWeight.w700,
-        fontSize: 16,
-      ),
-    );
+    final priceStyle = AppType.numeral(26, color: p.textPrimary);
+    final price = Text(offer.priceString, style: priceStyle);
     final period = per.isEmpty ? null : Text(per, style: TextStyle(color: p.textSecondary, fontSize: 12));
-    // Above 130% text the price goes under the name: beside it, a long store
-    // price ("EGP 2,999.99" is about 190 dp at 200%) left the name a sliver,
-    // broken mid-word.
-    final large = isLargeText(context);
-    return Semantics(
-      inMutuallyExclusiveGroup: true,
-      selected: selected,
-      button: true,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
-        child: GlassPanel(
-          strong: selected,
-          // The selection edge: the yellow is 1.6:1 on chalk.
-          borderColor: selected ? p.selectionEdge : null,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
-          onTap: onTap,
-          child: Row(
-            crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-            children: [
-              Icon(
-                selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                color: selected ? p.selectionEdge : p.textSecondary,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          name,
-                          style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
-                        ),
-                        if (current)
-                          Text(tr('Your plan'), style: TextStyle(color: p.accentText, fontSize: 12)),
-                      ],
-                    ),
-                    if (large) ...[
-                      const SizedBox(height: 2),
+    return LayoutBuilder(builder: (context, constraints) {
+      // The prices go under the names above 130% text, or when one of them
+      // would take over a third of its card: beside it, a long store price
+      // ("EGP 2,999.99" is about 190 dp at 200%) left the name a sliver,
+      // broken mid-word. All the cards alike, so the prices line up.
+      double width(String text) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: priceStyle),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final w = painter.width;
+        painter.dispose();
+        return w;
+      }
+
+      final large = isLargeText(context) || allPrices.any((t) => width(t) > constraints.maxWidth / 3);
+      return Semantics(
+        inMutuallyExclusiveGroup: true,
+        selected: selected,
+        button: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: GlassPanel(
+            strong: selected,
+            // The selection edge: the yellow is 1.6:1 on chalk.
+            borderColor: selected ? p.selectionEdge : null,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+            onTap: onTap,
+            child: Row(
+              crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+              children: [
+                Icon(
+                  selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                  color: selected ? p.selectionEdge : p.textSecondary,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Wrap(
-                        spacing: AppSpacing.xs,
-                        crossAxisAlignment: WrapCrossAlignment.end,
-                        children: [price, ?period],
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            name,
+                            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
+                          ),
+                          if (saving != null) _Tag(tr('Save {0}%', ['$saving']), filled: true),
+                          if (founders) _Tag(tr('Founders'), filled: false),
+                          if (current)
+                            Text(tr('Your plan'), style: TextStyle(color: p.accentText, fontSize: 12)),
+                        ],
                       ),
+                      if (large) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          children: [price, ?period],
+                        ),
+                      ],
+                      const SizedBox(height: 2),
+                      Text(detail, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                      if (perMonth != null)
+                        Text(
+                          tr('About {0} a month', [perMonth]),
+                          style: TextStyle(color: p.textSecondary, fontSize: 13),
+                        ),
                     ],
-                    const SizedBox(height: 2),
-                    Text(detail, style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                  ],
+                  ),
                 ),
-              ),
-              if (!large) ...[
-                const SizedBox(width: AppSpacing.sm),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [price, ?period],
-                ),
+                if (!large) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [price, ?period],
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
 

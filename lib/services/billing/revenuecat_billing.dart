@@ -272,6 +272,8 @@ class RevenueCatBilling implements Billing {
         ? null
         : p.storeProduct.pricePerMonthString,
     freeTrialDays: plan.renews ? trialDays(p.storeProduct, appStoreTrial: appStoreTrial) : null,
+    price: p.storeProduct.price,
+    currencyCode: p.storeProduct.currencyCode,
   );
 
   /// The free days before the first charge, or null. Play lists only the

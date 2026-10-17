@@ -16,6 +16,7 @@ class PrimaryButton extends StatelessWidget {
     this.loading = false,
     this.expand = true,
     this.height = 54,
+    this.wrap = false,
   });
 
   final String label;
@@ -24,6 +25,10 @@ class PrimaryButton extends StatelessWidget {
   final bool loading;
   final bool expand;
   final double height;
+
+  /// A long label goes onto a second line at large text, the button growing
+  /// with it ([height] its least), instead of being cut off.
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -35,13 +40,16 @@ class PrimaryButton extends StatelessWidget {
       // enabled colours (below) instead of the theme's disabled ones.
       opacity: enabled ? 1 : 0.5,
       child: SizedBox(
-        height: height,
+        height: wrap ? null : height,
         width: expand ? double.infinity : null,
         child: ElevatedButton(
           onPressed: enabled ? onPressed : null,
           style: ElevatedButton.styleFrom(
             disabledBackgroundColor: p.primary,
             disabledForegroundColor: p.onPrimary,
+            // Wrapping, [height] is its least and a second line adds to it.
+            minimumSize: wrap ? Size(64, height) : null,
+            padding: wrap ? const EdgeInsets.symmetric(horizontal: 20, vertical: 8) : null,
           ),
           child: Row(
             mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -59,7 +67,11 @@ class PrimaryButton extends StatelessWidget {
                   Icon(icon),
                   const SizedBox(width: 8),
                 ],
-                Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+                Flexible(
+                  child: wrap
+                      ? Text(label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis)
+                      : Text(label, overflow: TextOverflow.ellipsis),
+                ),
               ],
             ],
           ),

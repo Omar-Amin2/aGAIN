@@ -70,6 +70,8 @@ class PlanOffer {
     required this.priceString,
     this.pricePerMonthString,
     this.freeTrialDays,
+    this.price,
+    this.currencyCode,
   });
 
   /// The store package id (RevenueCat package identifier).
@@ -89,6 +91,24 @@ class PlanOffer {
   /// the screen promises a trial only when the store will honour it.
   final int? freeTrialDays;
 
+  /// [priceString] as a number in [currencyCode] (the store's), for the
+  /// yearly plan's saving ([yearlySaving]); never shown as a price itself.
+  final double? price;
+  final String? currencyCode;
+
+  /// The whole percent [yearly] saves against 12 × [monthly], from the two
+  /// store prices on screen (Masareefy's paywall lesson 5: worked out, never
+  /// stored), rounded down so it never says more than it is. Null when
+  /// either price is missing, they are in different currencies, or it
+  /// saves under 1%.
+  static int? yearlySaving({required PlanOffer yearly, required PlanOffer monthly}) {
+    final y = yearly.price, m = monthly.price;
+    if (y == null || m == null || y <= 0 || m <= 0) return null;
+    if (yearly.currencyCode == null || yearly.currencyCode != monthly.currencyCode) return null;
+    final percent = ((1 - y / (12 * m)) * 100 + 1e-9).floor();
+    return percent >= 1 ? percent : null;
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PlanOffer &&
@@ -96,10 +116,13 @@ class PlanOffer {
       other.plan == plan &&
       other.priceString == priceString &&
       other.pricePerMonthString == pricePerMonthString &&
-      other.freeTrialDays == freeTrialDays;
+      other.freeTrialDays == freeTrialDays &&
+      other.price == price &&
+      other.currencyCode == currencyCode;
 
   @override
-  int get hashCode => Object.hash(id, plan, priceString, pricePerMonthString, freeTrialDays);
+  int get hashCode =>
+      Object.hash(id, plan, priceString, pricePerMonthString, freeTrialDays, price, currencyCode);
 
   @override
   String toString() => 'PlanOffer($id, ${plan.name}, $priceString)';

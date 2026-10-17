@@ -3,9 +3,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/intl.dart';
 import 'package:workout_tracker/config/legal_links.dart';
 import 'package:workout_tracker/config/pricing.dart';
 import 'package:workout_tracker/config/pro_features.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/free_promise_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/services/billing/billing.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
@@ -22,15 +27,13 @@ import 'package:workout_tracker/widgets/glass.dart';
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
+import '../support/harness.dart';
 
 /// A store whose price strings differ from our list prices, to prove the
 /// screen shows the store's own strings.
 class _Store extends FakeBilling {
   _Store({super.clock, this.real = false, super.purchasesEnabled}) : super(countryCode: 'EG');
   final bool real;
-
-  /// The store's free trial on the yearly plan for this customer.
-  int? yearlyTrialDays;
 
   @override
   bool get isTestStore => !real;
@@ -45,10 +48,14 @@ class _Store extends FakeBilling {
         priceString: 'E£299.99',
         pricePerMonthString: 'E£25.00',
         freeTrialDays: yearlyTrialDays,
+        price: 299.99,
+        currencyCode: 'EGP',
       ),
-      const PlanOffer(id: r'$rc_monthly', plan: ProPlan.monthly, priceString: 'E£39.99'),
-      const PlanOffer(id: r'$rc_lifetime', plan: ProPlan.lifetime, priceString: 'E£2,999.99'),
-      const PlanOffer(id: 'yearly_prepaid', plan: ProPlan.yearlyPrepaid, priceString: 'E£299.99'),
+      const PlanOffer(id: r'$rc_monthly', plan: ProPlan.monthly, priceString: 'E£39.99', price: 39.99, currencyCode: 'EGP'),
+      const PlanOffer(
+          id: r'$rc_lifetime', plan: ProPlan.lifetime, priceString: 'E£2,999.99', price: 2999.99, currencyCode: 'EGP'),
+      const PlanOffer(
+          id: 'yearly_prepaid', plan: ProPlan.yearlyPrepaid, priceString: 'E£299.99', price: 299.99, currencyCode: 'EGP'),
     ];
   }
 }
@@ -160,28 +167,77 @@ void main() {
     expect(find.text('E£299.99'), findsOneWidget);
   });
 
-  testWidgets('lists the free promise in full', (tester) async {
+  // Masareefy: the free-plan recap after the plans argued against buying
+  // right after the ask. Under them, two lines and the promise a tap away.
+  testWidgets('under the plans: how to cancel, that nothing is locked, and the free promise a tap away',
+      (tester) async {
     await open(tester);
-    expect(find.text(FreePromise.headline), findsOneWidget);
+    expect(find.text(FreePromise.headline, skipOffstage: false), findsNothing);
+    final cancel = find.text('Cancel a subscription anytime in Google Play.');
+    await tester.ensureVisible(cancel);
+    await tester.pumpAndSettle();
+    expect(cancel, findsOneWidget);
+    expect(find.text(FreePromise.whenProEnds), findsOneWidget);
+    expect(FreePromise.pledges, contains(FreePromise.whenProEnds));
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    expect(top(cancel), greaterThan(top(find.text('Restore purchases'))));
+    await tapVisible(tester, find.text('What stays free, for good'));
+    expect(find.byType(FreePromiseScreen), findsOneWidget);
     for (final (area, _) in FreePromise.areas) {
-      expect(find.textContaining('$area. ', findRichText: true), findsOneWidget, reason: area);
-    }
-    for (final pledge in FreePromise.pledges) {
-      expect(find.text(pledge), findsOneWidget);
+      expect(find.textContaining('$area. ', findRichText: true, skipOffstage: false), findsOneWidget, reason: area);
     }
   });
 
-  testWidgets('lists the Pro features that are free for now (owner, 12 Oct)', (tester) async {
-    await open(tester);
+  // Audit D2: "Free for now" only while Pro isn't on sale, which is said
+  // plainly; once it is, those features are Pro like the rest.
+  testWidgets('before sales: "Pro isn\'t on sale yet" and what is free for now', (tester) async {
+    store = _Store(clock: () => now, real: true);
+    await open(tester, featuresReady: false);
+    expect(find.textContaining("Pro isn't on sale yet."), findsOneWidget);
     await tester.scrollUntilVisible(find.text(EarlyAccess.intro), 200, scrollable: find.byType(Scrollable).first);
     for (final (what, detail) in EarlyAccess.areas) {
       expect(find.textContaining('$what. $detail', findRichText: true), findsOneWidget, reason: what);
     }
+    expect(find.text('Insights+ on your log', skipOffstage: false), findsNothing);
+    expect(find.text('See the plans'), findsNothing, reason: 'nothing to buy');
   });
 
-  testWidgets('a Pro badge opens it on its feature; every feature is built (13 Oct)', (tester) async {
+  testWidgets('on sale: no "Free for now", no "isn\'t on sale"', (tester) async {
+    await open(tester);
+    expect(find.text(EarlyAccess.badge, skipOffstage: false), findsNothing);
+    expect(find.text(EarlyAccess.intro, skipOffstage: false), findsNothing);
+    expect(find.textContaining("isn't on sale", skipOffstage: false), findsNothing);
+  });
+
+  // Audit D3 and the owner (17 Oct): every Pro feature that is built has
+  // its line, and nothing that isn't.
+  testWidgets('every built Pro feature in one line, by what keeps lifters; no app icons, no AI coach', (tester) async {
+    await open(tester);
+    final tops = <double>[];
+    final list = find.ancestor(of: find.text(ProBenefit.programs.title), matching: find.byType(GlassPanel)).first;
+    for (final b in ProBenefit.values) {
+      final title = find.descendant(of: list, matching: find.text(b.title, skipOffstage: false));
+      expect(title, findsOneWidget, reason: b.name);
+      expect(find.text(b.detail, skipOffstage: false), findsOneWidget, reason: b.name);
+      tops.add(tester.getTopLeft(title).dy);
+    }
+    expect(tops, orderedEquals([...tops]..sort()), reason: 'in ProBenefit order');
+    expect(ProBenefit.values.first, ProBenefit.programs);
+    for (final f in ProFeature.values) {
+      expect(ProBenefit.values.where((b) => b.feature == f), hasLength(1), reason: f.name);
+    }
+    for (final gone in ['icon', 'AI coach', 'Also in Pro', 'later']) {
+      expect(find.textContaining(gone, skipOffstage: false), findsNothing, reason: gone);
+    }
+  });
+
+  testWidgets('a Pro badge opens it on its feature, with its points; every feature is built (13 Oct)', (tester) async {
     await open(tester, feature: ProFeature.periodizedBlocks);
     expect(find.text('Periodized blocks is part of Pro'), findsOneWidget);
+    for (final point in ProFeature.periodizedBlocks.points) {
+      expect(find.text(point, skipOffstage: false), findsOneWidget, reason: point);
+    }
+    expect(find.text(ProFeature.insightsPlus.points.first, skipOffstage: false), findsNothing);
     expect(find.text("It isn't in the app yet."), findsNothing);
     expect(find.text('Coming soon', skipOffstage: false), findsNothing);
     expect(ProFeature.shipped, ProFeature.values.toSet());
@@ -190,7 +246,8 @@ void main() {
   testWidgets('buying lifetime ends on "Pro for life"', (tester) async {
     await open(tester);
     await tapVisible(tester, find.text('Lifetime'));
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Buy lifetime'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
+    expect(store.purchases, [ProPlan.lifetime]);
     expect(find.text('Welcome to Pro. Thank you!'), findsOneWidget);
     await tester.drag(find.byType(ListView), const Offset(0, 3000));
     await tester.pumpAndSettle();
@@ -203,13 +260,14 @@ void main() {
     expect(find.text('12 months, paid once'), findsNothing);
     await tapVisible(tester, find.text('Prefer to pay once with no auto-renew?'));
     expect(find.text('12 months, paid once'), findsOneWidget);
-    expect(find.widgetWithText(PrimaryButton, 'Pay for 12 months'), findsOneWidget);
     expect(find.textContaining('It never renews by itself'), findsOneWidget);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
+    expect(store.purchases, [ProPlan.yearlyPrepaid]);
   });
 
   testWidgets('a subscriber can manage and is told when it renews', (tester) async {
     await open(tester);
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     await tester.drag(find.byType(ListView), const Offset(0, 3000));
     await tester.pumpAndSettle();
     expect(find.text('Pro, yearly'), findsOneWidget);
@@ -222,11 +280,11 @@ void main() {
 
   testWidgets('lifetime over a subscription asks the user to cancel it', (tester) async {
     await open(tester);
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     await tester.drag(find.byType(ListView), const Offset(0, 3000));
     await tester.pumpAndSettle();
     await tapVisible(tester, find.text('Lifetime'));
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Buy lifetime'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     expect(find.text('Cancel your subscription'), findsOneWidget);
     await tester.tap(find.text('Manage subscription').last);
     await tester.pumpAndSettle();
@@ -243,8 +301,8 @@ void main() {
     await open(tester);
     double top(Finder f) => tester.getTopLeft(f).dy;
     final restore = top(find.text('Restore purchases'));
-    expect(restore, greaterThan(top(find.widgetWithText(PrimaryButton, 'Subscribe yearly'))));
-    expect(restore, lessThan(top(find.text(FreePromise.headline))));
+    expect(restore, greaterThan(top(find.widgetWithText(PrimaryButton, 'Continue'))));
+    expect(restore, lessThan(top(find.text('What stays free, for good'))));
   });
 
   // App Store guideline 3.1.2 and Play's subscriptions policy: each plan's
@@ -279,7 +337,78 @@ void main() {
     final largest = sizes.entries.reduce((a, b) => a.value >= b.value ? a : b);
     expect(largest.key, 'E£299.99');
     expect(sizes.values.where((v) => v >= largest.value), hasLength(1), reason: 'nothing else as large: $sizes');
-    expect(sizes.keys, contains(startsWith('About E£25.00')));
+    expect(sizes.keys, contains('About E£25.00 a month'));
+    expect(sizes.keys, contains('Save 37%'));
+  });
+
+  // The owner (17 Oct): Yearly first and highlighted, its real saving
+  // against 12 × Monthly from the store's prices (299.99 against 479.88).
+  testWidgets('Yearly first and chosen, with its saving worked out from the store prices', (tester) async {
+    await open(tester);
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    expect(top(find.text('Yearly')), lessThan(top(find.text('Monthly'))));
+    expect(top(find.text('Monthly')), lessThan(top(find.text('Lifetime'))));
+    final yearly = find.ancestor(of: find.text('Yearly'), matching: find.byType(GlassPanel)).first;
+    expect(tester.widget<GlassPanel>(yearly).strong, isTrue, reason: 'chosen to start with');
+    expect(find.descendant(of: yearly, matching: find.text('Save 37%')), findsOneWidget);
+    expect(find.text('Save 37%'), findsOneWidget, reason: 'on Yearly only');
+  });
+
+  test('the yearly saving: rounded down, only in one currency, never for nothing', () {
+    PlanOffer offer(ProPlan plan, double? price, String currency) =>
+        PlanOffer(id: plan.name, plan: plan, priceString: '$price', price: price, currencyCode: currency);
+    int? saving(double? y, double? m, {String mc = 'USD'}) =>
+        PlanOffer.yearlySaving(yearly: offer(ProPlan.yearly, y, 'USD'), monthly: offer(ProPlan.monthly, m, mc));
+    expect(saving(19.99, 2.99), 44, reason: '1 - 19.99 / 35.88 = 44.3%');
+    expect(saving(299.99, 39.99), 37);
+    expect(saving(5.99, 0.79), 36);
+    expect(saving(36, 3), isNull, reason: 'saves nothing');
+    expect(saving(40, 3), isNull, reason: 'costs more');
+    expect(saving(19.99, 2.99, mc: 'EUR'), isNull);
+    expect(saving(null, 2.99), isNull);
+    expect(saving(19.99, 0), isNull);
+  });
+
+  // Masareefy row 2, screen-wide: no number on the screen (the lifter's own
+  // included) is bigger than the billed prices.
+  testWidgets('the billed price is the biggest number on the screen', (tester) async {
+    await open(tester);
+    final price = (tester.renderObject(find.text('E£299.99')) as RenderParagraph).text.style!.fontSize!;
+    for (final e in find.byType(RichText, skipOffstage: false).evaluate()) {
+      final p = e.renderObject! as RenderParagraph;
+      final text = p.text.toPlainText();
+      if (!RegExp(r'\d').hasMatch(text)) continue;
+      var biggest = p.text.style?.fontSize ?? 14;
+      p.text.visitChildren((span) {
+        final s = span.style?.fontSize;
+        if (s != null && s > biggest) biggest = s;
+        return true;
+      });
+      expect(biggest, lessThanOrEqualTo(price), reason: text);
+    }
+  });
+
+  // The owner (17 Oct): one main button, its label the chosen plan's.
+  testWidgets('one main button: "Start 7-day free trial" with the trial, "Continue" otherwise', (tester) async {
+    store.yearlyTrialDays = 7;
+    await open(tester);
+    expect(find.byType(PrimaryButton), findsOneWidget);
+    expect(find.widgetWithText(PrimaryButton, 'Start 7-day free trial'), findsOneWidget);
+    for (final plan in ['Monthly', 'Lifetime']) {
+      await tapVisible(tester, find.text(plan));
+      expect(find.widgetWithText(PrimaryButton, 'Continue'), findsOneWidget, reason: plan);
+      expect(find.text('Start 7-day free trial'), findsNothing, reason: plan);
+    }
+    await tapVisible(tester, find.text('Yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Start 7-day free trial'));
+    expect(store.purchases, [ProPlan.yearly]);
+  });
+
+  testWidgets('"See the plans" goes down to them', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('See the plans'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Plans')).dy, lessThan(200));
   });
 
   // Masareefy lesson 11: after the store refuses, the button stays off with
@@ -287,21 +416,21 @@ void main() {
   testWidgets('an account that may not buy: the button stays off, with the reason', (tester) async {
     await open(tester);
     store.nextFailure = const BillingFailure(BillingErrorCode.notAllowed);
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     expect(find.text("This Google account can't make purchases."), findsOneWidget);
-    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Continue')).onPressed, isNull);
     await tapVisible(tester, find.text('Monthly'));
-    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe monthly')).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Continue')).onPressed, isNull);
   });
 
   testWidgets('a plan not for sale: off for that plan only, said under it only', (tester) async {
     await open(tester);
     store.nextFailure = const BillingFailure(BillingErrorCode.productUnavailable);
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     expect(find.text("This plan isn't available right now."), findsOneWidget);
-    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Continue')).onPressed, isNull);
     await tapVisible(tester, find.text('Monthly'));
-    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe monthly')).onPressed, isNotNull);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Continue')).onPressed, isNotNull);
     expect(find.text("This plan isn't available right now."), findsNothing);
   });
 
@@ -311,13 +440,14 @@ void main() {
     store.yearlyTrialDays = 7;
     await open(tester);
     expect(find.text('7 days free, then E£299.99 a year. Cancel anytime.'), findsOneWidget);
-    expect(find.textContaining('About E£25.00 a month'), findsNothing);
+    expect(find.text('About E£25.00 a month'), findsOneWidget, reason: 'under it, smaller');
     expect(
       find.text('The first 7 days are free: cancel in Google Play at least a day before they end and you pay '
           'nothing. After that it renews automatically until you cancel.'),
       findsOneWidget,
     );
     expect(find.text('Renews every month. Cancel anytime.'), findsOneWidget, reason: 'no trial on Monthly');
+    expect(find.widgetWithText(PrimaryButton, 'Start 7-day free trial'), findsOneWidget);
     await tapVisible(tester, find.text('Monthly'));
     expect(find.textContaining('It renews automatically until you cancel, and you can cancel anytime'), findsOneWidget);
   });
@@ -386,7 +516,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(pro.isPro, isFalse);
     expect(find.textContaining('Payment problem'), findsNothing);
-    expect(find.text('Optional extras'), findsOneWidget, reason: 'free again, as after an expiry');
+    expect(find.text('aGAIN Pro'), findsOneWidget, reason: 'free again, as after an expiry');
   });
 
   Future<AccountController> guest(WidgetTester tester) async {
@@ -433,7 +563,7 @@ void main() {
     store
       ..grantSubscription(endsAt: now.add(const Duration(days: 300)))
       ..nextFailure = const BillingFailure(BillingErrorCode.alreadyOwned);
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     expect(find.text('Purchases restored.'), findsOneWidget);
     expect(pro.error, isNull);
     expect(find.textContaining('already'), findsNothing);
@@ -447,7 +577,7 @@ void main() {
     expect(pro.source, ProSource.lifetime);
     store.online = false;
     expect(tester.getTopLeft(find.text('Restore purchases')).dy,
-        greaterThan(tester.getTopLeft(find.text('The free promise on its own page')).dy));
+        greaterThan(tester.getTopLeft(find.text('What stays free, for good')).dy));
     await tapVisible(tester, find.text('Restore purchases'));
     expect(find.text('Connect to the internet to see prices and buy.'), findsOneWidget,
         reason: 'no plans here to show it under');
@@ -456,10 +586,10 @@ void main() {
   testWidgets('a cancelled purchase shows nothing; a failure shows one line', (tester) async {
     await open(tester);
     store.nextPurchaseStatus = PurchaseStatus.cancelled;
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     expect(find.byType(SnackBar), findsNothing);
     store.nextFailure = const BillingFailure(BillingErrorCode.storeProblem);
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     expect(find.text('Google Play had a problem. Try again in a moment.'), findsOneWidget);
   });
 
@@ -475,8 +605,9 @@ void main() {
     store = _Store(clock: () => now, real: true);
     await open(tester, featuresReady: false);
     expect(find.textContaining("Pro isn't on sale yet"), findsOneWidget);
+    expect(find.textContaining('still being built'), findsNothing, reason: 'all four are built (13 Oct)');
     final buy = tester.widget<PrimaryButton>(
-      find.widgetWithText(PrimaryButton, 'Subscribe yearly'),
+      find.widgetWithText(PrimaryButton, 'Continue'),
     );
     expect(buy.onPressed, isNull);
   });
@@ -495,7 +626,7 @@ void main() {
     await open(tester, releaseBuild: true);
     expect(find.text("This build can't sell Pro: it was built without FOUNDERS_OPENS."), findsOneWidget);
     expect(find.textContaining("Pro isn't on sale yet"), findsNothing);
-    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Subscribe yearly')).onPressed, isNull);
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Continue')).onPressed, isNull);
   });
 
   testWidgets('fits a 320 dp phone at text scale 1.3', (tester) async {
@@ -503,7 +634,7 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -6000));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     await tester.drag(find.byType(ListView), const Offset(0, 6000));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -519,12 +650,19 @@ void main() {
   });
 
   group('text contrast (4.5:1) in every palette', () {
-    // P2's Chalk too: the plate yellow is 1.6:1 there.
-    for (final palette in [...AppPalettes.all, ...AppPalettes.chalk]) {
+    // P2's Chalk too: the plate yellow is 1.6:1 there. And Pro's own looks.
+    for (final palette in [...AppPalettes.all, ...AppPalettes.chalk, ...AppPalettes.pro, ...AppPalettes.proChalk]) {
       testWidgets('${palette.name} (${palette.brightness.name}): an error, a payment problem '
           'and "Your plan"', (tester) async {
         final handle = tester.ensureSemantics();
         await open(tester, palette: palette);
+        // The top (the hero, the Insights+ example, the first lines of
+        // Pro), then the plans with their Save tag and per-month line.
+        await expectLater(tester, meetsGuideline(textContrastGuideline), reason: 'the top');
+        final save = find.text('Save 37%');
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await expectLater(tester, meetsGuideline(textContrastGuideline), reason: 'the plans');
         // The chosen plan is marked by its edge and radio alone: 3:1, as
         // for any control's state, on the strong glass it sits on.
         final radio = find.byIcon(Icons.radio_button_checked_rounded);
@@ -537,14 +675,14 @@ void main() {
               reason: 'the chosen plan in ${palette.name}');
         }
         store.nextFailure = const BillingFailure(BillingErrorCode.storeProblem);
-        await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+        await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
         final error = find.text('Google Play had a problem. Try again in a moment.');
         await tester.ensureVisible(error);
         await tester.pumpAndSettle();
         expectReadableText(tester, error, palette);
         await expectLater(tester, meetsGuideline(textContrastGuideline), reason: 'the error');
 
-        await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+        await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
         store
           ..billingIssue = true
           ..pushChange();
@@ -573,10 +711,110 @@ void main() {
         expect(tester.getSize(find.text(name)).height, lessThan(2 * 28), reason: name);
       }
       final lifetime = find.ancestor(of: find.text('Lifetime'), matching: find.byType(GlassPanel)).first;
-      expect(tester.getSize(lifetime).height, lessThan(260));
+      // The price is a 26 dp numeral, the biggest number on the screen.
+      expect(tester.getSize(lifetime).height, lessThan(290));
       expect(tester.getTopLeft(find.text('E£2,999.99')).dy, greaterThan(tester.getTopLeft(find.text('Lifetime')).dy),
           reason: 'under the name, not beside it');
       expect(tester.takeException(), isNull);
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+  });
+
+  // The owner (17 Oct): lead with what Pro does for this lifter, from their
+  // own log where there is one; real numbers only, never made up.
+  group('Insights+ on your log', () {
+    var logged = 0;
+
+    /// A finished workout [ago] before now with [sets] of [exerciseId]: (kg,
+    /// reps, RPE, side). A left and right pair share a set number.
+    Future<void> log(AppHarness app, String exerciseId, List<(double, int, double?, Side?)> sets,
+        {required Duration ago}) async {
+      final id = 'pro-log-${logged++}';
+      final start = DateTime.now().subtract(ago);
+      await app.sessions.insertSession(WorkoutSession(id: id, date: start, durationSeconds: 0));
+      for (final (i, (kg, reps, rpe, side)) in sets.indexed) {
+        await app.sessions.insertSet(SetEntry(
+          id: '$id-$i',
+          sessionId: id,
+          exerciseId: exerciseId,
+          actualReps: reps,
+          actualWeight: kg,
+          rpe: rpe,
+          setNumber: side == Side.right ? i : i + 1,
+          side: side,
+        ));
+      }
+      await app.sessions.finishSession(id, 3600, start.add(const Duration(hours: 1)));
+      await app.history.load();
+    }
+
+    Future<void> openPro(WidgetTester tester) async {
+      tester.state<NavigatorState>(find.byType(Navigator).first).push(ProScreen.route());
+      await tester.pumpAndSettle();
+    }
+
+    String day(int ago) => DateFormat.MMMd().format(DateTime.now().subtract(Duration(days: ago)));
+
+    testWidgets("the most-trained lift's RPE-adjusted 1RM, plateau check and left/right, from the lifter's sets",
+        (tester) async {
+      final app = await pumpApp(tester, proOnSale: true);
+      final squat = await app.library.addCustom(name: 'Back Squat', muscleGroup: MuscleGroups.legs, equipmentType: 'Barbell');
+      final row = await app.library.addCustom(
+          name: 'One-Arm Row', muscleGroup: MuscleGroups.back, equipmentType: 'Dumbbell', isUnilateral: true);
+      // Epley on reps + reps in reserve: 123.3, 129.5, then 132 kg.
+      await log(app, squat.id, [(100, 5, 8, null)], ago: const Duration(days: 20));
+      await log(app, squat.id, [(105, 5, 8, null)], ago: const Duration(days: 10));
+      await log(app, squat.id, [(110, 5, 9, null)], ago: const Duration(days: 2));
+      await log(app, row.id, [(30, 10, null, Side.left), (24, 10, null, Side.right)], ago: const Duration(days: 1));
+      await openPro(tester);
+      expect(find.text('Insights+ on your log'), findsOneWidget);
+      expect(find.text('Back Squat'), findsOneWidget, reason: 'three workouts against one');
+      expect(find.text('132 kg'), findsOneWidget);
+      expect(find.text('+8.7 kg since ${day(20)}'), findsOneWidget);
+      await tester.ensureVisible(find.text('Plateau check'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not stalled: your best, 132 kg, was on ${day(2)}.'), findsOneWidget);
+      expect(find.text('Left and right: One-Arm Row'), findsOneWidget);
+      expect(find.text('Your right side is 20% behind: 32 kg against 40 kg.'), findsOneWidget);
+      expect(find.text('Example'), findsNothing);
+    });
+
+    testWidgets('a stalled lift says so, with its numbers', (tester) async {
+      final app = await pumpApp(tester, proOnSale: true);
+      final bench = await app.library.addCustom(name: 'Bench', muscleGroup: MuscleGroups.chest, equipmentType: 'Barbell');
+      await log(app, bench.id, [(80, 5, 8, null)], ago: const Duration(days: 40));
+      for (final ago in [30, 22, 15, 8, 1]) {
+        await log(app, bench.id, [(77.5, 5, 8, null)], ago: Duration(days: ago));
+      }
+      await openPro(tester);
+      await tester.ensureVisible(find.text('Plateau check'));
+      await tester.pumpAndSettle();
+      expect(find.text('No new best in 5 weeks, over 5 workouts. Best: 98.7 kg est. 1RM on ${day(40)}.'), findsOneWidget);
+      expect(find.text('−3.1 kg since ${day(40)}'), findsOneWidget);
+    });
+
+    testWidgets('no log yet: an example, marked as one, with no numbers on it', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpApp(tester, proOnSale: true);
+      await openPro(tester);
+      expect(find.text('Example'), findsOneWidget);
+      expect(find.text('Insights+ on your log'), findsNothing);
+      final card = find.ancestor(of: find.text('Example'), matching: find.byType(GlassPanel)).first;
+      for (final e in find.descendant(of: card, matching: find.byType(Text)).evaluate()) {
+        final text = (e.widget as Text).data ?? '';
+        expect(text, isNot(matches(RegExp(r'\d+(\.\d+)? (kg|lb)'))), reason: text);
+      }
+      expect(find.bySemanticsLabel('An example chart of an estimated 1RM going up over three months'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('with Pro, none: Insights+ is theirs', (tester) async {
+      final app = await pumpApp(tester, proOnSale: true);
+      app.billing.grantLifetime();
+      await app.pro.refresh();
+      await openPro(tester);
+      expect(find.text('Example', skipOffstage: false), findsNothing);
+      expect(find.text('Insights+ on your log', skipOffstage: false), findsNothing);
+      expect(find.text('Pro for life'), findsOneWidget);
+    });
   });
 }

@@ -67,6 +67,36 @@ enum ProFeature {
   }
 }
 
+/// What Pro adds as the Pro screen lists it, one line each: every Pro
+/// feature in this build, by what keeps lifters (owner, 17 Oct; Masareefy's
+/// paywall lesson 12: benefits ordered by what keeps people, one line, no
+/// adjectives; re-measure before reordering). [feature] is the
+/// [ProFeature] a Pro badge opens the screen on, shown with its points.
+/// Nothing that isn't built: no alternative app icons, no AI coach.
+enum ProBenefit {
+  programs(
+    'Programs that progress on their own',
+    'PHUL, 5/3/1, GZCLP, Strength Wave and Hypertrophy PPL',
+    ProFeature.periodizedBlocks,
+  ),
+  insights(
+    'Insights+',
+    'Charts of any metric, RPE-adjusted 1RM, plateau alerts, set targets, left/right balance and a monthly report',
+    ProFeature.insightsPlus,
+  ),
+  gyms('Gym profiles', "Each gym's equipment and weight steps, a tap to switch", ProFeature.gymProfiles),
+  liveSync('Live sync on all your phones', 'Every phone you sign in on stays up to date'),
+  body('Body measurements and progress photos', 'Body fat, chest, arms and more, and photos side by side'),
+  photoBackup('Progress-photo backup', 'Copies kept in your account, back on a new phone'),
+  looks('Pro looks', 'Green plate and Black iron, in light and dark', ProFeature.themes);
+
+  const ProBenefit(this.title, this.detail, [this.feature]);
+
+  final String title;
+  final String detail;
+  final ProFeature? feature;
+}
+
 /// The free line. It never moves (roadmap §5.1): published in the app, on
 /// the store listing and in the terms.
 abstract final class FreePromise {
@@ -111,10 +141,13 @@ abstract final class FreePromise {
     ('Look', '3 themes and 5 backdrops, in light and dark'),
   ];
 
+  /// The pledge the Pro screen repeats under its plans.
+  static const whenProEnds =
+      'If Pro ends, nothing you made is deleted, locked or blurred. Blocks carry on as ordinary routines.';
+
   static const pledges = [
     'No ads, ever.',
-    'If Pro ends, nothing you made is deleted, locked or blurred. Blocks carry on as '
-        'ordinary routines.',
+    whenProEnds,
     'Lifetime means lifetime: every Pro feature that runs on your phone, now and later.',
     'If we ever shut down, a final update unlocks every Pro feature offline for everyone.',
   ];
