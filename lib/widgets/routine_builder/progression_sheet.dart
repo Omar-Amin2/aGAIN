@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../models/exercise.dart';
 import '../../models/experience_level.dart';
 import '../../services/progression_service.dart';
+import '../../state/pro_controller.dart';
 import '../../state/routine_item_draft.dart';
 import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
@@ -29,7 +30,7 @@ String progressionRuleDetail(ProgressionRule rule) => switch (rule) {
       ProgressionRule.linear => tr('Adds weight each workout you get every rep.'),
       ProgressionRule.doubleProgression => tr('Adds reps up to the top of the range, then weight.'),
       ProgressionRule.rpe => tr('Moves the weight by how hard your hardest set felt.'),
-      ProgressionRule.topSet => tr('Works as RPE for now.'),
+      ProgressionRule.topSet => tr('Your first set is a heavy top set, moved by how hard it felt; the sets after it are back-off sets, a little lighter.'),
       ProgressionRule.none => tr('No suggestions for this exercise.'),
     };
 
@@ -56,9 +57,7 @@ ProgressionRule autoRuleOf(RoutineItemDraft draft, Exercise exercise, TrainingPr
 /// can't change it (no `builderAdvanced`) still shows, read-only.
 bool hasOwnRule(RoutineItemDraft draft, Exercise exercise, TrainingProfile training) {
   final rule = draft.rule;
-  if (rule == null) return false;
-  final effective = rule == ProgressionRule.topSet ? ProgressionRule.rpe : rule;
-  return effective != autoRuleOf(draft, exercise, training);
+  return rule != null && rule != autoRuleOf(draft, exercise, training);
 }
 
 /// The target RPEs the sheet offers: 5 to 10 in half steps.
@@ -66,9 +65,16 @@ const targetRpeChoices = [5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0
 
 /// The builder card's Progression sheet (roadmap §4.3's `builderAdvanced`,
 /// levels doc §9.4): how [exercise]'s targets move, Auto (the lifter's
-/// level's rule), Linear, Rep range, RPE or Off, and its target RPE, none or
-/// 5 to 10 in half steps. Every change goes into [draft] at once, as the
-/// rest sheet's do.
+/// level's rule), Linear, Rep range, RPE, Top set or Off, and its target
+/// RPE, none or 5 to 10 in half steps. Every change goes into [draft] at
+/// once, as the rest sheet's do.
+///
+/// Top set is Pro's (roadmap §5.1, periodized blocks), and the builder never
+/// shows Pro (§5.3): it is offered, with no word of Pro, to a lifter who can
+/// use Pro's features (`ProController.earlyAccessUsable`: everyone until
+/// Pro is on sale, then Pro), and kept on an item saved with it, whoever
+/// opens it (when Pro ends it carries on as it was; switched off, it isn't
+/// offered back).
 Future<void> showProgressionSheet(BuildContext context, RoutineItemDraft draft, {required Exercise exercise}) =>
     showGlassSheet<void>(
       context,
@@ -84,6 +90,8 @@ class _ProgressionSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final training = context.watch<TrainingProfile>();
+    final topSet = context.select<ProController, bool>((c) => c.earlyAccessUsable) ||
+        draft.base.progression == ProgressionRule.topSet;
     return ListenableBuilder(
       listenable: draft,
       builder: (context, _) {
@@ -112,8 +120,7 @@ class _ProgressionSheet extends StatelessWidget {
                 ProgressionRule.linear,
                 ProgressionRule.doubleProgression,
                 ProgressionRule.rpe,
-                // Kept as it is, but not offered (P9's strength wave).
-                if (draft.rule == ProgressionRule.topSet) ProgressionRule.topSet,
+                if (topSet) ProgressionRule.topSet,
                 ProgressionRule.none,
               ])
                 option(rule, progressionRuleDetail(rule)),
@@ -145,7 +152,9 @@ class _ProgressionSheet extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                tr('RPE aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).'),
+                topSet
+                    ? tr('RPE aims for it, and so does Top set\'s first set (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).')
+                    : tr('RPE aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).'),
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: AppSpacing.lg),

@@ -403,11 +403,18 @@ String suggestionChangeText(ProgressionSuggestion s, WeightUnit unit) => _change
 String suggestionSpokenChange(ProgressionSuggestion s, WeightUnit unit) => _spokenChange(s, unit);
 
 /// "Try 62.5 kg × 8 (+2.5)", short "Try 62.5 kg", and the plan alone
-/// ("62.5 kg × 8").
+/// ("62.5 kg × 8"; a top set and its back-off sets, "100 kg × 5, then 90
+/// kg × 8").
 ({String full, String short, String plan}) _tryText(ProgressionSuggestion s, WeightUnit unit) {
   final weighted = _weighted(s);
   final reps = repsText(s.reps);
-  final plan = weighted ? '${unit.format(s.weightKg)} × $reps' : '${s.sets} × $reps';
+  final backOff = s.backOffKg;
+  final plan = backOff != null && weighted && s.sets > 1
+      ? tr('{0} × {1}, then {2} × {3}',
+          [unit.format(s.weightKg), s.reps.first, unit.format(backOff), repsText(s.reps.skip(1).toList())])
+      : weighted
+          ? '${unit.format(s.weightKg)} × $reps'
+          : '${s.sets} × $reps';
   final String delta;
   if (s.raisesWeight) {
     delta = '+${formatNumber(unit.fromKg(s.deltaKg))}${_help(s)}';
@@ -490,6 +497,24 @@ String progressionReasonText(
     MaxedOutReason(:final sets, :final reps, :final weightKg) => weightKg > _eps
         ? tr('{0} × {1} at {2}: as far as reps go here. More weight keeps it progressing.', [sets, reps, kg(weightKg)])
         : tr('{0} × {1}: as far as reps go here. Hold a weight to keep progressing.', [sets, reps]),
+    // The top set moved by itself; its own words where the rule's say
+    // "every set" or "your hardest set".
+    TopSetReason(:final reason, :final backOffKg) => [
+        switch (reason) {
+          EffortReason(:final topRpe, :final targetRpe, :final steps, :final toKg) => switch (steps) {
+              > 0 => tr('Your top set was RPE {0}, against a target of {1}. Up to {2}.', [formatNumber(topRpe), formatNumber(targetRpe), kg(toKg)]),
+              0 => tr('Your top set was RPE {0}. Same weight, {1}.', [formatNumber(topRpe), kg(toKg)]),
+              _ => tr('Your top set was RPE 10. Down to {0}.', [kg(toKg)]),
+            },
+          TopOfRangeReason(:final reps, :final fromKg, :final toKg) =>
+            tr('{0} your top set reached {1} at {2}. Top of the range, so next is {3}.', [last, reps, kg(fromKg), kg(toKg)]),
+          AddRepsReason(:final from, :final to, :final weightKg) =>
+            tr('{0} your top set was {1} at {2}. One more rep on it: {3}.', [last, from.first, kg(weightKg), to.first]),
+          _ => progressionReasonText(reason, unit,
+              nameOf: nameOf, machine: machine, today: today, assisted: assisted, spoken: spoken),
+        },
+        if (backOffKg != null) tr('Back-off sets at {0}.', [kg(backOffKg)]),
+      ].join(' '),
   };
 }
 
@@ -515,6 +540,15 @@ String progressionRuleText(
     return tr('One more rep each workout, up to {0} a set; then one more set, up to {1}.', [top, ProgressionService.maxSets]);
   }
   final r = item.targetReps;
+  // Pro's top set: set 1 moves by itself, the back-off sets after it follow.
+  if (s.rule == ProgressionRule.topSet && !s.assisted) {
+    final moves = s.applied == ProgressionRule.doubleProgression
+        ? tr('Your first set is the top set. No RPE was logged on it last time, so it went by its reps: once it reaches {0}, {1}.', [item.targetRepsMax ?? r, tr('the weight goes up {0}', [step])])
+        : tr('Your first set is the top set: its weight follows how hard it felt, against a target of RPE {0}. Easier adds weight, harder holds it, RPE 10 takes {1} off.', [formatNumber(item.targetRpe ?? ProgressionService.defaultTargetRpe), step]);
+    final backOff = s.backOffKg;
+    if (backOff == null || s.weightKg <= _eps) return moves;
+    return '$moves ${tr('The sets after it are back-off sets, about {0}% of it.', [(backOff / s.weightKg * 100).round()])}';
+  }
   final fallback = s.rule == ProgressionRule.rpe && s.applied != ProgressionRule.rpe
       ? tr(' No RPE was logged last time, so it went by reps.')
       : '';

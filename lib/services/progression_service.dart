@@ -334,6 +334,12 @@ sealed class ProgressionReason {
   const factory ProgressionReason.maxedOut({required int sets, required int reps, double weightKg}) =
       MaxedOutReason;
 
+  /// Top set: [reason] is how the top set moved, as the RPE rule moves a
+  /// lift ([EffortReason]), or by its reps with no RPE on it (double's);
+  /// the back-off sets follow at [backOffKg] (null with none).
+  const factory ProgressionReason.topSet({required ProgressionReason reason, double? backOffKg}) =
+      TopSetReason;
+
   /// The values that make two reasons equal.
   List<Object?> get _props;
 
@@ -539,8 +545,17 @@ final class MaxedOutReason extends ProgressionReason {
   List<Object?> get _props => [sets, reps, weightKg];
 }
 
+final class TopSetReason extends ProgressionReason {
+  const TopSetReason({required this.reason, this.backOffKg});
+  final ProgressionReason reason;
+  final double? backOffKg;
+  @override
+  List<Object?> get _props => [reason, backOffKg];
+}
+
 /// The next workout of one routine exercise: every working set at
-/// [weightKg], set by set [reps].
+/// [weightKg], set by set [reps]; under the top_set rule set 1 at
+/// [weightKg] and the back-off sets after it at [backOffKg].
 class ProgressionSuggestion {
   const ProgressionSuggestion({
     required this.rule,
@@ -555,6 +570,7 @@ class ProgressionSuggestion {
     this.breakDays,
     this.basis = const [],
     this.assisted = false,
+    this.backOffKg,
   });
 
   /// The item's rule, resolved ([ProgressionService.resolveRule]).
@@ -565,8 +581,19 @@ class ProgressionSuggestion {
   final ProgressionRule applied;
   final ProgressionAction action;
 
-  /// The weight of every working set, in kg (0 for bodyweight work).
+  /// The weight of every working set, in kg (0 for bodyweight work); the
+  /// top set's under the top_set rule ([backOffKg]).
   final double weightKg;
+
+  /// Under the top_set rule, the weight of the back-off sets, set 2 on, in
+  /// kg: their share of the top set ([ProgressionService.backOffShare] the
+  /// first time). Null when every working set is at [weightKg] (any other
+  /// rule, one set, reps mode, assisted work).
+  final double? backOffKg;
+
+  /// Working set [k]'s weight (1-based): [weightKg], or past the top set
+  /// [backOffKg] when there is one.
+  double weightOfSet(int k) => k > 1 ? backOffKg ?? weightKg : weightKg;
 
   /// Reps for each working set, set 1 first; its length is the sets.
   final List<int> reps;
@@ -623,11 +650,12 @@ class ProgressionSuggestion {
         breakDays: days,
         basis: basis,
         assisted: assisted,
+        backOffKg: backOffKg,
       );
 
   @override
   String toString() => 'ProgressionSuggestion(${action.name} $reps × $weightKg kg'
-      '${fromKg == null ? '' : ' from $fromKg'}, $reason)';
+      '${backOffKg == null ? '' : ', back-off $backOffKg kg'}${fromKg == null ? '' : ' from $fromKg'}, $reason)';
 }
 
 /// Works out [ProgressionSuggestion]s (roadmap §4.7).
@@ -660,6 +688,11 @@ abstract final class ProgressionService {
   /// The RPE rule's cap: this share of the working weight (or one step).
   static const rpeCapShare = 0.05;
 
+  /// The top_set rule's back-off sets, as a share of the top set, when
+  /// last time doesn't say (none yet, or they weren't lighter): 90%, the
+  /// usual 10% drop after a top set.
+  static const backOffShare = 0.9;
+
   /// No suggestion adds more than this, in [unit]: 10 kg or 20 lb.
   static double maxIncrease(WeightUnit unit) => unit == WeightUnit.kg ? 10 : 20;
 
@@ -669,8 +702,9 @@ abstract final class ProgressionService {
 
   /// The rule [item] follows (§4.7):
   /// 1. An explicit rule wins (an unknown stored value already reads as
-  ///    [ProgressionRule.none], `ProgressionRule.fromStored`), and
-  ///    `top_set` behaves as `rpe` until P9.
+  ///    [ProgressionRule.none], `ProgressionRule.fromStored`), `top_set`
+  ///    too (Pro's periodized blocks: chosen in the builder with Pro, and
+  ///    an item that has it keeps moving by it when Pro ends).
   /// 2. NULL takes the level's default (§4.4): a Beginner's barbell or EZ
   ///    bar lift is linear and anything else double; Intermediate and
   ///    Advanced lifters get double only once they said yes to suggestions
@@ -682,7 +716,7 @@ abstract final class ProgressionService {
     bool? suggestOwnRoutines,
   }) {
     final explicit = item.progression;
-    if (explicit != null) return explicit == ProgressionRule.topSet ? ProgressionRule.rpe : explicit;
+    if (explicit != null) return explicit;
     return switch (level) {
       ExperienceLevel.beginner =>
         exercise.equipmentType == 'Barbell' || exercise.equipmentType == 'EZ bar'
@@ -701,7 +735,7 @@ abstract final class ProgressionService {
   /// break of 21 or 42 days eases in at 90% or 80% (Advanced: the note
   /// only); the first workout after calibrating holds at its last set;
   /// fewer working sets than the target hold; then reps mode, linear,
-  /// double or RPE.
+  /// double, RPE or top set.
   ///
   /// Schema v6's tracking (logging.md §2.6) decides how it moves: weight ×
   /// reps by weight ([TrainingLimits.movesByWeight], [TrainingLimits.stepFor]);
@@ -1042,6 +1076,18 @@ class _Weights {
     return store(math.max(_roundDown(w, w * factor), _floor(w)));
   }
 
+  /// [share] of [kg] (the top_set rule's back-off sets), on the nearest
+  /// weight the equipment takes (without a grid, a whole number of steps
+  /// below [kg]), never above [kg] nor below the start weight ([_floor]).
+  double backOff(double kg, double share) {
+    final w = show(kg);
+    final grid = _grid;
+    final target = grid == null
+        ? w - (w * (1 - share) / step).round() * step
+        : (w * share / grid).round() * grid;
+    return store(math.min(w, math.max(target, _floor(w))));
+  }
+
   /// [value] (below [w]) rounded down onto the grid, or without one to a
   /// whole number of steps below [w]; never below 0.
   double _roundDown(double w, double value) {
@@ -1105,12 +1151,18 @@ class _Evaluation {
   ProgressionSuggestion run() {
     if (sessions.isEmpty) return _start();
     final newest = sessions.first;
-    final w = newest.workingWeight(sets);
+    // The top set's weight decides under top_set: its back-off sets are
+    // lighter on purpose (the S-th heaviest would be one of them).
+    final w = newest.workingWeight(rule == ProgressionRule.topSet ? 1 : sets);
     // Reps mode: no weight that moves, or none on it (assisted work with
     // no help left has nothing to take off).
     final repsMode = !_movesByWeight || (_assisted ? w <= _eps : w <= _eps && item.targetWeight <= _eps);
-    final calibrated =
-        settings.calibrates && !repsMode && sessions.length == 1 && newest.weightsVary;
+    // A top set's weights vary on purpose: that is no calibration.
+    final calibrated = settings.calibrates &&
+        !repsMode &&
+        sessions.length == 1 &&
+        newest.weightsVary &&
+        rule != ProgressionRule.topSet;
     // Calibrated: from its last set, a step lighter when that was hard and
     // short ([ProgressionService.calibratedStart]).
     final lastSet = newest.groups.last;
@@ -1140,7 +1192,8 @@ class _Evaluation {
                 ? _repsMode(newest, w)
                 : switch (rule) {
                     ProgressionRule.linear => _linear(newest, w),
-                    ProgressionRule.rpe || ProgressionRule.topSet => _rpe(newest, w),
+                    ProgressionRule.rpe => _rpe(newest, w),
+                    ProgressionRule.topSet => _topSet(newest, w),
                     _ => _double(newest, w),
                   };
     return onBreak ? suggestion._withBreak(days) : suggestion;
@@ -1168,7 +1221,29 @@ class _Evaluation {
         capKg: capKg,
         basis: sessions,
         assisted: _assisted,
+        backOffKg: weighted ? _backOffFor(weightKg, plan.length) : null,
       );
+
+  /// The back-off sets' weight after a top set at [kg], with [count]
+  /// working sets: top_set's, by weight and with a set after the top one;
+  /// null otherwise (assisted work's sets stay alike).
+  double? _backOffFor(double kg, int count) =>
+      rule == ProgressionRule.topSet && count > 1 && !_assisted && kg > _eps
+          ? weights.backOff(kg, _backOffShare)
+          : null;
+
+  /// The back-off sets' share of the top set: last time's, to the nearest
+  /// 2.5% (50 to 97.5%), when they were a step or more lighter than it;
+  /// else [ProgressionService.backOffShare]. What the lifter set them at
+  /// carries on as the top set moves.
+  late final double _backOffShare = () {
+    final newest = sessions.firstOrNull;
+    if (newest == null || newest.groups.length < 2) return ProgressionService.backOffShare;
+    final top = _topOnly(newest).groups.single;
+    final rest = [for (final g in newest.groups) if (g.setNumber != top.setNumber) g.weightKg].reduce(math.max);
+    if (top.weightKg <= _eps || rest > top.weightKg - weights.stepKg + _eps) return ProgressionService.backOffShare;
+    return ((rest / top.weightKg * 40).round() / 40).clamp(0.5, 0.975).toDouble();
+  }();
 
   /// 2. Never done: the routine's targets. Calibration starts at the
   /// routine's weight, or with none yet (an Intermediate program's items,
@@ -1360,7 +1435,43 @@ class _Evaluation {
     );
   }
 
-  /// 7. Reps mode (bodyweight, or no weight at all): a rep more on the set
+  /// 7. Top set (Pro's periodized blocks): set 1 is the top set and moves by
+  /// itself, as the RPE rule moves a lift (by its reps, as double, with no
+  /// RPE on it), so hard back-off sets never hold it back; the back-off sets
+  /// after it follow at their share of it ([_backOffShare]), at last
+  /// time's reps within the range.
+  ProgressionSuggestion _topSet(ProgressionSession newest, double w) {
+    // Each workout as its top set alone, so its RPE, its reps and the
+    // misses are the top set's, never a back-off set's.
+    final tops = [for (final s in sessions) _topOnly(s)];
+    final one = _Evaluation(item.copyWith(targetSets: 1), exercise, ProgressionRule.rpe, tops, settings, now);
+    final top = one._rpe(tops.first, w);
+    final first = tops.first.groups.single;
+    final backOff = [
+      for (final g in newest.groups)
+        if (g.setNumber != first.setNumber) g.reps.clamp(reps, topReps(rule)),
+    ].take(sets - 1).toList();
+    final plan = [top.reps.first, ...backOff, for (var i = backOff.length + 1; i < sets; i++) reps];
+    return _make(
+      top.action,
+      top.weightKg,
+      plan,
+      TopSetReason(reason: top.reason, backOffKg: _backOffFor(top.weightKg, plan.length)),
+      fromKg: w,
+      applied: top.applied == ProgressionRule.rpe ? rule : top.applied,
+      capKg: top.capKg,
+    );
+  }
+
+  /// [s] as its top set alone: its heaviest working set (the least help for
+  /// assisted work), the first of equals.
+  static ProgressionSession _topOnly(ProgressionSession s) {
+    final heaviest = s.top(1).first.weightKg;
+    final first = s.groups.firstWhere((g) => (g.weightKg - heaviest).abs() <= _eps);
+    return ProgressionSession(sessionId: s.sessionId, date: s.date, groups: [first], assisted: s.assisted);
+  }
+
+  /// 8. Reps mode (bodyweight, or no weight at all): a rep more on the set
   /// with the fewest up to the top (R, or 20 without a range), then a set
   /// more up to 4, then the harder version's tip.
   ///
