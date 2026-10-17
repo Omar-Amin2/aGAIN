@@ -100,8 +100,14 @@ const liveActivityDetail = 'Your exercise, the next set and the rest countdown o
 /// The permissions are read when the section opens and again whenever the
 /// app comes back ([WidgetsBindingObserver]), e.g. from the phone's
 /// settings after "Open settings".
+///
+/// [inWorkout]: opened over a workout, from its Workout settings: nothing
+/// shows the OS prompt there ([RestAlertStatusLine]), and the workout on
+/// screen follows the switches itself.
 class RestTimerSettings extends StatefulWidget {
-  const RestTimerSettings({super.key});
+  const RestTimerSettings({super.key, this.inWorkout = false});
+
+  final bool inWorkout;
 
   @override
   State<RestTimerSettings> createState() => _RestTimerSettingsState();
@@ -212,17 +218,20 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
     await settings.setRestAlerts(on);
     await _settleLeftRest();
     // Turned on by the lifter and never asked (a card put away with Not
-    // now asked nothing): the prompt belongs here.
-    if (on && mounted && flow != null && !flow.asked) await _allowNotifications();
+    // now asked nothing): the prompt belongs here, but not over a workout.
+    if (on && !widget.inWorkout && mounted && flow != null && !flow.asked) await _allowNotifications();
   }
 
   /// A rest an earlier run left (the app closed mid-rest, its workout not
   /// opened since) has no timer to follow the switches; a minimised one's
-  /// follows them through `LiveWorkout`. Only the timer switch itself
+  /// follows them through `LiveWorkout`, and one on screen (this opened
+  /// over it) through the workout screen. Only the timer switch itself
   /// ([timers]) ends it: with the timer off, a rest left is one started by
   /// hand, and the alert switch only takes its alarm down.
   Future<void> _settleLeftRest({bool timers = false}) async {
-    if (!mounted || (context.read<LiveWorkout?>()?.keeping ?? false)) return;
+    if (!mounted) return;
+    final live = context.read<LiveWorkout?>();
+    if ((live?.keeping ?? false) || live?.onScreenId != null) return;
     final alerts = context.read<RestAlerts?>();
     if (alerts == null) return;
     final settings = context.read<SettingsController>();
@@ -408,7 +417,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
             value: alertsOn,
             onChanged: _setAlerts,
           ),
-          if (alertsOn) _alertLine(settings),
+          if (alertsOn) widget.inWorkout ? const RestAlertStatusLine() : _alertLine(settings),
 
           // 6. The sound at the end of a rest, and 7. vibration.
           _SoundRow(
@@ -949,6 +958,106 @@ class _ExactRow extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// What the phone allows rest alerts, as a line under a workout's "Alert
+/// when rest ends" (the Workout settings sheet, and Rest timer opened from
+/// it): the line Settings shows, read when it opens and again when the app
+/// comes back, but never with the OS prompt, as nothing asks over a
+/// workout (decisions.md, Settings › Rest timer item 5). Blocked offers the
+/// phone's settings, the lifter's own tap; not asked yet says when it will
+/// be. Nothing until the first read is back, or with alerts off.
+class RestAlertStatusLine extends StatefulWidget {
+  const RestAlertStatusLine({super.key});
+
+  @override
+  State<RestAlertStatusLine> createState() => _RestAlertStatusLineState();
+}
+
+class _RestAlertStatusLineState extends State<RestAlertStatusLine> with WidgetsBindingObserver {
+  bool? _allowed;
+
+  /// Only the newest read is shown, however the reads finish.
+  int _reads = 0;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final alerts = context.read<RestAlerts?>();
+    if (alerts == null) return;
+    final read = ++_reads;
+    bool? allowed;
+    try {
+      allowed = (await alerts.refreshPermissions()).notifications;
+    } catch (e) {
+      debugPrint('Couldn\'t read the rest alert permissions: $e');
+    }
+    if (mounted && read == _reads) setState(() => _allowed = allowed);
+  }
+
+  Future<void> _openSettings() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await context.read<RestAlerts?>()?.openNotificationSettings();
+    } catch (e) {
+      debugPrint('Rest alert permission: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted) await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final settings = context.watch<SettingsController>();
+    final allowed = _allowed;
+    if (!settings.restAlerts || allowed == null) return const SizedBox.shrink();
+    if (allowed) {
+      return _StatusLine(
+        icon: Icons.check_circle_outline_rounded,
+        iconColor: p.successText,
+        text: tr('Notifications are on for this app.'),
+      );
+    }
+    if (settings.rest.permissionAsked) {
+      return _StatusLine(
+        icon: Icons.notifications_off_outlined,
+        iconColor: p.warningText,
+        text: tr('Blocked in the phone\'s settings, so rest alerts won\'t show.'),
+        action: tr('Open settings'),
+        onAction: _busy ? null : _openSettings,
+      );
+    }
+    // Never asked: the next workout's card asks before its first set,
+    // unless the lifter put it away with Not now.
+    final declined = context.read<RestPermissionFlow?>()?.declined ?? settings.rest.permissionDeclined;
+    return _StatusLine(
+      icon: Icons.notifications_none_rounded,
+      iconColor: p.accentText,
+      text: declined
+          ? tr('Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. After this workout, allow them in Settings › Workout › Rest timer.')
+          : tr('Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. You\'ll be asked at the start of your next workout.'),
     );
   }
 }

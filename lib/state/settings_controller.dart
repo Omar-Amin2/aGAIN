@@ -224,8 +224,8 @@ class SettingsController extends ChangeNotifier {
   }
 
   /// Whether the screen stays on while the workout screen is open (H22,
-  /// Hevy's "Keep awake during workout"). On by default; the Workout
-  /// settings sheet switches it.
+  /// Hevy's "Keep awake during workout"). On by default; Settings › Workout
+  /// and the Workout settings sheet switch it.
   bool get keepScreenAwake => _keepScreenAwake;
 
   Future<void> setKeepScreenAwake(bool on) async {

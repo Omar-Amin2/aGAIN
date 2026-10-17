@@ -68,7 +68,8 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 
 /// A personal record: the heavy haptic, the toast and the announcement
 /// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
-/// room from the set table.
+/// room from the set table. The toast goes once [entry] is no record any
+/// more (Undo, a swipe, a failed save).
 void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, SetEntry entry) {
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
@@ -79,7 +80,8 @@ void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records,
       records: named,
       unit: unit,
       side: entry.side,
-      stillRecords: () => item.prEntryIds.contains(entry.id));
+      entryId: entry.id,
+      session: context.read<ActiveSessionController>());
   // A single-side set's record names its side, as the toast does.
   final side = entry.side;
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);

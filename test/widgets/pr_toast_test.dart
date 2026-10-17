@@ -4,9 +4,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/pr_service.dart';
+import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/utils/units.dart';
@@ -26,6 +30,21 @@ const _three = [
 
 void main() {
   setUpAll(loadAppFonts);
+
+  /// A workout with no sets: no set of it is a record.
+  late ActiveSessionController noRecords;
+  late Database db;
+  setUpAll(() async {
+    sqfliteFfiInit();
+    db = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+    noRecords = ActiveSessionController.resume(
+      repo: SessionRepository(db),
+      session: WorkoutSession(id: 's1', date: DateTime(2026), durationSeconds: 0),
+      sets: const [],
+      library: const {},
+    );
+  });
+  tearDownAll(() => db.close());
   tearDown(L10n.reset);
 
   /// A screen of [size] at [scale], in [direction]; returns a context
@@ -115,7 +134,8 @@ void main() {
         exercise: _row,
         records: const [PrHit(PrKind.weight, value: 70, previous: 65)],
         unit: WeightUnit.kg,
-        stillRecords: () => false);
+        entryId: 'undone',
+        session: noRecords);
     await tester.pump(PrToast.hold + PrToast.slide * 2);
     await tester.pump();
     expect(find.text('Seated Cable Row'), findsNothing, reason: 'no longer a record: never shown');

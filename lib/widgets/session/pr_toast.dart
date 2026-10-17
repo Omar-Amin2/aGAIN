@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/exercise.dart';
 import '../../services/pr_service.dart';
+import '../../state/active_session_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
@@ -69,12 +70,24 @@ String spokenRecord(PrHit hit, WeightUnit unit) {
 /// turn, at most [maxWaiting] of them, and the one on screen holds for
 /// [PrToast.shortHold] instead (owner, F268, in place of H6's "a newer
 /// record replaces it"): each keeps its picture, name and number. The same
-/// exercise's (the other side of a set) is one pill with both. The screen
-/// owns it, so a toast never outlives the workout.
+/// exercise's (the other side of a set) is one pill with both. A toast
+/// follows its set: once that is no record any more it goes from the
+/// screen, or from the wait. The screen owns it, so a toast never outlives
+/// the workout.
 class PrToaster {
+  /// [below] is where the toast goes: the global y of the screen's header's
+  /// bottom edge, so it never covers the header's buttons (it did, letting
+  /// taps through to them unseen, over H6's place for it). Under the status
+  /// bar when null.
+  PrToaster({this.below});
+
+  final double? Function()? below;
+
   OverlayEntry? _entry;
+  GlobalKey<_PrToastState>? _key;
   _Toast? _showing;
   ValueNotifier<bool>? _hurry;
+  VoidCallback? _unfollow;
   final _waiting = <_Toast>[];
   bool _disposed = false;
 
@@ -82,21 +95,25 @@ class PrToaster {
   static const maxWaiting = 2;
 
   /// Toasts [records] (headline records, the one to name first first) of
-  /// [exercise] in the overlay above [context]; [side] is the set's. One
-  /// that waits is dropped when [stillRecords] says the set no longer is
-  /// one (Undo, or a fix, in the wait). Nothing for no records.
+  /// [exercise] in the overlay above [context]; [side] is the set's. With
+  /// [entryId] of [session], it goes as soon as that set is no record any
+  /// more: undone, deleted, corrected, or its save failed, on screen or
+  /// while it waits. Nothing for no records.
   void show(
     BuildContext context, {
     required Exercise exercise,
     required List<PrHit> records,
     required WeightUnit unit,
     Side? side,
-    bool Function()? stillRecords,
+    String? entryId,
+    ActiveSessionController? session,
   }) {
     if (_disposed || records.isEmpty) return;
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
-    final toast = _Toast(exercise, records, unit, side, stillRecords);
+    final followed = entryId != null && session != null;
+    final toast = _Toast(exercise, records, unit, side,
+        entryIds: followed ? {entryId} : null, session: followed ? session : null);
     final showing = _showing;
     if (showing == null) return _insert(overlay, toast);
     if (showing.exercise.id == exercise.id) {
@@ -116,9 +133,15 @@ class PrToaster {
 
   void _insert(OverlayState overlay, _Toast toast, {bool entering = true}) {
     final hurry = _hurry = ValueNotifier(_waiting.isNotEmpty);
+    final y = below?.call();
+    final box = overlay.context.findRenderObject();
+    final top = y == null || box is! RenderBox ? null : box.globalToLocal(Offset(0, y)).dy;
+    // A key of its own: a newer toast is a new one, not this one moved.
+    final key = _key = GlobalKey<_PrToastState>();
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => PrToast(
+        key: key,
         exercise: toast.exercise,
         records: toast.records,
         unit: toast.unit,
@@ -127,6 +150,7 @@ class PrToaster {
         bothSides: toast.bothSides,
         entering: entering,
         hurry: hurry,
+        top: top,
         onDone: () {
           if (identical(_entry, entry)) _next(overlay);
         },
@@ -135,6 +159,30 @@ class PrToaster {
     _entry = entry;
     _showing = toast;
     overlay.insert(entry);
+    _follow(overlay, toast.session);
+  }
+
+  /// While a toast shows, each change to [session] drops the waiting ones
+  /// that are no record any more and sends the one on screen away if it is
+  /// not.
+  void _follow(OverlayState overlay, ActiveSessionController? session) {
+    if (session == null) return;
+    void check() {
+      _waiting.removeWhere((w) => !w.stillRecord);
+      final showing = _showing;
+      if (showing == null || showing.stillRecord) return;
+      _unfollow?.call();
+      _unfollow = null;
+      final shown = _key?.currentState;
+      if (shown != null) {
+        shown.leave();
+      } else {
+        _next(overlay);
+      }
+    }
+
+    session.addListener(check);
+    _unfollow = () => session.removeListener(check);
   }
 
   /// The one on screen has gone: the next that is still a record.
@@ -142,13 +190,16 @@ class PrToaster {
     _remove();
     while (_waiting.isNotEmpty && !_disposed && overlay.mounted) {
       final toast = _waiting.removeAt(0);
-      if (toast.stillRecords?.call() ?? true) return _insert(overlay, toast);
+      if (toast.stillRecord) return _insert(overlay, toast);
     }
   }
 
   void _remove() {
+    _unfollow?.call();
+    _unfollow = null;
     final entry = _entry;
     _entry = null;
+    _key = null;
     _showing = null;
     _hurry = null;
     entry
@@ -165,17 +216,30 @@ class PrToaster {
 
 /// One exercise's records waiting for, or on, the toast.
 class _Toast {
-  const _Toast(this.exercise, this.records, this.unit, this.side, this.stillRecords, {this.bothSides = false});
+  const _Toast(this.exercise, this.records, this.unit, this.side,
+      {this.entryIds, this.session, this.bothSides = false});
 
   final Exercise exercise;
   final List<PrHit> records;
   final WeightUnit unit;
   final Side? side;
-  final bool Function()? stillRecords;
+
+  /// The sets it celebrates, in [session]; null when it follows none.
+  final Set<String>? entryIds;
+  final ActiveSessionController? session;
   final bool bothSides;
+
+  /// Whether one of its sets is still a record (always, following none).
+  bool get stillRecord {
+    final ids = entryIds;
+    final s = session;
+    if (ids == null || s == null) return true;
+    return s.exercises.any((x) => x.prEntryIds.any(ids.contains));
+  }
 
   /// This and [other] (the same exercise's) as one: each kind at its best,
   /// in this one's order, and "Left and right" for the two sides of a set.
+  /// It is a record while either's set is.
   _Toast merge(_Toast other) {
     final best = {for (final h in records) h.kind: h};
     for (final h in other.records) {
@@ -183,15 +247,19 @@ class _Toast {
       if (had == null || h.value > had.value) best[h.kind] = h;
     }
     final sides = side != null && other.side != null && side != other.side;
-    bool still() => (stillRecords?.call() ?? true) || (other.stillRecords?.call() ?? true);
-    return _Toast(exercise, [...best.values], unit, other.side, still, bothSides: bothSides || sides);
+    final a = entryIds, b = other.entryIds;
+    return _Toast(exercise, [...best.values], unit, other.side,
+        entryIds: a == null || b == null ? null : {...a, ...b},
+        session: session ?? other.session,
+        bothSides: bothSides || sides);
   }
 }
 
-/// A personal record (H6): a glass pill that slides down under the status
-/// bar for [hold], then back up. It takes no layout space, so nothing on
-/// the screen moves, and it lets taps through to the header beneath it.
-/// Screen readers hear the record from `logSet`'s announcement instead.
+/// A personal record (H6): a glass pill that slides down under the
+/// workout's header ([top]) for [hold], then back up. It takes no layout
+/// space, so nothing on the screen moves. A tap or a swipe up sends it
+/// away at once, and nothing under it gets the tap. Screen readers hear the
+/// record from `logSet`'s announcement instead.
 class PrToast extends StatefulWidget {
   const PrToast({
     super.key,
@@ -203,6 +271,7 @@ class PrToast extends StatefulWidget {
     this.bothSides = false,
     this.entering = true,
     this.hurry,
+    this.top,
   });
 
   final Exercise exercise;
@@ -226,6 +295,9 @@ class PrToast extends StatefulWidget {
 
   /// Called once it has gone.
   final VoidCallback onDone;
+
+  /// Where its top is in the overlay; under the status bar when null.
+  final double? top;
 
   static const slide = Duration(milliseconds: 250);
   static const hold = Duration(milliseconds: 2500);
@@ -274,6 +346,23 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
     if (v >= holdEnd) return;
     final skip = (PrToast.hold - PrToast.shortHold).inMilliseconds / _total.inMilliseconds;
     _controller.forward(from: math.min(v + skip, holdEnd));
+  }
+
+  /// Slides out now, from wherever it is: in, it turns back; held, it
+  /// leaves. With reduced motion it just goes.
+  void leave() {
+    if (!mounted) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      widget.onDone();
+      return;
+    }
+    final v = _controller.value;
+    if (v < _edge) {
+      _controller.value = 1 - v;
+    } else if (v < 1 - _edge) {
+      _controller.value = 1 - _edge;
+    }
+    _controller.forward();
   }
 
   late final Animation<Offset> _offset = TweenSequence<Offset>([
@@ -369,17 +458,22 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
       ),
     );
     return Positioned(
-      top: MediaQuery.paddingOf(context).top + AppSpacing.sm,
+      top: (widget.top ?? MediaQuery.paddingOf(context).top) + AppSpacing.sm,
       left: AppSpacing.gutter,
       right: AppSpacing.gutter,
-      child: IgnorePointer(
-        child: ExcludeSemantics(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Material(
-                type: MaterialType.transparency,
-                // Reduced motion: it appears and goes, without sliding.
+      child: ExcludeSemantics(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Material(
+              type: MaterialType.transparency,
+              // Reduced motion: it appears and goes, without sliding.
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: leave,
+                onVerticalDragEnd: (d) {
+                  if ((d.primaryVelocity ?? 0) < 0) leave();
+                },
                 child: still ? pill : SlideTransition(position: _offset, child: pill),
               ),
             ),
