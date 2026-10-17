@@ -47,7 +47,8 @@ abstract class PhotoStorage {
   Future<void> delete(String uid, String photoId);
 
   /// Deletes every image of [uid] (account deletion, turning photo backup
-  /// off) and returns how many there were. Safe to run again.
+  /// off) and returns how many there were. Safe to run again. No folder, or
+  /// no bucket yet (store-setup.md §8.1), counts as none.
   Future<int> deleteAll(String uid);
 }
 
@@ -132,7 +133,15 @@ class FirebasePhotoStorage implements PhotoStorage {
 
   @override
   Future<int> deleteAll(String uid) => _guard(() async {
-    final listed = await _storage.ref(PhotoStorage.folderOf(uid)).listAll().timeout(timeout);
+    final ListResult listed;
+    try {
+      listed = await _storage.ref(PhotoStorage.folderOf(uid)).listAll().timeout(timeout);
+    } on FirebaseException catch (e) {
+      // Nothing to delete: an account that never backed up a photo is still
+      // deleted, or turns backup off, while Storage isn't set up.
+      if (kindFor(e.code) == PhotoStorageErrorKind.notFound) return 0;
+      rethrow;
+    }
     for (final item in listed.items) {
       try {
         await item.delete().timeout(timeout);

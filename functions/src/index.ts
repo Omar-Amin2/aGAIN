@@ -40,9 +40,12 @@ export const deleteUserData = functions
           console.log(`No Storage bucket: nothing under ${prefix}`);
         }
       },
+      // Any AI app the lifter connected loses its access too, even when a
+      // delete above failed.
+      revokeAccess: async (uid) => {
+        await revokeAll(new FirestoreStore(db), uid);
+      },
     });
-    // Any AI app the lifter connected loses its access too.
-    await revokeAll(new FirestoreStore(db), user.uid);
   });
 
 /** The bundled exercise library, copied in by `npm run build`. */

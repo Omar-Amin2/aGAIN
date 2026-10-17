@@ -103,10 +103,13 @@ void main() {
       ).firstMatch(rules)!.group(1)!;
       final allowed = RegExp(r"'(\w+)'").allMatches(keys).map((m) => m.group(1)).toSet();
       final given = CloudConsent(version: 1, cloudAt: DateTime(2026)).toFirestore();
+      final photos = CloudConsent(version: 1, cloudAt: DateTime(2026), photosAt: DateTime(2026)).toFirestore();
       final withdrawn = AccountConsent.withdrawn(DateTime(2026, 2)).toFirestore();
-      // Every key either shape writes is allowed, and every allowed key is
+      // Every key these shapes write is allowed, and every allowed key is
       // written by one of them.
-      expect({...given.keys, ...withdrawn.keys}, allowed);
+      expect({...given.keys, ...photos.keys, ...withdrawn.keys}, allowed);
+      // photosAt only with photo backup on: the rules before it refuse the key.
+      expect(given.containsKey('photosAt'), isFalse);
       expect(given['cloudAt'], isA<int>());
       expect(given['version'], isA<int>());
       expect(given['changedAt'], isA<int>());

@@ -268,8 +268,9 @@ class PhotoBackupRun {
   /// still go, and downloads still come.
   final bool uploadNew;
 
-  /// Checked between steps: the pass stops when it turns true (the account
-  /// left, an erase or a restore began).
+  /// Checked between steps, and before each record goes: the pass stops
+  /// when it turns true (the account left or is leaving, an erase or a
+  /// restore began, [consent] is no longer the phone's).
   final bool Function()? cancelled;
 }
 
@@ -438,7 +439,7 @@ class PhotoBackup {
         await ledger.setPulledHead(uid, headAt);
       }
       check();
-      deleted = await _sendDeletes(uid, headUpdate, check);
+      deleted = await _sendDeletes(uid, headUpdate, check, photosOn: run.consent.includesPhotos);
       if (run.consent.includesPhotos) uploaded = await _upload(run, headUpdate, check);
       downloaded = await _download(uid, check);
       return report(PhotoBackupOutcome.done);
@@ -527,18 +528,21 @@ class PhotoBackup {
     return changes;
   }
 
-  Future<int> _sendDeletes(String uid, HeadUpdate head, void Function() check) async {
+  Future<int> _sendDeletes(String uid, HeadUpdate head, void Function() check, {required bool photosOn}) async {
     var sent = 0;
     for (final MapEntry(key: id, value: due) in ledger.deletes.entries) {
       if (!due) continue;
       check();
       final entry = ledger.entries(uid)[id];
       if (entry == null) {
-        // Never in this account.
+        // Never in this account, but its image may be: its record failed to
+        // go up after it. With the switch off, the purge deletes every image.
+        if (photosOn) await files.delete(uid, id);
         await ledger.unqueueDelete(id);
         continue;
       }
       await files.delete(uid, id);
+      check();
       final write = RemoteWrite.tombstone(
         collection: collection,
         id: id,
@@ -595,6 +599,9 @@ class PhotoBackup {
       // rules check (an image, its size) was checked above, so it is the
       // account (signed out) or rules not deployed yet, not this photo.
       await files.upload(uid, photo.id, file, contentType: type);
+      // The upload can take a while: its record, and the agreement the head
+      // carries with it, go only if the pass may still send.
+      check();
       final at = _nowMs;
       if (await _put(uid, photo, head, at, bytes: bytes)) {
         await ledger.put(uid, photo.id, LedgerEntry(fingerprint: print, updatedAt: at));

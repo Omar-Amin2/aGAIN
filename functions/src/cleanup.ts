@@ -1,7 +1,8 @@
 // What the account-deletion backstop removes (P9, p9d): every document under
-// users/{uid}, the account's synced copy, and every file under users/{uid}/ in
-// Cloud Storage (progress-photo backup's images, audit C1). The app deletes
-// both itself when the lifter deletes the account (CloudDataEraser); this
+// users/{uid}, the account's synced copy; every file under users/{uid}/ in
+// Cloud Storage (progress-photo backup's images, audit C1); and every AI app's
+// access to the account (the connector's tokens). The app deletes the first
+// two itself when the lifter deletes the account (CloudDataEraser); this
 // catches an Auth user deleted any other way (the Firebase console, an admin
 // script, a deletion request by email) and a client erase that never finished.
 //
@@ -12,6 +13,11 @@ export interface Deleter {
   recursiveDelete(path: string): Promise<void>;
   /** Deletes every Cloud Storage file whose name starts with [prefix]. */
   deleteFiles?(prefix: string): Promise<void>;
+  /**
+   * Revokes every AI app's access of [uid] (mcp_tokens, mcp_pairings and
+   * mcp_codes, outside users/{uid}, so no delete above reaches them).
+   */
+  revokeAccess?(uid: string): Promise<void>;
 }
 
 /** Firestore's own limits on a document id; Firebase Auth uids fit them. */
@@ -42,14 +48,23 @@ export async function cleanUpUser(
   log: (line: string) => void = console.log,
 ): Promise<string> {
   const path = userRoot(uid);
-  await deleter.recursiveDelete(path);
-  log(`Deleted ${path} and everything under it`);
-  // After the documents, so a bucket that isn't there yet (store-setup.md
-  // §8.1) never keeps them. The trailing slash: users/abc/ never matches
-  // users/abcd/.
-  if (deleter.deleteFiles) {
-    await deleter.deleteFiles(`${path}/`);
-    log(`Deleted the files under ${path}/`);
+  try {
+    await deleter.recursiveDelete(path);
+    log(`Deleted ${path} and everything under it`);
+    // After the documents, so a bucket that isn't there yet (store-setup.md
+    // §8.1) never keeps them. The trailing slash: users/abc/ never matches
+    // users/abcd/.
+    if (deleter.deleteFiles) {
+      await deleter.deleteFiles(`${path}/`);
+      log(`Deleted the files under ${path}/`);
+    }
+  } finally {
+    // Whatever happened above: a failed delete is still reported, but the
+    // deleted account's AI apps never keep a token that works.
+    if (deleter.revokeAccess) {
+      await deleter.revokeAccess(uid);
+      log(`Revoked every AI app's access of ${uid}`);
+    }
   }
   return path;
 }

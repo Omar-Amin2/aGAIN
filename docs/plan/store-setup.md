@@ -24,10 +24,18 @@ or says it sells nothing (section 5). So:
   `--dart-define=PRO_SALES=off`), 8.1 (turn on Cloud Storage) and 8.4 (hosting, for the terms
   page).
 - **After the owner says the branch is the build to ship:** run `git pull` on the branch first,
-  then sections 5–7 (the owner picks the founders date at the start of 5; then builds,
-  submitting, device testing) and 8.2, 8.3 and 8.5 (Firestore rules, Storage rules,
-  functions). Deploying rules from an older checkout would leave out the rules the photo
-  backup and the device registry need.
+  then 8.2 and 8.3 (Firestore rules, Storage rules) before the first build, then sections 5–7
+  (the owner picks the founders date at the start of 5; then builds, submitting, device
+  testing) and 8.5 (functions). Deploying rules from an older checkout would leave out the
+  rules the photo backup and the device registry need.
+- **No build of the branch reaches testers or App Review before 8.3.** 8.1 leaves the bucket
+  refusing everything until 8.3 deploys the real rules, and until then, for every signed-in
+  user of a build of the branch, photo backup on or not, Delete account fails and turning off
+  Back up & sync leaves the cloud copy unerased ("Backup is off, but the cloud copy isn't erased
+  yet"): the erase lists the account's photos first, and the refusal stops it before anything
+  is deleted. App Review checks that an account can be deleted in the app (Guideline
+  5.1.1(v)). A 3.3 bundle built from the branch has the same gap: run 8.3 before it goes to
+  internal testers.
 
 ### Accounts and ids
 
@@ -639,6 +647,8 @@ REVENUECAT_IOS_KEY, FOUNDERS_OPENS." (the names it lacks).
     with today's date and don't ship it.
 - [ ] Put the date in `config/billing.json` (`"FOUNDERS_OPENS": "<that day>"`, next to the two
   keys from 4.8) and keep it in every build.
+- [ ] 8.2 and 8.3 are deployed from this checkout; if not, run them now. Without the Storage
+  rules no build below can delete an account or erase the cloud copy (section 0).
 - [ ] Android: `flutter build appbundle --release --dart-define-from-file=config/billing.json`
   (and `flutter build apk --release --dart-define-from-file=config/billing.json` for sideloading
   to a license tester).
@@ -658,8 +668,9 @@ REVENUECAT_IOS_KEY, FOUNDERS_OPENS." (the names it lacks).
   `pro_yearly`, `pro_monthly` and `pro_lifetime`, then **Add for Review** and **Submit for
   Review**. Later products can go on their own.
 - [ ] Before submitting: the terms page is live and final (section 8, lawyer-reviewed, the draft
-  line removed), the description has the Legal block (2.3), and the build attached is a section 5
-  build (keys and founders date). App Review buys in that build; a `PRO_SALES=off` one would show
+  line removed), the description has the Legal block (2.3), the Storage rules are live (8.3; App
+  Review checks deleting an account in the app), and the build attached is a section 5 build
+  (keys and founders date). App Review buys in that build; a `PRO_SALES=off` one would show
   "Pro isn't on sale yet" and the products couldn't be tried.
 - [ ] Play: the products are active (3.4 to 3.6); the release goes out through the usual testing
   tracks.
@@ -810,8 +821,11 @@ CLI if `firebase --version` fails (`npm install -g firebase-tools`), then `fireb
   the same `test:emulator` starts). All must pass.
 - [ ] `firebase deploy --only storage -P workout-tracker-csen1114`
 - Check: Storage → **Rules** shows today's publish time and the repo's text. Until this is
-  deployed, the bucket's production-mode rules refuse every upload, and the app's photo switch
-  says photos are waiting (nothing is lost; they go once the rules are live).
+  deployed, the bucket's production-mode rules refuse everything. Uploads wait, and the app's
+  photo switch says photos are waiting (nothing is lost; they go once the rules are live). And
+  for every signed-in user, photo backup on or not, Delete account fails and turning off Back up
+  & sync leaves the cloud copy unerased, because the erase can't list the account's photos;
+  that is why 8.3 comes before any build reaches testers or App Review (section 0).
 - [ ] Deploy the functions too (8.5): `deleteUserData` now also deletes `users/{uid}/` in the
   bucket for an account deleted outside the app.
 
