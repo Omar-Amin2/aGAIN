@@ -6,10 +6,13 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../screens/account_screen.dart';
+import '../screens/pro_screen.dart';
 import '../screens/workout_launcher.dart';
+import '../services/cloud/backup_phone.dart';
 import '../services/cloud/sync_models.dart';
 import '../state/account_controller.dart';
 import '../state/live_workout.dart';
+import '../state/pro_controller.dart';
 import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -44,6 +47,8 @@ String syncStatusLine(SyncController sync, {DateTime? now}) {
       return tr('Backup paused: choose what happens to this phone\'s workouts');
     case BackupStatus.held:
       return tr('Backup paused for a moment');
+    case BackupStatus.otherPhone:
+      return tr('Not backed up: your account backs up {0}', [backupPhoneName(sync.backupPhone)]);
     case BackupStatus.syncing:
       final p = sync.progress;
       if (p != null && p.phase == SyncPhase.downloading && sync.firstSyncPending) {
@@ -86,6 +91,13 @@ String backedUpAgo(DateTime last, DateTime now) {
 }
 
 String _count(int n) => NumberFormat.decimalPattern().format(n);
+
+/// The account's backed-up phone by its model ("Google Pixel 7"), or "your
+/// other phone" when it has none on record.
+String backupPhoneName(BackupPhone? phone) {
+  final name = phone?.name ?? '';
+  return name.isEmpty ? tr('your other phone') : name;
+}
 
 /// Puts what a sync reports in front of the lifter (money.md §3.6): a
 /// snackbar for a routine overwritten from another phone, a workout taken
@@ -153,6 +165,12 @@ class _SyncFeedbackState extends State<SyncFeedback> {
         );
       case BackupTurnedOffNotice():
         _snack(tr('Backup was turned off on another phone. Your workouts stay on this phone.'));
+      case BackupMovedNotice(:final to):
+        // No Pro here: this shows over any screen, a workout's too.
+        _snack(
+          tr('Backup moved to {0}. Everything stays on this phone.', [backupPhoneName(to)]),
+          action: SnackBarAction(label: tr('Details'), onPressed: () => AccountScreen.push(context)),
+        );
       case DuplicateRoutinesNotice(:final count):
         final sync = _sync;
         if (sync == null) return;
@@ -338,6 +356,11 @@ class SyncStatusPanel extends StatelessWidget {
         tr('{0} waiting to go up.', [plural(sync.pending, 'change')]),
       BackupStatus.needsChoice =>
         tr('This phone\'s workouts were backed up to a different account. Choose what happens to them before this account backs up the phone.'),
+      BackupStatus.otherPhone when sync.backupMovedAway =>
+        tr('The backup moved to {0}. Everything stays on this phone, and what you change here waits on it until this phone backs up again.',
+            [backupPhoneName(sync.backupPhone)]),
+      BackupStatus.otherPhone =>
+        tr('Your free account backs up one phone. This phone keeps its workouts but doesn\'t back up.'),
       BackupStatus.waiting || BackupStatus.upToDate =>
         tr('Your workouts are always saved on this phone first, so nothing waits on the network.'),
       _ => null,
@@ -376,6 +399,11 @@ class SyncStatusPanel extends StatelessWidget {
                 borderRadius: BorderRadius.circular(2),
               ),
             ],
+            if (_phonesLine(sync) case final line?) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(line, style: TextStyle(color: p.textSecondary, height: 1.35)),
+            ],
+            if (_offersLiveSync(context, sync)) const _LiveSyncIsPro(),
             if (status == BackupStatus.needsChoice)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
@@ -383,6 +411,15 @@ class SyncStatusPanel extends StatelessWidget {
                   onPressed: () => showOwnerChoiceSheet(context),
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   child: Text(tr('Choose')),
+                ),
+              )
+            else if (status == BackupStatus.otherPhone)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: () => showBackupPhoneSheet(context),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: Text(tr('Back up this phone')),
                 ),
               )
             else if (status == BackupStatus.upToDate || status == BackupStatus.waiting)
@@ -396,6 +433,169 @@ class SyncStatusPanel extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Which phone backs up, under the status: how many phones sync live (Pro,
+/// or anyone before Pro is on sale), or that this one is the backed-up
+/// phone. The other phone's case is the status line's.
+String? _phonesLine(SyncController sync) {
+  switch (sync.status) {
+    case BackupStatus.upToDate || BackupStatus.waiting || BackupStatus.syncing:
+      if (sync.liveSync && sync.liveSyncPhones > 1) return tr('Phones syncing live: {0}', [sync.liveSyncPhones]);
+      return sync.backsUpHere ? tr('This is the phone your account backs up.') : null;
+    default:
+      return null;
+  }
+}
+
+/// Whether Back up & sync may say that live sync is Pro, with a way there:
+/// only without live sync (free, once Pro is on sale), where it matters (a
+/// second phone), and never when the screen was opened from Welcome or
+/// onboarding's "Restore from a backup" (no Pro in first-run flows,
+/// roadmap §5.3).
+bool _offersLiveSync(BuildContext context, SyncController sync) =>
+    !sync.liveSync &&
+    (sync.status == BackupStatus.otherPhone || sync.phones.length > 1) &&
+    _mayUpsell(context);
+
+/// Not in a first-run flow (`AccountScreen.signIn` is Welcome's and the
+/// plan page's restore), and with Pro in the app.
+bool _mayUpsell(BuildContext context) {
+  if (context.findAncestorWidgetOfExactType<AccountScreen>()?.signIn ?? false) return false;
+  try {
+    Provider.of<ProController>(context, listen: false);
+    return true;
+  } on ProviderNotFoundException {
+    return false;
+  }
+}
+
+/// "Live sync on all your phones is Pro.", with the way to Pro.
+class _LiveSyncIsPro extends StatelessWidget {
+  const _LiveSyncIsPro();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        children: [
+          Icon(Icons.workspace_premium_outlined, color: p.textSecondary, size: 18),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              tr('Live sync on all your phones is Pro.'),
+              style: TextStyle(color: p.textSecondary, height: 1.35),
+            ),
+          ),
+          TextButton(
+            onPressed: () => ProScreen.push(context),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: Text(tr('See what Pro adds'), textAlign: TextAlign.end),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The question for a phone the account doesn't back up (free, once Pro is
+/// on sale): make it the backed-up phone? Asked once by itself on a phone
+/// that never synced ([SyncController.backupChoiceDue]); "Back up this
+/// phone" in Back up & sync opens it again, on that phone or on the one the
+/// backup moved away from. Yes restores the account here; nothing is
+/// deleted on either phone.
+Future<void> showBackupPhoneSheet(BuildContext context) async {
+  final sync = context.read<SyncController>();
+  final messenger = ScaffoldMessenger.of(context);
+  final mayUpsell = _mayUpsell(context);
+  final yes = await showGlassSheet<bool>(
+    context,
+    builder: (_) => ChangeNotifierProvider<SyncController>.value(
+      value: sync,
+      child: _BackupPhoneSheet(mayUpsell: mayUpsell),
+    ),
+  );
+  if (yes != true) return;
+  final ok = await sync.backUpThisPhone();
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(ok
+          ? tr('This phone backs up now. Your workouts are downloading.')
+          : tr('That didn\'t work. Nothing changed; try again.')),
+    ));
+}
+
+class _BackupPhoneSheet extends StatefulWidget {
+  const _BackupPhoneSheet({required this.mayUpsell});
+  final bool mayUpsell;
+
+  @override
+  State<_BackupPhoneSheet> createState() => _BackupPhoneSheetState();
+}
+
+class _BackupPhoneSheetState extends State<_BackupPhoneSheet> {
+  bool _closing = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final sync = context.watch<SyncController>();
+    if (sync.status != BackupStatus.otherPhone && !sync.isSyncing && !_closing) {
+      // Nothing to choose any more: Pro arrived (every phone syncs), or
+      // the lifter signed out meanwhile.
+      _closing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.of(context).pop();
+      });
+    }
+    final holder = backupPhoneName(sync.backupPhone);
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            sync.backupMovedAway ? tr('Back up this phone again?') : tr('Back up this phone?'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            tr('Your free account backs up one phone. Right now that\'s {0}.', [holder]),
+            style: const TextStyle(height: 1.35),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            tr('If this phone backs up instead, your workouts download here and this phone backs up from now on. Nothing is deleted: {0} keeps its workouts but stops backing up.',
+                [holder]),
+            style: TextStyle(color: p.textSecondary, height: 1.35),
+          ),
+          if (widget.mayUpsell) const _LiveSyncIsPro(),
+          const SizedBox(height: AppSpacing.xl),
+          PrimaryButton(
+            label: tr('Back up this phone'),
+            icon: Icons.cloud_upload_outlined,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(tr('Not now'), style: TextStyle(color: p.textSecondary)),
+            ),
+          ),
+          Text(
+            tr('Until then this phone isn\'t backed up. You can choose later in Back up & sync.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.textSecondary, fontSize: 13),
+          ),
+        ],
       ),
     );
   }
@@ -428,7 +628,10 @@ class _FirstSyncSheetState extends State<_FirstSyncSheet> {
     final sync = context.watch<SyncController>();
     final progress = sync.progress;
     final failed = !sync.isSyncing && sync.firstSyncPending;
-    if (!sync.firstSyncPending && !_closing) {
+    // The account backs up another phone: nothing downloads until the
+    // lifter chooses (its sheet opens next).
+    final otherPhone = sync.status == BackupStatus.otherPhone;
+    if ((!sync.firstSyncPending || otherPhone) && !_closing) {
       _closing = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // Unless Hide closed it already.
@@ -583,7 +786,8 @@ class _OwnerChoiceSheet extends StatelessWidget {
 
 /// Watches for the moments the account screen should open a sheet by
 /// itself: the first download and upload after joining an account (once per
-/// join, while they run), and the merge-or-erase choice (once per screen).
+/// join, while they run), the merge-or-erase choice (once per screen), and
+/// whether to back up this phone instead of the account's other one (once).
 class SyncSheetsWatcher extends StatefulWidget {
   const SyncSheetsWatcher({super.key});
 
@@ -622,6 +826,11 @@ class _SyncSheetsWatcherState extends State<SyncSheetsWatcher> {
       _open(() => showOwnerChoiceSheet(context));
       return;
     }
+    if (sync.backupChoiceDue) {
+      unawaited(sync.markBackupChoiceAsked());
+      _open(() => showBackupPhoneSheet(context));
+      return;
+    }
     if (sync.firstSyncSheetDue) {
       sync.markFirstSyncSheetShown();
       // Not for a download that is over before the sheet could open.
@@ -640,6 +849,9 @@ class _SyncSheetsWatcherState extends State<SyncSheetsWatcher> {
         await sheet();
       } finally {
         _showing = false;
+        // A sheet that closed itself may leave another due (the first
+        // sync's, then the backed-up phone's question).
+        if (mounted) WidgetsBinding.instance.addPostFrameCallback((_) => _check());
       }
     });
   }

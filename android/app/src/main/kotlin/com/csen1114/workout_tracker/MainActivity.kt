@@ -48,11 +48,17 @@ class MainActivity : FlutterActivity() {
   /// `PluginNotificationsGateway.deviceChannel` in Dart: the Android version,
   /// so Settings shows "Exact timing" only where Android 12+ has the
   /// exact-alarm switch (below it, the notification plugin reports exact
-  /// alarms as allowed, which they always are).
+  /// alarms as allowed, which they always are). `deviceModel`: the maker and
+  /// model ("Google", "Pixel 7") that Back up & sync names this phone by
+  /// (`describeThisPhone` in Dart), never the name the owner gave it.
   private fun registerDeviceChannel(flutterEngine: FlutterEngine) {
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "workout_tracker/device")
       .setMethodCallHandler { call, result ->
-        if (call.method == "androidSdk") result.success(Build.VERSION.SDK_INT) else result.notImplemented()
+        when (call.method) {
+          "androidSdk" -> result.success(Build.VERSION.SDK_INT)
+          "deviceModel" -> result.success(mapOf("manufacturer" to Build.MANUFACTURER, "model" to Build.MODEL))
+          else -> result.notImplemented()
+        }
       }
   }
 }

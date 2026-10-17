@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
@@ -11,11 +12,13 @@ import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/workout_session.dart';
+import '../services/cloud/backup_phone.dart';
 import '../services/cloud/cloud_consent.dart';
 import '../services/cloud/network_watch.dart';
 import '../services/cloud/set_order.dart';
 import '../services/cloud/sync_engine.dart';
 import '../services/cloud/sync_models.dart';
+import '../services/cloud/sync_remote.dart';
 import '../services/cloud/sync_schema.dart';
 import 'account_controller.dart';
 import 'goal_store.dart';
@@ -50,6 +53,12 @@ enum BackupStatus {
   /// The last sync couldn't reach the account (offline, quota, an error):
   /// changes wait on the phone and go up later.
   waiting,
+
+  /// Without live sync (free, once Pro is on sale) the account backs up
+  /// another phone ([SyncController.backupPhone]): this one keeps its
+  /// workouts and doesn't sync until the lifter makes it the backed-up
+  /// phone ([SyncController.backUpThisPhone]).
+  otherPhone,
 }
 
 /// Something the lifter should hear about once, from a sync (the widgets
@@ -92,6 +101,14 @@ class ConsentNeededNotice extends SyncNotice {
 /// erased there), so this phone stopped backing up too.
 class BackupTurnedOffNotice extends SyncNotice {
   const BackupTurnedOffNotice();
+}
+
+/// This phone was the backed-up one, and the account backs up [to] now
+/// (taken there, or live sync ended and [to] was used last). Everything
+/// stays here. Once per move.
+class BackupMovedNotice extends SyncNotice {
+  const BackupMovedNotice(this.to);
+  final BackupPhone to;
 }
 
 /// Where the check of the account's agreement stands
@@ -157,6 +174,14 @@ class RemovalCheck {
 /// lifter must hear goes out on [notices]. The body-data switch is followed
 /// too: turned off, the cloud copy of the body data is erased (retried
 /// until it is); turned on, it is queued.
+///
+/// **One backed-up phone** without [liveSync] (free, once Pro is on sale;
+/// `linkSyncToPro`): a phone the account doesn't back up stops at the head
+/// ([BackupStatus.otherPhone]). A phone that never synced is asked once
+/// ([backupChoiceDue]) whether to become the backed-up phone; one that was
+/// it hears that the backup moved ([BackupMovedNotice]). Either becomes it
+/// with [backUpThisPhone], which restores the account here. Live sync
+/// turning on or off syncs at once.
 ///
 /// **One agreement per account** (`reconcileConsent`). Signed in without a
 /// current agreement of its own (a second phone, or a newer consent text),
@@ -259,6 +284,19 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   /// stays on this phone (no backup, kept by "Erase all data").
   static const kConsentAskedFor = 'consent.askedFor';
 
+  /// The account this phone was asked about once whether to become its
+  /// backed-up phone ([backupChoiceDue]), whatever the answer.
+  static const kBackupAskedFor = 'sync.backupAskedFor';
+
+  /// The move of the backup away from this phone last told
+  /// ([BackupMovedNotice]: `<uid>|<phone>|<movedAt>`).
+  static const kBackupMovedSeen = 'sync.backupMovedSeen';
+
+  /// The account this phone last synced with: stopped later because the
+  /// account backs up another phone, it was the backed-up one (or synced
+  /// live), so the backup moved away from it.
+  static const kBackedUpFor = 'sync.backedUpFor';
+
   // ---- state -----------------------------------------------------------------
 
   bool _started = false;
@@ -347,10 +385,13 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     if (!account.backupEnabled) return BackupStatus.off;
     if (_choiceNeeded) return BackupStatus.needsChoice;
     if (_holds > 0) return BackupStatus.held;
-    if (_syncing) return BackupStatus.syncing;
+    // A phone that doesn't back up isn't "Backing up…" while it checks.
+    final otherPhone = _lastOutcome == SyncOutcome.otherPhoneBacksUp;
+    if (_syncing && (!otherPhone || liveSync)) return BackupStatus.syncing;
     return switch (_lastOutcome) {
       null || SyncOutcome.synced || SyncOutcome.budgetExhausted || SyncOutcome.cancelled => BackupStatus.upToDate,
       SyncOutcome.ownerMismatch => BackupStatus.needsChoice,
+      SyncOutcome.otherPhoneBacksUp => BackupStatus.otherPhone,
       _ => BackupStatus.waiting,
     };
   }
@@ -506,6 +547,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     if (uid != _activeUid) {
       _activeUid = uid;
       _choiceNeeded = false;
+      _backupPhone = null;
+      _movedAway = false;
+      _phones = const [];
+      _phonesAt = null;
+      _choiceReadyFor = null;
       _bodyConsent = uid == null ? null : _bodyConsentNow;
       if (uid != null && _bodyAgreed && !_bodyConsentNow) {
         // An older agreement shared body data and the one that turned
@@ -674,7 +720,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  SyncAccount _syncAccount(String uid) => SyncAccount(uid: uid, consent: account.consent);
+  SyncAccount _syncAccount(String uid) => SyncAccount(uid: uid, consent: account.consent, liveSync: liveSync);
 
   Future<void> _runOnce(SyncDirection direction, bool ignoreBackoff) async {
     final uid = account.user?.uid;
@@ -769,8 +815,22 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
           await account.consentWithdrawnElsewhere(at);
           if (had && !account.hasConsent) _notice(const BackupTurnedOffNotice());
         }
+      case SyncOutcome.otherPhoneBacksUp:
+        await _otherPhoneBacksUp(report);
       case SyncOutcome.notAttached || SyncOutcome.noConsent || SyncOutcome.cancelled:
         break;
+    }
+    if (report.outcome == SyncOutcome.synced) {
+      _movedAway = false;
+      final uid = account.user?.uid;
+      if (uid != null && _backedUpFor != uid) {
+        _backedUpFor = uid;
+        await _prefs?.setString(kBackedUpFor, uid);
+      }
+    }
+    _backupPhone = report.backupPhone ?? _backupPhone;
+    if (report.outcome == SyncOutcome.synced || report.outcome == SyncOutcome.otherPhoneBacksUp) {
+      _refreshPhonesIfStale();
     }
     final adopted = report.adoptedConsent;
     if (adopted != null) {
@@ -858,7 +918,8 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _afterSetSaved() {
-    if (!account.backupEnabled) return;
+    // A phone that doesn't back up queues its sets for when it does.
+    if (!account.backupEnabled || status == BackupStatus.otherPhone) return;
     _afterSet?.cancel();
     _afterSet = Timer(afterSetDelay, () => _request(SyncDirection.pushOnly));
   }
@@ -1119,6 +1180,184 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// The goals [removeDuplicateRoutines] would remove.
   int get duplicateGoalCount => duplicateGoals().fold<int>(0, (sum, group) => sum + group.length - 1);
+
+  // ---- one backed-up phone (backup_phone.dart) -------------------------------------
+
+  bool Function()? _liveSyncPolicy;
+  Future<void> Function()? _refreshLiveSync;
+  bool? _liveSyncSeen;
+
+  /// The account's backed-up phone as the last sync read it; null before.
+  BackupPhone? _backupPhone;
+
+  /// The last sync stopped on a phone that had been the backed-up one.
+  bool _movedAway = false;
+
+  /// The account whose "is this phone really free?" check (Pro's latest
+  /// answer) is done, so its choice may be asked.
+  String? _choiceReadyFor;
+  String? _askedFor;
+  String? _movedSeen;
+  late String? _backedUpFor = _prefs?.getString(kBackedUpFor);
+
+  List<AccountPhone> _phones = const [];
+  DateTime? _phonesAt;
+
+  /// Every phone of the account syncs: Pro, or anyone before Pro is on sale
+  /// (`ProController.earlyAccessUsable`, wired by `linkSyncToPro`). Off,
+  /// only the backed-up phone does. On without a policy, as before Pro.
+  bool get liveSync => _liveSyncPolicy?.call() ?? true;
+
+  /// Follows [allowed] for [liveSync]; [refresh] asks for its latest answer
+  /// before a phone is asked to become the backed-up one, so a subscriber's
+  /// new phone, whose Pro hasn't arrived yet, isn't asked. Call
+  /// [liveSyncChanged] when [allowed] may have changed.
+  void setLiveSync(bool Function()? allowed, {Future<void> Function()? refresh}) {
+    _liveSyncPolicy = allowed;
+    _refreshLiveSync = refresh;
+    _liveSyncSeen = liveSync;
+  }
+
+  /// Live sync turned on (Pro bought: this phone syncs too) or off (Pro
+  /// ended, or went on sale: only the backed-up phone goes on): syncs now.
+  void liveSyncChanged() {
+    final now = liveSync;
+    if (_liveSyncSeen == now) return;
+    _liveSyncSeen = now;
+    _request(SyncDirection.both);
+    _notify();
+  }
+
+  /// The phone the account backs up, as the last sync read it (this phone
+  /// once it is that one); null before a sync read it.
+  BackupPhone? get backupPhone => _backupPhone;
+
+  /// Whether this phone is the account's backed-up phone.
+  bool get backsUpHere {
+    final id = installId;
+    return id != null && _backupPhone?.deviceId == id;
+  }
+
+  /// [BackupStatus.otherPhone] on a phone that was the backed-up one: the
+  /// backup moved away from it (rather than a new phone, which is asked).
+  bool get backupMovedAway => status == BackupStatus.otherPhone && _movedAway;
+
+  /// The question for a phone that never synced with the account, asked
+  /// once (Back up & sync opens it): make this the backed-up phone? Not
+  /// until Pro's latest answer is in ([setLiveSync]'s `refresh`).
+  bool get backupChoiceDue {
+    final uid = account.user?.uid;
+    return uid != null &&
+        status == BackupStatus.otherPhone &&
+        !_movedAway &&
+        _choiceReadyFor == uid &&
+        (_askedFor ?? _prefs?.getString(kBackupAskedFor)) != uid;
+  }
+
+  /// The question was put ([backupChoiceDue]); "Back up this phone" stays
+  /// in Back up & sync.
+  Future<void> markBackupChoiceAsked() async {
+    final uid = account.user?.uid;
+    if (uid == null) return;
+    _askedFor = uid;
+    _notify();
+    await _prefs?.setString(kBackupAskedFor, uid);
+  }
+
+  /// "Back up this phone": the account backs up this phone from now on, and
+  /// a sync restores the account here (download) and uploads what waited
+  /// on this phone; the other phone stops at its next sync. Nothing is
+  /// deleted. False when the account couldn't be reached (nothing changed).
+  Future<bool> backUpThisPhone() async {
+    final uid = account.user?.uid;
+    if (uid == null || !account.backupEnabled) return false;
+    try {
+      await engine.claimBackup(uid);
+    } on SyncRemoteException catch (e) {
+      debugPrint('Sync: this phone could not take the backup: $e');
+      return false;
+    }
+    if (account.user?.uid != uid) return false;
+    _askedFor = uid;
+    await _prefs?.setString(kBackupAskedFor, uid);
+    _lastOutcome = null;
+    _movedAway = false;
+    final id = installId;
+    if (id != null) _backupPhone = BackupPhone(deviceId: id, name: _backupPhone?.name ?? '');
+    // The restore is this phone's first sync with the account, with its sheet.
+    _firstSyncPending = true;
+    _attachCount++;
+    _firstRunWanted = true;
+    _notify();
+    _request(SyncDirection.both);
+    return true;
+  }
+
+  /// The account's phones seen in the last 30 days, the most recent first
+  /// (the registry: `users/{uid}/devices`); empty until read.
+  List<AccountPhone> get phones {
+    final now = _now();
+    return [
+      for (final p in _phones)
+        if (p.seenSince(now)) p,
+    ]..sort((a, b) => b.lastSeen!.compareTo(a.lastSeen!));
+  }
+
+  /// How many phones sync live (at least this one).
+  int get liveSyncPhones => math.max(1, phones.length);
+
+  /// Reads the registry again (after a sync, at most hourly; Back up & sync
+  /// after a claim). A failure keeps what was read before.
+  Future<void> refreshPhones() async {
+    final uid = account.user?.uid;
+    if (uid == null) return;
+    try {
+      final phones = await engine.accountPhones(uid);
+      if (account.user?.uid != uid) return;
+      _phones = phones;
+      _phonesAt = _now();
+      _notify();
+    } catch (e) {
+      debugPrint("Sync: the account's phones couldn't be read: $e");
+    }
+  }
+
+  void _refreshPhonesIfStale() {
+    final at = _phonesAt;
+    if (at != null && _now().difference(at) < const Duration(hours: 1)) return;
+    _phonesAt = _now();
+    unawaited(refreshPhones());
+  }
+
+  Future<void> _otherPhoneBacksUp(SyncReport report) async {
+    final uid = account.user?.uid;
+    final to = report.backupPhone;
+    if (uid == null || to == null) return;
+    _movedAway = report.backedUpHereBefore || _backedUpFor == uid;
+    if (_movedAway) {
+      final key = '$uid|${to.deviceId}|${to.movedAtMs}';
+      if ((_movedSeen ?? _prefs?.getString(kBackupMovedSeen)) == key) return;
+      _movedSeen = key;
+      await _prefs?.setString(kBackupMovedSeen, key);
+      _notice(BackupMovedNotice(to));
+    } else if (_choiceReadyFor != uid) {
+      unawaited(_confirmFree(uid));
+    }
+  }
+
+  /// Pro's latest answer before the question: a subscriber's new phone
+  /// gets its Pro from the store a moment after signing in.
+  Future<void> _confirmFree(String uid) async {
+    try {
+      await _refreshLiveSync?.call().timeout(const Duration(seconds: 10));
+    } catch (e) {
+      debugPrint('Sync: Pro not refreshed before asking: $e');
+    }
+    if (_disposed || account.user?.uid != uid) return;
+    _choiceReadyFor = uid;
+    liveSyncChanged();
+    _notify();
+  }
 
   // ---- helpers --------------------------------------------------------------------
 

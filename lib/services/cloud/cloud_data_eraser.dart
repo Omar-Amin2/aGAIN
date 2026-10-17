@@ -71,13 +71,17 @@ class FirestoreDataEraser implements CloudDataEraser {
     'meta',
   ];
 
+  /// Under `users/{uid}` too, outside sync: the account's phones (the
+  /// `devices` registry in firestore.rules, `backup_phone.dart`).
+  static const registryCollections = ['devices'];
+
   /// Firestore commits at most 500 writes per batch; stay well under it.
   static const pageSize = 400;
 
   @override
   Future<void> eraseUserData(String uid, {void Function(int deleted)? onProgress}) => _guard(() async {
     var deleted = 0;
-    for (final name in collections) {
+    for (final name in [...collections, ...registryCollections]) {
       while (true) {
         final ids = await _timed(_documents.pageOfIds(uid, name, pageSize));
         if (ids.isEmpty) break;

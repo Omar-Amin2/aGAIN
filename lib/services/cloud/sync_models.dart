@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import 'backup_phone.dart';
 import 'cloud_consent.dart';
 import 'sync_schema.dart';
 
@@ -181,7 +182,7 @@ class RemoteWrite {
 /// The account head document `users/{uid}`, as far as sync reads it.
 @immutable
 class RemoteHead {
-  const RemoteHead({this.lastWriteMicros, this.lastWriteDevice, this.consent});
+  const RemoteHead({this.lastWriteMicros, this.lastWriteDevice, this.consent, this.backupPhone});
 
   /// Server time of the last sync write by any device (E7's skip check).
   final int? lastWriteMicros;
@@ -190,12 +191,16 @@ class RemoteHead {
   /// The account's backup agreement, as the phones of the account last
   /// wrote it (`users/{uid}.consent`); null when there is none yet.
   final AccountConsent? consent;
+
+  /// The phone the account backs up (`backupDevice`); null when no phone
+  /// has been named yet.
+  final BackupPhone? backupPhone;
 }
 
 /// What a push merges into `users/{uid}` in the same batch as its documents.
 @immutable
 class HeadUpdate {
-  const HeadUpdate({required this.deviceId, required this.consent});
+  const HeadUpdate({required this.deviceId, required this.consent, this.backup});
 
   final String deviceId;
 
@@ -204,6 +209,10 @@ class HeadUpdate {
   /// never writes back an older decision than the one it saw. It replaces
   /// the account's `consent` whole.
   final Map<String, Object?> consent;
+
+  /// This phone, named the backed-up one with the upload ([BackupPhone]);
+  /// null leaves the account's backed-up phone as it is.
+  final BackupPhone? backup;
 }
 
 /// Where a cursor query continues: after this document.
@@ -301,12 +310,17 @@ class DeleteResult {
 /// Who is syncing: the signed-in account and the consent it gave.
 @immutable
 class SyncAccount {
-  const SyncAccount({required this.uid, required this.consent});
+  const SyncAccount({required this.uid, required this.consent, this.liveSync = true});
 
   final String uid;
 
   /// Nothing is uploaded without a current consent (money.md §3.9).
   final CloudConsent? consent;
+
+  /// Every phone of the account syncs (Pro, or anyone before Pro is on
+  /// sale). Off, only the backed-up phone does ([BackupPhone]): the others
+  /// stop with [SyncOutcome.otherPhoneBacksUp].
+  final bool liveSync;
 
   bool get mayUpload => consent?.isCurrent ?? false;
   bool get mayUploadBodyData => mayUpload && consent!.includesBodyData;
@@ -405,6 +419,12 @@ enum SyncOutcome {
   /// erased there, and nothing was read or written here.
   consentWithdrawn,
 
+  /// Live sync is off and the account backs up another phone
+  /// ([SyncReport.backupPhone]): nothing was read but the head, and nothing
+  /// written. Everything stays on this phone, and its changes wait there
+  /// until it becomes the backed-up phone (`SyncEngine.claimBackup`).
+  otherPhoneBacksUp,
+
   /// Something unexpected; see [SyncReport.error].
   failed,
 }
@@ -446,6 +466,8 @@ class SyncReport {
     this.deviceIdChanged = false,
     this.adoptedConsent,
     this.consentWithdrawnAt,
+    this.backupPhone,
+    this.backedUpHereBefore = false,
     this.error,
   });
 
@@ -504,6 +526,16 @@ class SyncReport {
 
   /// When backup was turned off on another phone ([SyncOutcome.consentWithdrawn]).
   final DateTime? consentWithdrawnAt;
+
+  /// The account's backed-up phone, as this run read and left it (this
+  /// phone's own once it named itself); null when the head wasn't read or
+  /// names none.
+  final BackupPhone? backupPhone;
+
+  /// With [SyncOutcome.otherPhoneBacksUp]: this phone had downloaded the
+  /// account before, so the backup moved away from it (rather than a phone
+  /// that never synced being asked).
+  final bool backedUpHereBefore;
   final Object? error;
 
   bool get ok => outcome == SyncOutcome.synced;

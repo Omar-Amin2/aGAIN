@@ -1134,5 +1134,21 @@
   "Cycle done: raise your training maxes": "انتهت الدورة: ارفع حدودك التدريبية",
   "Unsaved program": "برنامج غير محفوظ",
   "Unsaved program discarded.": "أُلغي البرنامج غير المحفوظ.",
-  "A goal is here twice after joining your account.": "هدف مكرر بعد الانضمام إلى حسابك."
+  "A goal is here twice after joining your account.": "هدف مكرر بعد الانضمام إلى حسابك.",
+  "Back up this phone?": "نسخ هذا الهاتف احتياطيًا؟",
+  "Back up this phone again?": "نسخ هذا الهاتف احتياطيًا من جديد؟",
+  "Back up this phone": "انسخ هذا الهاتف احتياطيًا",
+  "Backup moved to {0}. Everything stays on this phone.": "انتقل النسخ الاحتياطي إلى {0}. كل شيء يبقى على هذا الهاتف.",
+  "Details": "التفاصيل",
+  "If this phone backs up instead, your workouts download here and this phone backs up from now on. Nothing is deleted: {0} keeps its workouts but stops backing up.": "إذا نُسخ هذا الهاتف احتياطيًا بدلًا منه، تُنزَّل تمارينك هنا ويُنسخ هذا الهاتف احتياطيًا من الآن فصاعدًا. لا يُحذف شيء: يحتفظ {0} بتمارينه لكنه يتوقف عن النسخ الاحتياطي.",
+  "Live sync on all your phones is Pro.": "المزامنة المباشرة على كل هواتفك من مزايا Pro.",
+  "Not backed up: your account backs up {0}": "لا يُنسخ احتياطيًا: حسابك ينسخ {0} احتياطيًا",
+  "Phones syncing live: {0}": "الهواتف المتزامنة مباشرة: {0}",
+  "The backup moved to {0}. Everything stays on this phone, and what you change here waits on it until this phone backs up again.": "انتقل النسخ الاحتياطي إلى {0}. كل شيء يبقى على هذا الهاتف، وما تغيّره هنا ينتظر عليه حتى يعود هذا الهاتف إلى النسخ الاحتياطي.",
+  "This is the phone your account backs up.": "هذا هو الهاتف الذي ينسخه حسابك احتياطيًا.",
+  "This phone backs up now. Your workouts are downloading.": "يُنسخ هذا الهاتف احتياطيًا الآن. تمارينك قيد التنزيل.",
+  "Until then this phone isn't backed up. You can choose later in Back up & sync.": "حتى ذلك الحين لا يُنسخ هذا الهاتف احتياطيًا. يمكنك الاختيار لاحقًا من النسخ الاحتياطي والمزامنة.",
+  "Your free account backs up one phone. Right now that's {0}.": "حسابك المجاني ينسخ هاتفًا واحدًا احتياطيًا، وهو الآن {0}.",
+  "Your free account backs up one phone. This phone keeps its workouts but doesn't back up.": "حسابك المجاني ينسخ هاتفًا واحدًا احتياطيًا. يحتفظ هذا الهاتف بتمارينه لكنه لا يُنسخ احتياطيًا.",
+  "your other phone": "هاتفك الآخر"
 }

@@ -51,6 +51,12 @@ service cloud.firestore {
     // proPreviewStartedAt int (ms), set once and never changed or removed
     // lastWriteAt       timestamp, always the server time of the write
     // lastWriteDevice   string
+    // backupDevice      string, the install id of the phone a free account
+    //                   backs up (one phone; live sync between several is
+    //                   Pro). Written with an upload, or by the phone that
+    //                   takes the backup, with:
+    // backupDeviceName  string, that phone's model ("Pixel 7"), may be ''
+    // backupMovedAt     int (ms), when it became the backed-up phone
 
     function validConsent(data) {
       return !('consent' in data) || (
@@ -70,7 +76,10 @@ service cloud.firestore {
         && optInt(data, 'createdAt')
         && validConsent(data)
         && optInt(data, 'proPreviewStartedAt')
-        && optString(data, 'lastWriteDevice', 64);
+        && optString(data, 'lastWriteDevice', 64)
+        && optString(data, 'backupDevice', 64)
+        && optString(data, 'backupDeviceName', 64)
+        && optInt(data, 'backupMovedAt');
     }
 
     // The sync engine compares lastWriteAt with what it last pulled, so it
@@ -94,6 +103,34 @@ service cloud.firestore {
         && (!('proPreviewStartedAt' in resource.data)
             || request.resource.data.get('proPreviewStartedAt', null)
                == resource.data.proPreviewStartedAt);
+    }
+
+    // ---- users/{userId}/devices/{deviceId}: the account's phones ------------
+    //
+    // One document per install (its sync device id), written by that phone
+    // when it syncs (at most daily) so Back up & sync can name the phones.
+    // Not synced data: no phone pulls it, and it carries no bookkeeping.
+    //   name        string, the phone's model ("Pixel 7"), '' when unknown;
+    //               never the name the owner gave the phone
+    //   platform    'android', 'ios' or 'other'
+    //   appVersion  string, optional
+    //   lastSeenAt  timestamp, always the server time of the write
+    // Hard deletes (account deletion, turning backup off) are the match
+    // below's.
+
+    function validDevice(deviceId, data) {
+      return deviceId.size() <= 64
+        && data.keys().size() <= 16
+        && data.name is string
+        && data.name.size() <= 64
+        && data.platform in ['android', 'ios', 'other']
+        && optString(data, 'appVersion', 32)
+        && data.lastSeenAt == request.time;
+    }
+
+    match /users/{userId}/devices/{deviceId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && validDevice(deviceId, request.resource.data);
     }
 
     // ---- users/{userId}/{collection}/{docId}: synced entities ---------------

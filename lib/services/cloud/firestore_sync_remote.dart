@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'backup_phone.dart';
 import 'cloud_consent.dart';
 import 'sync_models.dart';
 import 'sync_remote.dart';
@@ -85,7 +86,7 @@ class FirestoreSyncRemote implements SyncRemote {
     batch.set(
       _head(uid),
       FirestoreSyncFormat.headData(head, serverTime),
-      SetOptions(mergeFields: FirestoreSyncFormat.headFields),
+      SetOptions(mergeFields: FirestoreSyncFormat.headMergeFields(head)),
     );
     await batch.commit();
   });
@@ -93,6 +94,27 @@ class FirestoreSyncRemote implements SyncRemote {
   @override
   Future<void> setConsent(String uid, Map<String, Object?> consent) =>
       _guard(() => _head(uid).set({'consent': consent}, SetOptions(mergeFields: ['consent'])));
+
+  @override
+  Future<void> setBackupPhone(String uid, BackupPhone phone) => _guard(
+    () => _head(
+      uid,
+    ).set(FirestoreSyncFormat.backupData(phone), SetOptions(mergeFields: FirestoreSyncFormat.backupFields)),
+  );
+
+  @override
+  Future<void> putDevice(String uid, String deviceId, SyncDevice device, {String? appVersion}) => _guard(
+    () => _head(uid)
+        .collection(FirestoreSyncFormat.devicesCollection)
+        .doc(deviceId)
+        .set(FirestoreSyncFormat.deviceData(device, FieldValue.serverTimestamp(), appVersion: appVersion)),
+  );
+
+  @override
+  Future<List<AccountPhone>> devices(String uid) => _guard(() async {
+    final snap = await _head(uid).collection(FirestoreSyncFormat.devicesCollection).get(_server);
+    return [for (final d in snap.docs) FirestoreSyncFormat.phoneFrom(d.id, d.data())];
+  });
 
   @override
   Future<void> hardDelete(String uid, List<(String, String)> docs) => _guard(() async {
@@ -150,6 +172,7 @@ class FirestoreSyncFormat {
     'lastWriteAt': serverTime,
     'lastWriteDevice': head.deviceId,
     'consent': head.consent,
+    if (head.backup case final backup?) ...backupData(backup),
   };
 
   /// The head fields a push replaces, each one whole: `merge: true` would
@@ -158,12 +181,45 @@ class FirestoreSyncFormat {
   /// field of the head (the Pro preview start, the name) stays.
   static const headFields = ['lastWriteAt', 'lastWriteDevice', 'consent'];
 
+  /// The head fields that name the backed-up phone ([BackupPhone]), written
+  /// together: with a push that names this phone, or on their own.
+  static const backupFields = BackupPhone.headFields;
+
+  /// [headFields], and [backupFields] when [head] names this phone.
+  static List<String> headMergeFields(HeadUpdate head) => [...headFields, if (head.backup != null) ...backupFields];
+
+  static Map<String, Object?> backupData(BackupPhone phone) => phone.toHead();
+
   static RemoteHead headFrom(Map<String, Object?> data) {
     final device = data['lastWriteDevice'];
     return RemoteHead(
       lastWriteMicros: micros(data['lastWriteAt']),
       lastWriteDevice: device is String ? device : null,
       consent: AccountConsent.fromFirestore(data['consent']),
+      backupPhone: BackupPhone.fromHead(data),
+    );
+  }
+
+  /// The account's registry of phones (`users/{uid}/devices`), never synced.
+  static const devicesCollection = 'devices';
+
+  /// A registry entry as stored: `lastSeenAt` is [serverTime].
+  static Map<String, Object?> deviceData(SyncDevice device, Object serverTime, {String? appVersion}) => {
+    'name': device.name,
+    'platform': device.platform,
+    'appVersion': ?appVersion,
+    'lastSeenAt': serverTime,
+  };
+
+  static AccountPhone phoneFrom(String id, Map<String, Object?> data) {
+    final name = data['name'];
+    final platform = data['platform'];
+    final seen = data['lastSeenAt'];
+    return AccountPhone(
+      deviceId: id,
+      name: name is String ? name : '',
+      platform: platform is String ? platform : SyncDevice.other,
+      lastSeen: seen is Timestamp ? seen.toDate() : null,
     );
   }
 

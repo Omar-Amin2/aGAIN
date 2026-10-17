@@ -24,6 +24,7 @@ import 'db/sqlite_sync_store.dart';
 import 'services/app_storage.dart';
 import 'services/backup/backup_exclusion.dart';
 import 'services/backup/backup_service.dart';
+import 'services/cloud/backup_phone.dart';
 import 'services/cloud/firestore_sync_remote.dart';
 import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
@@ -113,6 +114,8 @@ Future<void> main() async {
     remote: FirestoreSyncRemote(),
     installIds: FileInstallIdStore.noBackup(),
     appVersion: AppInfo.version,
+    // Its model, for the account's list of phones and the backed-up one.
+    describeDevice: describeThisPhone,
   );
   final installId = await SyncController.prepareInstall(syncEngine);
 
@@ -217,6 +220,8 @@ Future<void> main() async {
     prefs: prefs,
     bodyDataOnPhone: () => SqliteSyncStore.hasBodyData(db),
   );
+  // Live sync between several phones is Pro; free backs up one phone.
+  linkSyncToPro(pro, sync);
   await Future.wait([
     library.load(),
     routines.load(),

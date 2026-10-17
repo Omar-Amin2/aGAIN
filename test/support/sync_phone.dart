@@ -26,6 +26,7 @@ import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/services/cloud/backup_phone.dart';
 import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
@@ -135,6 +136,8 @@ class SyncPhone {
       remote: remote,
       installIds: MemoryInstallIdStore('install-$name'),
       yieldToUi: () async {},
+      // "Phone A" in the account's list of phones and as the backed-up one.
+      describeDevice: () async => SyncDevice(name: 'Phone $name', platform: SyncDevice.android),
     );
     final installId = await SyncController.prepareInstall(engine);
     final auth = FakeAuthService(clock: now)..addAccount(email: syncEmail, password: syncPassword);

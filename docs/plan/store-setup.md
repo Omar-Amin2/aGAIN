@@ -681,10 +681,15 @@ CLI if `firebase --version` fails (`npm install -g firebase-tools`), then `fireb
 ### 8.2 Firestore rules
 
 - [ ] Run the rules tests first: `npm --prefix tool/firestore_rules_test ci`, then
-  `npm --prefix tool/firestore_rules_test run test:emulator` (needs Java 21+). All must pass.
-- [ ] `firebase deploy --only firestore:rules -P workout-tracker-csen1114`
-- Check: Firestore → **Rules** shows today's publish time and the collections the device registry
-  adds (if it has merged).
+  `npm --prefix tool/firestore_rules_test run test:emulator` (needs Java 21+). All must pass
+  (29 on 17 Oct, the device registry's 4 included).
+- [ ] `firebase deploy --only firestore:rules -P workout-tracker-csen1114`, before or with the
+  first build that has the one-phone rule. A build ahead of the rules still syncs: the old rules
+  refuse only its list of phones (`users/{uid}/devices`), which Back up & sync then leaves empty,
+  and they already accept the backed-up phone's fields in `users/{uid}`.
+- Check: Firestore → **Rules** shows today's publish time, a `match /users/{userId}/devices/{deviceId}`
+  block (`validDevice`), and `backupDevice`, `backupDeviceName` and `backupMovedAt` in `validUser`.
+  Nothing else to set up: no index (the app reads the whole small list) and no function.
 
 ### 8.3 Storage rules
 
