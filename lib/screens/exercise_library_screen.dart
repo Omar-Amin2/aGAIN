@@ -140,7 +140,9 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
             onPressed: () => Navigator.pop(ctx, _Leave.stay),
           ),
           AdaptiveTextButton.dialogAction(
-            label: tr('Discard'),
+            // Not "Discard": its Arabic, إلغاء, reads as Cancel, which here
+            // would be Keep picking.
+            label: tr('Discard picks'),
             isDestructiveAction: true,
             onPressed: () => Navigator.pop(ctx, _Leave.discard),
           ),

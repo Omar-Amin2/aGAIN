@@ -186,10 +186,10 @@ void main() {
         expect((await picked)!.map((e) => e.id), ['seed-leg-press', 'seed-back-squat']);
       });
 
-      testWidgets('Discard returns null', (tester) async {
+      testWidgets('Discard picks returns null', (tester) async {
         await pumpApp(tester);
         final picked = await pickTwo(tester);
-        await tester.tap(find.text('Discard'));
+        await tester.tap(find.text('Discard picks'));
         await tester.pumpAndSettle();
         expect(await picked, isNull);
         expect(find.byType(ExerciseLibraryScreen), findsNothing);

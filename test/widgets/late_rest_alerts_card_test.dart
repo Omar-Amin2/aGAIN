@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/l10n/ar_catalog.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/nudge_queue.dart';
 import 'package:workout_tracker/state/rest_store.dart';
@@ -196,5 +197,12 @@ void main() {
     expect(BatteryTip.forManufacturer('samsung').map((t) => t.maker), ['Samsung']);
     expect(BatteryTip.forManufacturer(null), BatteryTip.all);
     expect(BatteryTip.forManufacturer('Google'), BatteryTip.all, reason: 'not one of them: all of them');
+  });
+
+  test('each battery tip is in Arabic too, with the app named', () {
+    for (final t in BatteryTip.all) {
+      expect(arCatalog[t.tip], isNotNull, reason: t.maker);
+      expect(t.tip, contains('{0}'), reason: 'the app name goes in through tr()');
+    }
   });
 }

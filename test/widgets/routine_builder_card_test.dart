@@ -10,6 +10,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/pro_gate.dart' show ProBadge;
 
 import '../support/builder.dart';
 import '../support/fonts.dart';
@@ -41,8 +42,8 @@ void main() {
       );
 
   Future<AppHarness> open(WidgetTester tester, List<RoutineExercise> items,
-      {Map<String, Object> prefs = const {}}) async {
-    final app = await pumpApp(tester, prefs: prefs, size: const Size(390, 1600));
+      {Map<String, Object> prefs = const {}, bool proOnSale = false}) async {
+    final app = await pumpApp(tester, prefs: prefs, size: const Size(390, 1600), proOnSale: proOnSale);
     await app.routines.save(Routine(id: routineId, name: 'Push', createdAt: DateTime(2026)), items);
     unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: app.routines.find(routineId)));
     await tester.pumpAndSettle();
@@ -383,7 +384,7 @@ void main() {
       for (final rule in ['Linear', 'Rep range', 'RPE', 'Off']) {
         expect(find.text(rule), findsOneWidget, reason: rule);
       }
-      expect(find.text('Top set'), findsNothing, reason: 'not offered');
+      expect(find.text('Top set'), findsOneWidget, reason: "Pro's, offered to everyone until Pro is on sale");
 
       await tester.tap(find.text('RPE'));
       await tester.pump();
@@ -409,6 +410,55 @@ void main() {
       await save(tester);
       saved = await stored(app, 'item-bench');
       expect((saved['progression'], saved['target_rpe']), (null, null));
+    });
+
+    // C5: Top set is Pro's, and the builder never shows Pro (roadmap §5.3):
+    // offered to a lifter who can use Pro's features, kept on an item saved
+    // with it whoever opens it, and no word of Pro either way.
+    testWidgets('on sale, Top set: not offered to a free lifter, kept where it was chosen, offered with Pro',
+        (tester) async {
+      final app = await open(
+          tester,
+          [
+            benchItem(),
+            benchItem().copyWith(id: 'item-top', exerciseId: 'seed-back-squat', orderInRoutine: 1,
+                progression: () => ProgressionRule.topSet),
+          ],
+          proOnSale: true);
+      await tapInCard(tester, bench, RegExp(r'^Progression for'));
+      expect(find.text('RPE'), findsOneWidget);
+      expect(find.text('Top set'), findsNothing, reason: 'free, once Pro is on sale');
+      expect(find.byType(ProBadge), findsNothing);
+      expect(find.text('PRO'), findsNothing, reason: 'no upsell in the builder');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      // Saved with it: there, checked, and it can go and come back.
+      expect(find.text('Progression: Top set'), findsOneWidget);
+      await tapInCard(tester, 'Back Squat', RegExp(r'^Progression for'));
+      expect(find.text('Top set'), findsOneWidget);
+      await tester.tap(find.text('RPE'));
+      await tester.pump();
+      await tester.tap(find.text('Top set'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await save(tester);
+      expect((await stored(app, 'item-top'))['progression'], 'top_set');
+
+      app.billing.grantLifetime();
+      await app.pro.refresh();
+      unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: app.routines.find(routineId)));
+      await tester.pumpAndSettle();
+      await tapInCard(tester, bench, RegExp(r'^Progression for'));
+      await tester.tap(find.text('Top set'));
+      await tester.pump();
+      expect(find.text('Your first set is a heavy top set, moved by how hard it felt; the sets after it are back-off sets, '
+          'a little lighter.'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await save(tester);
+      expect((await stored(app, 'item-bench'))['progression'], 'top_set');
     });
 
     testWidgets("Auto says what the level picks: a Beginner's barbell lift is linear", (tester) async {

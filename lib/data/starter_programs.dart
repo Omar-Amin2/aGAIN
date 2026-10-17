@@ -12,6 +12,7 @@ library;
 
 import '../models/experience_level.dart';
 import '../config/pro_features.dart';
+import '../models/routine_exercise.dart';
 import '../models/set_plan.dart';
 import '../l10n/l10n.dart';
 
@@ -286,6 +287,98 @@ abstract final class _Wave {
         main('seed-overhead-press', sets),
         acc('seed-lat-pulldown', 8, 12, 90),
         acc('fedb-Pullups', 5, 10, 120),
+      ]),
+    ];
+  }
+}
+
+/// A3 Hypertrophy PPL's weeks (Pro's periodized blocks, roadmap §5.1's
+/// mesocycle volume ramps): Renaissance Periodization's hypertrophy
+/// mesocycle (Israetel, Hoffmann and Smith, "Scientific Principles of
+/// Hypertrophy Training") on the six-day push, pull and legs split, each
+/// muscle twice a week. Each day's main lift works from its training max
+/// and adds a set a week as its load climbs, 3, 4, then 5 sets of 10 at 70,
+/// 72.5 and 75% (about 3, 2, then 1 rep in reserve; the last set of week 3
+/// as many as possible, which the raise reads); the other lifts keep 3 sets
+/// and move up their rep range (double). Week 4 deloads: the main lift 2 ×
+/// 10 at 55% (60% or less, so `TrainingMaxRaise` knows the cycle is done),
+/// the rest 2 sets at the weights they had, on no rule.
+abstract final class _Ppl {
+  /// Warm-ups before a main lift's first set; none in the deload.
+  static const mainWarmups = 2;
+
+  static const week1 = [
+    PlannedSet(reps: 10, percent: 70),
+    PlannedSet(reps: 10, percent: 70),
+    PlannedSet(reps: 10, percent: 70),
+  ];
+  static const week2 = [
+    PlannedSet(reps: 10, percent: 72.5),
+    PlannedSet(reps: 10, percent: 72.5),
+    PlannedSet(reps: 10, percent: 72.5),
+    PlannedSet(reps: 10, percent: 72.5),
+  ];
+  static const week3 = [
+    PlannedSet(reps: 10, percent: 75),
+    PlannedSet(reps: 10, percent: 75),
+    PlannedSet(reps: 10, percent: 75),
+    PlannedSet(reps: 10, percent: 75),
+    PlannedSet(reps: 10, percent: 75, amrap: true),
+  ];
+  static const deload = [
+    PlannedSet(reps: 10, percent: 55),
+    PlannedSet(reps: 10, percent: 55),
+  ];
+
+  /// One week: Push A, Pull A, Legs A, Push B, Pull B, Legs B, a main lift
+  /// with a training max first in each.
+  static List<RoutineTemplate> days(String week, List<PlannedSet> sets, {bool deload = false}) {
+    ItemTemplate main(String id) => ItemTemplate(id, sets.length, sets.first.reps,
+        plan: sets, rest: 150, rule: ProgressionRule.none, warmups: deload ? 0 : mainWarmups);
+    ItemTemplate acc(String id, int reps, int repsMax, int rest) => ItemTemplate(id, deload ? 2 : 3, reps,
+        repsMax: repsMax, rest: rest, rule: deload ? ProgressionRule.none : null);
+    return [
+      RoutineTemplate(tr('PPL {0} Push A', [week]), [
+        main('seed-bench-press'),
+        acc('fedb-Incline_Dumbbell_Press', 8, 12, 120),
+        acc('fedb-Butterfly', 10, 15, 60),
+        acc('fedb-Side_Lateral_Raise', 12, 15, 60),
+        acc('fedb-Triceps_Pushdown_-_Rope_Attachment', 10, 15, 60),
+      ]),
+      RoutineTemplate(tr('PPL {0} Pull A', [week]), [
+        main('fedb-Bent_Over_Barbell_Row'),
+        acc('fedb-Pullups', 6, 10, 120),
+        acc('seed-seated-cable-row', 10, 12, 90),
+        acc('fedb-Face_Pull', 12, 15, 60),
+        acc('fedb-Barbell_Curl', 8, 12, 60),
+      ]),
+      RoutineTemplate(tr('PPL {0} Legs A', [week]), [
+        main('seed-back-squat'),
+        acc('seed-leg-press', 10, 15, 120),
+        acc('fedb-Lying_Leg_Curls', 10, 15, 60),
+        acc('fedb-Leg_Extensions', 12, 15, 60),
+        acc('fedb-Standing_Calf_Raises', 10, 15, 60),
+      ]),
+      RoutineTemplate(tr('PPL {0} Push B', [week]), [
+        main('seed-overhead-press'),
+        acc('fedb-Incline_Dumbbell_Press', 8, 12, 120),
+        acc('fedb-Dumbbell_Flyes', 10, 15, 60),
+        acc('fedb-Side_Lateral_Raise', 12, 15, 60),
+        acc('fedb-Standing_Dumbbell_Triceps_Extension', 10, 15, 60),
+      ]),
+      RoutineTemplate(tr('PPL {0} Pull B', [week]), [
+        main('seed-lat-pulldown'),
+        acc('fedb-One-Arm_Dumbbell_Row', 8, 12, 90),
+        acc('fedb-Face_Pull', 12, 15, 60),
+        acc('fedb-Hammer_Curls', 10, 15, 60),
+        acc('fedb-Incline_Dumbbell_Curl', 10, 15, 60),
+      ]),
+      RoutineTemplate(tr('PPL {0} Legs B', [week]), [
+        main('fedb-Romanian_Deadlift'),
+        acc('fedb-Barbell_Hip_Thrust', 8, 12, 120),
+        acc('fedb-Split_Squat_with_Dumbbells', 8, 12, 120),
+        acc('fedb-Seated_Leg_Curl', 10, 15, 60),
+        acc('fedb-Seated_Calf_Raise', 10, 15, 60),
       ]),
     ];
   }
@@ -663,9 +756,31 @@ abstract final class StarterPrograms {
     ],
   );
 
+  /// **A3 Hypertrophy PPL** (Pro's periodized blocks): a four-week
+  /// hypertrophy block on six push, pull and legs days ([_Ppl]): each main
+  /// lift a set more each week from its training max, the rest up their rep
+  /// range, then a deload. After it, Routines offers the next block's
+  /// training maxes (Pro).
+  static final pplHypertrophy = ProgramTemplate(
+    id: 'pro_ppl_hypertrophy',
+    code: 'A3',
+    name: 'Hypertrophy PPL',
+    blurb: tr('A four-week muscle-building block: push, pull and legs twice a week, a set more on each main lift every week, and a deload to finish.'),
+    howItProgresses: tr('Each main lift adds a set a week as its weight climbs; the rest add reps up the range, then weight. After the deload, your training maxes go up and the next block starts.'),
+    level: ExperienceLevel.advanced,
+    equipment: EquipmentAccess.gym,
+    rule: ProgressionRule.doubleProgression,
+    days: [
+      ..._Ppl.days(tr('W1'), _Ppl.week1),
+      ..._Ppl.days(tr('W2'), _Ppl.week2),
+      ..._Ppl.days(tr('W3'), _Ppl.week3),
+      ..._Ppl.days(tr('Deload'), _Ppl.deload, deload: true),
+    ],
+  );
+
   /// Programs that are Pro from the start ([ProPrograms]): listed in the
   /// picker once Pro is on sale, never in [all] or a recommendation.
-  static final proOnly = [strengthWave];
+  static final proOnly = [strengthWave, pplHypertrophy];
 
   /// Every starter program, by level, the order "All plans" lists them;
   /// the fixed templates (5/3/1, GZCLP) last.
@@ -687,6 +802,33 @@ abstract final class StarterPrograms {
   static ProgramTemplate? byId(String? id) {
     for (final t in [...all, ...proOnly]) {
       if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  /// The Pro program ([EarlyAccess.advancedPrograms], [ProPrograms]) that
+  /// [items] are a day of as it installs: the same exercises, each with the
+  /// day's rule and a set plan where the day has one. Null for anything else;
+  /// a routine made in the builder starts on Auto (no rule), and the
+  /// installer always writes one. So a day still reads as the program's once
+  /// it is filed out of an ended program or duplicated, and shares as a note
+  /// too (decisions.md, "Share a program: free"); changed, it is the
+  /// lifter's own.
+  static ProgramTemplate? proProgramOfDay(List<RoutineExercise> items) {
+    if (items.isEmpty) return null;
+    final byId = {for (final i in items) i.exerciseId: i};
+    if (byId.length != items.length) return null;
+    for (final t in [...all, ...proOnly]) {
+      if (!EarlyAccess.advancedPrograms.contains(t.id) && !ProPrograms.ids.contains(t.id)) continue;
+      for (final d in t.days) {
+        if (d.items.length == items.length &&
+            d.items.every((i) => switch (byId[i.exerciseId]) {
+                  final item? => item.progression == t.ruleOf(i) && (item.setPlan == null) == (i.plan == null),
+                  null => false,
+                })) {
+          return t;
+        }
+      }
     }
     return null;
   }

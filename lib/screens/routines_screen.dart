@@ -27,6 +27,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/pro_gate.dart' show ProBadge;
 import '../widgets/program_sheets.dart';
 import '../widgets/routine_actions.dart';
 import '../widgets/routine_folder_sheets.dart';
@@ -639,7 +640,8 @@ class _RoutineListState extends State<_RoutineList> {
                 key: _groups.putIfAbsent(section.key, GlobalKey.new),
                 slivers: [
                   header,
-                  if (program != null && !collapsed) SliverToBoxAdapter(child: CycleDoneCard(program: program)),
+                  if (program != null && !collapsed)
+                    SliverToBoxAdapter(child: CycleDoneCard(program: program, upNext: offered?.routine)),
                   ?body,
                 ],
               ),
@@ -1224,7 +1226,18 @@ class _ProgramMenu extends StatelessWidget {
         if (shareable) PopupMenuItem(value: _SectionAction.share, child: Text(tr('Share'))),
         if (byHand) PopupMenuItem(value: _SectionAction.maxes, child: Text(tr('Training maxes'))),
         // Pro's periodized blocks, once Pro is on sale; Pro opens without it.
-        if (raisable) PopupMenuItem(value: _SectionAction.raise, child: Text(tr('Raise training maxes'))),
+        // Beside the free one above it, it says it is Pro's.
+        if (raisable)
+          PopupMenuItem(
+            value: _SectionAction.raise,
+            child: byHand
+                ? Row(children: [
+                    Flexible(child: Text(tr('Raise training maxes'))),
+                    const SizedBox(width: AppSpacing.sm),
+                    const ProBadge(),
+                  ])
+                : Text(tr('Raise training maxes')),
+          ),
         PopupMenuItem(value: _SectionAction.rename, child: Text(tr('Rename'))),
         PopupMenuItem(value: _SectionAction.edit, child: Text(tr('Edit days'))),
         if (program.isActive)

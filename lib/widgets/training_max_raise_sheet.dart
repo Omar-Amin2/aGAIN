@@ -37,6 +37,13 @@ Future<void> openTrainingMaxRaise(BuildContext context, Program program) async {
     await ProScreen.push(context, feature: ProFeature.periodizedBlocks);
     return;
   }
+  return _raise(context, program);
+}
+
+/// Pro's raise sheet itself, for a Pro lifter: nothing on its way opens Pro,
+/// so the summary (where upsells never show) reaches it through
+/// [reviewTrainingMaxes], and pro_gate_test's scan can tell.
+Future<void> _raise(BuildContext context, Program program) async {
   final store = context.read<RoutineStore>();
   final history = context.read<HistoryStore>();
   final library = context.read<LibraryStore>();
@@ -55,12 +62,14 @@ Future<void> openTrainingMaxRaise(BuildContext context, Program program) async {
 }
 
 /// The next cycle's training maxes for [program] from a done cycle (the
-/// summary's [CycleDoneLine], F253): Pro's raise ([openTrainingMaxRaise]),
-/// or for a free lifter the training max sheet that started the program,
-/// with this cycle's maxes to raise by hand. The raise worked out for them
-/// stays Pro's (decisions.md, "Free 5/3/1 is unchanged").
+/// summary's [CycleDoneLine], F253): Pro's raise sheet with Pro, or for a
+/// free lifter the training max sheet that started the program (a starter
+/// program's or the lifter's own), with this cycle's maxes to raise by
+/// hand. The raise worked out for them stays Pro's (decisions.md, "Free
+/// 5/3/1 is unchanged"), and the Pro screen never opens from here: the
+/// summary is a place upsells never show (D1).
 Future<void> reviewTrainingMaxes(BuildContext context, Program program) async {
-  if (context.read<ProController>().isPro) return openTrainingMaxRaise(context, program);
+  if (context.read<ProController>().isPro) return _raise(context, program);
   return _maxesByHand(context, program, nextCycle: true);
 }
 
@@ -318,27 +327,23 @@ class _RaiseSheetState extends State<_RaiseSheet> {
   }
 }
 
-/// On a running program's section in Routines, for a Pro lifter whose
-/// cycle is done (every deload day done since the last raise): the next
-/// cycle's training maxes, a tap away. Nothing for anyone else.
+/// On a running program's section in Routines, for a Pro lifter, when
+/// Home's Up next says Cycle done ([cycleJustDone]): the next cycle's
+/// training maxes, a tap away. Once a cycle, as Home's line and the
+/// summary's: a lifter who never raises doesn't see it from the first
+/// cycle on for good, and it goes once the next cycle is past its first
+/// week on the maxes it had. Nothing for anyone else.
 class CycleDoneCard extends StatelessWidget {
-  const CycleDoneCard({super.key, required this.program});
+  const CycleDoneCard({super.key, required this.program, this.upNext});
   final Program program;
+
+  /// The routine Home's Up next offers (`offeredNext`), as Routines marks it.
+  final Routine? upNext;
 
   @override
   Widget build(BuildContext context) {
     final isPro = context.select<ProController, bool>((p) => p.isPro);
-    if (!isPro || !program.isActive) return const SizedBox.shrink();
-    final store = context.watch<RoutineStore>();
-    final history = context.watch<HistoryStore>();
-    final training = context.watch<TrainingProfile>();
-    final done = TrainingMaxRaise.cycleDone(
-      routines: store.routinesIn(program.id),
-      itemsFor: store.itemsFor,
-      sessions: history.sessions,
-      since: training.trainingMaxRaisedAt(program.id) ?? program.startedAt,
-    );
-    if (!done) return const SizedBox.shrink();
+    if (!isPro || !program.isActive || !cycleJustDone(context, program, upNext)) return const SizedBox.shrink();
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     return Padding(
@@ -376,6 +381,29 @@ class CycleDoneCard extends StatelessWidget {
   }
 }
 
+/// Whether [next] (Up next) is a first-week day of [program] after a cycle
+/// of it ended ([TrainingMaxRaise.lastCycleEnd]) and no training max has
+/// changed since: when Home's line and Routines' card say Cycle done. The
+/// first week is as many days as the deload week has (5/3/1's four W1
+/// days), so a program without training maxes has none.
+bool cycleJustDone(BuildContext context, Program program, Routine? next) {
+  if (next == null || next.programId != program.id) return false;
+  final store = context.watch<RoutineStore>();
+  final days = store.routinesIn(program.id);
+  final deload = TrainingMaxRaise.deloadDays(days, store.itemsFor);
+  final day = days.indexWhere((r) => r.id == next.id);
+  if (day < 0 || day >= deload.length || deload.any((r) => r.id == next.id)) return false;
+  final history = context.watch<HistoryStore>();
+  final training = context.watch<TrainingProfile>();
+  return TrainingMaxRaise.lastCycleEnd(
+        routines: days,
+        itemsFor: store.itemsFor,
+        sessions: history.sessions,
+        since: training.trainingMaxRaisedAt(program.id) ?? program.startedAt,
+      ) !=
+      null;
+}
+
 /// On Home's Up next, under its "5/3/1 · workout 1 of 16", while [routine]
 /// is a first-week day of the running program, a cycle of it has ended
 /// ([TrainingMaxRaise.lastCycleEnd]) and no training max has changed since
@@ -392,24 +420,8 @@ class CycleDoneHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<RoutineStore>();
-    final program = store.activeProgram;
-    if (program == null || routine.programId != program.id) return const SizedBox.shrink();
-    final days = store.routinesIn(program.id);
-    final deload = TrainingMaxRaise.deloadDays(days, store.itemsFor);
-    // The first week: as many days as the deload week has (5/3/1's four W1
-    // days), so a program without training maxes has none.
-    final day = days.indexWhere((r) => r.id == routine.id);
-    if (day < 0 || day >= deload.length || deload.any((r) => r.id == routine.id)) return const SizedBox.shrink();
-    final history = context.watch<HistoryStore>();
-    final training = context.watch<TrainingProfile>();
-    final end = TrainingMaxRaise.lastCycleEnd(
-      routines: days,
-      itemsFor: store.itemsFor,
-      sessions: history.sessions,
-      since: training.trainingMaxRaisedAt(program.id) ?? program.startedAt,
-    );
-    if (end == null) return const SizedBox.shrink();
+    final program = context.watch<RoutineStore>().activeProgram;
+    if (program == null || !cycleJustDone(context, program, routine)) return const SizedBox.shrink();
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xs),

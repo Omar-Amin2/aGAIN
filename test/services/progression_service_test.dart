@@ -143,12 +143,12 @@ void main() {
         ProgressionService.resolveRule(
             item: _item(e, rule: rule), exercise: e, level: level, suggestOwnRoutines: own);
 
-    test('an explicit rule wins at every level; top_set behaves as rpe', () {
+    test('an explicit rule wins at every level, top_set too', () {
       for (final level in ExperienceLevel.values) {
         expect(resolve(_curl, ProgressionRule.linear, level), ProgressionRule.linear);
         expect(resolve(_bench, ProgressionRule.doubleProgression, level), ProgressionRule.doubleProgression);
         expect(resolve(_bench, ProgressionRule.none, level), ProgressionRule.none);
-        expect(resolve(_bench, ProgressionRule.topSet, level), ProgressionRule.rpe);
+        expect(resolve(_bench, ProgressionRule.topSet, level), ProgressionRule.topSet);
       }
     });
 
@@ -579,16 +579,74 @@ void main() {
       expect((s.reason as EffortReason).topRpe, 9);
     });
 
-    test('with no RPE logged it falls back to double; top_set is rpe', () {
+    test('with no RPE logged it falls back to double', () {
       final ranged = _item(_bench, rule: ProgressionRule.rpe, reps: 3, max: 5, rpe: 8);
       final s = _suggest(ranged, _bench, _history(_bench, [_sets(100, [5, 5, 5])]))!;
       expect([s.rule, s.applied, s.action, s.weightKg, s.reps],
           [ProgressionRule.rpe, ProgressionRule.doubleProgression, ProgressionAction.increase, 102.5, [3, 3, 3]]);
       final inRange = _suggest(ranged, _bench, _history(_bench, [_sets(100, [4, 4, 3])]))!;
       expect([inRange.action, inRange.reps], [ProgressionAction.addReps, [5, 5, 4]]);
-      final topSet = _suggest(ranged.copyWith(progression: () => ProgressionRule.topSet), _bench,
-          _history(_bench, [_sets(100, [5, 5, 5], rpe: 7)]))!;
-      expect((topSet.rule, topSet.weightKg), (ProgressionRule.rpe, 105));
+    });
+  });
+
+  // C5: Pro's top_set rule (roadmap §5.1's periodized blocks). Set 1 is the
+  // top set and moves by itself; the back-off sets after it follow at their
+  // share of it. As RPE (what it did before) the back-offs set the weight.
+  group('top_set', () {
+    final bench = _item(_bench, rule: ProgressionRule.topSet, sets: 4, reps: 5, max: 8, rpe: 8);
+    // A top set of [top] kg × [reps] at [rpe], then back-off sets of [back]
+    // kg × 8, hard as back-offs get (RPE 9.5).
+    List<_S> day(double top, double back, {double? rpe = 7, int reps = 5, Effort? effort}) => [
+          _S(top, reps, rpe: rpe, effort: effort),
+          for (var i = 0; i < 3; i++) _S(back, 8, rpe: rpe == null ? null : 9.5),
+        ];
+    ProgressionSuggestion after(List<List<_S>> days, {RoutineExercise? item}) =>
+        _suggest(item ?? bench, _bench, _history(_bench, days))!;
+
+    test('the top set alone decides, by its RPE: hard back-off sets hold nothing back', () {
+      final s = after([day(100, 90)]);
+      expect([s.rule, s.applied, s.action, s.weightKg, s.backOffKg, s.reps],
+          [ProgressionRule.topSet, ProgressionRule.topSet, ProgressionAction.increase, 105, 95, [5, 8, 8, 8]]);
+      expect(s.reason, const ProgressionReason.topSet(
+          reason: ProgressionReason.effort(topRpe: 7, targetRpe: 8, steps: 2, fromKg: 100, toKg: 105), backOffKg: 95));
+      expect([for (var k = 1; k <= 4; k++) s.weightOfSet(k)], [105, 95, 95, 95]);
+      final asRpe = after([day(100, 90)], item: bench.copyWith(progression: () => ProgressionRule.rpe));
+      expect([asRpe.weightKg, asRpe.backOffKg], [90, null], reason: "RPE's weight is the S-th heaviest set: a back-off's");
+
+      expect(after([day(100, 90, rpe: 8)]).weightKg, 102.5);
+      final hold = after([day(100, 90, rpe: 9)]);
+      expect([hold.action, hold.weightKg, hold.backOffKg], [ProgressionAction.hold, 100, 90]);
+      final short = after([day(100, 90, reps: 4)]);
+      expect([short.action, short.weightKg], [ProgressionAction.deload, 97.5], reason: 'short of its reps: as RPE 10');
+    });
+
+    test('no RPE on the top set: by its reps, up the range, then a step', () {
+      final inRange = after([day(100, 90, rpe: null, reps: 6)]);
+      expect([inRange.applied, inRange.action, inRange.weightKg, inRange.reps],
+          [ProgressionRule.doubleProgression, ProgressionAction.addReps, 100, [7, 8, 8, 8]]);
+      final top = after([day(100, 90, rpe: null, reps: 8)]);
+      expect([top.action, top.weightKg, top.backOffKg, top.reps], [ProgressionAction.increase, 102.5, 92.5, [5, 8, 8, 8]]);
+      expect((top.reason as TopSetReason).reason, isA<TopOfRangeReason>());
+    });
+
+    test('the back-off sets keep the share they had, to 2.5%; 90% when they were no lighter, or the first time', () {
+      expect([after([day(100, 80)]).weightKg, after([day(100, 80)]).backOffKg], [105, 85]);
+      final straight = after([day(100, 100)]);
+      expect([straight.weightKg, straight.backOffKg], [105, 95], reason: 'set 1 is the top set of equals');
+      final first = _suggest(bench.copyWith(targetWeight: 100), _bench, const [])!;
+      expect([first.action, first.weightKg, first.backOffKg], [ProgressionAction.start, 100, 90]);
+      final short = after([[const _S(100, 5, rpe: 7), const _S(90, 8)]]);
+      expect([short.action, short.weightKg, short.backOffKg], [ProgressionAction.incomplete, 100, 90],
+          reason: 'fewer sets than planned: held, the back-offs still lighter');
+    });
+
+    test('one set, reps mode or assisted work: every set at one weight', () {
+      final one = _suggest(_item(_bench, rule: ProgressionRule.topSet, sets: 1, reps: 5, rpe: 8), _bench,
+          _history(_bench, [[const _S(100, 5, rpe: 7)]]))!;
+      expect([one.weightKg, one.backOffKg], [105, null]);
+      final pushUps = _suggest(_item(_pushUps, rule: ProgressionRule.topSet, sets: 3, reps: 10), _pushUps,
+          _history(_pushUps, [_sets(0, [10, 10, 10])]))!;
+      expect(pushUps.backOffKg, isNull);
     });
   });
 

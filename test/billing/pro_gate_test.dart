@@ -21,6 +21,8 @@ import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 
+import '../support/upsell_reach.dart';
+
 /// Stand-ins named like the real screens, for the ancestor check.
 class ActiveSessionScreen extends StatelessWidget {
   const ActiveSessionScreen({super.key, required this.child});
@@ -258,6 +260,12 @@ void main() {
       );
       for (final f in files) {
         expect(upsell.hasMatch(f.readAsStringSync()), isFalse, reason: f.path);
+      }
+      // Nor by way of what they call (D1: the summary's Cycle done line
+      // opened Pro two calls away, through the raise sheet's helpers).
+      final reach = UpsellReach.of(Directory('lib'));
+      for (final f in files) {
+        expect(reach.upsellsIn(f.path), isEmpty, reason: f.path);
       }
     });
   });

@@ -286,7 +286,8 @@ abstract final class SessionPlanner {
     final s = plan.suggestion;
     final weightKg = plan.calibration?.weightKg ?? s.weightKg;
     final planned = seed(
-      _asLastTime(previous, s, plan.item.exerciseId, weightKg),
+      _asLastTime(previous, s, plan.item.exerciseId, weightKg,
+          backOffKg: plan.calibration?.weightKg == null ? s.backOffKg : null),
       (target ?? plan.item)
           .copyWith(targetWeight: weightKg, targetReps: s.reps.first, targetSets: s.sets),
       // Every planned working set is in the made-up last time, so the
@@ -312,9 +313,10 @@ abstract final class SessionPlanner {
   };
 
   /// "Last time" for an applied plan: [previous]'s warm-ups and drops, and
-  /// the suggestion's working sets (at [weightKg]) in place of its own.
+  /// the suggestion's working sets (at [weightKg]; under the top_set rule
+  /// those after the first at [backOffKg]) in place of its own.
   static PreviousSession _asLastTime(
-      PreviousSession? previous, ProgressionSuggestion s, String exerciseId, double weightKg) {
+      PreviousSession? previous, ProgressionSuggestion s, String exerciseId, double weightKg, {double? backOffKg}) {
     final kept = [
       for (final e in previous?.sets ?? const <SetEntry>[])
         // One card's sets: its warm-ups and drops, then the plan's sets.
@@ -332,7 +334,7 @@ abstract final class SessionPlanner {
             sessionId: plannedSessionId,
             exerciseId: exerciseId,
             actualReps: reps,
-            actualWeight: weightKg,
+            actualWeight: i > 0 ? backOffKg ?? weightKg : weightKg,
             setNumber: after + i + 1,
           ),
       ],

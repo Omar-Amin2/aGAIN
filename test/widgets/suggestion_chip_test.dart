@@ -371,6 +371,36 @@ void main() {
       expect(suggestionIcon(s), Icons.trending_up_rounded);
     });
 
+    // C5: Pro's top set says what its top set did, and what its back-off
+    // sets are, where the RPE rule's words say "your hardest set".
+    test("Pro's top set: the top set's words, the back-off sets, and both in the plan", () {
+      final item = _item(_squat, rule: ProgressionRule.topSet, reps: 5, max: 8)
+          .copyWith(targetSets: 4, targetRpe: () => 8);
+      final history = [
+        for (final (i, (kg, rpe)) in [(100.0, 7.0), (90.0, 9.5), (90.0, 9.5), (90.0, 9.5)].indexed)
+          SetEntry(
+            id: 'top-$i',
+            sessionId: 'top',
+            exerciseId: _squat.id,
+            actualReps: i == 0 ? 5 : 8,
+            actualWeight: kg,
+            setNumber: i + 1,
+            rpe: rpe,
+            loggedAt: _now.subtract(const Duration(days: 3)).add(Duration(minutes: i)),
+          ),
+      ];
+      final plan = _plan(_squat, item, history, level: ExperienceLevel.intermediate);
+      final s = plan.suggestion;
+      expect(progressionReasonText(s.reason, WeightUnit.kg),
+          'Your top set was RPE 7, against a target of 8. Up to 105 kg. Back-off sets at 95 kg.');
+      expect(suggestionPlanText(s, WeightUnit.kg), '105 kg × 5, then 95 kg × 8');
+      expect(_copy(plan, _squat).text, 'Try 105 kg × 5, then 95 kg × 8 (+5)');
+      expect(progressionRuleText(s, item, WeightUnit.kg, level: ExperienceLevel.intermediate),
+          'Your first set is the top set: its weight follows how hard it felt, against a target of RPE 8. '
+          'Easier adds weight, harder holds it, RPE 10 takes 5 kg off. '
+          'The sets after it are back-off sets, about 90% of it.');
+    });
+
     test('the rule in words, and the cap', () {
       final item = _item(_squat);
       final s = _plan(_squat, item, _workout(_squat, 100, [5, 5, 5])).suggestion;

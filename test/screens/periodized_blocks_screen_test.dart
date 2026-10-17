@@ -16,6 +16,8 @@ import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/services/training_max_raise.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/pro_gate.dart' show ProBadge;
+import 'package:workout_tracker/widgets/program_sheets.dart' show TrainingMaxSheet;
 import 'package:workout_tracker/widgets/training_max_raise_sheet.dart';
 
 import '../support/builder.dart';
@@ -78,6 +80,7 @@ void main() {
     await tester.pumpAndSettle();
     await _showAllPlans(tester);
     expect(find.text('Strength Wave', skipOffstage: false), findsNothing);
+    expect(find.text('Hypertrophy PPL', skipOffstage: false), findsNothing);
   });
 
   testWidgets('on sale: Strength Wave shows PRO; free opens Pro, with Pro it is chosen', (tester) async {
@@ -101,6 +104,24 @@ void main() {
     expect(await picked, same(StarterPrograms.strengthWave));
   });
 
+  testWidgets('on sale: Hypertrophy PPL is with Strength Wave under Periodized blocks, PRO; free opens Pro',
+      (tester) async {
+    await pumpApp(tester, librarySeed: bundledLibrary, proOnSale: true);
+    _nav(tester).pushNamed(AppRoutes.programs);
+    await tester.pumpAndSettle();
+    await _showAllPlans(tester);
+    final tile = find.text('Hypertrophy PPL');
+    await tester.scrollUntilVisible(tile, 300, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Periodized blocks')).dy, lessThan(tester.getTopLeft(tile).dy));
+    expect(tester.getTopLeft(find.text('Strength Wave')).dy, lessThan(tester.getTopLeft(tile).dy));
+    expect(find.descendant(of: find.ancestor(of: tile, matching: find.byType(Column)).first, matching: find.byType(ProBadge)),
+        findsOneWidget);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProScreen), findsOneWidget);
+  });
+
   testWidgets('before sale, a running 5/3/1 has no Raise training maxes', (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary);
     await _install531(app);
@@ -121,6 +142,10 @@ void main() {
     expect(find.text('Cycle done'), findsNothing);
     await tester.tap(find.byTooltip('5/3/1 options'));
     await tester.pumpAndSettle();
+    // Beside the free Training maxes, the worked-out raise says it is Pro's.
+    expect(find.text('Training maxes'), findsOneWidget);
+    expect(find.descendant(of: find.ancestor(of: find.text('Raise training maxes'), matching: find.byType(Row)),
+        matching: find.byType(ProBadge)), findsOneWidget);
     await tester.tap(find.text('Raise training maxes'));
     await tester.pumpAndSettle();
     expect(find.byType(ProScreen), findsOneWidget);
@@ -160,6 +185,35 @@ void main() {
     expect(tm('5/3/1 W3 Deadlift'), 155);
     expect(tm('5/3/1 W2 Press'), 55);
     expect(find.text('Cycle done'), findsNothing, reason: 'raised: the next cycle has begun');
+  });
+
+  // Cycles follow one another (TrainingMaxRaise.lastCycleEnd), as on Home and
+  // the summary: the card isn't there for good from the first cycle on.
+  testWidgets('with Pro, a lifter who never raises sees the card once a cycle, through its first week',
+      (tester) async {
+    final app = await pumpApp(tester, librarySeed: bundledLibrary, proOnSale: true);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    final days = await _install531(app, daysAgo: 40);
+    var ago = 39;
+    Future<void> log(Iterable<Routine> routines) async {
+      for (final r in routines) {
+        await _logDay(app, r, daysAgo: ago--);
+      }
+      await app.history.load();
+      await tester.pumpAndSettle();
+    }
+
+    await _openRoutines(tester);
+    await log(days);
+    expect(find.text('Cycle done'), findsOneWidget, reason: 'the first cycle is done');
+    await log(days.take(3));
+    expect(find.text('Cycle done'), findsOneWidget, reason: 'still W1: W1 Press is up next');
+    await log(days.skip(3).take(1));
+    expect(find.text('Cycle done'), findsNothing, reason: 'W2 up next: the next cycle is under way');
+    await log(days.skip(4));
+    expect(find.text('Cycle done'), findsOneWidget, reason: 'the second cycle is done');
+    expect(find.text('Review the training maxes'), findsOneWidget);
   });
 
   // F253: the summary of the deload day that ends the cycle says so, for
@@ -228,6 +282,31 @@ void main() {
       await openSummary(tester, app.history.sessions.first.id);
       expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
       expect(find.text('Cycle done'), findsNothing);
+    });
+
+    // D1: the summary is a place upsells never show. A free lifter's own
+    // program (no starter template) with training maxes, once Pro is on
+    // sale: Review is the sheet by hand there too, never the Pro screen.
+    testWidgets("on sale, free, the lifter's own program: Review is the training max sheet, never Pro",
+        (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary, proOnSale: true);
+      final days = await _install531(app);
+      final own = await app.routines.createProgram('My 5/3/1', [for (final d in days) d.id],
+          now: DateTime.now().subtract(const Duration(days: 30)));
+      expect(StarterPrograms.byId(own.templateId), isNull, reason: 'its own, not a starter program');
+      final deload = days.where((r) => r.name.contains('Deload')).toList();
+      for (final (i, r) in deload.indexed) {
+        await _logDay(app, r, daysAgo: 4 - i);
+      }
+      await app.history.load();
+      await openSummary(tester, app.history.sessions.firstWhere((s) => s.routineId == deload.last.id).id);
+      await tester.ensureVisible(find.text('Review the training maxes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Review the training maxes'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProScreen), findsNothing);
+      expect(find.byType(TrainingMaxSheet), findsOneWidget);
+      expect(find.text('Next cycle'), findsOneWidget);
     });
 
     testWidgets("a training max changed in the builder starts the next cycle too", (tester) async {
@@ -378,6 +457,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Raise training maxes'), findsOneWidget);
       expect(find.text('Training maxes'), findsNothing);
+      expect(find.byType(ProBadge), findsNothing, reason: 'Pro needs no PRO');
     });
   });
 

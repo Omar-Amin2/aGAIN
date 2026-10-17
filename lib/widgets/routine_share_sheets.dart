@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
 import '../config/pro_features.dart';
+import '../data/starter_programs.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
 import '../services/document_picker.dart';
@@ -30,16 +31,48 @@ import '../l10n/l10n.dart';
 
 /// Routine ⋯ › Share: the routine as a message or a `.wtroutine` file
 /// ([SharedRoutine]), without the lifter's weights unless they include
-/// them.
-Future<void> shareRoutine(BuildContext context, Routine routine) =>
-    showGlassSheet<void>(context, builder: (_) => _ShareRoutineSheet(routine: routine));
+/// them. A day of a Pro program ([proProgramOf]) goes as the note the
+/// program's own Share sends, so Pro's programs aren't handed out day by
+/// day either; Duplicate still copies it, for the lifter's own use.
+Future<void> shareRoutine(BuildContext context, Routine routine) {
+  final pro = proProgramOf(context.read<RoutineStore>(), routine);
+  return showGlassSheet<void>(context,
+      builder: (_) => pro == null ? _ShareRoutineSheet(routine: routine) : _ShareProProgramSheet(name: pro));
+}
 
 /// A folder's ⋯ › Share (Hevy's folder Share): its routines as one message
 /// or as one file each, without the lifter's weights unless they include
 /// them. Each carries the folder's name, so they can be added into a folder
-/// of that name.
-Future<void> shareFolder(BuildContext context, String folder) =>
-    showGlassSheet<void>(context, builder: (_) => _ShareFolderSheet(folder: folder));
+/// of that name. Days of a Pro program filed there ([proProgramOf]) stay
+/// out, said under the list; a folder of nothing else sends the program's
+/// note, as the program's Share does.
+Future<void> shareFolder(BuildContext context, String folder) {
+  final store = context.read<RoutineStore>();
+  final names = {
+    for (final r in store.routinesInFolder(folder))
+      if (store.itemsFor(r.id).isNotEmpty) r.id: proProgramOf(store, r),
+  };
+  final pro = names.values.firstOrNull;
+  return showGlassSheet<void>(context,
+      builder: (_) => pro != null && names.values.every((n) => n != null)
+          ? _ShareProProgramSheet(name: pro)
+          : _ShareFolderSheet(folder: folder));
+}
+
+/// The Pro program [routine] is a day of, by name, or null: its program's
+/// when that is a Pro starter program ([EarlyAccess.advancedPrograms],
+/// [ProPrograms]), running or ended; else the Pro program its exercises are
+/// a day of as installed ([StarterPrograms.proProgramOfDay]): one filed out
+/// of an ended program, or a copy.
+String? proProgramOf(RoutineStore store, Routine routine) {
+  final program = store.findProgram(routine.programId);
+  if (program != null && _isProProgram(program.templateId)) return program.name;
+  final template = StarterPrograms.proProgramOfDay(store.itemsFor(routine.id));
+  return template == null ? null : tr(template.name);
+}
+
+bool _isProProgram(String templateId) =>
+    EarlyAccess.advancedPrograms.contains(templateId) || ProPrograms.ids.contains(templateId);
 
 /// A program's ⋯ › Share (owner, 13 Oct; free): its days as one message or
 /// one file each, as a folder's go, each carrying the program it is a day
@@ -48,9 +81,8 @@ Future<void> shareFolder(BuildContext context, String folder) =>
 /// it instead: the other person starts it from the app, so Pro's programs
 /// aren't handed over as routines.
 Future<void> shareProgram(BuildContext context, Program program) => showGlassSheet<void>(context,
-    builder: (_) => EarlyAccess.advancedPrograms.contains(program.templateId) ||
-            ProPrograms.ids.contains(program.templateId)
-        ? _ShareProProgramSheet(program: program)
+    builder: (_) => _isProProgram(program.templateId)
+        ? _ShareProProgramSheet(name: program.name)
         : _ShareFolderSheet(folder: program.name, program: program));
 
 /// "Add a shared routine" (Settings › Data, and the Routines tab's Create ›
@@ -265,12 +297,26 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
     }
     return [
       for (final r in store.routinesInFolder(widget.folder))
-        (
-          r,
-          SharedRoutine.of(r, store.itemsFor(r.id), library,
-              includeWeights: _weights, folder: widget.folder),
-        ),
+        if (store.itemsFor(r.id).isEmpty || proProgramOf(store, r) == null)
+          (
+            r,
+            SharedRoutine.of(r, store.itemsFor(r.id), library,
+                includeWeights: _weights, folder: widget.folder),
+          ),
     ];
+  }
+
+  /// A folder's days of Pro programs, which stay out ([shareFolder]): their
+  /// names by program.
+  Map<String, List<String>> _proDays() {
+    if (_isProgram) return const {};
+    final store = context.read<RoutineStore>();
+    final out = <String, List<String>>{};
+    for (final r in store.routinesInFolder(widget.folder)) {
+      if (store.itemsFor(r.id).isEmpty) continue;
+      if (proProgramOf(store, r) case final program?) (out[program] ??= []).add(r.name);
+    }
+    return out;
   }
 
   bool get _isProgram => widget.program != null;
@@ -383,6 +429,13 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
                 child: Text(tr('Left out, with no exercises: {0}.', [empty.join(listComma)]),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),
               ),
+            // Pro's programs go as a note, from the program's Share.
+            for (final MapEntry(key: program, value: days) in _proDays().entries)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(tr('Left out, as days of {0}, one of {1}\'s advanced programs: {2}.', [program, AppInfo.name, days.join(listComma)]),
+                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              ),
             const SizedBox(height: AppSpacing.sm),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
@@ -443,8 +496,10 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
 
 /// A Pro starter program's Share: a note naming it, for a message.
 class _ShareProProgramSheet extends StatefulWidget {
-  const _ShareProProgramSheet({required this.program});
-  final Program program;
+  const _ShareProProgramSheet({required this.name});
+
+  /// The program's name.
+  final String name;
 
   @override
   State<_ShareProProgramSheet> createState() => _ShareProProgramSheetState();
@@ -463,7 +518,7 @@ class _ShareProProgramSheetState extends State<_ShareProProgramSheet> {
     try {
       await context
           .read<FileSharer>()
-          .shareText(note(widget.program.name), subject: widget.program.name, origin: origin);
+          .shareText(note(widget.name), subject: widget.name, origin: origin);
     } catch (e) {
       debugPrint('Pro program share: $e');
       if (mounted) setState(() => _error = tr('Couldn\'t share the program. Try again.'));
@@ -477,17 +532,17 @@ class _ShareProProgramSheetState extends State<_ShareProProgramSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(tr('Share {0}', [widget.program.name]),
+              Text(tr('Share {0}', [widget.name]),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 4),
               Text(
-                tr('{0} is one of {1}\'s advanced programs, so its days don\'t go as routines. Send a note telling them where to start it.', [widget.program.name, AppInfo.name]),
+                tr('{0} is one of {1}\'s advanced programs, so its days don\'t go as routines. Send a note telling them where to start it.', [widget.name, AppInfo.name]),
                 style: context.secondaryText,
               ),
               const SizedBox(height: AppSpacing.md),
-              Text(note(widget.program.name)),
+              Text(note(widget.name)),
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.sm),
                 InlineError(_error!),

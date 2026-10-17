@@ -109,6 +109,17 @@ List<(int, double, PrefillSource)> _drafts(ExercisePlan? plan, RoutineExercise i
     ];
 
 void main() {
+  // C5: Pro's top_set rule. Applied, set 1 starts at the top set's weight
+  // and the back-off sets after it at theirs.
+  test("an applied top set: set 1 at the top set's weight, the back-off sets at theirs", () {
+    final item = _item(_bench, rule: ProgressionRule.topSet, reps: 5, max: 8, kg: 100);
+    final last = [_set(_bench, 1, 100, 8), _set(_bench, 2, 90, 8), _set(_bench, 3, 90, 8)];
+    final plan = _planFor(item, last, level: ExperienceLevel.intermediate);
+    expect([plan.suggestion.weightKg, plan.suggestion.backOffKg], [102.5, 92.5]);
+    expect([for (final (reps, kg, _) in _drafts(plan.use(), item, last)) (reps, kg)], [(5, 102.5), (8, 92.5), (8, 92.5)]);
+    expect([for (final (_, kg, _) in _drafts(plan, item, last)) kg], [100, 90, 90], reason: 'not used: last time');
+  });
+
   group('plan', () {
     test('every routine exercise with a rule gets one; a Beginner\'s start applied, others wait for Use', () {
       final items = [_item(_legPress), _item(_bench, rule: null, reps: 5, max: null, kg: 60), _item(_curl, kg: 5)];
