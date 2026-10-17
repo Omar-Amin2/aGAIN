@@ -6,10 +6,13 @@ import '../l10n/l10n.dart';
 
 /// Basic charts for Phase 2. Real charting polish is Phase 3.
 
-/// How far back a chart reaches: Measures and an exercise's detail. All is
-/// free (Hevy gives free lifters 3 months).
+/// How far back a chart reaches: Measures and an exercise's detail. The
+/// last 4 months are free (`FreeCharts` in `config/pro_features.dart`; Hevy
+/// gives free lifters 3); a year and all time come with Pro once it is on
+/// sale.
 enum ChartRange {
-  threeMonths('3M', 'the last 3 months', 3),
+  /// The free window (`FreeCharts.months`).
+  fourMonths('4M', 'the last 4 months', 4),
   year('1Y', 'the last year', 12),
   all('All', 'all time', null);
 
@@ -20,13 +23,16 @@ enum ChartRange {
 
   String get label => tr(_label);
 
-  /// "the last 3 months", for the chart's description.
+  /// "the last 4 months", for the chart's description.
   final String _spoken;
 
   String get spoken => tr(_spoken);
 
   /// Null for all time.
   final int? months;
+
+  /// Whether the range needs Pro once it is on sale (`ProController.allTimeCharts`).
+  bool get isPro => this != fourMonths;
 
   /// The first moment the chart shows, before [now]; null for all time.
   DateTime? start(DateTime now) =>

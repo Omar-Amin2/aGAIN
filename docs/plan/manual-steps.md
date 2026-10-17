@@ -165,13 +165,85 @@ exactly, and the prices must match `lib/config/pricing.dart`.
   products and ids, the yearly 7-day trial, prices from `pricing.dart`, grace periods, server
   notifications, the public SDK keys in `config/billing.json` (kept out of git, passed with
   `--dart-define-from-file`), the device QA list, and the Firebase deploys.
-- [ ] **List RevenueCat** (a US processor) in the Play Data safety form, and in the privacy
-  policy say it receives the account id when signed in (a random id otherwise), not "an
-  anonymous app user id".
+- [ ] **Google Play Console.** Products saved 17 Oct (Claude), all still **drafts**, nothing
+  activated:
+  - [x] subscription `pro` ("aGAIN Pro") with base plans `monthly` (auto-renewing, 1 month,
+    backwards compatible), `yearly` (auto-renewing, 1 year) and `yearly-prepaid` (prepaid,
+    1 year, Egypt and India only);
+  - [x] one-time product `pro_lifetime` (purchase option `lifetime`, backwards compatible);
+    "never consumed" is the app's side (RevenueCat non-consumable);
+  - [x] prices: every country set from USD in bulk (Tier A $2.99 / $19.99 / $49.99, which Play
+    turns into local, tax-inclusive prices), then Tier B (TR, BR, MX, ZA, MA, JO) at
+    $1.49 / $11.99 / $29.99, Tier C (IN, PK, NG, BD) at $0.79 / $5.99 / $19.99, and Egypt by
+    hand at EGP 39.99 / 299.99 / 2,999.99 (prepaid EGP 299.99, India INR 690). Play adds VAT
+    on top of a bulk price, so Egypt was typed in the tax-inclusive editor;
+  - [x] grace period on (7 days monthly, 14 yearly) with automatic account hold;
+  - [ ] *Omar*: activate the base plans and `pro_lifetime` when sales open;
+  - [ ] *Omar*: license testers (Setup › License testing; needs their emails);
+  - [x] the 15% service-fee tier (money.md §1.5): enrolled (Omar, confirmed 17 Oct).
+- [ ] **App Store Connect.** Products saved 17 Oct (Claude), all "Prepare for Submission",
+  nothing submitted:
+  - [x] subscription group "Pro" (display name "aGAIN Pro") with `again_pro_monthly` and
+    `pro_yearly`. `pro_monthly` was refused: App Store product IDs are unique across the
+    developer account and another app already has it, so `BillingConfig.appStoreMonthly` is
+    now `again_pro_monthly`;
+  - [x] non-consumable `pro_lifetime`;
+  - [x] prices by hand: US base $2.99 / $19.99 / $49.99 with Apple's equalised prices for
+    Tier A, and overrides for TR, BR, MX, ZA, MA, JO, IN, PK, NG and Egypt
+    (EGP 39.99 / 299.99 / 2,999.99). Bangladesh has no App Store storefront;
+  - [x] English display names and descriptions on all three and on the group;
+  - [x] Billing Grace Period on: 3 days, all renewals, production and sandbox (Omar's go-ahead,
+    17 Oct);
+  - [ ] each product needs a review screenshot of the Pro screen, and Arabic names if wanted;
+  - [ ] the first subscription and first in-app purchase must be submitted **with a new app
+    version** (1.0.1), never 1.0.0;
+  - [ ] *Omar*: sandbox testers;
+  - [x] *Omar* (17 Oct): accepted the newer Paid Apps agreement;
+  - [ ] the In-App Purchase capability on the Runner target in Xcode;
+  - [x] *Omar*: the Small Business Program. It covers the whole developer account, so
+    Masareefy's enrolment already includes aGAIN; Omar also resubmitted on 17 Oct, which
+    does no harm.
+- [ ] **RevenueCat project** "aGAIN" (`a1a48ed9`), set up 17 Oct (Claude):
+  - [x] iOS app "aGAIN (App Store)" (`com.againgym.app`) with the account's existing in-app
+    purchase key `W999DQ9DH3` and App Store Connect API key `TRZRHGCQA4` (the same keys
+    Masareefy uses; Apple keys are team-wide), products imported from App Store Connect;
+  - [x] Android app "aGAIN (Play Store)" (`com.againgym.app`) with products entered by hand
+    (`pro:monthly`, `pro:yearly`, `pro:yearly-prepaid`, `pro_lifetime`);
+  - [x] Play service account: reuses Masareefy's `revenuecat-service-account@masareefy-499000`
+    (key file in `~/Documents/Recovery`), given the same 4 permissions on aGAIN in Play
+    Console; RevenueCat shows "Valid credentials" (17 Oct);
+  - [x] Google developer notifications connected in RevenueCat to the new topic
+    `projects/masareefy-499000/topics/Play-Store-Notifications`;
+  - [x] Play real-time developer notifications saved (subscriptions, voided purchases and all
+    one-time products); Google Play has Pub/Sub Publisher on the topic, and RevenueCat
+    received the test notification (Omar and Claude, 17 Oct);
+  - [x] entitlement `pro`, attached to all seven products;
+  - [x] offering `default` (the default) with `$rc_monthly`, `$rc_annual` and `$rc_lifetime`;
+  - [x] offering `prepaid_markets` with the same three plus custom `yearly_prepaid`
+    (`pro:yearly-prepaid`, Play only), shown in Egypt and India by a live targeting rule.
+    Targeting works on the free plan;
+  - [x] restore behaviour *Transfer to new App User ID* (the default);
+  - [x] RevenueCat is in the privacy policy (`docs/legal/privacy.md`, `docs/site/privacy.html`);
+  - [ ] Play Data safety and the App Store privacy label: add purchase history (RevenueCat)
+    in the update that ships the store key. The free plan's $2.5K MTR limit counts across the
+    whole account, Masareefy included.
+- [ ] **Builds and keys** (store-setup.md §4.8 and §5). Only the RevenueCat *public SDK* keys
+  (`goog_…`, `appl_…`), never the secret REST key, in `config/billing.json` (git-ignored; copy
+  `config/billing.example.json`) with `FOUNDERS_OPENS`. A build that sells:
+  `flutter build appbundle --release --dart-define-from-file=config/billing.json` and
+  `flutter build ipa --release --dart-define-from-file=config/billing.json`. A release build that
+  sells nothing (before the keys exist): `--dart-define=PRO_SALES=off` and neither. Anything else
+  fails to compile (`BillingConfig.releaseSetupChecked`).
+- [ ] **List RevenueCat** (a US processor) in the Play Data safety form. The privacy policy
+  already says it receives the account id when signed in (a random id otherwise).
 - [ ] **Check every release candidate's Pro screen:** a release build that sells must not say
   "Test store", "Pro isn't on sale yet" or "This build can't sell Pro: it was built without …".
   (A release build with neither the keys and `FOUNDERS_OPENS` nor `PRO_SALES=off` no longer
   compiles; the screen shows what a compile can't see.)
+- [ ] **Billing QA before charging** (roadmap §5.3 item 5): store-setup.md §7.3's list, which
+  replaces the one that was here (every plan and restore, Manage subscription, lifetime on a
+  second phone and over a renewing subscription, grace and hold, prepaid, pending, refund,
+  offline, plus the trial, its reminder, one backed-up phone and photo backup).
 - [ ] **Terms and listing.**
   - Publish the free promise (`FreePromise` in `pro_features.dart`) on the store listing
     and in the terms, word for word.

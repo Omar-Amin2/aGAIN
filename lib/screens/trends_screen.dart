@@ -8,21 +8,25 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../app_routes.dart';
+import '../config/pro_features.dart';
 import '../models/body_measurement.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
 import '../models/feature.dart';
 import '../models/goal.dart';
 import '../models/muscle.dart';
+import '../models/set_entry.dart';
 import '../models/workout_session.dart';
 import '../services/pr_service.dart';
 import '../services/stats/volume_rules.dart';
 import '../services/stats_service.dart';
+import '../services/upsell_policy.dart';
 import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/lift_chart_store.dart';
+import '../state/pro_controller.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -148,6 +152,9 @@ enum HardSetPeriod {
   String get spoken => tr(_spoken);
 }
 
+/// The tallest the weekly bars grow when they fill a paired card.
+const _maxBarsHeight = 320.0;
+
 /// Screen 9: weight lifted, personal records, estimated 1RM and goals.
 ///
 /// The tabs are the same at every level; [Feature.strengthCharts] only
@@ -201,7 +208,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
   }
 
   /// How far back the 1RM chart reaches. Null until the lifter picks one:
-  /// then 3 months, or all time for a lift not done in them (as an
+  /// then 4 months, or all time for a lift not done in them (as an
   /// exercise's page). A range picked stays as the lift changes.
   ChartRange? _range;
 
@@ -219,8 +226,13 @@ class _TrendsScreenState extends State<TrendsScreen> {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     // Bodyweight work counts the body weight of its day (logging.md §17).
     final rules = context.watchVolumeRules();
+    // Without Pro (once on sale), charts reach back 4 months (FreeCharts);
+    // records, totals and goals always cover everything.
+    final fullCharts = context.select<ProController, bool>((p) => p.allTimeCharts);
+    final now = clock.now();
     final data = TrendsData.from(history, library,
-        now: clock.now(),
+        now: now,
+        chartsFrom: fullCharts ? null : ChartRange.fourMonths.start(now),
         firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
         rules: rules);
     final saved = _charts.liftId;
@@ -233,6 +245,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
       unit: unit,
       strengthCharts: context.feature(Feature.strengthCharts),
       countsBodyweight: rules.countBodyweight,
+      chartsFrom: data.chartsFrom,
       selectedId: selected,
       // A record row's tap charts its lift too, so it is saved the same way.
       onSelect: _charts.setLiftId,
@@ -270,13 +283,23 @@ class TrendsData {
     required this.history,
     required this.exercises,
     required this.thisWeekStart,
+    required this.chartsFrom,
   });
 
   /// Weeks start on [firstWeekday] (Settings' "Week starts on"). Volume
   /// follows [rules] (logging.md §17): bodyweight work counts the body
   /// weight of its day, a weight per dumbbell twice.
   factory TrendsData.from(HistoryStore history, LibraryStore library,
-      {required DateTime now, int firstWeekday = DateTime.monday, VolumeRules rules = VolumeRules.plain}) {
+      {required DateTime now,
+      int firstWeekday = DateTime.monday,
+      VolumeRules rules = VolumeRules.plain,
+      DateTime? chartsFrom}) {
+    final sessionDates = {for (final s in history.sessions) s.id: s.date};
+    bool charted(SetEntry s) {
+      final date = sessionDates[s.sessionId];
+      return chartsFrom == null || (date != null && !date.isBefore(chartsFrom));
+    }
+
     final prs = _prsOf(history, library);
     return TrendsData._(
       sessions: history.sessions,
@@ -293,13 +316,14 @@ class TrendsData {
         firstWeekday: firstWeekday,
         rules: rules,
       ),
-      byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId,
-          rules: rules, sessionDates: {for (final s in history.sessions) s.id: s.date}),
+      byGroup: StatsService.volumeByMuscleGroup([for (final s in history.allSets) if (charted(s)) s], library.byId,
+          rules: rules, sessionDates: sessionDates),
       names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.displayName ?? tr('Exercise')},
       liftRecords: _liftRecords(prs, library),
       history: history,
       exercises: library.byId,
       thisWeekStart: StatsService.startOfWeek(now, firstWeekday: firstWeekday),
+      chartsFrom: chartsFrom,
     );
   }
 
@@ -324,6 +348,11 @@ class TrendsData {
   /// of Trends.
   static List<PersonalRecord> liftRecordsOf(HistoryStore history, LibraryStore library) =>
       _liftRecords(_prsOf(history, library), library);
+
+  /// Where the long-range charts (the 1RM progression's range, weight by
+  /// muscle group) start: the free window's start without Pro, null for
+  /// all time.
+  final DateTime? chartsFrom;
 
   /// The library, by id: what hard sets read muscles from, and the
   /// records rows' thumbnails (an exercise no longer in it has none).
@@ -389,6 +418,9 @@ class TrendsData {
 
   bool get isEmpty => sessions.isEmpty;
 
+  /// [exerciseId]'s estimated 1RM, workout by workout, all of it: the 1RM
+  /// chart's range keeps a free lifter's chart to [chartsFrom]
+  /// ([chartRangeFor]), as an exercise's page does.
   List<OneRepMaxPoint> progressionOf(String exerciseId) => StatsService.oneRepMaxProgression(
         exerciseId: exerciseId,
         sessions: history.sessions,
@@ -406,6 +438,7 @@ class _Parts {
     required this.unit,
     required this.strengthCharts,
     required this.countsBodyweight,
+    required this.chartsFrom,
     required this.selectedId,
     required this.onSelect,
     required this.range,
@@ -428,6 +461,9 @@ class _Parts {
   /// Settings' "Count body weight in volume", which the totals follow
   /// ([VolumeRules.countBodyweight]): the captions say which way it is.
   final bool countsBodyweight;
+
+  /// [TrendsData.chartsFrom]: non-null while the charts are windowed.
+  final DateTime? chartsFrom;
   final String? selectedId;
   final ValueChanged<String> onSelect;
 
@@ -624,9 +660,17 @@ class _Parts {
                   ),
           ),
           const SizedBox(height: AppSpacing.md),
-          // Filling, the bars grow with the card it is paired with.
+          // Filling, the bars grow with the card it is paired with, up to
+          // [_maxBarsHeight]: beside the muscle map on an iPad that card is
+          // about 1,000 dp tall, and the bars stretched into pillars. Past
+          // it the room stays under the chips.
           if (fill)
-            Expanded(child: SimpleBarChart.fill(data: bars, valueLabel: _barLabel, semanticLabel: chartLabel))
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: _maxBarsHeight),
+                child: SimpleBarChart.fill(data: bars, valueLabel: _barLabel, semanticLabel: chartLabel),
+              ),
+            )
           else
             SimpleBarChart(data: bars, valueLabel: _barLabel, semanticLabel: chartLabel),
           const SizedBox(height: AppSpacing.sm),
@@ -657,16 +701,20 @@ class _Parts {
     if (muscleMetric == MuscleMetric.weight) {
       return _section(
         title: tr('Weight lifted by muscle group'),
-        // Its span differs from the cards beside it, so it stays in sight.
-        caption: tr('All time'),
+        // Its span differs from the cards beside it, so it stays in sight:
+        // all time, or the free 4 months without Pro once on sale (FreeCharts).
+        caption: chartsFrom == null ? tr('All time') : tr('The last {0} months', ['${FreeCharts.months}']),
         explain: (
           title: tr('How weight by muscle is counted'),
           lines: [
             (
               null,
-              countsBodyweight
-                  ? tr('All time, reps × weight over every working set, your body weight counted where it is the load')
-                  : tr('All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health'),
+              switch ((chartsFrom == null, countsBodyweight)) {
+                (true, true) => tr('All time, reps × weight over every working set, your body weight counted where it is the load'),
+                (true, false) => tr('All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health'),
+                (false, true) => tr('The last {0} months, reps × weight over every working set, your body weight counted where it is the load', ['${FreeCharts.months}']),
+                (false, false) => tr('The last {0} months, reps × weight over every working set; body weight not counted, as set in Settings › Body & health', ['${FreeCharts.months}']),
+              },
             ),
             (null, tr('Each exercise\'s weight all goes to its own muscle group.')),
           ],
@@ -683,6 +731,7 @@ class _Parts {
               ],
               valueLabel: formatCompact,
             ),
+            const ChartWindowNote(),
           ],
         ),
       );
@@ -773,10 +822,13 @@ class _Parts {
     // break looks like one, and two years of bench aren't 200 dots in a
     // row.
     final now = clock.now();
-    final range = this.range ??
-        (progression.isNotEmpty && ChartRange.threeMonths.includes(progression.last.date, now)
-            ? ChartRange.threeMonths
-            : ChartRange.all);
+    // A year or all time only with Pro once it is on sale (FreeCharts).
+    final range = chartRangeFor(
+        this.range ??
+            (progression.isNotEmpty && ChartRange.fourMonths.includes(progression.last.date, now)
+                ? ChartRange.fourMonths
+                : ChartRange.all),
+        full: chartsFrom == null);
     final shown = [for (final pt in progression) if (range.includes(pt.date, now)) pt];
     final spoken = shown.isEmpty
         ? null
@@ -812,12 +864,7 @@ class _Parts {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: AppSpacing.sm),
-          GlassSegmented<ChartRange>(
-            values: ChartRange.values,
-            selected: range,
-            labelOf: (r) => r.label,
-            onChanged: onRange,
-          ),
+          ChartRangeControl(selected: range, onChanged: onRange, place: UpsellPlace.trends),
         ],
       ),
     );

@@ -30,6 +30,8 @@ tests never start it: the harness uses fakes for the account and the store.
 - Security-rule tests (Firestore emulator; needs the Firebase CLI, Node 20+ and Java 21+):
   `npm --prefix tool/firestore_rules_test ci`, then
   `npm --prefix tool/firestore_rules_test run test:emulator`.
+- Publishing: `docs/release/publish-checklist.md` is the one list of what's left before
+  the app is public on both stores (who does what, the archive and export commands).
 - Config, rules or app ids changing: `docs/plan/manual-steps.md` (Firebase) lists the
   steps; `test/cloud/firebase_config_test.dart` fails until the files agree.
 

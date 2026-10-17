@@ -13222,9 +13222,9 @@ unchanged: the theme's iOS page transition handles it.
 - **Not yet (owner's choice): the other 781 library exercises** keep English names and
   steps in Arabic. P8's "later pass" stays open for them.
 
-## The app icon: Omar's AGAIN neon wordmark (owner, 14 Oct)
+## The app icon: Omar's aGAIN neon wordmark (owner, 14 Oct)
 
-Omar's artwork (`assets/icon/source/again_neon.png`): AGAIN, A in white and GAIN in red with an
+Omar's artwork (`assets/icon/source/again_neon.png`): aGAIN, A in white and GAIN in red with an
 arrow in the A, on black with red light streaks. It replaces the plate-and-bar A. The artwork is a
 mockup (a rounded tile with a glowing frame on a black canvas), so `tool/art/app_icon_neon.py`
 makes the icon from the tile's inside, edge to edge (iOS and Android cut their own shape), with
@@ -13232,6 +13232,53 @@ the wordmark at 82% of the width as in the tile. Android's adaptive icon has the
 background, in the middle 72 dp a launcher shows, and the wordmark as its foreground inside the
 66 dp safe circle. The themed (Android 13) and dark/tinted (iOS 18) icons are the wordmark alone.
 `play_icon_512.png` is the Play listing's icon. The App Store's comes from the build.
+
+Casing stays **aGAIN** everywhere the name is written (owner, 13 Oct): app label, Info.plists,
+store text, legal pages, the MCP connect page. The icon draws it in capitals, but the red GAIN is
+what reads as aGAIN, so the icon needs no change.
+
+## Chart window and looks (owner, 14 Oct)
+
+After comparing aGAIN with Hevy and Strong (Hevy limits free routines to 4, custom exercises to
+7 and graphs to 3 months; Strong limits routines to 3 and has no free graphs), Omar narrowed
+the free line before launch, while nothing is public yet:
+
+- **Charts reach back 4 months without Pro** (`FreeCharts.months`, a month past Hevy's 3,
+  since everything else stays free). `ChartRange` is 4M / 1Y / All; 1Y and All open Pro for
+  Insights+ (`ChartRangeControl`). In Trends the estimated 1RM progression and the weight by
+  muscle group start 4 months back, with `ChartWindowNote` under them. Records, goals, totals,
+  the weekly bars (8 weeks), hard sets and the history itself are never windowed. An exercise
+  opened from a workout or the routine builder says "Charts show the last 4 months." with no
+  mention of Pro (roadmap §5.3).
+- **Looks:** Competition with the Plate face and Plain backgrounds stays free.
+  Blue plate and Garage (`AppPalettes.earlyAccess`) and Rubber floor, Tread plate and Concrete
+  (`BackdropStyle.isPro`) join Green plate and Black iron as Pro's looks, each swatch with a
+  PRO badge. Without Pro the app shows Competition and Plate face, keeping the choice.
+- **Both work like the early-access features:** free until sales open
+  (`ProController.allTimeCharts`, `proLooksUsable`, both `!salesOpen || isPro`), then Pro.
+  `EarlyAccess.areas` lists them, and Settings says "Looks marked PRO are free until Pro goes
+  on sale." while sales are closed.
+- **Watch apps (planned) stay free**, as Hevy's and Strong's are. The warm-up ramp stays
+  free (Pro at both of them).
+- **Social:** no feed for now. Share cards and Year in Review first, then routine links, then
+  opt-in friends once there are users to see.
+
+## The default look is black (owner, 15 Oct)
+
+The icon is red and white on near-black (#060505), and Competition's graphite (#1E2124) didn't
+match it. Since Competition is now the only free look, its base became **#0A0A0B**; cards, red
+buttons and yellow highlights are unchanged (7% white over black reads as a clearer card than
+over graphite). The iOS launch screen (it was white) and Android's launch and window background
+(`@color/app_black`) use the same black, so the app doesn't open on a white flash.
+`test/theme/default_black_test.dart` pins all three.
+
+## Old screenshots and scripts removed (owner, 15 Oct)
+
+`docs/devices/` (434 MB of before/after screenshots from the P2–UX3 rounds), the superseded
+barbell icon script `tool/art/app_icon.py` and the old capture scripts in `tool/screenshots/`
+(they drove the removed side menu) are deleted. Paths to `docs/devices/...` in this file and
+in `design/ux.md` refer to git history before this commit; the flow tests still write their
+screenshots there, now ignored by git.
 
 ## The UX audit's fixes: the rules they change (owner, 16 Oct)
 
@@ -13453,3 +13500,32 @@ so Back returns to Settings. A stacked segmented control reads top to bottom in 
   hide for lifters who have Pro.
 - **The free promise** names the seven free programs, the free progression rules and "3 themes and 5
   backdrops", word for word in the terms (amends roadmap :1136).
+
+## Merge: main (14–17 Oct: chart window, Pro looks, black, store products) into the 17 Oct work
+
+origin/main's 24 commits (the owner's 13–17 Oct sessions: the store screenshots, the publish
+checklist, the chart window and Pro looks, the black default, the App Store's monthly id) merged
+into the three-tab, store-trial, Pro build. Both sides' decisions hold:
+
+- **The free promise** (`FreePromise`, the terms, the store listing) keeps this branch's corrections
+  (the seven named free programs, the progression rules by name, no preview) and takes main's two
+  narrowings: Charts reads "Every chart over the last 4 months, all-time PRs and records, and
+  goals" (the left/right balance trend stays Insights+, owner 17 Oct), and Look reads "The
+  Competition theme in light and dark, and the Plate face and Plain backgrounds" (replaces "3
+  themes and 5 backdrops" above). `EarlyAccess` lists the long-range charts and the extra looks.
+- **One way into Pro** holds for main's new taps: the 1Y / All choice (`ChartRangeControl`, now
+  given its `UpsellPlace`: Trends, Measures, or the library for an exercise's page, none from a
+  workout or the builder), `ChartWindowNote`'s See Pro (Trends) and Settings' PRO looks all go
+  through `ProGate.open`. main's Trends tile and preview banner stay removed.
+- **Trends' 1RM chart** keeps this branch's own range (as an exercise's page), now the shared
+  `ChartRangeControl` opening on 4M; a free lifter's chart stops at 4 months through it, so the
+  progression itself isn't cut (its "Latest" and "first logged" stay all-time) and it has no
+  `ChartWindowNote` (amends main's 14 Oct entry). Weight by muscle group starts 4 months back, its
+  caption "The last 4 months" with the rule behind its (?); the note and See Pro under it.
+- **The Pro screen**: Pro looks lists all seven (Blue plate, Garage, Green plate, Black iron and
+  the three backgrounds), and Insights+ leads with charts over a year or all time.
+- **again_pro_monthly** is the App Store monthly id (`BillingConfig`, `Products.storekit`,
+  store-setup.md). The iOS lock-screen card follows the look on screen before sales open too.
+- **tool/screenshots**: main's deletion of the old capture scripts stands; this branch's
+  `pro_screen_capture_test.dart` and `merge_arabic_fonts.py` run on their own and stay (their
+  default folder, `docs/devices/pro`, is now git-ignored).

@@ -202,6 +202,16 @@ class ProController extends ChangeNotifier {
   /// the lifter already made with them stays theirs either way.
   bool get earlyAccessUsable => !salesOpen || isPro;
 
+  /// Whether charts reach past the free window ([FreeCharts.months]) to a
+  /// year and all time: free until sales open, then with Pro. Records and
+  /// the history itself are never windowed.
+  bool get allTimeCharts => !salesOpen || isPro;
+
+  /// Whether Pro's looks (`AppPalettes.isPro`, `BackdropStyle.isPro`) can
+  /// be worn: until sales open (when only those that launched free,
+  /// [EarlyAccess], are offered), then with Pro.
+  bool get proLooksUsable => !salesOpen || isPro;
+
   String? get userId => _uid;
 
   OffersState get offersState => _offersState;

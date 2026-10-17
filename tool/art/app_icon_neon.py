@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes the app icon files from Omar's artwork (14 Oct 2026, "AGAIN Neon
-Fitness App Icon"): the AGAIN wordmark, A in white and GAIN in red with an
+Fitness App Icon"): the aGAIN wordmark, A in white and GAIN in red with an
 arrow in the A, on black with red light streaks. The artwork is a mockup (the
 icon as a rounded tile with a glowing frame, on a black canvas); iOS and
 Android cut their own shape, so the icon is the tile's inside, edge to edge.

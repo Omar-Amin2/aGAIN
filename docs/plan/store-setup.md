@@ -133,7 +133,7 @@ the code changes, this table changes with it.
 
 | Plan | App Store product id | App Store type | Play product | Play base plan / option | Length | Free trial | RevenueCat package |
 |---|---|---|---|---|---|---|---|
-| Monthly | `pro_monthly` | auto-renewable, group "Pro" | subscription `pro` | base plan `monthly`, auto-renewing | 1 month | none | `$rc_monthly` |
+| Monthly | `again_pro_monthly` | auto-renewable, group "Pro" | subscription `pro` | base plan `monthly`, auto-renewing | 1 month | none | `$rc_monthly` |
 | Yearly | `pro_yearly` | auto-renewable, group "Pro" | subscription `pro` | base plan `yearly`, auto-renewing | 1 year | **7 days**, new customers only | `$rc_annual` |
 | 12 months prepaid | none | none | subscription `pro` | base plan `yearly-prepaid`, **prepaid**, EG and IN only | 1 year | none | `yearly_prepaid` (custom) |
 | Lifetime | `pro_lifetime` | non-consumable | one-time product `pro_lifetime` | purchase option `buy`, Buy | forever | none | `$rc_lifetime` |
@@ -152,7 +152,7 @@ The Arabic follows the app's own terms (`tool/l10n/ar/extra.json`: Pro، شهر�
 | Product | English name | English description | Arabic name | Arabic description |
 |---|---|---|---|---|
 | group "Pro" | `aGAIN Pro` | (none) | `aGAIN Pro` | (none) |
-| `pro_monthly` | `Pro Monthly` | `Every Pro feature, renews monthly` | `Pro شهري` | `كل ميزات Pro، يتجدد كل شهر` |
+| `again_pro_monthly` | `Pro Monthly` | `Every Pro feature, renews monthly` | `Pro شهري` | `كل ميزات Pro، يتجدد كل شهر` |
 | `pro_yearly` | `Pro Yearly` | `Every Pro feature, renews yearly` | `Pro سنوي` | `كل ميزات Pro، يتجدد كل سنة` |
 | `pro_lifetime` | `Pro Lifetime` | `Every Pro feature, one payment` | `Pro مدى الحياة` | `كل ميزات Pro بدفعة واحدة` |
 | Play `pro` | `aGAIN Pro` | `Periodized blocks, Insights+, gym profiles and extra looks.` | `aGAIN Pro` | `مراحل تدريبية مخططة وInsights+ وملفات الجيم ومظاهر إضافية.` |
@@ -244,7 +244,9 @@ Sign in at `https://appstoreconnect.apple.com` as the owner (**STOP** for 2FA) a
   - **Family Sharing**: leave off (turning it on can't be undone).
   - **App Store Localization** (Display Name and Description) → **Add**: English (U.S.) and
     Arabic, from the table in section 1.
-- [ ] Again for `Pro Monthly`, product id `pro_monthly`, duration `1 month`, same settings.
+- [ ] Again for `Pro Monthly`, product id `again_pro_monthly`, duration `1 month`, same settings.
+  (Not `pro_monthly`: App Store product ids are unique across the whole developer account, and
+  another app of the account already has it; `BillingConfig.appStoreMonthly`.)
 - [ ] Group → **Edit Order**: level 1 `Pro Yearly`, level 2 `Pro Monthly` → **Save**. (Monthly
   to yearly is then an upgrade that starts at once; yearly to monthly waits for the renewal.)
 - [ ] Group → **Display Name and Description** → **Add**: English (U.S.) and Arabic, display
@@ -290,7 +292,7 @@ Sign in at `https://appstoreconnect.apple.com` as the owner (**STOP** for 2FA) a
 
 ### 2.8 Review information for each product
 
-For `pro_yearly`, `pro_monthly` and `pro_lifetime`:
+For `pro_yearly`, `again_pro_monthly` and `pro_lifetime`:
 
 - [ ] **Review Information** → **Screenshot**: a screenshot of the Pro screen with the plans
   visible (from the simulator with the StoreKit file, section 7.1, or a TestFlight build), at
@@ -517,7 +519,7 @@ Sign in at `https://app.revenuecat.com` (the owner creates the account and accep
 ≈ [Configuring products](https://www.revenuecat.com/docs/projects/configuring-products),
 [Google Play product setup](https://www.revenuecat.com/docs/getting-started/entitlements/android-products)
 
-- [ ] **Product catalog → Products**: App Store tab: import or add `pro_monthly`, `pro_yearly`,
+- [ ] **Product catalog → Products**: App Store tab: import or add `again_pro_monthly`, `pro_yearly`,
   `pro_lifetime`. Google Play tab: `pro:monthly`, `pro:yearly`, `pro:yearly-prepaid`, and
   `pro_lifetime` (add it by hand if import doesn't list it, as **non-consumable**).
 - [ ] **Product catalog → Entitlements → New** → identifier `pro` → attach all seven products.
@@ -526,7 +528,7 @@ Sign in at `https://app.revenuecat.com` (the owner creates the account and accep
 ### 4.4 Offerings and packages
 
 - [ ] **Product catalog → Offerings → + New** → identifier `default` (**STOP**: can't be
-  changed later) → packages: **Monthly** (`$rc_monthly`) → `pro_monthly` and `pro:monthly`;
+  changed later) → packages: **Monthly** (`$rc_monthly`) → `again_pro_monthly` and `pro:monthly`;
   **Annual** (`$rc_annual`) → `pro_yearly` and `pro:yearly`; **Lifetime** (`$rc_lifetime`) →
   `pro_lifetime` (both stores). Make it the **default** offering.
 - [ ] **+ New** → identifier `prepaid_markets` → the same three packages and products, plus a
@@ -665,7 +667,7 @@ REVENUECAT_IOS_KEY, FOUNDERS_OPENS." (the names it lacks).
 
 - [ ] The **first** subscription and the first subscription group must go to review **with a new
   app version** (✓ Apple). On the version page, in **In-App Purchases and Subscriptions**, add
-  `pro_yearly`, `pro_monthly` and `pro_lifetime`, then **Add for Review** and **Submit for
+  `pro_yearly`, `again_pro_monthly` and `pro_lifetime`, then **Add for Review** and **Submit for
   Review**. Later products can go on their own.
 - [ ] Before submitting: the terms page is live and final (section 8, lawyer-reviewed, the draft
   line removed), the description has the Legal block (2.3), the Storage rules are live (8.3; App

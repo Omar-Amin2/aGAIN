@@ -74,7 +74,7 @@ void main() {
       expect(BillingConfig.planForProduct('pro', basePlan: 'monthly'), ProPlan.monthly);
       expect(BillingConfig.planForProduct('pro:yearly-prepaid'), ProPlan.yearlyPrepaid);
       expect(BillingConfig.planForProduct('pro_yearly'), ProPlan.yearly);
-      expect(BillingConfig.planForProduct('pro_monthly'), ProPlan.monthly);
+      expect(BillingConfig.planForProduct('again_pro_monthly'), ProPlan.monthly);
       expect(BillingConfig.planForProduct('something_else'), isNull);
       expect(BillingConfig.planForProduct(null), isNull);
     });
@@ -109,6 +109,9 @@ void main() {
         BillingConfig.appStoreYearly: usd(ProPlan.yearly),
         BillingConfig.appStoreLifetime: usd(ProPlan.lifetime),
       });
+      // App Store ids are unique across the developer account, and another
+      // app has `pro_monthly` (manual-steps.md, 17 Oct).
+      expect(prices.keys, contains('again_pro_monthly'));
       expect(group['name'], 'Pro');
       // The 7-day free trial on the yearly plan only (owner, 17 Oct).
       final trials = {

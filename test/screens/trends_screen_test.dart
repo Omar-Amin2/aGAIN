@@ -251,7 +251,7 @@ void main() {
         'seed-overhead-press');
   });
 
-  testWidgets('the 1RM chart is placed by date over 3M | 1Y | All, with its dates, as an exercise\'s page',
+  testWidgets('the 1RM chart is placed by date over 4M | 1Y | All, with its dates, as an exercise\'s page',
       (tester) async {
     final semantics = tester.ensureSemantics();
     final app = await _openTrends(tester);
@@ -270,14 +270,14 @@ void main() {
     ChartRange range() =>
         tester.widget<SegmentedButton<ChartRange>>(find.byType(SegmentedButton<ChartRange>)).selected.single;
     await pick('Back Squat');
-    expect(range(), ChartRange.threeMonths, reason: 'done in the last 3 months');
+    expect(range(), ChartRange.fourMonths, reason: 'done in the last 4 months');
     final line = tester.widget<SparkLine>(find.byType(SparkLine));
     expect(line.positions, hasLength(6), reason: 'the 200-day-old squat is out of range');
     expect(line.positions!.last, closeTo(1, 0.02), reason: 'by date, up to today');
-    expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Back Squat over 6 workouts in the last 3 months')),
+    expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Back Squat over 6 workouts in the last 4 months')),
         findsOne);
     final now = DateTime.now();
-    expect(find.text(DateFormat.MMMd().format(DateTime(now.year, now.month - 3, now.day))), findsOneWidget,
+    expect(find.text(DateFormat.MMMd().format(DateTime(now.year, now.month - 4, now.day))), findsOneWidget,
         reason: "the range's start under the line");
 
     await tester.tap(find.text('1Y'));
@@ -288,18 +288,18 @@ void main() {
     await pick('Leg Press');
     expect(range(), ChartRange.year);
     expect(tester.widget<SparkLine>(find.byType(SparkLine)).positions, hasLength(1));
-    await tester.tap(find.text('3M'));
+    await tester.tap(find.text('4M'));
     await tester.pumpAndSettle();
-    expect(find.text('No workouts with it in the last 3 months.'), findsOneWidget);
+    expect(find.text('No workouts with it in the last 4 months.'), findsOneWidget);
     expect(find.byType(SegmentedButton<ChartRange>), findsOneWidget, reason: 'the range can be changed back');
     expect(find.textContaining('Latest'), findsOneWidget);
     semantics.dispose();
   });
 
-  testWidgets('a lift not done in 3 months opens on All', (tester) async {
+  testWidgets('a lift not done in 4 months opens on All', (tester) async {
     final app = await _openTrends(tester, fill: false);
-    await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 150));
-    await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 120));
+    await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 160));
+    await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 130));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
@@ -443,6 +443,14 @@ void main() {
     expect(at('Estimated 1RM progression'), lessThan(at('Estimated one-rep max for')));
     expect(at('Estimated one-rep max for'), lessThan(at('Goals')));
     semantics.dispose();
+  });
+
+  testWidgets('on an iPad the weekly bars stop growing beside the tall muscle map', (tester) async {
+    await _openTrends(tester, size: const Size(1032, 1376));
+    final chart = find.bySemanticsLabel(RegExp('^Weight lifted per week, last 8 weeks'));
+    expect(chart, findsOneWidget);
+    expect(tester.getSize(chart).height, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a tablet held sideways shows the lift as chart and records side by side',

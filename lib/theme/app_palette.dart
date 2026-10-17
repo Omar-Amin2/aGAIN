@@ -268,7 +268,7 @@ class AppPalettes {
     id: 'competition',
     name: 'Competition',
     brightness: Brightness.dark,
-    base: Color(0xFF1E2124),
+    base: Color(0xFF0A0A0B),
     texture: Color.fromRGBO(255, 255, 255, 0.09),
     glassFill: Color.fromRGBO(255, 255, 255, 0.07),
     glassFillStrong: Color.fromRGBO(255, 255, 255, 0.14),
@@ -330,7 +330,13 @@ class AppPalettes {
     dangerText: _dangerText,
   );
 
+  /// The first row in Settings. Only Competition is free (owner, 14 Oct);
+  /// Blue plate and Garage launched free and join Pro when it goes on sale
+  /// ([earlyAccess], `EarlyAccess` in `config/pro_features.dart`).
   static const all = [competition, bluePlate, garage];
+
+  /// The looks that launched free and are Pro once sales open.
+  static const earlyAccess = [bluePlate, garage];
 
   /// Pro's extra looks (ProFeature.themes): a 10 kg green plate, and black
   /// iron with a white plate. Shown once Pro is on sale; without Pro the app
@@ -382,8 +388,8 @@ class AppPalettes {
 
   static const pro = [greenPlate, blackIron];
 
-  /// Whether [id] is one of Pro's looks.
-  static bool isPro(String? id) => pro.any((p) => p.id == id);
+  /// Whether [id] is one of Pro's looks: [pro]'s or [earlyAccess]'s.
+  static bool isPro(String? id) => [...earlyAccess, ...pro].any((p) => p.id == id);
 
   /// The preset to show for the chosen [id]: a Pro look only with Pro, else
   /// Competition; the choice itself is kept for when Pro comes back.

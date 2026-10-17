@@ -23,11 +23,11 @@ top.
   set by hand, and the "Why?" behind each.
 - **Body:** Body weight and waist history.
 - **Rest timer:** Per-set rest, rest before the next exercise and the lock-screen countdown.
-- **Charts:** Every chart in Trends with no time limit, PRs and goals.
+- **Charts:** Every chart over the last 4 months, all-time PRs and records, and goals.
 - **Tools:** Plate math, the warm-up ramp and one gym's equipment.
 - **Your data:** CSV export, Strong and Hevy import, backup files, Recently deleted, an account,
   automatic cloud backup of one phone and restore onto a new one, and account deletion.
-- **Look:** 3 themes and 5 backdrops, in light and dark.
+- **Look:** The Competition theme in light and dark, and the Plate face and Plain backgrounds.
 
 And these promises:
 

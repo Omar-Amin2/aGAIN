@@ -18,6 +18,7 @@ enum ProFeature {
     title: 'Insights+',
     summary: 'Charts you design yourself, and a heads-up when you stall.',
     points: [
+      'Every chart over a year or all time (free charts show the last 4 months)',
       'Custom charts: any metric, exercise and range, year over year',
       'RPE-adjusted estimated 1RM',
       'Plateau alerts and personal weekly set targets',
@@ -34,9 +35,14 @@ enum ProFeature {
   ),
   themes(
     title: 'Extra looks',
-    summary: 'More colour themes, in light and dark.',
-    // No alternative app icons (owner, 17 Oct: not doing them).
-    points: ['Green plate and Black iron, two more colour themes', 'Each in light and dark'],
+    summary: 'More colour themes and backgrounds, in light and dark.',
+    // Only Competition with Plate face and Plain is free (owner, 14 Oct). No
+    // alternative app icons (owner, 17 Oct: not doing them).
+    points: [
+      'Blue plate, Garage, Green plate and Black iron themes',
+      'Rubber floor, Tread plate and Concrete backgrounds',
+      'Each in light and dark',
+    ],
   );
 
   const ProFeature({required this.title, required this.summary, required this.points});
@@ -81,14 +87,19 @@ enum ProBenefit {
   ),
   insights(
     'Insights+',
-    'Charts of any metric, RPE-adjusted 1RM, plateau alerts, set targets, left/right balance and a monthly report',
+    'Charts over a year or all time, custom charts of any metric, RPE-adjusted 1RM, plateau alerts, '
+        'set targets, left/right balance and a monthly report',
     ProFeature.insightsPlus,
   ),
   gyms('Gym profiles', "Each gym's equipment and weight steps, a tap to switch", ProFeature.gymProfiles),
   liveSync('Live sync on all your phones', 'Every phone you sign in on stays up to date'),
   body('Body measurements and progress photos', 'Body fat, chest, arms and more, and photos side by side'),
   photoBackup('Progress-photo backup', 'Copies kept in your account, back on a new phone'),
-  looks('Pro looks', 'Green plate and Black iron, in light and dark', ProFeature.themes);
+  looks(
+    'Pro looks',
+    'Blue plate, Garage, Green plate and Black iron, and the Rubber floor, Tread plate and Concrete backgrounds',
+    ProFeature.themes,
+  );
 
   const ProBenefit(this.title, this.detail, [this.feature]);
 
@@ -130,15 +141,18 @@ abstract final class FreePromise {
     ),
     ('Body', 'Body weight and waist history'),
     ('Rest timer', 'Per-set rest, rest before the next exercise and the lock-screen countdown'),
-    ('Charts', 'Every chart in Trends with no time limit, PRs and goals'),
+    // The last 4 months (FreeCharts, owner 14 Oct); the left/right balance
+    // trend is Insights+ (owner, 17 Oct).
+    ('Charts', 'Every chart over the last 4 months, all-time PRs and records, and goals'),
     ('Tools', "Plate math, the warm-up ramp and one gym's equipment"),
     (
       'Your data',
       'CSV export, Strong and Hevy import, backup files, Recently deleted, an account, '
           'automatic cloud backup of one phone and restore onto a new one, and account deletion',
     ),
-    // Not "every theme" (audit B2): Green plate and Black iron are Pro.
-    ('Look', '3 themes and 5 backdrops, in light and dark'),
+    // Not "every theme" (audit B2): only Competition's look (owner, 14 Oct);
+    // the rest are Pro's ([ProFeature.themes]).
+    ('Look', 'The Competition theme in light and dark, and the Plate face and Plain backgrounds'),
   ];
 
   /// The pledge the Pro screen repeats under its plans.
@@ -169,6 +183,8 @@ abstract final class EarlyAccess {
     ('Advanced programs', 'PHUL, 5/3/1 and GZCLP'),
     ('Body measurements', 'Everything beyond body weight and waist'),
     ('Progress photos', 'And comparing them side by side'),
+    ('Long-range charts', 'Every chart over a year or all time'),
+    ('Extra looks', 'The Blue plate and Garage themes and three more backgrounds'),
   ];
 
   /// Starter programs (`ProgramTemplate.id`) that join Pro.
@@ -178,6 +194,15 @@ abstract final class EarlyAccess {
   static const freeMeasurements = {MeasurementKind.weight, MeasurementKind.waist};
 
   static bool isProMeasurement(MeasurementKind kind) => !freeMeasurements.contains(kind);
+}
+
+/// How far back charts reach without Pro (owner, 14 Oct: 4 months, a
+/// month past Hevy's 3, since everything else is free). A year and all time
+/// are Pro's ([ProFeature.insightsPlus]); records, goals, totals and the
+/// history itself always cover everything. `ChartRange.fourMonths` is
+/// this window.
+abstract final class FreeCharts {
+  static const months = 4;
 }
 
 /// Programs that are Pro from the start (Pro's periodized blocks, never

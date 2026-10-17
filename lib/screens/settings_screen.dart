@@ -250,8 +250,11 @@ class _AppearanceCard extends StatelessWidget {
     final settings = context.watch<SettingsController>();
     final brightness = Theme.of(context).brightness;
     final pro = context.watch<ProController>();
-    // The look on screen: a Pro one only with Pro (AppPalettes.forPro).
-    final shownTheme = AppPalettes.forPro(settings.palette.id, hasPro: pro.isPro);
+    // The look on screen: a Pro one only with Pro (AppPalettes.forPro),
+    // and every look until Pro is on sale (ProController.proLooksUsable).
+    final looksUsable = pro.proLooksUsable;
+    final shownTheme = AppPalettes.forPro(settings.palette.id, hasPro: looksUsable);
+    final shownBackdrop = settings.backdrop.forPro(hasPro: looksUsable);
     return GlassPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -290,7 +293,10 @@ class _AppearanceCard extends StatelessWidget {
                     // As it looks in the mode on screen now.
                     palette: AppPalettes.resolve(preset.id, brightness),
                     selected: preset.id == shownTheme,
-                    onTap: () => settings.setPalette(preset),
+                    pro: AppPalettes.isPro(preset.id),
+                    onTap: () => !AppPalettes.isPro(preset.id) || looksUsable
+                        ? settings.setPalette(preset)
+                        : ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.themes),
                   ),
                 ),
                 if (preset != AppPalettes.all.last)
@@ -317,7 +323,8 @@ class _AppearanceCard extends StatelessWidget {
                     child: _ThemeSwatch(
                       palette: AppPalettes.resolve(preset.id, brightness),
                       selected: preset.id == shownTheme,
-                      onTap: () => pro.isPro
+                      pro: true,
+                      onTap: () => looksUsable
                           ? settings.setPalette(preset)
                           : ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.themes),
                     ),
@@ -349,12 +356,20 @@ class _AppearanceCard extends StatelessWidget {
                 final style = BackdropStyle.values[i];
                 return _BackdropSwatch(
                   style: style,
-                  selected: style == settings.backdrop,
-                  onTap: () => settings.setBackdrop(style),
+                  selected: style == shownBackdrop,
+                  onTap: () => !style.isPro || looksUsable
+                      ? settings.setBackdrop(style)
+                      : ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.themes),
                 );
               },
             ),
           ),
+          // Blue plate, Garage and three backgrounds launched free and join
+          // Pro when it goes on sale (EarlyAccess); until then, say so.
+          if (!pro.salesOpen) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(tr('Looks marked PRO are free until Pro goes on sale.'), style: context.secondaryText),
+          ],
         ],
       ),
     );
@@ -507,10 +522,14 @@ class _ThemeSwatch extends StatelessWidget {
     required this.palette,
     required this.selected,
     required this.onTap,
+    this.pro = false,
   });
   final AppPalette palette;
   final bool selected;
   final VoidCallback onTap;
+
+  /// One of Pro's looks: a PRO badge on its corner.
+  final bool pro;
 
   @override
   Widget build(BuildContext context) {
@@ -518,7 +537,7 @@ class _ThemeSwatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: tr('{0} theme', [tr(palette.name)]),
+      label: pro ? tr('{0} theme, Pro', [tr(palette.name)]) : tr('{0} theme', [tr(palette.name)]),
       child: GestureDetector(
         onTap: onTap,
         child: Column(
@@ -535,12 +554,17 @@ class _ThemeSwatch extends StatelessWidget {
                 color: palette.base,
               ),
               // The preset's base with its primary plate on it.
-              child: Center(
-                child: PlateGlyph(
-                  color: palette.primary,
-                  size: 40,
-                  icon: selected ? Icons.check_rounded : null,
-                ),
+              child: Stack(
+                children: [
+                  Center(
+                    child: PlateGlyph(
+                      color: palette.primary,
+                      size: 40,
+                      icon: selected ? Icons.check_rounded : null,
+                    ),
+                  ),
+                  if (pro) const PositionedDirectional(top: 4, end: 4, child: ExcludeSemantics(child: ProBadge())),
+                ],
               ),
             ),
             const SizedBox(height: 6),
@@ -832,7 +856,7 @@ class _BackdropSwatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: tr('{0} background', [style.label]),
+      label: style.isPro ? tr('{0} background, Pro', [style.label]) : tr('{0} background', [style.label]),
       child: GestureDetector(
         onTap: onTap,
         child: SizedBox(
@@ -850,7 +874,18 @@ class _BackdropSwatch extends StatelessWidget {
                   ),
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: Backdrop(style: style, child: const SizedBox.expand()),
+                child: Backdrop(
+                  style: style,
+                  child: style.isPro
+                      ? const Align(
+                          alignment: AlignmentDirectional.topEnd,
+                          child: Padding(
+                            padding: EdgeInsets.all(4),
+                            child: ExcludeSemantics(child: ProBadge()),
+                          ),
+                        )
+                      : const SizedBox.expand(),
+                ),
               ),
               const SizedBox(height: 6),
               Text(

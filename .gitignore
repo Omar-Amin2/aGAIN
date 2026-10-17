@@ -60,3 +60,6 @@ ui-debug.log
 # RevenueCat's public SDK keys, for --dart-define-from-file=config/billing.json
 # (docs/plan/store-setup.md); config/billing.example.json shows its shape.
 /config/billing.json
+
+# Screenshots the flow tests and capture scripts write (old rounds removed 15 Oct; see git history)
+docs/devices/

@@ -452,10 +452,11 @@ List<SingleChildWidget> appProviders({
             // Its "Next: …" follows the level's fresh drafts too (P5a).
             training: context.read<TrainingProfile>(),
             alerts: restAlerts,
-            // And, on iOS, its lock-screen card, in the app's theme.
+            // And, on iOS, its lock-screen card, in the app's theme (every
+            // look until Pro is on sale, ProController.proLooksUsable).
             liveActivities: liveActivities,
             themeId: () => AppPalettes.forPro(context.read<SettingsController>().palette.id,
-                hasPro: pro.isPro))),
+                hasPro: pro.proLooksUsable))),
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),

@@ -13,6 +13,7 @@ import 'package:workout_tracker/models/muscle.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/widgets/charts.dart';
 import 'package:workout_tracker/widgets/muscle_map.dart';
@@ -262,6 +263,31 @@ void main() {
     final bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
     expect([for (final d in bars.data) d.label], ['Chest', 'Legs']);
     expect(bars.band, isNull);
+    expect(find.text('All time'), findsOneWidget);
+  });
+
+  // FreeCharts (owner, 14 Oct): once Pro is on sale a free lifter's weight
+  // by muscle group covers the last 4 months, and says so with a way to Pro.
+  testWidgets('on sale, a free lifter\'s weight by muscle group covers the last 4 months, with a way to Pro',
+      (tester) async {
+    final app = await _openTrends(tester, proOnSale: true);
+    await _log(app, clock.now().subtract(const Duration(days: 200)), 'seed-bench-press', 5);
+    await app.history.load();
+    await tester.pumpAndSettle();
+    await _showCard(tester);
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Weight'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Weight'));
+    await tester.pumpAndSettle();
+    expect(find.text('The last 4 months'), findsOneWidget);
+    final bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
+    expect({for (final d in bars.data) d.label: d.value}, {'Chest': 12 * 8 * 60.0, 'Legs': 10 * 8 * 60.0},
+        reason: "not the bench of 200 days ago");
+    await tester.ensureVisible(find.text('See Pro'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See Pro'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProScreen), findsOneWidget);
   });
 
   testWidgets('free, and a Beginner keeps the simple charts', (tester) async {

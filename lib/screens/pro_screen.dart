@@ -605,7 +605,7 @@ class _LiftTrend {
   final String name;
 
   /// RPE-adjusted estimated 1RMs (kg), oldest first, at least two: the
-  /// last 3 months', or all of them when the 3 months hold fewer than two.
+  /// last 4 months', or all of them when the 4 months hold fewer than two.
   final List<OneRepMaxPoint> points;
 
   /// The best of all its workouts: the first to reach it, as Insights+'s
@@ -647,7 +647,7 @@ class _LiftTrend {
       setsBySession: history.setsBySession,
     );
     if (all.length < 2) return null;
-    final recent = [for (final p in all) if (ChartRange.threeMonths.includes(p.date, now)) p];
+    final recent = [for (final p in all) if (ChartRange.fourMonths.includes(p.date, now)) p];
     final best = all.reduce((a, b) => b.value > a.value + PrService.epsilonKg ? b : a);
     final plateau = InsightsPlus.plateaus(sessions: history.sessions, setsBySession: history.setsBySession, now: now)
         .where((p) => p.exerciseId == id)

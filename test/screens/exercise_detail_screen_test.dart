@@ -1,7 +1,7 @@
 // The exercise detail (hevy-reference H18, logging.md §18): Summary | History
 // | How to. Its four ways in (the library's row and the picker's ⓘ, Trends'
 // records, a workout card's name and thumbnail), the chart's metrics and
-// 3M / 1Y / All, the records with medals, the Set records to 20 reps with
+// 4M / 1Y / All, the records with medals, the Set records to 20 reps with
 // grey estimates, the History tab, a Beginner's simpler view, the volume
 // settings that moved here, and the guidelines, large text and contrast.
 import 'dart:async';
@@ -352,7 +352,7 @@ void main() {
       expect(find.byType(ExerciseDemo), findsNothing);
     });
 
-    testWidgets('the chart: the latest value and its day, the metric chips, and 3M / 1Y / All', (tester) async {
+    testWidgets('the chart: the latest value and its day, the metric chips, and 4M / 1Y / All', (tester) async {
       final semantics = tester.ensureSemantics();
       final app = await pumpApp(tester);
       await _squats(app);
@@ -361,7 +361,7 @@ void main() {
       for (final chip in ['Heaviest weight', 'e1RM', 'Best set volume', 'Session volume', 'Reps']) {
         expect(find.widgetWithText(ChoiceChip, chip), findsOneWidget, reason: chip);
       }
-      expect(find.semantics.byLabel(RegExp(r'^Heaviest weight over the last 3 months, 2 workouts: from 100 kg')),
+      expect(find.semantics.byLabel(RegExp(r'^Heaviest weight over the last 4 months, 2 workouts: from 100 kg')),
           findsOne);
       expect(find.text('+10 kg since ${DateFormat.MMMd().format(_start(30))}'), findsOneWidget);
 
@@ -369,7 +369,7 @@ void main() {
       await tester.pumpAndSettle();
       // 5 × 100 + 15 × 60 (the warm-up left out), then 3 × 110 + 12 × 90 (a
       // drop set counts in volume).
-      expect(find.semantics.byLabel(RegExp(r'^Session volume over the last 3 months, 2 workouts: '
+      expect(find.semantics.byLabel(RegExp(r'^Session volume over the last 4 months, 2 workouts: '
           r'from 1400 kg .* to 1410 kg')), findsOne);
 
       await tester.tap(find.text('All'));
@@ -378,16 +378,16 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('nothing in the last 3 months opens on All', (tester) async {
+    testWidgets('nothing in the last 4 months opens on All', (tester) async {
       final semantics = tester.ensureSemantics();
       final app = await pumpApp(tester);
       await _log(app, 200, [(_squat, 5, 80, SetType.normal)]);
-      await _log(app, 120, [(_squat, 5, 85, SetType.normal)]);
+      await _log(app, 130, [(_squat, 5, 85, SetType.normal)]);
       await _open(tester, app, _squat);
       expect(find.semantics.byLabel(RegExp(r'^Heaviest weight over all time, 2 workouts')), findsOne);
-      await tester.tap(find.text('3M'));
+      await tester.tap(find.text('4M'));
       await tester.pumpAndSettle();
-      expect(find.text('No workouts with it in the last 3 months.'), findsOneWidget);
+      expect(find.text('No workouts with it in the last 4 months.'), findsOneWidget);
       semantics.dispose();
     });
 

@@ -253,7 +253,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Heaviest weight'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('3M'));
+    await tester.tap(find.text('4M'));
     await tester.pumpAndSettle();
     expect(app.prefs.getString(LiftChartStore.liftKey), 'seed-lat-pulldown');
     await tester.pageBack();
@@ -269,7 +269,7 @@ void main() {
     expect(tester.widget<DropdownMenu<String>>(picker).initialSelection, 'seed-lat-pulldown');
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Heaviest weight')).selected, isTrue);
     expect(tester.widget<SegmentedButton<ChartRange>>(find.byType(SegmentedButton<ChartRange>)).selected,
-        {ChartRange.threeMonths});
+        {ChartRange.fourMonths});
   });
 
   testWidgets("the custom chart charts any exercise with the metrics that fit it; a hold leaves Trends' lift alone",

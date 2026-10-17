@@ -89,8 +89,10 @@ abstract final class BillingConfig {
   static const playPrepaidBasePlan = 'yearly-prepaid';
   static const playLifetime = 'pro_lifetime';
 
-  /// App Store: subscription group "Pro" and a non-consumable.
-  static const appStoreMonthly = 'pro_monthly';
+  /// App Store: subscription group "Pro" and a non-consumable. Monthly is
+  /// `again_pro_monthly` because App Store product IDs are unique across the
+  /// whole developer account and another app already uses `pro_monthly`.
+  static const appStoreMonthly = 'again_pro_monthly';
   static const appStoreYearly = 'pro_yearly';
   static const appStoreLifetime = 'pro_lifetime';
 

@@ -245,7 +245,7 @@ Future<void> _pass(String mode) async {
     expect(find.text('81.1 kg'), findsWidgets, reason: 'the headline and the newest row');
     expect(find.widgetWithText(ChoiceChip, 'Body weight'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Waist'), findsOneWidget);
-    expect(find.text('3M'), findsOneWidget);
+    expect(find.text('4M'), findsOneWidget);
     expect(find.text('All'), findsOneWidget);
     await _shot('${mode}_01_measures');
     await _tap(find.widgetWithText(ChoiceChip, 'Waist'));

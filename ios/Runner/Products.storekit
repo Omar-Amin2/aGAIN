@@ -134,7 +134,7 @@
               "locale" : "en_US"
             }
           ],
-          "productID" : "pro_monthly",
+          "productID" : "again_pro_monthly",
           "recurringSubscriptionPeriod" : "P1M",
           "referenceName" : "Pro Monthly",
           "subscriptionGroupID" : "A6A1E5C1",
