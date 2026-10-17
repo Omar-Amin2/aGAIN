@@ -105,8 +105,16 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
   }
 
   /// [photo] is in the account but its image isn't on this phone yet: the
-  /// grid shows "In your backup" for it, and a pass downloads it.
-  bool downloads(ProgressPhoto photo) => inCloud(photo) && store.fileOf(photo) == null;
+  /// grid shows "In your backup" for it, and a pass downloads it. Not one
+  /// whose image is missing in the account: no pass tries it again, so it
+  /// shows as missing.
+  bool downloads(ProgressPhoto photo) {
+    final uid = _account;
+    return uid != null && _toDownload(photo, uid);
+  }
+
+  bool _toDownload(ProgressPhoto p, String uid) =>
+      ledger.inCloud(uid, p.id) && ledger.skipped(uid, p.id) == null && store.fileOf(p) == null;
 
   /// Photos on this phone that are in the account.
   int get backedUp => _count((p, uid) => ledger.inCloud(uid, p.id));
@@ -123,8 +131,8 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
   /// 10 MB or more).
   int get refused => on ? _count((p, uid) => !ledger.inCloud(uid, p.id) && ledger.skipped(uid, p.id) != null) : 0;
 
-  /// Photos whose image is still to come from the account.
-  int get toDownload => _count((p, uid) => ledger.inCloud(uid, p.id) && store.fileOf(p) == null);
+  /// Photos whose image is still to come from the account ([downloads]).
+  int get toDownload => _count(_toDownload);
 
   int _count(bool Function(ProgressPhoto p, String uid) test) {
     final uid = _account;

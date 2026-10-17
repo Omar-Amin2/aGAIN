@@ -15,6 +15,7 @@ import 'package:workout_tracker/models/progress_photo.dart';
 import 'package:workout_tracker/services/cloud/fake_photo_storage.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/photo_backup.dart';
+import 'package:workout_tracker/services/cloud/photo_storage.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/photo_backup_controller.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
@@ -237,6 +238,29 @@ void main() {
     expect(there?.note, 'Week 1');
     expect(b.store.fileOf(there!), isNotNull, reason: 'downloaded without Pro');
     expect(b.backup.toDownload, 0);
+    await closeAll();
+  });
+
+  testWidgets('an image missing in the account shows as missing, not as downloading', (tester) async {
+    final a = await open(tester, 'A');
+    final photo = await a.add();
+    await turn(tester, a, true);
+    // Deleted in the console, its record still there.
+    files.objects.remove(PhotoStorage.pathOf(uid(a), photo.id));
+    final b = await open(tester, 'B');
+    await settle(tester);
+    final there = b.store.find(photo.id)!;
+    expect(b.store.fileOf(there), isNull);
+    expect(b.backup.inCloud(there), isTrue);
+    expect(b.backup.downloads(there), isFalse, reason: 'no pass tries it again');
+    expect(b.backup.toDownload, 0);
+    expect(photoBackupLine(b.backup), 'On. Kept in your account in the EU; only you can see them.');
+
+    files.offline = true;
+    await b.add();
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(photoBackupLine(b.backup), 'On. 1 photo waiting for the network.');
     await closeAll();
   });
 
