@@ -8,6 +8,7 @@ import '../config/sign_in_config.dart';
 import '../services/cloud/auth_service.dart';
 import '../services/cloud/cloud_consent.dart';
 import '../services/cloud/cloud_data_eraser.dart';
+import '../services/cloud/photo_storage.dart';
 import '../services/cloud/firebase_auth_service.dart';
 import '../l10n/l10n.dart';
 
@@ -98,7 +99,8 @@ class AccountController extends ChangeNotifier {
     auth: FirebaseAuthService(),
     cloudReady: () => cloud.ready,
     cloudRetry: cloud.retry,
-    eraser: FirestoreDataEraser(),
+    // Progress-photo backup's images go with the documents.
+    eraser: FirestoreDataEraser(photoFiles: FirebasePhotoStorage()),
     prefs: prefs,
     stopSync: stopSync,
     eraseLocalData: eraseLocalData,
@@ -371,8 +373,9 @@ class AccountController extends ChangeNotifier {
   // ---- consent --------------------------------------------------------------
 
   /// Records the user's agreement to cloud backup; [bodyData] adds height
-  /// and body weight. Keeps the original dates when nothing changed.
-  Future<void> recordConsent({required bool bodyData}) async {
+  /// and body weight, [photos] progress-photo backup (null keeps it as it
+  /// is). Keeps the original dates when nothing changed.
+  Future<void> recordConsent({required bool bodyData, bool? photos}) async {
     final now = _now();
     final old = _consent;
     final current = old != null && old.isCurrent ? old : null;
@@ -380,6 +383,7 @@ class AccountController extends ChangeNotifier {
       version: CloudConsent.currentVersion,
       cloudAt: current?.cloudAt ?? now,
       bodyDataAt: bodyData ? (current?.bodyDataAt ?? now) : null,
+      photosAt: (photos ?? current?.includesPhotos ?? false) ? (current?.photosAt ?? now) : null,
       changedAt: now,
     );
     // Agreeing again after a withdrawal whose erase didn't finish: the user
@@ -393,6 +397,7 @@ class AccountController extends ChangeNotifier {
         version: next.version,
         cloudAt: next.cloudAt,
         bodyDataAt: next.bodyDataAt,
+        photosAt: next.photosAt,
         changedAt: old.changedAt.add(const Duration(milliseconds: 1)),
       );
     }
@@ -496,6 +501,13 @@ class AccountController extends ChangeNotifier {
   Future<void> setBodyDataConsent(bool on) async {
     if (!hasConsent) return;
     await recordConsent(bodyData: on);
+  }
+
+  /// Progress-photo backup's switch (off by default; Pro). Turning it off
+  /// is followed by `PhotoBackupController`, which deletes the copies.
+  Future<void> setPhotoBackupConsent(bool on) async {
+    if (!hasConsent) return;
+    await recordConsent(bodyData: _consent?.includesBodyData ?? false, photos: on);
   }
 
   // ---- sign-in --------------------------------------------------------------

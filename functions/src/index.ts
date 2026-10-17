@@ -8,6 +8,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 
 import { cleanUpUser } from './cleanup.ts';
 import { FirestoreStore } from './mcp/firestore_store.ts';
@@ -19,7 +20,9 @@ initializeApp();
 
 /**
  * When a Firebase Auth user is deleted, however it happened, their synced
- * copy goes too (users/{uid}/**). Same region family as the database (eur3).
+ * copy goes too (users/{uid}/**), and their progress photos in the default
+ * Cloud Storage bucket (users/{uid}/photos/*). Same region family as the
+ * database (eur3).
  */
 export const deleteUserData = functions
   .region('europe-west1')
@@ -28,6 +31,15 @@ export const deleteUserData = functions
     const db = getFirestore();
     await cleanUpUser(user.uid, {
       recursiveDelete: (path) => db.recursiveDelete(db.doc(path)),
+      deleteFiles: async (prefix) => {
+        try {
+          await getStorage().bucket().deleteFiles({ prefix });
+        } catch (e) {
+          // No bucket yet (Storage not set up): there are no photos to delete.
+          if ((e as { code?: number }).code !== 404) throw e;
+          console.log(`No Storage bucket: nothing under ${prefix}`);
+        }
+      },
     });
     // Any AI app the lifter connected loses its access too.
     await revokeAll(new FirestoreStore(db), user.uid);

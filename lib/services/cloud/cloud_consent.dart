@@ -7,7 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Kept on the device here. The sync engine mirrors it into
 /// `users/{uid}.consent` (`{cloudAt, bodyDataAt, version, changedAt}`, epoch
-/// ms) with its uploads, and uploads nothing without it. The copy in the
+/// ms; `photosAt` too, for progress-photo backup) with its uploads, and
+/// uploads nothing without it. The copy in the
 /// account is what another phone of the same account reads, so the lifter
 /// agrees once per account, not once per phone ([AccountConsent],
 /// [reconcileConsent]).
@@ -17,6 +18,7 @@ class CloudConsent {
     required this.version,
     required this.cloudAt,
     this.bodyDataAt,
+    this.photosAt,
     DateTime? changedAt,
   }) : _changedAt = changedAt;
 
@@ -38,6 +40,12 @@ class CloudConsent {
   /// When the user agreed to include body measurements; null = not.
   final DateTime? bodyDataAt;
 
+  /// When the user turned on progress-photo backup (Pro, `PhotoBackup`);
+  /// null = not. Its own switch, off by default: body photos are the most
+  /// sensitive thing the app holds. Not part of the versioned text (the
+  /// switch says what it does where it is), so it needs no new version.
+  final DateTime? photosAt;
+
   final DateTime? _changedAt;
 
   /// When the lifter last decided something about backup (agreed, switched
@@ -48,11 +56,13 @@ class CloudConsent {
 
   bool get isCurrent => version >= currentVersion;
   bool get includesBodyData => bodyDataAt != null;
+  bool get includesPhotos => photosAt != null;
 
   /// The shape the security rules accept for `users/{uid}.consent`.
   Map<String, Object?> toFirestore() => {
     'cloudAt': cloudAt.millisecondsSinceEpoch,
     'bodyDataAt': bodyDataAt?.millisecondsSinceEpoch,
+    'photosAt': photosAt?.millisecondsSinceEpoch,
     'version': version,
     'changedAt': changedAt.millisecondsSinceEpoch,
   };
@@ -63,7 +73,8 @@ class CloudConsent {
   bool sameTermsAs(CloudConsent other) =>
       other.version == version &&
       _ms(other.cloudAt) == _ms(cloudAt) &&
-      _ms(other.bodyDataAt) == _ms(bodyDataAt);
+      _ms(other.bodyDataAt) == _ms(bodyDataAt) &&
+      _ms(other.photosAt) == _ms(photosAt);
 
   static int? _ms(DateTime? t) => t?.millisecondsSinceEpoch;
 
@@ -73,24 +84,23 @@ class CloudConsent {
   /// - the agreement to the newer text wins (its version and date); for the
   ///   same text, the first agreement's date stays;
   /// - body data follows the later decision ([changedAt]); a tie switches it
-  ///   off, the choice that shares less.
+  ///   off, the choice that shares less. Photo backup does the same.
   static CloudConsent merge(CloudConsent a, CloudConsent b) {
     final text = a.version != b.version
         ? (a.version > b.version ? a : b)
         : (b.cloudAt.isBefore(a.cloudAt) ? b : a);
     final byTime = a.changedAt.compareTo(b.changedAt);
-    final DateTime? bodyAt;
-    if (byTime != 0) {
-      bodyAt = (byTime > 0 ? a : b).bodyDataAt;
-    } else if (a.bodyDataAt == null || b.bodyDataAt == null) {
-      bodyAt = null;
-    } else {
-      bodyAt = a.bodyDataAt!.isBefore(b.bodyDataAt!) ? a.bodyDataAt : b.bodyDataAt;
+    DateTime? later(DateTime? x, DateTime? y) {
+      if (byTime != 0) return byTime > 0 ? x : y;
+      if (x == null || y == null) return null;
+      return x.isBefore(y) ? x : y;
     }
+
     return CloudConsent(
       version: text.version,
       cloudAt: text.cloudAt,
-      bodyDataAt: bodyAt,
+      bodyDataAt: later(a.bodyDataAt, b.bodyDataAt),
+      photosAt: later(a.photosAt, b.photosAt),
       changedAt: byTime >= 0 ? a.changedAt : b.changedAt,
     );
   }
@@ -102,12 +112,12 @@ class CloudConsent {
       other is CloudConsent && sameTermsAs(other) && _ms(other.changedAt) == _ms(changedAt);
 
   @override
-  int get hashCode => Object.hash(version, _ms(cloudAt), _ms(bodyDataAt), _ms(changedAt));
+  int get hashCode => Object.hash(version, _ms(cloudAt), _ms(bodyDataAt), _ms(photosAt), _ms(changedAt));
 
   @override
   String toString() =>
       'CloudConsent(v$version, ${cloudAt.millisecondsSinceEpoch}, body ${bodyDataAt?.millisecondsSinceEpoch}, '
-      'changed ${changedAt.millisecondsSinceEpoch})';
+      'photos ${photosAt?.millisecondsSinceEpoch}, changed ${changedAt.millisecondsSinceEpoch})';
 }
 
 /// The account's backup agreement, as `users/{uid}.consent` keeps it for
@@ -151,6 +161,7 @@ class AccountConsent {
         version: version,
         cloudAt: cloudAt,
         bodyDataAt: at('bodyDataAt'),
+        photosAt: at('photosAt'),
         changedAt: at('changedAt'),
       ));
     }
@@ -239,6 +250,7 @@ class CloudConsentStore {
   static const _kVersion = 'consent.version';
   static const _kCloudAt = 'consent.cloudAt';
   static const _kBodyDataAt = 'consent.bodyDataAt';
+  static const _kPhotosAt = 'consent.photosAt';
   static const _kChangedAt = 'consent.changedAt';
 
   final SharedPreferences _prefs;
@@ -256,6 +268,7 @@ class CloudConsentStore {
       version: version,
       cloudAt: DateTime.fromMillisecondsSinceEpoch(cloudAt),
       bodyDataAt: at(_kBodyDataAt),
+      photosAt: at(_kPhotosAt),
       changedAt: at(_kChangedAt),
     );
   }
@@ -270,6 +283,12 @@ class CloudConsentStore {
     } else {
       await _prefs.setInt(_kBodyDataAt, body.millisecondsSinceEpoch);
     }
+    final photos = consent.photosAt;
+    if (photos == null) {
+      await _prefs.remove(_kPhotosAt);
+    } else {
+      await _prefs.setInt(_kPhotosAt, photos.millisecondsSinceEpoch);
+    }
   }
 
   /// Withdraws consent (after account deletion, or when the user asks).
@@ -277,6 +296,7 @@ class CloudConsentStore {
     await _prefs.remove(_kVersion);
     await _prefs.remove(_kCloudAt);
     await _prefs.remove(_kBodyDataAt);
+    await _prefs.remove(_kPhotosAt);
     await _prefs.remove(_kChangedAt);
   }
 }

@@ -12,6 +12,27 @@ test('deletes users/{uid} and nothing else', async () => {
   assert.match(lines[0], /users\/u1/);
 });
 
+test("deletes the account's progress photos too, under users/{uid}/ only", async () => {
+  const calls: string[] = [];
+  await cleanUpUser('u1', {
+    recursiveDelete: async (p) => { calls.push(`docs ${p}`); },
+    deleteFiles: async (prefix) => { calls.push(`files ${prefix}`); },
+  }, () => {});
+  assert.deepEqual(calls, ['docs users/u1', 'files users/u1/']);
+});
+
+test('a failed file delete is reported after the documents went', async () => {
+  const deleted: string[] = [];
+  await assert.rejects(
+    cleanUpUser('u1', {
+      recursiveDelete: async (p) => { deleted.push(p); },
+      deleteFiles: async () => { throw new Error('storage unavailable'); },
+    }, () => {}),
+    /storage unavailable/,
+  );
+  assert.deepEqual(deleted, ['users/u1']);
+});
+
 test('refuses anything that is not one document id', () => {
   for (const bad of ['', 'a/b', '.', '..', '__name__', 'x'.repeat(129)]) {
     assert.throws(() => userRoot(bad), /Not a user id/, bad);

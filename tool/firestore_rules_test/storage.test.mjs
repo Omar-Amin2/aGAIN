@@ -1,0 +1,88 @@
+// Security-rule tests for storage.rules: progress-photo backup's images
+// (Pro, opt-in) at users/{uid}/photos/{photoId}.
+//
+// Run from the repo root with rules.test.mjs (needs Java 21+ for the
+// emulators):
+//   npm --prefix tool/firestore_rules_test install
+//   npm --prefix tool/firestore_rules_test run test:emulator
+//
+// The `demo-` project id keeps the emulator from touching real resources.
+
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, describe, test } from 'node:test';
+
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { deleteObject, getBytes, listAll, ref, uploadBytes } from 'firebase/storage';
+
+let env;
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-workout-tracker',
+    storage: {
+      rules: readFileSync(new URL('../../storage.rules', import.meta.url), 'utf8'),
+    },
+  });
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearStorage();
+});
+
+const alice = () => env.authenticatedContext('alice').storage();
+const bob = () => env.authenticatedContext('bob').storage();
+const guest = () => env.unauthenticatedContext().storage();
+
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const asJpeg = { contentType: 'image/jpeg' };
+
+/** Stores an image with the rules off (existing server state). */
+async function seed(path, bytes = jpeg) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await uploadBytes(ref(ctx.storage(), path), bytes, asJpeg);
+  });
+}
+
+describe('progress photos', () => {
+  test('the owner uploads, reads, lists and deletes their own', async () => {
+    const s = alice();
+    await assertSucceeds(uploadBytes(ref(s, 'users/alice/photos/p-1'), jpeg, asJpeg));
+    await assertSucceeds(uploadBytes(ref(s, 'users/alice/photos/p-1'), jpeg, { contentType: 'image/heic' }));
+    await assertSucceeds(getBytes(ref(s, 'users/alice/photos/p-1')));
+    const listed = await assertSucceeds(listAll(ref(s, 'users/alice/photos')));
+    if (listed.items.length !== 1) throw new Error(`listed ${listed.items.length}`);
+    await assertSucceeds(deleteObject(ref(s, 'users/alice/photos/p-1')));
+  });
+
+  test("nobody else reaches them: another user, or no one signed in", async () => {
+    await seed('users/alice/photos/p1');
+    for (const s of [bob(), guest()]) {
+      await assertFails(getBytes(ref(s, 'users/alice/photos/p1')));
+      await assertFails(listAll(ref(s, 'users/alice/photos')));
+      await assertFails(uploadBytes(ref(s, 'users/alice/photos/p2'), jpeg, asJpeg));
+      await assertFails(deleteObject(ref(s, 'users/alice/photos/p1')));
+    }
+  });
+
+  test('images only, under 10 MB, not empty, with a plain id', async () => {
+    const s = alice();
+    await assertFails(uploadBytes(ref(s, 'users/alice/photos/p1'), jpeg, { contentType: 'text/plain' }));
+    await assertFails(uploadBytes(ref(s, 'users/alice/photos/p1'), jpeg, { contentType: 'image/svg+xml' }));
+    await assertFails(uploadBytes(ref(s, 'users/alice/photos/p1'), new Uint8Array(0), asJpeg));
+    await assertFails(uploadBytes(ref(s, 'users/alice/photos/p1'), new Uint8Array(10 * 1024 * 1024), asJpeg));
+    await assertFails(uploadBytes(ref(s, 'users/alice/photos/a.b'), jpeg, asJpeg));
+    await assertSucceeds(uploadBytes(ref(s, 'users/alice/photos/p1'), new Uint8Array(10 * 1024 * 1024 - 1), asJpeg));
+  });
+
+  test('nothing else in the bucket is open, even to its owner', async () => {
+    const s = alice();
+    await assertFails(uploadBytes(ref(s, 'users/alice/other/x'), jpeg, asJpeg));
+    await assertFails(uploadBytes(ref(s, 'users/alice/photos/p1/deeper'), jpeg, asJpeg));
+    await assertFails(uploadBytes(ref(s, 'public/x'), jpeg, asJpeg));
+    await assertFails(listAll(ref(s, 'users')));
+  });
+});

@@ -9,8 +9,8 @@ uninstalling the app (or Settings › Erase all data) removes it.
 2. Tap **Delete account** and confirm.
 
 This deletes your account and everything stored in it: workouts, sets, routines, programs, your
-exercises, goals, body measurements and each phone's sync status. You choose whether the
-workouts on this phone stay or are erased too.
+exercises, goals, body measurements, backed-up progress photos and each phone's sync status. You
+choose whether the workouts on this phone stay or are erased too.
 
 ## Without the app
 
@@ -22,6 +22,9 @@ reply when it is done.
 
 - **Body measurements:** turn off "Include body measurements" in Settings › Back up & sync. They
   are erased from your account at once.
+- **Progress photos:** turn off "Back up progress photos" in Settings › Back up & sync (or on the
+  Progress photos screen): every copy in your account is deleted, and the photos on your phone
+  stay. Deleting one photo in the app deletes its copy too.
 - **Everything in the cloud:** turn backup off in Settings › Back up & sync and choose to erase the
   cloud copy. Your account stays, empty, and your workouts stay on the phone.
 - **AI apps:** deleting your account disconnects them. To disconnect one without that, remove the

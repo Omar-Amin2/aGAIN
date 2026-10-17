@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// Cloud Storage rules for aGAIN (project workout-tracker-csen1114, bucket
+// workout-tracker-csen1114.firebasestorage.app).
+//
+// * Deny by default: only users/{uid}/photos/{photoId} matches, and only its
+//   signed-in owner reaches it.
+// * Progress-photo backup (Pro, opt-in: the switch consent.photosAt in
+//   firestore.rules), one image per photo; its record (date, note, links) is
+//   users/{uid}/photos/{photoId} in Firestore. The app uploads only with the
+//   switch on, deletes a photo's image when the lifter deletes it, all of
+//   them when the switch goes off or the account is deleted
+//   (lib/services/cloud/photo_storage.dart), and the deleteUserData
+//   function deletes users/{uid}/ for an account deleted any other way.
+// * Images only (the types the app sends: PhotoStorage.contentTypeFor), under
+//   10 MB (PhotoStorage.maxBytes); the picker's photos are a few hundred KB.
+//
+// Tests: tool/firestore_rules_test/storage.test.mjs (the Storage emulator).
+// Deploy: firebase deploy --only storage -P workout-tracker-csen1114
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/photos/{photoId} {
+      // get and list (the account's deletion lists the folder).
+      allow read: if isOwner(userId);
+      allow delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && photoId.matches('^[A-Za-z0-9-]{1,64}$')
+        && request.resource.size > 0
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('^image/(jpeg|png|heic|heif|webp|gif)$');
+    }
+  }
+}

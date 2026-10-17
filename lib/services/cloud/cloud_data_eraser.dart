@@ -5,12 +5,14 @@ import 'package:flutter/foundation.dart';
 
 import 'auth_service.dart';
 import 'cloud_consent.dart';
+import 'photo_storage.dart';
 
 /// Erases an account's cloud copy before the account itself is deleted
 /// (money.md §3.3: Play and App Store require deletion of the data, not just
 /// the login), or when the user withdraws the backup consent (§3.9).
 abstract class CloudDataEraser {
-  /// Deletes every document under `users/{uid}`, then the head document.
+  /// Deletes every document under `users/{uid}`, then the head document,
+  /// and the account's progress-photo images in Cloud Storage first.
   /// Safe to run again after an interruption: it just finds less to delete.
   /// [onProgress] gets the running count of deleted documents.
   /// Throws only [AuthFailure] (usually [AuthErrorCode.network]).
@@ -51,10 +53,18 @@ abstract class AccountDocuments {
 /// network drops waits for the network instead of failing, and deletion
 /// would hang on "Erasing your cloud backup…".
 class FirestoreDataEraser implements CloudDataEraser {
-  FirestoreDataEraser({AccountDocuments? documents, this.timeout = const Duration(seconds: 30)})
-    : _documents = documents ?? FirestoreAccountDocuments();
+  FirestoreDataEraser({
+    AccountDocuments? documents,
+    this.photoFiles,
+    this.timeout = const Duration(seconds: 30),
+  }) : _documents = documents ?? FirestoreAccountDocuments();
 
   final AccountDocuments _documents;
+
+  /// Progress-photo backup's images (`users/{uid}/photos/*` in Cloud
+  /// Storage), deleted before the documents that list them; null in tests
+  /// that have none.
+  final PhotoStorage? photoFiles;
 
   /// Per Firestore call; a call that takes longer counts as offline.
   final Duration timeout;
@@ -69,6 +79,7 @@ class FirestoreDataEraser implements CloudDataEraser {
     'programs',
     'measurements',
     'meta',
+    'photos',
   ];
 
   /// Firestore commits at most 500 writes per batch; stay well under it.
@@ -77,6 +88,12 @@ class FirestoreDataEraser implements CloudDataEraser {
   @override
   Future<void> eraseUserData(String uid, {void Function(int deleted)? onProgress}) => _guard(() async {
     var deleted = 0;
+    final files = photoFiles;
+    if (files != null) {
+      // Each Storage call has its own timeout (FirebasePhotoStorage).
+      deleted += await files.deleteAll(uid);
+      if (deleted > 0) onProgress?.call(deleted);
+    }
     for (final name in collections) {
       while (true) {
         final ids = await _timed(_documents.pageOfIds(uid, name, pageSize));
@@ -105,6 +122,11 @@ class FirestoreDataEraser implements CloudDataEraser {
       throw const AuthFailure(AuthErrorCode.network, detail: 'firestore/timeout');
     } on FirebaseException catch (e) {
       throw AuthFailure(codeFor(e.code), detail: 'firestore/${e.code}');
+    } on PhotoStorageException catch (e) {
+      throw AuthFailure(
+        e.kind == PhotoStorageErrorKind.network ? AuthErrorCode.network : AuthErrorCode.unknown,
+        detail: '$e',
+      );
     } catch (e) {
       throw AuthFailure(AuthErrorCode.unknown, detail: '$e');
     }

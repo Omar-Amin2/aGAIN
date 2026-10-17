@@ -24,6 +24,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/google_mark.dart';
 import '../widgets/legal_link.dart';
+import '../widgets/photo_backup_tile.dart';
 import '../widgets/sync_widgets.dart';
 import '../l10n/l10n.dart';
 import 'backup_screen.dart' show openBackupScreen;
@@ -1458,6 +1459,11 @@ class _ConsentSectionState extends State<_ConsentSection> {
           agreementKey: _agreement,
           agreementFocus: _agreementFocus,
         ),
+        // Progress photos (Pro): a switch of their own, off by default.
+        if (account.hasConsent) ...[
+          const SizedBox(height: AppSpacing.md),
+          const PhotoBackupTile.panel(),
+        ],
       ],
     );
   }

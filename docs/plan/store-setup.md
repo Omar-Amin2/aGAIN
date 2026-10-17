@@ -672,9 +672,10 @@ CLI if `firebase --version` fails (`npm install -g firebase-tools`), then `fireb
   `US-WEST1` get the no-cost tier; any other location is billed from the first byte, and the
   location can't be changed later.
 - [ ] Firebase console → the project → **Build → Storage → Get started**. **STOP**: the owner
-  chooses the location. Suggested: `europe-west1` (where the functions run, and the privacy
-  policy says account data is stored in the EU; Firestore is `eur3`); the cost is small but not
-  zero. Choose **production mode** rules (deny all); 8.3 deploys the real rules.
+  chooses the location. Suggested: `europe-west1` (where the functions run; Firestore is
+  `eur3`); the cost is small but not zero. The privacy policy (`docs/legal/privacy.md`) and the
+  app's photo switch say backed-up photos are in the EU (`europe-west1`): a US location needs
+  both changed first. Choose **production mode** rules (deny all); 8.3 deploys the real rules.
 - Check: Storage shows the bucket `gs://workout-tracker-csen1114.firebasestorage.app`, matching
   `storageBucket` in `lib/firebase_options.dart`.
 
@@ -690,8 +691,14 @@ CLI if `firebase --version` fails (`npm install -g firebase-tools`), then `fireb
 
 - [ ] Only once the photo-backup change has merged: `storage.rules` exists and `firebase.json` has
   a `"storage"` block. If either is missing, skip this step and say so.
+- [ ] The rules tests of 8.2 cover these too (`storage.test.mjs`, on the Storage emulator, which
+  the same `test:emulator` starts). All must pass.
 - [ ] `firebase deploy --only storage -P workout-tracker-csen1114`
-- Check: Storage → **Rules** shows today's publish time and the repo's text.
+- Check: Storage → **Rules** shows today's publish time and the repo's text. Until this is
+  deployed, the bucket's production-mode rules refuse every upload, and the app's photo switch
+  says photos are waiting (nothing is lost; they go once the rules are live).
+- [ ] Deploy the functions too (8.5): `deleteUserData` now also deletes `users/{uid}/` in the
+  bucket for an account deleted outside the app.
 
 ### 8.4 Hosting (the terms page)
 

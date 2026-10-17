@@ -88,6 +88,9 @@ dependencies:
   # Crash reports from store builds (launch, 12 Oct): off in debug, on
   # once Firebase has started; nothing about workouts is sent.
   firebase_crashlytics: ^5.4.0
+  # Progress-photo backup (Pro, opt-in): the images in Cloud Storage
+  # (storage.rules), their records in Firestore (PhotoBackup).
+  firebase_storage: ^13.6.0
 
 dev_dependencies:
   flutter_test:

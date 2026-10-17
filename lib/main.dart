@@ -27,6 +27,8 @@ import 'services/backup/backup_service.dart';
 import 'services/cloud/firestore_sync_remote.dart';
 import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
+import 'services/cloud/photo_backup.dart';
+import 'services/cloud/photo_storage.dart';
 import 'services/cloud/sync_engine.dart';
 import 'services/data_eraser.dart';
 import 'services/demo_service.dart';
@@ -55,6 +57,7 @@ import 'state/hive_boxes.dart';
 import 'state/history_store.dart';
 import 'state/library_store.dart';
 import 'state/live_workout.dart';
+import 'state/photo_backup_controller.dart';
 import 'state/pro_controller.dart';
 import 'state/progress_photo_store.dart';
 import 'state/rest_store.dart';
@@ -217,6 +220,21 @@ Future<void> main() async {
     prefs: prefs,
     bodyDataOnPhone: () => SqliteSyncStore.hasBodyData(db),
   );
+  // Progress-photo backup (Pro, opt-in, audit C1): the images in Cloud
+  // Storage and a record each in the account's `photos` collection, through
+  // the engine's remote, after each sync that went through.
+  final photoBackup = PhotoBackupController(
+    backup: PhotoBackup(
+      store: progressPhotos,
+      remote: syncEngine.remote,
+      files: FirebasePhotoStorage(),
+      ledger: PhotoBackupLedger(prefs),
+    ),
+    account: account,
+    sync: sync,
+    proUsable: () => pro.earlyAccessUsable,
+    proChanges: pro,
+  );
   await Future.wait([
     library.load(),
     routines.load(),
@@ -330,11 +348,12 @@ Future<void> main() async {
         favorites: favorites,
         progressPhotos: progressPhotos,
         routineSections: routineSections,
+        photoBackup: photoBackup,
       ),
       child: const WorkoutTrackerApp(),
     ),
   );
-  startCloudAfterFirstFrame(pro: pro, account: account, sync: sync);
+  startCloudAfterFirstFrame(pro: pro, account: account, sync: sync, photoBackup: photoBackup);
 }
 
 /// Everything the widget tree reads. The test harness builds the app from
@@ -371,6 +390,7 @@ List<SingleChildWidget> appProviders({
   OpenedFiles? openedFiles,
   LiveActivityService? liveActivities,
   HealthExport? health,
+  PhotoBackupController? photoBackup,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -432,6 +452,9 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: account),
       // Owned by the tree, so its timers end with the app (a test's too).
       ChangeNotifierProvider<SyncController>(create: (_) => sync, lazy: false),
+      // Null in tests that don't set it up: the photo screens then show no
+      // backup row.
+      ChangeNotifierProvider<PhotoBackupController?>.value(value: photoBackup),
       // The workout's seam to sync (device id, set numbers, pushes).
       Provider<WorkoutHooks>.value(value: sync.workoutHooks),
       Provider.value(value: csvExport),
@@ -503,10 +526,12 @@ void startCloudAfterFirstFrame({
   required ProController pro,
   required AccountController account,
   SyncController? sync,
+  PhotoBackupController? photoBackup,
 }) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     pro.start();
     account.start();
     sync?.start();
+    photoBackup?.start();
   });
 }

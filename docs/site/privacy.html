@@ -33,10 +33,11 @@
 <ul>
 <li>workouts and their sets, routines and programs, your own exercises (and changes you made to library exercises), and goals;</li>
 <li>body measurements (weight, body fat, tape measurements) and your height <strong>only</strong> if you also turn on "Include body measurements". Turning it off later erases them from your account;</li>
+<li>progress photos <strong>only</strong> if you turn on "Back up progress photos" (a Pro feature; off unless you turn it on, in Settings › Back up &amp; sync or on the Progress photos screen): each image, and its date, note and the measurements it is linked to. Deleting a photo in the app deletes its copy from your account; turning the switch off deletes every copy from your account (the photos on your phones stay); deleting your account deletes them all. If Pro ends, new photos stay on the phone and the ones already backed up stay in your account until you delete them;</li>
 <li>for each phone, a small status record (app version, time of the last sync, how many changes are waiting), so sync problems can be found.</li>
 </ul>
-<p><strong>Never uploaded:</strong> progress photos, machine photos, and preferences such as theme and rest timer sounds.</p>
-<p>Your account and its data are stored in Google Firebase (Authentication and Cloud Firestore) in the EU (<code>eur3</code>). The data is encrypted in transit and at rest. Only you can read it: the database rules allow access to your own account only. We don't sell it or use it for ads.</p>
+<p><strong>Never uploaded:</strong> machine photos, preferences such as theme and rest timer sounds, and progress photos while their switch is off.</p>
+<p>Your account and its data are stored in Google Firebase (Authentication and Cloud Firestore) in the EU (<code>eur3</code>); backed-up progress photos are in Cloud Storage for Firebase, also in the EU (<code>europe-west1</code>). The data is encrypted in transit and at rest. Only you can read it: the database and storage rules allow access to your own account only. We don't sell it or use it for ads.</p>
 <h2>AI apps (optional)</h2>
 <p>If you connect an AI app (such as Claude or ChatGPT) in Settings › Data › Connect an AI app, that app can read the routines and recent workouts in your backed-up account and create or change routines. It can't delete anything. What you ask it, and what it reads, are also handled under that AI app's own privacy policy. Deleting your account disconnects every AI app.</p>
 <h2>Purchases</h2>
@@ -47,6 +48,7 @@
 <h2>Your choices</h2>
 <ul>
 <li>Turn backup off at any time in Settings › Back up &amp; sync, and choose to erase the cloud copy.</li>
+<li>Turn "Back up progress photos" off at any time: every copy in your account is deleted.</li>
 <li>Sign out and keep your workouts on the phone, or remove them from the phone.</li>
 <li>Delete your account in the app (Settings › Back up &amp; sync › Delete account), or see <a href="/delete-account">how to delete your account</a> without the app. Deleting it erases everything stored in your account.</li>
 <li>Export your workouts (CSV) or a full backup file at any time; no account needed.</li>
