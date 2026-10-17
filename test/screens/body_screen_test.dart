@@ -859,6 +859,78 @@ void main() {
       expect((row['height_cm'], row['weight_kg']), (176.0, 80.0));
       expect(app.body.isEmpty, isTrue);
     });
+
+    testWidgets('with lb the height is feet and inches: untouched it stays exact, typed it is stored in cm',
+        (tester) async {
+      final app = await pumpApp(tester,
+          seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 180).toMap()));
+      await app.settings.setUnit(WeightUnit.lb);
+      Future<Object?> stored() async => (await app.db.db.query('user_profile')).single['height_cm'];
+      final feet = find.widgetWithText(TextField, 'Height'), inches = find.widgetWithText(TextField, 'Inches');
+      await openSettingsGroup(tester, SettingsGroup.body);
+      await tester.ensureVisible(inches);
+      await tester.pumpAndSettle();
+      expect(find.text('Height (cm)'), findsNothing);
+      expect(find.descendant(of: feet, matching: find.text('5')), findsOneWidget);
+      expect(find.descendant(of: inches, matching: find.text('10.9')), findsOneWidget);
+      await tester.tap(inches);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(await stored(), 180.0, reason: 'not 180.09 through 5 ft 10.9 in');
+
+      await tester.tap(find.text(SettingsGroup.body.title));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(inches);
+      await tester.pumpAndSettle();
+      await tester.enterText(feet, '6');
+      await tester.enterText(inches, '0');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(await stored(), closeTo(182.88, 1e-9));
+    });
+
+    testWidgets('a height changed in Nutrition targets shows in Settings on the way back', (tester) async {
+      final app = await pumpApp(tester,
+          seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 175).toMap()));
+      await openSettingsGroup(tester, SettingsGroup.body);
+      await _tap(tester, find.text('Nutrition targets'));
+      final nutritionHeight = find.widgetWithText(TextFormField, 'Height (cm)');
+      await tester.enterText(nutritionHeight, '181');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Birth year'), '1990');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Body weight (kg)'), '80');
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _tap(tester, find.text('Save targets'));
+      expect(find.byType(SettingsGroupScreen), findsOneWidget);
+      final height = find.widgetWithText(TextFormField, 'Height (cm)');
+      expect(find.descendant(of: height, matching: find.text('181')), findsOneWidget);
+      // Left now, it doesn't write the old 175 back.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect((await app.db.db.query('user_profile')).single['height_cm'], 181.0);
+    });
+
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      testWidgets('${platform.name}: 200% text on a 360 × 640 phone, the feet and inches fit', (tester) async {
+        AppPlatform.debugIsIOS = platform == TargetPlatform.iOS;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final app = await pumpApp(tester,
+            size: const Size(360, 640),
+            seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 180).toMap()));
+        await app.settings.setUnit(WeightUnit.lb);
+        unawaited(_nav(tester).push(
+            MaterialPageRoute<void>(builder: (_) => const SettingsGroupScreen(group: SettingsGroup.body))));
+        await tester.pumpAndSettle();
+        for (final label in ['Height', 'Inches']) {
+          final field = find.widgetWithText(TextField, label);
+          await tester.ensureVisible(field);
+          await tester.pumpAndSettle();
+          expect(field.hitTestable(), findsOneWidget, reason: label);
+        }
+        // A RenderFlex overflow would have failed the test by now.
+      });
+    }
   });
 
   testWidgets("Trends' Body weight card: the latest weigh-in and its change, opening Measures",

@@ -115,6 +115,7 @@ class HeightField extends StatelessWidget {
     required this.validator,
     this.enabled = true,
     this.onChanged,
+    this.onFocusChange,
   });
 
   final HeightController controller;
@@ -123,8 +124,18 @@ class HeightField extends StatelessWidget {
   final bool enabled;
   final VoidCallback? onChanged;
 
+  /// When focus comes into the field, or leaves it (moving from feet to
+  /// inches stays in it).
+  final ValueChanged<bool>? onFocusChange;
+
   @override
   Widget build(BuildContext context) {
+    final field = _field(context);
+    if (onFocusChange == null) return field;
+    return Focus(canRequestFocus: false, skipTraversal: true, onFocusChange: onFocusChange, child: field);
+  }
+
+  Widget _field(BuildContext context) {
     final decimal = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     const keyboard = TextInputType.numberWithOptions(decimal: true);
     if (unit == WeightUnit.kg) {
@@ -133,6 +144,7 @@ class HeightField extends StatelessWidget {
         enabled: enabled,
         keyboardType: keyboard,
         inputFormatters: decimal,
+        textInputAction: TextInputAction.done,
         decoration: InputDecoration(labelText: tr('Height (cm)')),
         validator: (_) => validator(),
         onChanged: (_) => onChanged?.call(),

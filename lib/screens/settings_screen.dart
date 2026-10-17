@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../state/nutrition_profile.dart';
 import 'nutrition_screen.dart' show openNutrition;
+import '../widgets/height_field.dart';
 import '../config/app_info.dart';
 import '../config/pro_features.dart';
 import '../db/repositories/profile_repository.dart';
@@ -23,7 +24,6 @@ import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
-import '../utils/validators.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
 import '../widgets/common.dart';
@@ -516,7 +516,8 @@ class _ThemeSwatch extends StatelessWidget {
 }
 
 /// The body profile: body weight, logged as measurements ("Body weight
-/// 82.4 kg · Oct 1 · Log", logging.md §16.3), and the height, saved on the
+/// 82.4 kg · Oct 1 · Log", logging.md §16.3), and the height, in Settings'
+/// unit (feet and inches with lb, [HeightField]) and saved on the
 /// single-row `user_profile` table as the field is left (focus moves on,
 /// or the page closes), as the name saves as it is typed: no Save button to
 /// forget beside a switch that saves at once. The profile's old weight is no longer
@@ -530,18 +531,17 @@ class _BodyProfileCard extends StatefulWidget {
 
 class _BodyProfileCardState extends State<_BodyProfileCard> {
   final _form = GlobalKey<FormState>();
-  final _height = TextEditingController();
-  final _heightFocus = FocusNode();
+  final _height = HeightController();
   UserProfile _profile = const UserProfile();
   bool _loaded = false;
   late ProfileRepository _repo;
 
+  /// Settings' unit as last built: the save in [dispose] can't read it.
+  WeightUnit _unit = WeightUnit.kg;
+
   @override
   void initState() {
     super.initState();
-    _heightFocus.addListener(() {
-      if (!_heightFocus.hasFocus) _saveHeight();
-    });
     _load();
   }
 
@@ -555,7 +555,7 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
     _profile = await context.read<ProfileRepository>().get();
     if (!mounted) return;
     _loaded = true;
-    _height.text = _profile.heightCm == null ? '' : formatNumber(_profile.heightCm!);
+    _height.fill(_profile.heightCm);
     setState(() {});
   }
 
@@ -563,18 +563,25 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
   void dispose() {
     // Left with Back while the field had focus.
     _saveHeight();
-    _heightFocus.dispose();
     _height.dispose();
     super.dispose();
   }
 
+  String? _heightError() {
+    final (:cm, :error) = _height.read(_unit);
+    if (error != null || cm == null) return error;
+    if (cm <= 0) return tr('Must be greater than 0');
+    if (cm > 300) return tr('Too large');
+    return null;
+  }
+
   /// Saves the height when it changed and is valid (an invalid one stays
-  /// unsaved, its error showing; an empty field saves none).
+  /// unsaved, its error showing; an empty field saves none). Untouched, it
+  /// reads back as stored, so nothing drifts through feet and inches.
   Future<void> _saveHeight() async {
     if (!_loaded) return;
-    final text = _height.text.trim();
-    if (Validators.optionalPositiveDouble(text, max: 300) != null) return;
-    final h = text.isEmpty ? null : Validators.parseDouble(text);
+    if (_heightError() != null) return;
+    final h = _height.read(_unit).cm;
     if (h == _profile.heightCm) return;
     // The weight read is saved back as it was.
     _profile = UserProfile(heightCm: h, weightKg: _profile.weightKg);
@@ -585,32 +592,41 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
     }
   }
 
+  /// Nutrition targets edit the height too: this one is saved first and
+  /// read again after, so the two show the same and neither writes the
+  /// other's old value back.
+  Future<void> _openNutrition() async {
+    await _saveHeight();
+    if (!mounted) return;
+    await openNutrition(context);
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final formatter = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
+    _unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     return GlassPanel(
       // A form: 480 dp at most on a tablet (roadmap P6).
       contentMaxWidth: kFormMaxWidth,
       child: Form(
         key: _form,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _BodyWeightRow(),
             const _BodyweightVolumeSwitch(),
             const Divider(height: AppSpacing.xl),
-            const _NutritionRow(),
+            _NutritionRow(onOpen: _openNutrition),
             const Divider(height: AppSpacing.xl),
-            TextFormField(
+            HeightField(
               controller: _height,
-              focusNode: _heightFocus,
+              unit: _unit,
               enabled: _loaded,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: formatter,
-              textInputAction: TextInputAction.done,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
-              decoration: InputDecoration(labelText: tr('Height (cm)')),
-              validator: (v) => Validators.optionalPositiveDouble(v, max: 300),
+              validator: _heightError,
+              onFocusChange: (focused) {
+                if (!focused) _saveHeight();
+              },
             ),
           ],
         ),
@@ -622,7 +638,9 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
 /// "Nutrition targets · 2,450 kcal · 165 g protein": opens Nutrition
 /// targets, or offers them while they aren't set up.
 class _NutritionRow extends StatelessWidget {
-  const _NutritionRow();
+  const _NutritionRow({required this.onOpen});
+
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -633,7 +651,7 @@ class _NutritionRow extends StatelessWidget {
         button: true,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.sm),
-          onTap: () => openNutrition(context),
+          onTap: onOpen,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Row(
