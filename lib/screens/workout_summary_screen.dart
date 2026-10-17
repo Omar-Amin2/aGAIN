@@ -94,6 +94,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   Routine? _routine;
   List<RoutineExercise> _items = const [];
 
+  /// The workout's tables at the finish, and the sets the summary was last
+  /// worked out from: a set corrected from "See all sets" works it out
+  /// again ([_onHistory]).
+  SessionPlan? _plan;
+  List<SetEntry> _builtFrom = const [];
+  HistoryStore? _history;
+
   /// "Next time", once worked out; null until then, or when it couldn't be.
   List<NextTimeEntry>? _nextTime;
 
@@ -159,34 +166,16 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     final sets = history.setsFor(id);
     final routine = routines.find(session.routineId);
     final items = routine == null ? const <RoutineExercise>[] : routines.itemsFor(routine.id);
-    final library = context.read<LibraryStore>();
-    _summary = WorkoutSummary.build(
-      session: session,
-      sets: sets,
-      items: [...items],
-      history: history.sessions,
-      setsBySession: history.setsBySession,
-      plan: plan is SessionPlan ? plan : null,
-      // The volume the workout's header showed, and History's for it.
-      rules: context.readVolumeRules(),
-      // As the workout measured them: assisted reps by reps alone.
-      isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
-    );
+    _plan = plan is SessionPlan ? plan : null;
+    _items = [...items];
+    _summary = _summaryOf(session, sets);
+    _builtFrom = sets;
+    _history = history..addListener(_onHistory);
     final training = context.read<TrainingProfile>();
     _autoTargets = training.isOn(Feature.autoApplyProgression);
     if (routine != null) {
       _routine = routine;
-      _items = [...items];
-      var changes = RoutineChangeSet.compute(
-        routine: routine,
-        items: [...items],
-        sets: sets,
-        plan: plan is SessionPlan ? plan : null,
-        restFor: (exerciseId) => training.restFor(library.find(exerciseId)),
-      );
-      // Their targets follow "Next time" instead of today's sets.
-      if (_autoTargets) changes = changes.withoutTargets(_progressing(_items, training, library));
-      if (!changes.isEmpty) _changes = changes;
+      _changes = _changeSetOf(sets);
       _askOwnRoutines = _shouldAskOwnRoutines(training, sets);
       if (_askOwnRoutines) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -199,6 +188,82 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     }
     // One question at a time: the level-up card waits for another summary.
     if (!_askOwnRoutines) _levelUp = _levelUpFor(training, history, routines);
+  }
+
+  @override
+  void dispose() {
+    _history?.removeListener(_onHistory);
+    super.dispose();
+  }
+
+  /// The summary of [session] with [sets], against the routine as it was
+  /// when the summary opened ([_items]): a change set or targets saved
+  /// since never moves the score it was offered under.
+  WorkoutSummary _summaryOf(WorkoutSession session, List<SetEntry> sets) {
+    final history = context.read<HistoryStore>();
+    final library = context.read<LibraryStore>();
+    return WorkoutSummary.build(
+      session: session,
+      sets: sets,
+      items: [..._items],
+      history: history.sessions,
+      setsBySession: history.setsBySession,
+      plan: _plan,
+      // The volume the workout's header showed, and History's for it.
+      rules: context.readVolumeRules(),
+      // As the workout measured them: assisted reps by reps alone.
+      isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
+    );
+  }
+
+  /// The routine's change set from [sets]; null when nothing changed.
+  RoutineChangeSet? _changeSetOf(List<SetEntry> sets) {
+    final routine = _routine;
+    if (routine == null) return null;
+    final training = context.read<TrainingProfile>();
+    final library = context.read<LibraryStore>();
+    var changes = RoutineChangeSet.compute(
+      routine: routine,
+      items: [..._items],
+      sets: sets,
+      plan: _plan,
+      restFor: (exerciseId) => training.restFor(library.find(exerciseId)),
+    );
+    // Their targets follow "Next time" instead of today's sets.
+    if (_autoTargets) changes = changes.withoutTargets(_progressing(_items, training, library));
+    return changes.isEmpty ? null : changes;
+  }
+
+  /// A set of this workout corrected, added or deleted from "See all sets":
+  /// the volume, the records, the score's count and "vs last time" follow,
+  /// and so do the change set while it is unanswered (a fixed typo is no
+  /// longer offered as the new target) and "Next time" with the targets it
+  /// moves. Its last set deleted sends the workout to Recently deleted
+  /// (both sheets close, the snackbar has Undo): back Home then.
+  void _onHistory() {
+    final summary = _summary;
+    final history = _history;
+    if (summary == null || history == null || !mounted) return;
+    if (history.sessionById(summary.session.id) == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _done();
+      });
+      return;
+    }
+    // A set left as it was keeps its entry (HistoryStore.applyEdit): only a
+    // set changed, added or gone counts, not the notes or Save as routine.
+    final sets = history.setsFor(summary.session.id);
+    final before = _builtFrom;
+    if (sets.length == before.length && sets.indexed.every((e) => identical(e.$2, before[e.$1]))) return;
+    _builtFrom = sets;
+    final card = _changeSet.currentState;
+    setState(() {
+      // The workout as it opened: a freeform one saved as a routine here
+      // keeps its summary.
+      _summary = _summaryOf(summary.session, sets);
+      if (!_changesSaved && !(card?.saving ?? false)) _changes = _changeSetOf(sets);
+    });
+    if (_routine != null) unawaited(_loadNextTime(applyTargets: _autoTargets));
   }
 
   /// The ids of [items] that progression moves at the lifter's level (a
@@ -403,6 +468,9 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     if (on && mounted) await _loadNextTime(applyTargets: _autoTargets);
   }
 
+  /// "See all sets": the workout's sheet, its sets to correct.
+  void _showSets(WorkoutSession session) => unawaited(showSessionDetail(context, session, fromSummary: true));
+
   /// Lab 2's restart: back to Home, with everything above it closed.
   void _done() => Navigator.of(context).popUntil(ModalRoute.withName('/'));
 
@@ -480,11 +548,20 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       const SizedBox(height: AppSpacing.md),
                     ],
                     _Stats(summary: summary),
+                    const SizedBox(height: AppSpacing.sm),
+                    // The sets themselves, to check and correct (a typo's
+                    // volume and record): the summary follows.
+                    GlassButton(
+                      label: tr('See all sets'),
+                      icon: Icons.format_list_bulleted_rounded,
+                      expand: true,
+                      onPressed: () => _showSets(summary.session),
+                    ),
                     const SizedBox(height: AppSpacing.md),
                     _SummaryNotes(sessionId: summary.session.id),
                     if (summary.records.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.xl),
-                      _Records(records: summary.records),
+                      _Records(records: summary.records, onOpen: () => _showSets(summary.session)),
                     ],
                     if (_nextTime case final entries? when entries.isNotEmpty)
                       NextTimeList(
@@ -885,11 +962,13 @@ class _Stat extends StatelessWidget {
   }
 }
 
-/// One personal record per exercise, each with Hevy's medal.
+/// One personal record per exercise, each with Hevy's medal. A tap opens
+/// the workout's sets ([onOpen]), where a record that is a typo is fixed.
 class _Records extends StatelessWidget {
-  const _Records({required this.records});
+  const _Records({required this.records, this.onOpen});
 
   final List<ExerciseRecord> records;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -907,7 +986,9 @@ class _Records extends StatelessWidget {
           GlassPanel(
             radius: AppRadii.md,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
+            onTap: onOpen,
             child: Semantics(
+              button: onOpen != null,
               label:
                   tr('Personal record, {0}: {1}{2}', [library.find(r.exerciseId)?.displayName ?? tr('Exercise'), spokenRecord(r.hit, unit), r.others > 0 ? tr(', and {0}', [plural(r.others, 'more record')]) : '']),
               excludeSemantics: true,
@@ -986,6 +1067,19 @@ class _ChangeSetCard extends StatefulWidget {
 
 class _ChangeSetCardState extends State<_ChangeSetCard> {
   late final Set<String> _selected = widget.changes.defaultSelection;
+
+  /// Worked out again from corrected sets: the ticks stay by change id, and
+  /// a change new to the list starts as its kind does.
+  @override
+  void didUpdateWidget(_ChangeSetCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.changes, widget.changes)) return;
+    final ids = {for (final c in widget.changes.changes) c.id};
+    final before = {for (final c in oldWidget.changes.changes) c.id};
+    _selected
+      ..retainWhere(ids.contains)
+      ..addAll(widget.changes.defaultSelection.difference(before));
+  }
   _ChangeSetState _state = _ChangeSetState.open;
   int _saved = 0;
   String? _error;

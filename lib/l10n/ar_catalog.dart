@@ -1726,6 +1726,7 @@ const arCatalog = <String, String>{
   'Secondary': 'ثانوية',
   'Secondary: {0}': 'الثانوية: {0}',
   'See all': 'عرض الكل',
+  'See all sets': 'عرض كل المجموعات',
   'See how it\'s done': 'شاهد طريقة الأداء',
   'See progress': 'شاهد تقدمك',
   'See what Pro adds': 'شاهد ما يضيفه Pro',

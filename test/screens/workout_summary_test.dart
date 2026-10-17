@@ -110,6 +110,58 @@ void main() {
     expect(find.byType(MainShell), findsOneWidget);
   });
 
+  group('See all sets (F52)', () {
+    testWidgets('a typo is fixed from the summary, whose volume and records follow', (tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(testRoutine, testRoutineItems);
+      await finished(app, 'last', [for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5)], daysAgo: 7);
+      await finished(app, 'today', [
+        ('seed-back-squat', 100, 5),
+        ('seed-back-squat', 1000, 5),
+        ('seed-back-squat', 100, 5),
+      ]);
+      await openSummary(tester, 'today');
+      expect(find.text('6k'), findsOneWidget, reason: '500 + 5,000 + 500 kg');
+      expect(find.text('Personal record'), findsOneWidget);
+
+      // The record row opens the sets too.
+      await tester.tap(find.bySemanticsLabel(RegExp('^Personal record, ')));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 2'), findsOneWidget);
+      for (final gone in ['Repeat workout', 'Save as routine', 'Change date', 'Delete workout']) {
+        expect(find.text(gone), findsNothing, reason: "$gone: the summary's or History's");
+      }
+      await tester.tap(find.text('Set 2'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Weight (kg)'), '100');
+      await tester.tap(find.text('Save set'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1.5k'), findsOneWidget);
+      expect(find.text('Same as last time'), findsOneWidget);
+      expect(find.text('Personal record'), findsNothing, reason: '100 kg × 5 is no record');
+      expect(app.history.setsFor('today').map((s) => s.actualWeight), [100, 100, 100]);
+    });
+
+    testWidgets("deleting the workout's only set from there goes Home, with Undo", (tester) async {
+      final app = await pumpApp(tester);
+      await finished(app, 'today', [('seed-back-squat', 100, 5)], routineId: null);
+      await openSummary(tester, 'today');
+      await tester.tap(find.text('See all sets'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Set 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete set'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.text('Workout moved to Recently deleted.'), findsOneWidget);
+      expect(app.history.recentlyDeleted.map((s) => s.id), ['today']);
+    });
+  });
+
   group('leaving with ticked routine changes unanswered (F189)', () {
     /// Today's Legs with a curl the routine doesn't have: "Add Dumbbell
     /// Bicep Curl" starts ticked. Its summary, over the tabs.

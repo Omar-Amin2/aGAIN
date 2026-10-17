@@ -145,16 +145,20 @@ class SessionTile extends StatelessWidget {
 
 /// The workout's sheet. [fromExerciseId] is the exercise whose page opened
 /// it (its History tab): that exercise's heading closes the sheet, back to
-/// its page, rather than opening a second copy of it.
-Future<void> showSessionDetail(BuildContext context, WorkoutSession session, {String? fromExerciseId}) {
+/// its page, rather than opening a second copy of it. [fromSummary] is the
+/// workout summary's "See all sets": its sets and notes to check and
+/// correct, without what the summary has itself (Save as routine, the
+/// date) or what belongs to History (Repeat, Change date, Rename, Delete).
+Future<void> showSessionDetail(BuildContext context, WorkoutSession session,
+    {String? fromExerciseId, bool fromSummary = false}) {
   return showGlassSheet<void>(
     context,
-    builder: (ctx) => _SessionDetail(session: session, fromExerciseId: fromExerciseId),
+    builder: (ctx) => _SessionDetail(session: session, fromExerciseId: fromExerciseId, fromSummary: fromSummary),
   );
 }
 
 class _SessionDetail extends StatefulWidget {
-  const _SessionDetail({required this.session, this.fromExerciseId});
+  const _SessionDetail({required this.session, this.fromExerciseId, this.fromSummary = false});
 
   /// The workout as it was when the sheet opened; the sheet follows the
   /// stored one (a changed date) while it is open.
@@ -162,6 +166,7 @@ class _SessionDetail extends StatefulWidget {
 
   /// See [showSessionDetail].
   final String? fromExerciseId;
+  final bool fromSummary;
 
   @override
   State<_SessionDetail> createState() => _SessionDetailState();
@@ -467,7 +472,10 @@ class _SessionDetailState extends State<_SessionDetail> {
               Expanded(child: Text(sessionTitle(context, session), style: Theme.of(context).textTheme.titleLarge)),
               // Only where the stored name is the one shown: a routine's
               // workout is titled by the routine (renamed in its builder).
-              if (session.isFinished && !session.isDeleted && (session.routineId == null || session.isImported))
+              if (session.isFinished &&
+                  !session.isDeleted &&
+                  !widget.fromSummary &&
+                  (session.routineId == null || session.isImported))
                 IconButton(
                   icon: const Icon(Icons.edit_outlined),
                   tooltip: tr('Rename workout'),
@@ -480,7 +488,7 @@ class _SessionDetailState extends State<_SessionDetail> {
             text: '${DateFormat('EEEE, MMM d · h:mm a').format(session.date)} · '
                 '${formatWorkoutLength(session.durationSeconds)}',
             // Logged on the wrong day (a late finish, a backfill).
-            action: session.isFinished
+            action: session.isFinished && !widget.fromSummary
                 ? AdaptiveTextButton(label: tr('Change date'), onPressed: () => _changeDate(session))
                 : null,
           ),
@@ -493,7 +501,7 @@ class _SessionDetailState extends State<_SessionDetail> {
           // actions follow one at a time (`LiveWorkout`). Once saved as a
           // routine, the sheet says so in place of the button: the screen's
           // snackbar would be under this sheet.
-          if (session.isFinished) ...[
+          if (session.isFinished && !widget.fromSummary) ...[
             const SizedBox(height: AppSpacing.md),
             if (repeat || _savedAs == null)
               Row(
@@ -546,37 +554,39 @@ class _SessionDetailState extends State<_SessionDetail> {
           ],
           const SizedBox(height: AppSpacing.md),
           ...blocks,
-          const SizedBox(height: AppSpacing.xl),
-          GlassButton(
-            label: tr('Delete workout'),
-            icon: Icons.delete_outline_rounded,
-            color: p.dangerText,
-            expand: true,
-            onPressed: () async {
-              // A finished workout goes with no question first (owner, UX
-              // round 1: Undo and Recently deleted are the ways back). One
-              // not finished would be deleted for good
-              // (HistoryStore.deleteSession), so that one still asks.
-              if (!session.isFinished || session.isDeleted) {
-                final ok = await confirmDialog(
-                  context,
-                  title: tr('Delete workout?'),
-                  message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
+          if (!widget.fromSummary) ...[
+            const SizedBox(height: AppSpacing.xl),
+            GlassButton(
+              label: tr('Delete workout'),
+              icon: Icons.delete_outline_rounded,
+              color: p.dangerText,
+              expand: true,
+              onPressed: () async {
+                // A finished workout goes with no question first (owner, UX
+                // round 1: Undo and Recently deleted are the ways back). One
+                // not finished would be deleted for good
+                // (HistoryStore.deleteSession), so that one still asks.
+                if (!session.isFinished || session.isDeleted) {
+                  final ok = await confirmDialog(
+                    context,
+                    title: tr('Delete workout?'),
+                    message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
+                  );
+                  if (!ok || !context.mounted) return;
+                }
+                final history = context.read<HistoryStore>();
+                final messenger = ScaffoldMessenger.of(context);
+                Navigator.pop(context);
+                await history.deleteSession(session.id);
+                // Recently deleted restores it too, for 30 days.
+                showUndoSnack(
+                  messenger,
+                  tr('Workout moved to Recently deleted.'),
+                  undo: () => history.restoreSession(session.id),
                 );
-                if (!ok || !context.mounted) return;
-              }
-              final history = context.read<HistoryStore>();
-              final messenger = ScaffoldMessenger.of(context);
-              Navigator.pop(context);
-              await history.deleteSession(session.id);
-              // Recently deleted restores it too, for 30 days.
-              showUndoSnack(
-                messenger,
-                tr('Workout moved to Recently deleted.'),
-                undo: () => history.restoreSession(session.id),
-              );
-            },
-          ),
+              },
+            ),
+          ],
         ],
       ),
     );

@@ -848,5 +848,6 @@
   "Undo the routine update": "التراجع عن تحديث الروتين",
   "{0} back as it was": "عاد {0} كما كان",
   "Couldn't undo the changes to {0}. Please try again.": "تعذّر التراجع عن التغييرات على {0}. حاول مجددًا.",
-  "+{0} more": "+{0} أخرى"
+  "+{0} more": "+{0} أخرى",
+  "See all sets": "عرض كل المجموعات"
 }
