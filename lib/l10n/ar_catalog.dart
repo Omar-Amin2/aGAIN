@@ -157,6 +157,7 @@ const arCatalog = <String, String>{
   'All sets logged in this session will be deleted.': 'ستُحذف كل المجموعات المسجلة في هذه الجلسة.',
   'All time, reps × weight over every working set, your body weight counted where it is the load': 'كل الأوقات، التكرارات × الوزن عبر كل مجموعة أساسية، ويُحسب وزن جسمك حين يكون هو الحمل',
   'All your own routines are in this folder already.': 'كل روتيناتك الخاصة في هذا المجلد بالفعل.',
+  'All {0}': 'الكل {0}',
   'All-time progress': 'التقدم الكلي',
   'Allow': 'السماح',
   'Allow exact timing': 'السماح بالتوقيت الدقيق',

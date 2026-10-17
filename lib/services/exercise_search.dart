@@ -1,4 +1,5 @@
 import '../models/exercise.dart';
+import '../models/muscle.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
 import '../l10n/ar_catalog.dart';
@@ -111,6 +112,11 @@ class ExerciseSearch {
     'pec': 'chest',
     'pecs': 'chest',
     'abs': 'core',
+    // What a prefix or a stem doesn't reach of the muscles indexed: "quads"
+    // is the Quads label, "hams" and "tris" their stems' prefixes.
+    'delts': 'shoulders',
+    'bis': 'biceps',
+    'calf': 'calves',
   };
 
   /// Leading words that say what the exercise is done with, not what it
@@ -307,12 +313,21 @@ class _Query {
 
 /// One exercise as the search sees it, precomputed.
 class _Entry {
+  /// Its primary muscles, stored, in English and in Arabic: "hamstring"
+  /// finds the leg curls and the Romanian deadlift, not only names with
+  /// the word. Not the secondary ones, which would make "biceps" every
+  /// row and pull.
+  static String _muscles(Exercise e) => [
+        for (final m in e.primaryMuscleList) '${m.dbName} ${m.englishLabel} ${arCatalog[m.englishLabel] ?? ''}',
+      ].join(' ');
+
   /// [as], a name to search it by in place of its own (its Arabic one).
   _Entry(this.exercise, {String? as})
       : name = ExerciseSearch.words(as ?? exercise.name),
         // The muscle and equipment in Arabic too: "صدر" finds the chest's.
         meta = ExerciseSearch.words('${exercise.muscleGroup} ${exercise.equipmentType} '
-            '${arCatalog[exercise.muscleGroup] ?? ''} ${arCatalog[exercise.equipmentType] ?? ''}') {
+            '${arCatalog[exercise.muscleGroup] ?? ''} ${arCatalog[exercise.equipmentType] ?? ''} '
+            '${_muscles(exercise)}') {
     nameStems = [for (final w in name) ExerciseSearch.stem(w)];
     metaStems = [for (final w in meta) ExerciseSearch.stem(w)];
     compact = name.join();

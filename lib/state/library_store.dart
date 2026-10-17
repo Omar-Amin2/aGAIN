@@ -59,7 +59,8 @@ class LibraryStore extends ChangeNotifier {
   }
 
   /// The library exercises that match [query] (see [ExerciseSearch]) and
-  /// every filter given: [muscleGroup], [equipment], only [ids], only the
+  /// every filter given: [muscleGroup], a [primaryMuscle] (whatever group
+  /// the exercise is filed under), [equipment], only [ids], only the
   /// lifter's own ([customOnly]), only the [beginnerFriendlyIds]
   /// ([beginnerOnly]). Hidden (archived) exercises are left out; with
   /// [hidden], only they are searched. [usage] ranks the lifter's exercises
@@ -71,6 +72,7 @@ class LibraryStore extends ChangeNotifier {
   List<Exercise> search({
     String query = '',
     String? muscleGroup,
+    Muscle? primaryMuscle,
     String? equipment,
     Set<String>? ids,
     bool customOnly = false,
@@ -82,6 +84,7 @@ class LibraryStore extends ChangeNotifier {
   }) {
     final filtered = hidden ||
         muscleGroup != null ||
+        primaryMuscle != null ||
         equipment != null ||
         ids != null ||
         customOnly ||
@@ -98,6 +101,7 @@ class LibraryStore extends ChangeNotifier {
           : (e) =>
               (!hidden || e.isArchived) &&
               (muscleGroup == null || e.muscleGroup == muscleGroup) &&
+              (primaryMuscle == null || e.primaryMuscleList.contains(primaryMuscle)) &&
               (equipment == null || e.equipmentType == equipment) &&
               (ids == null || ids.contains(e.id)) &&
               (!customOnly || e.isCustom) &&

@@ -296,8 +296,12 @@ class PlateGlyph extends StatelessWidget {
 
 /// Muscle group tag in its plate color.
 class MuscleTag extends StatelessWidget {
-  const MuscleTag(this.group, {super.key});
+  const MuscleTag(this.group, {super.key, this.label});
   final String group;
+
+  /// What it reads instead of the group ("Hamstrings"), the dot still the
+  /// group's colour.
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -312,7 +316,7 @@ class MuscleTag extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         // [group] is the stored English name, which picks the colour.
-        Text(trMuscle(group),
+        Text(label ?? trMuscle(group),
             style: TextStyle(
                 color: context.palette.textSecondary,
                 fontSize: 13,

@@ -107,6 +107,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   bool _favoritesOnly = false;
   bool _customOnly = false;
 
+  /// One of [_muscle]'s muscles ("Legs · Hamstrings", [_partChips]).
+  Muscle? _part;
+
   /// "Beginner-friendly" as the lifter set it; null follows the level
   /// ([_beginnerOn]).
   bool? _beginnerChoice;
@@ -149,6 +152,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         _favoritesOnly = false;
         _customOnly = false;
         _hiddenOnly = false;
+        _part = null;
         _beginnerChoice = null;
       });
 
@@ -176,6 +180,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         initialName: _nameFromQuery(_search.text),
         initialGroup: _muscle,
         initialEquipment: _equipment,
+        initialMain: _part,
       ),
     );
     if (created == null || !mounted) return;
@@ -241,11 +246,19 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         art: true,
       ),
     );
-    if (chosen != null) _update(() => _muscle = chosen.isEmpty ? null : chosen);
+    if (chosen != null) {
+      _update(() {
+        final group = chosen.isEmpty ? null : chosen;
+        if (group != _muscle) _part = null;
+        _muscle = group;
+      });
+    }
   }
 
   Future<void> _chooseEquipment(List<Exercise> visible) async {
-    final counts = _countBy(visible.where((e) => _muscle == null || e.muscleGroup == _muscle),
+    final counts = _countBy(
+        visible.where((e) =>
+            _part != null ? e.primaryMuscleList.contains(_part) : _muscle == null || e.muscleGroup == _muscle),
         (e) => e.equipmentType);
     final chosen = await showGlassSheet<String>(
       context,
@@ -324,11 +337,18 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
               // it; for the others it comes last.
               if (beginner) ...[beginnerChip, const SizedBox(width: AppSpacing.sm)],
               _FacetChip(
-                label: _muscle != null ? trMuscle(_muscle!) : tr('All muscles'),
+                label: _muscle == null
+                    ? tr('All muscles')
+                    : _part == null
+                        ? trMuscle(_muscle!)
+                        : '${trMuscle(_muscle!)} · ${_part!.label}',
                 chosen: _muscle != null,
                 clearTooltip: tr('Clear muscle filter'),
                 onOpen: () => _chooseMuscle(pool),
-                onClear: () => _update(() => _muscle = null),
+                onClear: () => _update(() {
+                  _muscle = null;
+                  _part = null;
+                }),
               ),
               const SizedBox(width: AppSpacing.sm),
               _FacetChip(
@@ -386,7 +406,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
                       slivers: _browsing
                           ? _browse(store, visible, usage, favorites, c.maxWidth,
                               beginner: beginner)
-                          : _results(store, usage, favorites, c.maxWidth, beginner: beginner),
+                          : _results(store, usage, favorites, c.maxWidth, beginner: beginner, pool: pool),
                     ),
                   ),
                 ],
@@ -507,11 +527,15 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   /// (`LibraryStore.search`'s `beginnerFirst`).
   List<Widget> _results(LibraryStore store, Map<String, ExerciseUsage> usage,
       FavoritesStore favorites, double width,
-      {required bool beginner}) {
+      {required bool beginner, required List<Exercise> pool}) {
     final beginnerOn = _beginnerOn(beginner);
+    final parts = _partChips(pool);
     List<Exercise> find({required bool beginnerOnly}) => store.search(
           query: _query,
-          muscleGroup: _muscle,
+          // A muscle wherever it is filed (the one triceps exercise under
+          // Shoulders is a triceps one), as its chip counted it.
+          muscleGroup: _part == null ? _muscle : null,
+          primaryMuscle: _part,
           equipment: _equipment,
           ids: _favoritesOnly ? favorites.ids : null,
           customOnly: _customOnly,
@@ -525,6 +549,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     final total = beginnerOn ? find(beginnerOnly: false).length : results.length;
     if (results.isEmpty) {
       return [
+        ?parts,
         SliverToBoxAdapter(
             child: _noMatch(store, favorites, beginnerHidden: beginnerOn ? total : 0)),
       ];
@@ -536,12 +561,48 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     // MediaQuery, and resizes the body, which rebuilds this list.
     final typing = View.of(context).viewInsets.bottom > 0;
     return [
+      ?parts,
       if (beginnerOn) SliverToBoxAdapter(child: _beginnerLine(results.length, total)),
       if (!typing || !beginnerOn)
         SliverToBoxAdapter(
             child: _ListHeader(plural(results.length, 'exercise'), sort: _sortButton, compact: typing)),
       _rows(results, width),
     ];
+  }
+
+  /// Back, Arms or Legs chosen, with nothing typed: its muscles as chips
+  /// ("All 296 · Quads 146 · Hamstrings 79"), so a lifter told hamstrings
+  /// are low this week gets a hamstring list. Its muscles are the ones
+  /// Trends counts the group's hard sets in (neck with Back), wherever an
+  /// exercise is filed, counted in [pool] within the equipment filter as
+  /// the sheets count; one without muscle data shows under All only. They
+  /// scroll away with the results, costing the picker no fixed height.
+  Widget? _partChips(List<Exercise> pool) {
+    final group = _muscle;
+    if (group == null || _query.isNotEmpty) return null;
+    final inEquipment = [for (final e in pool) if (_equipment == null || e.equipmentType == _equipment) e];
+    final counts = {
+      for (final m in Muscle.values)
+        if (m.bucket.muscleGroup == group) m: inEquipment.where((e) => e.primaryMuscleList.contains(m)).length,
+    }..removeWhere((m, n) => n == 0 && m != _part);
+    if (counts.length < 2 && _part == null) return null;
+    final all = inEquipment.where((e) => e.muscleGroup == group).length;
+    Widget chip(String label, bool selected, VoidCallback onTap) =>
+        ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onTap());
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.sm),
+        child: Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            chip(tr('All {0}', [all]), _part == null, () => _update(() => _part = null)),
+            for (final MapEntry(key: m, value: n) in counts.entries)
+              chip('${m.label} $n', _part == m, () => _update(() => _part = m)),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Why nothing matches. [beginnerHidden] is how many would with
@@ -1046,7 +1107,10 @@ class _ExerciseRow extends StatelessWidget {
                     runSpacing: 2,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      MuscleTag(exercise.muscleGroup),
+                      // Its main muscle ("Hamstrings", Hevy's grey primary
+                      // muscle), the dot its group's colour; the group
+                      // without muscle data.
+                      MuscleTag(exercise.muscleGroup, label: exercise.primaryMuscleList.firstOrNull?.label),
                       Text(exercise.displayEquipment,
                           style: TextStyle(color: p.textSecondary, fontSize: 13)),
                       if (exercise.isCustom) const _CustomBadge(),
@@ -1117,13 +1181,16 @@ class _CustomBadge extends StatelessWidget {
 }
 
 class _NewExerciseForm extends StatefulWidget {
-  const _NewExerciseForm({this.initialName = '', this.initialGroup, this.initialEquipment});
+  const _NewExerciseForm({this.initialName = '', this.initialGroup, this.initialEquipment, this.initialMain});
 
   /// Prefilled from the search, so a lifter who searched for an exercise
   /// that isn't there doesn't type its name twice.
   final String initialName;
   final String? initialGroup;
   final String? initialEquipment;
+
+  /// The muscle chip chosen ([ExerciseLibraryViewState._partChips]).
+  final Muscle? initialMain;
 
   @override
   State<_NewExerciseForm> createState() => _NewExerciseFormState();
@@ -1143,7 +1210,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
   /// Null until picked or guessed: none is better than a wrong one.
   late String? _group = widget.initialGroup;
   late String _equipment = EquipmentTypes.all.contains(widget.initialEquipment) ? widget.initialEquipment! : 'Other';
-  Muscle? _main;
+  late Muscle? _main = widget.initialMain;
   late ExerciseTracking _tracking = _guessTracking(_equipment);
 
   // What the lifter chose, or a filter did (decisions.md: the form starts

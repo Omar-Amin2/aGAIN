@@ -12,6 +12,7 @@ import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/seed_data.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/exercise_tracking.dart';
+import 'package:workout_tracker/models/muscle.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/exercise_search.dart';
@@ -178,6 +179,24 @@ void main() {
       expect(recent.take(2), ['Hammer Curls', 'Preacher Curl']);
       expect(recent[2], 'Dumbbell Bicep Curl', reason: 'the best match of the rest');
     });
+  });
+
+  test('a muscle finds what works it: primary muscles are indexed, names that say it first', () {
+    final hamstring = names('hamstring');
+    expect(hamstring, containsAll(['Romanian Deadlift', 'Lying Leg Curls', 'Seated Leg Curl']));
+    expect(hamstring.length, greaterThanOrEqualTo(79), reason: 'every exercise with hamstrings as primary');
+    expect(hamstring.first.toLowerCase(), contains('hamstring'), reason: 'a name match outranks a muscle match');
+    expect(names('quads'), contains('Barbell Full Squat'));
+    expect(names('delts'), contains('Alternating Cable Shoulder Press'));
+    expect(names('calf'), contains('Standing Calf Raises'));
+    expect(names('bis'), contains('Hammer Curls'));
+    // Secondary muscles stay out, or "biceps" would be every pull.
+    expect(names('biceps'), isNot(contains('Pullups')));
+
+    // The library's chips: a muscle wherever its exercise is filed.
+    final triceps = store.search(primaryMuscle: Muscle.triceps);
+    expect(triceps.length, store.all.where((e) => e.primaryMuscleList.contains(Muscle.triceps)).length);
+    expect(triceps.map((e) => e.muscleGroup).toSet(), contains('Arms'));
   });
 
   test('filters combine with AND, with or without a search', () {
