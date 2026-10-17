@@ -57,14 +57,18 @@ class ProController extends ChangeNotifier {
     TrialReminder? trialReminder,
     void Function(BillingProblem problem)? reportProblem,
     bool? releaseBuild,
+    Timer Function(Duration wait, void Function() then)? timer,
   }) : _billing = billing,
        _cache = cache,
        _now = clock ?? DateTime.now,
        _reminder = trialReminder,
        _report = reportProblem ?? CrashReports.recordNonFatal,
        _release = releaseBuild ?? kReleaseMode,
+       _timer = timer,
        featuresReady = featuresReady ?? ProFeature.anyAvailable,
-       _ent = cache.read();
+       _ent = cache.read() {
+    _scheduleChange();
+  }
 
   /// The app's controller: RevenueCat when a key was passed at build time
   /// (`REVENUECAT_ANDROID_KEY` / `REVENUECAT_IOS_KEY`), otherwise the test
@@ -78,6 +82,7 @@ class ProController extends ChangeNotifier {
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs),
       trialReminder: kIsWeb ? null : TrialReminder(PluginTrialReminderNotifications()),
+      timer: Timer.new,
     );
   }
 
@@ -101,6 +106,15 @@ class ProController extends ChangeNotifier {
   /// no lifetime is sold outside its dated window. Debug runs (sandbox
   /// purchases with a key) don't need it.
   final bool _release;
+
+  /// Makes the one-shot timer of [_scheduleChange]; none in tests that
+  /// don't pass one (a widget test fails on a timer still pending).
+  final Timer Function(Duration wait, void Function() then)? _timer;
+  Timer? _changeTimer;
+
+  /// The longest wait between looks: a year's timer is fine on a phone, and
+  /// this keeps it short where timers aren't (a browser's 24.8 days).
+  static const _longestWait = Duration(days: 20);
 
   /// Whether any Pro feature works in this build. Real purchases stay
   /// closed until one does: selling features that don't exist yet would not
@@ -292,6 +306,7 @@ class ProController extends ChangeNotifier {
   Future<void> _set(Entitlements next) async {
     if (next == _ent) return;
     _ent = next;
+    _scheduleChange();
     _notify();
     unawaited(_reminder?.follow(next.store));
     await _cache.write(next);
@@ -435,6 +450,40 @@ class ProController extends ChangeNotifier {
     await _billing.showStoreMessages();
   }
 
+  // ---- time ---------------------------------------------------------------------------------
+
+  /// Pro is looked at again the moment a subscription expires and when its
+  /// offline grace ends (audit D6): until then nothing rebuilt before the
+  /// store spoke or a screen did, so the Pro look and features stayed on.
+  void _scheduleChange() {
+    _changeTimer?.cancel();
+    _changeTimer = null;
+    final make = _timer;
+    final at = _ent.nextChangeAt(_now());
+    if (make == null || at == null || _disposed) return;
+    // A moment past the edge, so the clock reads beyond it.
+    var wait = at.difference(_now()) + const Duration(seconds: 1);
+    if (wait > _longestWait) wait = _longestWait;
+    _changeTimer = make(wait, _onTimeChange);
+  }
+
+  void _onTimeChange() {
+    _changeTimer = null;
+    _notify();
+    _scheduleChange();
+    // A renewal the store hasn't pushed yet keeps Pro on.
+    unawaited(refresh());
+  }
+
+  /// After a workout closes (audit D6): the shell's refresh on coming back
+  /// to the app skips a workout, so the store is asked here, and an end that
+  /// passed meanwhile shows now.
+  Future<void> catchUp() async {
+    await refresh();
+    _notify();
+    _scheduleChange();
+  }
+
   // ---- helpers ------------------------------------------------------------------------------
 
   void clearMessages() {
@@ -465,6 +514,7 @@ class ProController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _changeTimer?.cancel();
     _sub?.cancel();
     _billing.dispose();
     super.dispose();

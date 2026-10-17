@@ -207,6 +207,19 @@ class Entitlements {
     }
   }
 
+  /// The next moment after [now] when time alone changes what the user has
+  /// or is told: a subscription's expiry, then the end of its offline grace.
+  /// Null for lifetime, or with nothing to wait for.
+  DateTime? nextChangeAt(DateTime now) {
+    final s = store;
+    final expires = s?.expiresAt;
+    if (s == null || s.source != ProSource.subscription || expires == null) return null;
+    for (final at in [expires, if (s.willRenew) expires.add(offlineGrace)]) {
+      if (at.isAfter(now)) return at;
+    }
+    return null;
+  }
+
   /// [now], unless the clock was moved back more than [clockSlack] before
   /// the last verification; then the verification time.
   DateTime _effectiveNow(DateTime now) {

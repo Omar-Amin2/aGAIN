@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/pricing.dart';
+import 'package:workout_tracker/main.dart' show refreshProAfterWorkouts;
 import 'package:workout_tracker/services/billing/billing.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
@@ -21,6 +23,23 @@ class _Notifications implements TrialReminderNotifications {
 
   @override
   Future<void> cancel(int id) async => pending = null;
+}
+
+/// A one-shot timer the test fires by hand.
+class _Timer implements Timer {
+  _Timer(this.wait, this.fire);
+  final Duration wait;
+  final void Function() fire;
+  var cancelled = false;
+
+  @override
+  void cancel() => cancelled = true;
+
+  @override
+  bool get isActive => !cancelled;
+
+  @override
+  int get tick => 0;
 }
 
 /// A store that is real (not the test store), for the "sales closed" rules.
@@ -44,7 +63,13 @@ void main() {
     problems = [];
   });
 
-  ProController make({Billing? billing, bool? featuresReady, TrialReminder? reminder, bool releaseBuild = false}) {
+  ProController make({
+    Billing? billing,
+    bool? featuresReady,
+    TrialReminder? reminder,
+    bool releaseBuild = false,
+    Timer Function(Duration wait, void Function() then)? timer,
+  }) {
     final pro = ProController(
       billing: billing ?? store,
       cache: EntitlementCache(prefs),
@@ -54,6 +79,7 @@ void main() {
       trialReminder: reminder,
       reportProblem: problems.add,
       releaseBuild: releaseBuild,
+      timer: timer,
     );
     addTearDown(pro.dispose);
     return pro;
@@ -515,6 +541,81 @@ void main() {
     await relaunched.start();
     await pumpEventQueue();
     expect(again.pending, isNotNull);
+  });
+
+  // Audit D6: Pro is looked at again when time alone ends it, and when a
+  // workout closes (the shell's refresh on coming back skips a workout).
+  group('time', () {
+    late List<_Timer> timers;
+    Timer timer(Duration wait, void Function() then) {
+      final t = _Timer(wait, then);
+      timers.add(t);
+      return t;
+    }
+
+    _Timer pending() => timers.lastWhere((t) => !t.cancelled);
+
+    setUp(() => timers = []);
+
+    test('a subscription that won\'t renew ends at its end, on its own', () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 3)), renews: false);
+      final pro = make(timer: timer);
+      await pro.start();
+      var heard = 0;
+      pro.addListener(() => heard++);
+      expect(pending().wait, const Duration(days: 3, seconds: 1));
+
+      store.online = false; // nothing else would say so
+      now = now.add(pending().wait);
+      pending().fire();
+      expect(heard, greaterThan(0));
+      expect(pro.isPro, isFalse);
+    });
+
+    test('one that renews: at its end, then once the offline grace is over', () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 3)));
+      final pro = make(timer: timer);
+      await pro.start();
+      store.online = false;
+      now = now.add(pending().wait);
+      pending().fire();
+      expect(pro.isPro, isTrue, reason: 'the renewal may not have been seen yet');
+      expect(pending().wait, const Duration(days: 7));
+      now = now.add(pending().wait);
+      pending().fire();
+      expect(pro.isPro, isFalse);
+    });
+
+    test('a year ahead waits in shorter steps; lifetime and nothing wait for nothing', () async {
+      store.grantSubscription(endsAt: now.add(const Duration(days: 365)));
+      final pro = make(timer: timer);
+      await pro.start();
+      expect(pending().wait, const Duration(days: 20));
+      store.refund();
+      store.grantLifetime();
+      now = now.add(const Duration(minutes: 1));
+      await pro.refresh();
+      expect(timers.where((t) => !t.cancelled), isEmpty);
+    });
+
+    test('a workout closing asks the store again', () async {
+      final changes = ValueNotifier(0);
+      addTearDown(changes.dispose);
+      var inWorkout = true;
+      final pro = make();
+      await pro.start();
+      // Renewed elsewhere while the lifter trained; the app hasn't heard.
+      store.grantSubscription(endsAt: now.add(const Duration(days: 30)));
+      final stop = refreshProAfterWorkouts(pro, changes: changes, inWorkout: () => inWorkout);
+      changes.value++; // still training
+      await pumpEventQueue();
+      expect(pro.isPro, isFalse);
+      inWorkout = false;
+      changes.value++;
+      await pumpEventQueue();
+      expect(pro.isPro, isTrue);
+      stop();
+    });
   });
 
   test('every launch is counted once, for the quiet first launches', () async {
