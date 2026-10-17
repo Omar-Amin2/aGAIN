@@ -30,6 +30,7 @@ import '../widgets/home_nudges.dart';
 import '../widgets/settings_button.dart';
 import '../widgets/program_sheets.dart';
 import '../widgets/session_tile.dart';
+import '../widgets/training_max_raise_sheet.dart' show CycleDoneHint;
 import '../widgets/volume_context.dart';
 import '../widgets/sync_widgets.dart';
 import '../widgets/undo_snack.dart';
@@ -407,6 +408,8 @@ class _UpNextCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
+          // 5/3/1's first week after a cycle, before the maxes go up (F253).
+          CycleDoneHint(routine: routine),
           // Held at 130%, as the summary's score is held: at 200% it was two
           // 80 pt lines that pushed Start below the fold. Still two lines,
           // for long names and Arabic ones.

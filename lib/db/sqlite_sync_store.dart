@@ -478,6 +478,12 @@ class _SqliteTxn implements SyncTxn {
         [entity.key, id, deletedAt]);
   }
 
+  @override
+  Future<void> removeTombstone(SyncEntity entity, String id) async {
+    await _write();
+    await _t.delete('sync_tombstones', where: 'entity = ? AND entity_id = ?', whereArgs: [entity.key, id]);
+  }
+
   // ---- outbox ----------------------------------------------------------
 
   static OutboxEntry? _entry(Map<String, Object?> r) {

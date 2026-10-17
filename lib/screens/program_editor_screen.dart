@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -9,7 +10,9 @@ import '../models/program.dart';
 import '../models/routine.dart';
 import '../services/routine_sections.dart';
 import '../state/library_store.dart';
+import '../state/program_draft_store.dart';
 import '../state/routine_store.dart';
+import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -29,9 +32,101 @@ const kCreateProgramLabel = 'Create a program';
 /// Opens the program editor: a new program of the lifter's own when
 /// [program] is null (the Routines tab's Create › Program, or its empty
 /// Programs' "Create a program"), else [program]'s ⋯ › Edit days. The
-/// named route [AppRoutes.programEditor] with `{'program': program}`.
-Future<void> openProgramEditor(BuildContext context, {Program? program}) =>
-    Navigator.of(context).pushNamed(AppRoutes.programEditor, arguments: {'program': program});
+/// named route [AppRoutes.programEditor] with `{'program': program}`. With
+/// [draft], it opens on the work kept when the app last left it (F69).
+Future<void> openProgramEditor(BuildContext context, {Program? program, ProgramDraft? draft}) =>
+    Navigator.of(context).pushNamed(AppRoutes.programEditor, arguments: {'program': program, 'draft': ?draft});
+
+/// Whether [draft] still applies: a new program's, or its program's as it
+/// is now ([ProgramDraft.openedAs]). One deleted or changed since (a sync,
+/// a restore, another edit) isn't offered: its days would undo what came
+/// after.
+bool programDraftFresh(RoutineStore store, ProgramDraft draft) {
+  final id = draft.programId;
+  if (id == null) return true;
+  final program = store.findProgram(id);
+  return program != null && _fingerprint(store, program) == draft.openedAs;
+}
+
+String _fingerprint(RoutineStore store, Program program) => ProgramDraft.fingerprint(
+    program.name, [for (final r in store.routinesIn(program.id)) r.id], program.daysPerWeek);
+
+/// On the Routines tab, after a cold start that lost the program editor
+/// (F69, as the builder's `UnsavedRoutineCard`): "Unsaved program · My
+/// program · 3 days", with Continue and Discard (with Undo).
+class UnsavedProgramCard extends StatelessWidget {
+  const UnsavedProgramCard({super.key, this.padding = const EdgeInsets.only(bottom: AppSpacing.md)});
+
+  final EdgeInsets padding;
+
+  Future<void> _discard(BuildContext context, ProgramDraftStore drafts, ProgramDraft draft) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await drafts.clear();
+    showUndoSnack(messenger, tr('Unsaved program discarded.'), undo: () => drafts.save(draft));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final drafts = context.read<SettingsController>().programDraft;
+    final store = context.watch<RoutineStore>();
+    return ListenableBuilder(
+      listenable: drafts,
+      builder: (context, _) {
+        final draft = drafts.draft;
+        // While the editor is open, its own work is in it, not here.
+        if (draft == null || !programDraftFresh(store, draft) || ModalRoute.of(context)?.isCurrent == false) {
+          return const SizedBox.shrink();
+        }
+        final p = context.palette;
+        return Padding(
+          padding: padding,
+          child: GlassPanel(
+            radius: AppRadii.md,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  Icon(Icons.edit_note_rounded, color: p.accent),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(tr('Unsaved program'),
+                          style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17)),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: AppSpacing.xs),
+                Text(tr('{0} · {1}', [draft.name, plural(draft.days.length, 'day')]),
+                    style: TextStyle(color: p.textSecondary)),
+                const SizedBox(height: AppSpacing.xs),
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  spacing: AppSpacing.sm,
+                  overflowSpacing: AppSpacing.xs,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => _discard(context, drafts, draft),
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      child: Text(tr('Discard'), style: TextStyle(color: p.textSecondary)),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          openProgramEditor(context, program: store.findProgram(draft.programId), draft: draft),
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      child: Text(tr('Continue'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
 
 /// Make or edit a program (owner feedback, UX round 1: "i am not able to
 /// create my own program"). A program is routines done in turn: Up next on
@@ -47,12 +142,16 @@ Future<void> openProgramEditor(BuildContext context, {Program? program}) =>
 /// order. A day taken out goes back to the lifter's own routines; nothing is
 /// deleted. Nothing is written until Start program / Save changes, but a
 /// routine made here is saved by the builder as it closes, so it stays in
-/// "My routines" if the program is then discarded.
+/// "My routines" if the program is then discarded. Edits not saved are kept
+/// as the app goes to the background ([ProgramDraftStore], F69).
 class ProgramEditorScreen extends StatefulWidget {
-  const ProgramEditorScreen({super.key, this.program});
+  const ProgramEditorScreen({super.key, this.program, this.draft});
 
   /// Null for a new program.
   final Program? program;
+
+  /// The work kept when the app last left the editor (F69), to open on.
+  final ProgramDraft? draft;
 
   @override
   State<ProgramEditorScreen> createState() => _ProgramEditorScreenState();
@@ -83,6 +182,25 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
   /// template id names its template).
   bool get _ownsDays => widget.program?.isCustom ?? true;
 
+  /// Leaving for another app goes through hidden and paused before the
+  /// system may end the process: the edits are kept then ([_keepDraft]),
+  /// as the builder's are (F69).
+  late final AppLifecycleListener _lifecycle;
+
+  /// The program as opened ([ProgramDraft.openedAs]); '' for a new one.
+  late final String _openedAs;
+
+  /// Whether the draft slot holds this editor's work (it wrote it, or
+  /// opened on it): Start program, Save changes, Discard and Delete take it
+  /// away.
+  bool _ownsDraft = false;
+
+  /// Work kept for this program (or a new one) that this editor didn't
+  /// open on: offered at the top, to restore or discard.
+  ProgramDraft? _offered;
+
+  ProgramDraftStore get _draftStore => context.read<SettingsController>().programDraft;
+
   @override
   void initState() {
     super.initState();
@@ -101,10 +219,61 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
         ..selection = TextSelection(baseOffset: 0, extentOffset: name.length);
       _days = [];
     }
+    _openedAs = program == null ? '' : _fingerprint(store, store.findProgram(program.id) ?? program);
+    if (widget.draft case final draft?) {
+      _applyDraft(draft);
+      _ownsDraft = true;
+    } else if (_draftStore.draft case final kept? when kept.programId == program?.id) {
+      if (programDraftFresh(store, kept)) {
+        _offered = kept;
+      } else {
+        // Stale: the program changed since; its days would undo that.
+        _draftStore.clear().catchError((Object e) => debugPrint('Program draft not cleared: $e'));
+      }
+    }
+    _lifecycle = AppLifecycleListener(onHide: _keepDraft, onPause: _keepDraft);
+  }
+
+  /// Opens on [draft]: its name, days and days a week, unsaved as they
+  /// were. A day deleted since is left out as it is shown ([_dayRoutines]).
+  void _applyDraft(ProgramDraft draft) {
+    _name.text = draft.name;
+    _days = [...draft.days];
+    _daysPerWeek = draft.daysPerWeek;
+    _made
+      ..clear()
+      ..addAll(draft.made);
+    _dirty = true;
+  }
+
+  /// Keeps the edits not saved, while there are any (F69): written when the
+  /// app is hidden, not on each edit.
+  void _keepDraft() {
+    if (!_dirty || _saving || !mounted) return;
+    _ownsDraft = true;
+    _draftStore
+        .save(ProgramDraft(
+          programId: widget.program?.id,
+          name: _name.text,
+          days: [..._days],
+          daysPerWeek: _daysPerWeek,
+          made: [..._made],
+          openedAs: _openedAs,
+          savedAt: clock.now(),
+        ))
+        .catchError((Object e) => debugPrint('Program draft not kept: $e'));
+  }
+
+  /// Takes this editor's kept work away: saved, discarded or deleted.
+  void _dropDraft() {
+    if (!_ownsDraft) return;
+    _ownsDraft = false;
+    _draftStore.clear().catchError((Object e) => debugPrint('Program draft not cleared: $e'));
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     // Left some way other than its own buttons, which take it away first.
     _undo.disposeLater();
     _name.dispose();
@@ -223,6 +392,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
         _say(messenger, tr('Saved {0}.', [name]));
       }
       _dirty = false;
+      _dropDraft();
       nav.pop();
     } catch (e) {
       debugPrint('Program not saved: $e');
@@ -244,6 +414,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     final started = await choosePlan(context);
     if (started != null && mounted) {
       _dirty = false;
+      _dropDraft();
       _undo.dismiss();
       nav.pop();
     }
@@ -257,6 +428,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     final deleted = await confirmDeleteProgram(context, current, messenger: messenger);
     if (deleted && mounted) {
       _dirty = false;
+      _dropDraft();
       _undo.dismiss();
       nav.pop();
     }
@@ -264,6 +436,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
 
   Future<void> _maybeLeave() async {
     if (!_dirty) {
+      _dropDraft();
       _undo.dismiss();
       Navigator.of(context).pop();
       return;
@@ -283,10 +456,55 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     );
     if (discard && mounted) {
       _dirty = false;
+      _dropDraft();
       _undo.dismiss();
       Navigator.of(context).pop();
     }
   }
+
+  /// Work kept for this program that this editor didn't open on (F69):
+  /// "Unsaved changes from 14:05", Restore or Discard, as the builder's.
+  Widget _offeredBanner(ProgramDraft offered, AppPalette p) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: GlassPanel(
+          radius: AppRadii.md,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                  tr('Unsaved changes from {0}',
+                      [MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(offered.savedAt))]),
+                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+              Text(tr('{0} · {1}', [offered.name, plural(offered.days.length, 'day')]),
+                  style: TextStyle(color: p.textSecondary)),
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                spacing: AppSpacing.sm,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _offered = null);
+                      _draftStore.clear();
+                    },
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    child: Text(tr('Discard'), style: TextStyle(color: p.textSecondary)),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _applyDraft(offered);
+                      _ownsDraft = true;
+                      _offered = null;
+                      _failed = null;
+                    }),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    child: Text(tr('Restore'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -328,6 +546,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_offered case final offered?) _offeredBanner(offered, p),
               if (!_isEdit) ...[
                 Text(
                   tr('Pick the routines you do in turn. Up next on Home goes through them in order, then starts again. Folders just group routines.'),

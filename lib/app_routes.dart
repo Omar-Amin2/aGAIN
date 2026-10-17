@@ -5,6 +5,7 @@ import 'app.dart';
 import 'models/program.dart';
 import 'models/routine.dart';
 import 'state/builder_draft_store.dart';
+import 'state/program_draft_store.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
 import 'screens/exercise_detail_screen.dart';
@@ -37,7 +38,7 @@ import 'widgets/adaptive.dart';
 /// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'added': Set<String>, 'holder': ExerciseHolder, 'single': bool?, 'title': String?, 'action': String?}` | `List<Exercise>` in pick mode |
 /// | [exerciseDetail] | `{'exerciseId': String, 'tab': ExerciseDetailTab?, 'holder': ExerciseHolder?}` | |
 /// | [routineBuilder] | `{'routine': Routine?, 'name': String?, 'draft': BuilderDraft?}` (no routine for a new one, which is called `name` until named; `draft`, the work kept when the app left it) | |
-/// | [programEditor] | `{'program': Program?}` (none for a new one) | |
+/// | [programEditor] | `{'program': Program?, 'draft': ProgramDraft?}` (none for a new one; `draft`, the work kept when the app left it) | |
 /// | [progressPhotos] | none | |
 /// | [body] | `{'kind': MeasurementKind?}` (the chart to open on; body weight by default) | |
 /// | [nutrition] | `{'onboarding': bool?}` (onboarding's optional last step) | |
@@ -117,8 +118,8 @@ abstract final class AppRoutes {
           draft: args['draft'] as BuilderDraft?);
     },
     // As the builder: the editor reads its program once, in initState.
-    programEditor: (context) =>
-        ProgramEditorScreen(program: _arguments(context)['program'] as Program?),
+    programEditor: (context) => ProgramEditorScreen(
+        program: _arguments(context)['program'] as Program?, draft: _arguments(context)['draft'] as ProgramDraft?),
     progressPhotos: (_) => const ProgressPhotosScreen(),
     body: (context) => BodyScreen.fromArguments(_arguments(context)),
     nutrition: (context) => NutritionScreen.fromArguments(_arguments(context)),

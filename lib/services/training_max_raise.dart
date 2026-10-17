@@ -144,6 +144,36 @@ abstract final class TrainingMaxRaise {
     return deload.every((r) => done.contains(r.id));
   }
 
+  /// The workout that ended the latest cycle after [since] (the last raise,
+  /// or when the program started), or null while none has ([cycleDone]).
+  /// Cycles follow one another: each ends with the workout that does the
+  /// last of the deload days not done since the one before ended. So a
+  /// lifter who never raises their maxes ends a cycle once a deload week,
+  /// not on every deload day after the first cycle (F253: [cycleDone] stays
+  /// true from then on).
+  static WorkoutSession? lastCycleEnd({
+    required List<Routine> routines,
+    required List<RoutineExercise> Function(String routineId) itemsFor,
+    required List<WorkoutSession> sessions,
+    required DateTime since,
+  }) {
+    final deload = {for (final r in deloadDays(routines, itemsFor)) r.id};
+    if (deload.isEmpty) return null;
+    final ordered = [
+      for (final s in sessions)
+        if (!s.isDeleted && s.date.isAfter(since) && deload.contains(s.routineId)) s,
+    ]..sort((a, b) => a.date.compareTo(b.date));
+    WorkoutSession? end;
+    final done = <String>{};
+    for (final s in ordered) {
+      done.add(s.routineId!);
+      if (done.length < deload.length) continue;
+      end = s;
+      done.clear();
+    }
+    return end;
+  }
+
   /// [routines]' items with the training maxes of [lifts] (by exercise):
   /// what to save for each routine that changes.
   static Map<Routine, List<RoutineExercise>> apply({

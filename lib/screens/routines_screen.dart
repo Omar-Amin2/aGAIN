@@ -684,6 +684,8 @@ class _RoutineListState extends State<_RoutineList> {
             sides(const SliverToBoxAdapter(child: DuplicatesPanel(padding: EdgeInsets.only(top: AppSpacing.sm)))),
             // A routine the builder lost to the app being closed (F69).
             sides(const SliverToBoxAdapter(child: UnsavedRoutineCard(padding: EdgeInsets.only(top: AppSpacing.sm)))),
+            // And a program the editor lost so.
+            sides(const SliverToBoxAdapter(child: UnsavedProgramCard(padding: EdgeInsets.only(top: AppSpacing.sm)))),
             // A first-time tip (owner, 11 Oct), once there is a routine to
             // try it on.
             if (routines.isNotEmpty)
@@ -1004,7 +1006,7 @@ class _DashedBorder extends CustomPainter {
   bool shouldRepaint(_DashedBorder old) => old.color != color || old.radius != radius;
 }
 
-enum _SectionAction { details, share, raise, rename, edit, end, again, delete }
+enum _SectionAction { details, share, maxes, raise, rename, edit, end, again, delete }
 
 /// A section's header: "▾ Starter Full Body · 2", what the section is
 /// (the plan running, when an ended one ended), and its ⋯: for a program,
@@ -1194,6 +1196,10 @@ class _ProgramMenu extends StatelessWidget {
     final raisable = program.isActive &&
         context.select<ProController, bool>((c) => c.salesOpen) &&
         usesTrainingMax(context, program, listen: true);
+    // Setting the maxes by hand is free, all in one sheet (F253; decisions.md
+    // p8d): Pro has its raise for that.
+    final byHand =
+        !context.select<ProController, bool>((c) => c.isPro) && usesTrainingMax(context, program, listen: true);
     return PopupMenuButton<_SectionAction>(
       tooltip: tr('{0} options', [program.name]),
       icon: Icon(AppIcons.more, color: p.textSecondary),
@@ -1205,6 +1211,7 @@ class _ProgramMenu extends StatelessWidget {
       onSelected: (a) => switch (a) {
         _SectionAction.details => showProgramDetails(context, program),
         _SectionAction.share => shareProgram(context, program),
+        _SectionAction.maxes => editTrainingMaxes(context, program),
         _SectionAction.raise => openTrainingMaxRaise(context, program),
         _SectionAction.rename => renameProgram(context, program),
         _SectionAction.edit => openProgramEditor(context, program: program),
@@ -1215,6 +1222,7 @@ class _ProgramMenu extends StatelessWidget {
       itemBuilder: (_) => [
         PopupMenuItem(value: _SectionAction.details, child: Text(tr('Program details'))),
         if (shareable) PopupMenuItem(value: _SectionAction.share, child: Text(tr('Share'))),
+        if (byHand) PopupMenuItem(value: _SectionAction.maxes, child: Text(tr('Training maxes'))),
         // Pro's periodized blocks, once Pro is on sale; Pro opens without it.
         if (raisable) PopupMenuItem(value: _SectionAction.raise, child: Text(tr('Raise training maxes'))),
         PopupMenuItem(value: _SectionAction.rename, child: Text(tr('Rename'))),

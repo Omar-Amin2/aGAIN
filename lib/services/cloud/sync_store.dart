@@ -93,6 +93,10 @@ abstract class SyncTxn {
   Future<int?> tombstone(SyncEntity entity, String id);
   Future<void> addTombstone(SyncEntity entity, String id, int deletedAt);
 
+  /// Forgets a delete made here that never left the phone, because it was
+  /// undone (`SyncEngine.forgetUnsentDeletes`). Safe when there is none.
+  Future<void> removeTombstone(SyncEntity entity, String id);
+
   // ---- outbox ----------------------------------------------------------
 
   /// Entries in seq order, after [afterSeq]. With [dueAt], entries whose

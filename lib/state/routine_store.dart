@@ -222,15 +222,29 @@ class RoutineStore extends ChangeNotifier {
   /// Puts back what [delete] or [deleteProgram] took away (Undo): the
   /// routines with their exercises, rest plans, folder and place in the
   /// list, their workouts' link to them, and the program
-  /// ([RoutineRepository.restore]).
+  /// ([RoutineRepository.restore]). Signed in, the Undo wins over its own
+  /// delete, as a workout's does ([forgetDeletes]).
   Future<void> restore(RemovedRoutines removed) async {
     try {
-      await _repo.restore(removed);
+      if (await forgetDeletes?.call(removed) ?? true) {
+        await _repo.restore(removed);
+      } else {
+        // The delete reached the account before the Undo (a sync ran
+        // between): final there, so they come back under new ids, as from
+        // Recently deleted.
+        await _repo.restoreCopy(removed, const Uuid().v4, folders: {for (final r in _routines) ?r.folder});
+      }
       await _dropDeleted({for (final r in removed.routines) r['id']});
     } finally {
       await load();
     }
   }
+
+  /// Set by sync (`SyncController`): before [restore] writes an Undo back,
+  /// forgets the deletes it undoes that never left this phone, which the
+  /// next push would otherwise send, taking the routines away again. False
+  /// when they reached the account already (`SyncEngine.forgetUnsentDeletes`).
+  Future<bool> Function(RemovedRoutines removed)? forgetDeletes;
 
   /// Renames routine [id] (its ⋯ › Rename); nothing else about it changes.
   /// The list changes at once; if saving fails it is read back and the

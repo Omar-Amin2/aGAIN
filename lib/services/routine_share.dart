@@ -714,13 +714,22 @@ class RoutineShareImport {
   /// then the import's matcher, accepting only matches it would make
   /// without asking. Anything else becomes a custom exercise with the
   /// sharer's name; merging it into the right one later keeps its history.
-  factory RoutineShareImport.plan(SharedRoutine routine, List<Exercise> library) {
+  /// [aliases] (lowercased name → exercise id) are the names the lifter
+  /// matched by hand before ([aliasSource], the workout importer's
+  /// `exercise_aliases`, with Strong's and Hevy's filling in): one is used
+  /// as their pick again, with no review (F70).
+  factory RoutineShareImport.plan(SharedRoutine routine, List<Exercise> library,
+      {Map<String, String> aliases = const {}}) {
     final byId = {for (final e in library) e.id: e};
-    final matcher = ExerciseMatcher(library);
+    final matcher = ExerciseMatcher(library, aliases: aliases);
     return RoutineShareImport._(routine, [
       for (final s in routine.exercises) _plan(s, byId, matcher),
     ]);
   }
+
+  /// `exercise_aliases.source` of the names picked for shared and pasted
+  /// routines' exercises: remembered as a reviewed workout import's are.
+  static const aliasSource = 'routine_share';
 
   static PlannedExercise _plan(
       SharedExercise s, Map<String, Exercise> byId, ExerciseMatcher matcher) {
@@ -745,6 +754,9 @@ class RoutineShareImport {
         for (final e in {?match.exercise, ...match.candidates})
           if (!e.isArchived) e,
       ],
+      // A name the lifter matched before: their pick again, which they can
+      // still change.
+      picked: found != null && match.reason == MatchReason.alias,
     );
   }
 

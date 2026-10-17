@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/repositories/routine_repository.dart';
 import '../db/repositories/session_repository.dart';
+import '../models/goal.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
@@ -452,6 +453,15 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     account.addListener(_onAccount);
     _routines.addListener(_onRoutines);
+    // A routine's (or program's) Undo wins over its own delete, signed in
+    // or not yet (its tombstone would go up at sign-in), as a workout's does.
+    _routines.forgetDeletes = (removed) => engine.forgetUnsentDeletes([
+          for (final r in removed.routines) SyncKey(SyncEntity.routine, r['id'] as String),
+          if (removed.program?['id'] case final String id) SyncKey(SyncEntity.program, id),
+        ]);
+    _goals.forgetDelete = (goal) => engine.forgetUnsentDeletes([SyncKey(SyncEntity.goal, goal.id)]);
+    // Goals there twice are in the duplicates offer too.
+    _goals.addListener(_onRoutines);
     final network = _network;
     if (network != null) {
       unawaited(network.isOnline().then((on) => _online ??= on));
@@ -785,7 +795,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
             for (final p in g) p.id,
       };
       // Kept open past the snackbar, which the next one replaces for good.
-      if (n > 0 || programs.isNotEmpty) await _offerDuplicates(true, programs: programs);
+      if (n > 0 || programs.isNotEmpty || _goalGroups().isNotEmpty) await _offerDuplicates(true, programs: programs);
     }
   }
 
@@ -957,11 +967,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// While the offer is open, the routines changing may end it: the copies
-  /// deleted by hand, edited apart, or removed on another phone.
+  /// While the offer is open, the routines (or goals) changing may end it:
+  /// the copies deleted by hand, edited apart, or removed on another phone.
   void _onRoutines() {
     if (!_duplicatesOffered || !_routines.loaded) return;
-    if (duplicateCount == 0 && duplicatePrograms().isEmpty) {
+    if (duplicateCount == 0 && duplicatePrograms().isEmpty && duplicateGoals().isEmpty) {
       unawaited(_offerDuplicates(false));
     } else {
       _notify();
@@ -1046,10 +1056,15 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   /// workouts stay with the one kept). Nothing is sent yet: a restored row
   /// keeps its old version, which loses to a deletion already in the
   /// account, so the caller syncs once Undo has gone ([removeDuplicatesWithUndo]).
-  Future<({int count, List<RemovedRoutines> undo})> removeDuplicateRoutines() async {
+  /// The copies of [duplicateGoals] go too ([goals], for Undo).
+  Future<({int count, List<RemovedRoutines> undo, List<Goal> goals})> removeDuplicateRoutines() async {
     var removed = 0;
     final undo = <RemovedRoutines>[];
     final programs = duplicatePrograms();
+    final goals = [for (final group in duplicateGoals()) ...group.skip(1)];
+    for (final g in goals) {
+      await _goals.delete(g.id);
+    }
     for (final group in duplicateRoutines()) {
       final keep = group.first;
       for (final dup in group.skip(1)) {
@@ -1073,17 +1088,37 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     }
     await _offerDuplicates(false);
     if (removed > 0) await _history.load();
-    return (count: removed, undo: undo);
+    return (count: removed, undo: undo, goals: goals);
   }
 
   /// Undo for [removeDuplicateRoutines]: the copies come back, a program
-  /// copy running again as it was.
-  Future<void> restoreDuplicates(List<RemovedRoutines> removed) async {
+  /// copy running again as it was, and the [goals] it removed.
+  Future<void> restoreDuplicates(List<RemovedRoutines> removed, {List<Goal> goals = const []}) async {
     for (final r in removed.reversed) {
       await _routines.restore(r);
     }
+    for (final g in goals) {
+      await _goals.restore(g);
+    }
     await _history.load();
   }
+
+  /// Goals there more than once, the same kind and target (and lift, for a
+  /// 1RM goal), while the offer is open: onboarding on a new phone adds a
+  /// weekly goal the account has already (F146). Each group in the goals'
+  /// order, the one kept first (Home's week bar counts towards the first).
+  List<List<Goal>> duplicateGoals() => _duplicatesOffered ? _goalGroups() : const [];
+
+  List<List<Goal>> _goalGroups() {
+    final groups = <String, List<Goal>>{};
+    for (final g in _goals.goals) {
+      groups.putIfAbsent('${g.type.name}\u0000${g.targetExerciseId}\u0000${g.targetValue}', () => []).add(g);
+    }
+    return [for (final g in groups.values) if (g.length > 1) g];
+  }
+
+  /// The goals [removeDuplicateRoutines] would remove.
+  int get duplicateGoalCount => duplicateGoals().fold<int>(0, (sum, group) => sum + group.length - 1);
 
   // ---- helpers --------------------------------------------------------------------
 
@@ -1143,6 +1178,9 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       WidgetsBinding.instance.removeObserver(this);
       account.removeListener(_onAccount);
       _routines.removeListener(_onRoutines);
+      _routines.forgetDeletes = null;
+      _goals.forgetDelete = null;
+      _goals.removeListener(_onRoutines);
     }
     _stopTimers();
     _pausedTimer?.cancel();
