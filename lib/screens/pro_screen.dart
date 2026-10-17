@@ -122,9 +122,16 @@ class _ProScreenState extends State<ProScreen> {
   bool get _ios => Theme.of(context).platform == TargetPlatform.iOS;
   String get _store => BillingConfig.storeName(Theme.of(context).platform);
 
+  /// Where the lifter's subscription is billed and cancelled: the store it
+  /// was bought in, which may be the other phone's (signed in on both), or
+  /// this phone's when the store didn't say.
+  String _billedBy(ProController pro) =>
+      BillingConfig.storeName(Theme.of(context).platform, boughtIn: pro.store?.boughtIn);
+
   Future<void> _openManage() async {
     final pro = context.read<ProController>();
     final messenger = ScaffoldMessenger.of(context);
+    final billedBy = _billedBy(pro);
     final url = await pro.managementUrl();
     final open = widget.openUrl ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication);
     var ok = false;
@@ -133,7 +140,7 @@ class _ProScreenState extends State<ProScreen> {
     } catch (_) {
       ok = false;
     }
-    if (!ok) _snack(messenger, tr('Open {0} to manage your subscription.', [_store]));
+    if (!ok) _snack(messenger, tr('Open {0} to manage your subscription.', [billedBy]));
   }
 
   Future<void> _buy(PlanOffer offer) async {
@@ -171,7 +178,7 @@ class _ProScreenState extends State<ProScreen> {
         context,
         title: tr('Cancel your subscription'),
         message:
-            tr('You have Pro for life now, but your subscription still renews. Cancel it in {0} so you aren\'t charged again.', [_store]),
+            tr('You have Pro for life now, but your subscription still renews. Cancel it in {0} so you aren\'t charged again.', [_billedBy(pro)]),
         confirmLabel: tr('Manage subscription'),
         destructive: false,
       );
@@ -236,7 +243,7 @@ class _ProScreenState extends State<ProScreen> {
                 if (free)
                   _Hero(feature: feature, onSeePlans: pro.salesOpen ? _seePlans : null)
                 else
-                  _StatusPanel(store: _store, onManage: _openManage),
+                  _StatusPanel(store: _billedBy(pro), onManage: _openManage),
                 if (pro.simulatesSales) ...[
                   const SizedBox(height: AppSpacing.md),
                   _Note(

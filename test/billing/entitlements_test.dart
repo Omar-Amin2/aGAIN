@@ -166,6 +166,7 @@ void main() {
           productId: 'pro:yearly',
           plan: ProPlan.yearly,
           managementUrl: 'https://play.google.com/store/account/subscriptions',
+          boughtIn: BillingStore.appStore,
         ),
       );
       await EntitlementCache(prefs).write(e);

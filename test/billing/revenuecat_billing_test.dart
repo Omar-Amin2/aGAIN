@@ -242,6 +242,16 @@ void main() {
       expect(e.managementUrl, 'https://play.google.com/store/account/subscriptions');
     });
 
+    test('the store that bills it, of the two the app sells in', () {
+      StoreEntitlement from(Store store) => RevenueCatBilling.entitlementFrom(
+            info(pro: entitlement(expires: '2027-10-01T00:00:00Z', store: store)),
+            now: now,
+          );
+      expect(from(Store.appStore).boughtIn, BillingStore.appStore);
+      expect(from(Store.playStore).boughtIn, BillingStore.playStore);
+      expect(from(Store.promotional).boughtIn, isNull, reason: "the phone's store is named then");
+    });
+
     test('prepaid never counts as renewing', () {
       final e = RevenueCatBilling.entitlementFrom(
         info(

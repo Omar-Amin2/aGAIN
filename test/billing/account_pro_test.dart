@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/pricing.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
+import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
@@ -140,6 +141,21 @@ void main() {
       await tester.pump();
       await tapVisible(tester, find.widgetWithText(GlassButton, 'Delete account'));
       expect(account.status, AccountStatus.signedOut);
+    });
+
+    // One RevenueCat project serves both apps: signed in on an Android
+    // phone, an iPhone's subscription is the App Store's to cancel.
+    testWidgets('an App Store subscription seen on an Android phone names the App Store', (tester) async {
+      final (_, pro) = await open(tester);
+      store
+        ..boughtIn = BillingStore.appStore
+        ..grantSubscription(endsAt: now.add(const Duration(days: 200)));
+      await pro.refresh();
+      await openDelete(tester);
+      expect(
+        find.text("Deleting your account doesn't stop it: the App Store keeps charging you until you cancel it there."),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a declined renewal the store still retries gets the warning too', (tester) async {

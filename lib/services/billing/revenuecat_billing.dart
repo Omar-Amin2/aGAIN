@@ -249,8 +249,16 @@ class RevenueCatBilling implements Billing {
       plan: BillingConfig.planForProduct(e.productIdentifier, basePlan: e.productPlanIdentifier),
       managementUrl: info.managementURL,
       purchasedAt: DateTime.tryParse(e.originalPurchaseDate),
+      boughtIn: storeOf(e.store),
     );
   }
+
+  /// The store that bills a purchase, of the two the app sells in.
+  static BillingStore? storeOf(Store store) => switch (store) {
+    Store.appStore || Store.macAppStore => BillingStore.appStore,
+    Store.playStore => BillingStore.playStore,
+    _ => null,
+  };
 
   static ProPlan? planForPackage(Package p) {
     if (p.identifier == BillingConfig.prepaidPackage) return ProPlan.yearlyPrepaid;

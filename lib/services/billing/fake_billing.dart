@@ -77,6 +77,10 @@ class FakeBilling implements Billing {
   /// and tests; none by default.
   int? yearlyTrialDays;
 
+  /// The store the purchases were made in, as RevenueCat says it; unknown by
+  /// default, so the screens name this phone's.
+  BillingStore? boughtIn;
+
   var configured = false;
   var storeMessagesShown = 0;
   final purchases = <ProPlan>[];
@@ -329,6 +333,7 @@ class FakeBilling implements Billing {
         productId: BillingConfig.playLifetime,
         plan: ProPlan.lifetime,
         purchasedAt: _lifetimeBoughtAt,
+        boughtIn: boughtIn,
       );
     } else if (mine && ends != null && now.isBefore(ends) && !_onHold) {
       answer = StoreEntitlement(
@@ -342,6 +347,7 @@ class FakeBilling implements Billing {
         customerId: _customer,
         productId: BillingConfig.playSubscription,
         plan: _subscriptionPlan,
+        boughtIn: boughtIn,
       );
     } else {
       answer = StoreEntitlement.none(verifiedAt: now, customerId: _customer);

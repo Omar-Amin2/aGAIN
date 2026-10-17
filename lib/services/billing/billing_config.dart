@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../config/pricing.dart';
 import '../../l10n/l10n.dart';
+import 'entitlements.dart';
 
 /// Store and RevenueCat setup (money.md §2.2). The identifiers must match
 /// Play Console, App Store Connect and the RevenueCat dashboard exactly;
@@ -113,9 +114,14 @@ abstract final class BillingConfig {
 
   /// The store's name in a sentence ("Open {0} to manage your
   /// subscription."), in the app's language: one place, so the account and
-  /// Pro screens can't drift apart.
-  static String storeName(TargetPlatform platform) =>
-      platform == TargetPlatform.iOS ? tr('the App Store') : tr('Google Play');
+  /// Pro screens can't drift apart. [platform]'s own store, or [boughtIn]
+  /// when a purchase names where it was made: an App Store subscription seen
+  /// on an Android phone is cancelled in the App Store.
+  static String storeName(TargetPlatform platform, {BillingStore? boughtIn}) => switch (boughtIn) {
+    BillingStore.appStore => tr('the App Store'),
+    BillingStore.playStore => tr('Google Play'),
+    null => platform == TargetPlatform.iOS ? tr('the App Store') : tr('Google Play'),
+  };
 
   /// The Android application id (for the Play subscriptions link).
   static const androidPackageName = 'com.againgym.app';

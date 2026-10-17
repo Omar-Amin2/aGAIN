@@ -278,6 +278,18 @@ void main() {
     expect(opened.single.queryParameters['package'], 'com.againgym.app');
   });
 
+  // Signed in on both phones: an iPhone's subscription is managed in the
+  // App Store, whatever this phone's store is.
+  testWidgets('an App Store subscription seen on an Android phone names the App Store', (tester) async {
+    store
+      ..boughtIn = BillingStore.appStore
+      ..grantSubscription(endsAt: now.add(const Duration(days: 200)));
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Renews on Apr 24, 2027. Cancel anytime in the App Store.'), findsOneWidget);
+  });
+
   testWidgets('lifetime over a subscription asks the user to cancel it', (tester) async {
     await open(tester);
     await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));

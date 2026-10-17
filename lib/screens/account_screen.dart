@@ -1029,7 +1029,9 @@ class _SignedInView extends StatelessWidget {
       builder: (_) => _DeleteAccountSheet(
         onManageSubscription: () => _openManage(context),
         canEraseLocal: account.canEraseLocalData,
-        subscriptionStore: billing ? BillingConfig.storeName(Theme.of(context).platform) : null,
+        // The store that bills it, which may be the other phone's.
+        subscriptionStore:
+            billing ? BillingConfig.storeName(Theme.of(context).platform, boughtIn: pro?.store?.boughtIn) : null,
       ),
     );
     if (choice == null || !context.mounted) return;
@@ -1069,6 +1071,7 @@ class _SignedInView extends StatelessWidget {
     } on ProviderNotFoundException {
       pro = null;
     }
+    final store = BillingConfig.storeName(platform, boughtIn: pro?.store?.boughtIn);
     final url =
         await pro?.managementUrl() ??
         BillingConfig.fallbackManagementUrl(
@@ -1084,7 +1087,7 @@ class _SignedInView extends StatelessWidget {
     if (!ok) {
       _snack(
         messenger,
-        tr('Open {0} to manage your subscription.', [BillingConfig.storeName(platform)]),
+        tr('Open {0} to manage your subscription.', [store]),
       );
     }
   }

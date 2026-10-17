@@ -5,6 +5,11 @@ import '../../config/pricing.dart';
 /// Where the user's Pro comes from. Order matters: the strongest wins.
 enum ProSource { none, subscription, lifetime }
 
+/// The store a purchase was made in, which bills it and is where it is
+/// cancelled: one RevenueCat project serves both apps, so a lifter signed in
+/// on an iPhone and an Android phone sees one subscription on both.
+enum BillingStore { appStore, playStore }
+
 /// What the store said about the `pro` entitlement, at [verifiedAt].
 ///
 /// [source] is [ProSource.none], [ProSource.subscription] or
@@ -23,6 +28,7 @@ class StoreEntitlement {
     this.plan,
     this.managementUrl,
     this.purchasedAt,
+    this.boughtIn,
   });
 
   /// The store has no active Pro for this customer.
@@ -69,6 +75,10 @@ class StoreEntitlement {
   /// date): a lifetime bought in the founders window makes a Founder.
   final DateTime? purchasedAt;
 
+  /// The store the product was bought in; null when the store didn't say,
+  /// and the screens then name this phone's.
+  final BillingStore? boughtIn;
+
   bool get isActive => source != ProSource.none;
 
   /// The store will charge again unless the lifter cancels: set to renew,
@@ -90,6 +100,7 @@ class StoreEntitlement {
     'plan': plan?.name,
     'managementUrl': managementUrl,
     'purchasedAt': purchasedAt?.millisecondsSinceEpoch,
+    'boughtIn': boughtIn?.name,
   };
 
   /// Throws [FormatException] on anything malformed.
@@ -118,6 +129,7 @@ class StoreEntitlement {
       plan: ProPlan.values.where((p) => p.name == json['plan']).firstOrNull,
       managementUrl: json['managementUrl'] as String?,
       purchasedAt: time('purchasedAt'),
+      boughtIn: BillingStore.values.where((b) => b.name == json['boughtIn']).firstOrNull,
     );
   }
 
@@ -134,7 +146,8 @@ class StoreEntitlement {
       other.productId == productId &&
       other.plan == plan &&
       other.managementUrl == managementUrl &&
-      other.purchasedAt == purchasedAt;
+      other.purchasedAt == purchasedAt &&
+      other.boughtIn == boughtIn;
 
   @override
   int get hashCode => Object.hash(
@@ -149,6 +162,7 @@ class StoreEntitlement {
     plan,
     managementUrl,
     purchasedAt,
+    boughtIn,
   );
 
   @override
