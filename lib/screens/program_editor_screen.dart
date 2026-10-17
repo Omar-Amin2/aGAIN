@@ -278,7 +278,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
         if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, tr(RoutineSection.mineTitle)]),
         if (made.length > 1) tr('The routines you made stay in {0}.', [tr(RoutineSection.mineTitle)]),
       ].join(' '),
-      confirmLabel: tr('Discard'),
+      // Not "Discard": in Arabic both it and Cancel are إلغاء, two buttons alike.
+      confirmLabel: _isEdit ? tr('Discard changes') : tr('Discard program'),
     );
     if (discard && mounted) {
       _dirty = false;

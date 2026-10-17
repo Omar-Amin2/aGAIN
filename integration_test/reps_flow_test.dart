@@ -127,7 +127,7 @@ Future<void> _pass(String mode, SettingsController settings) async {
     await _tap(_close);
     await _waitGone(find.byType(RepsPresetSheet));
     await _back();
-    final discard = find.text('Discard');
+    final discard = find.text('Discard changes');
     if (discard.evaluate().isNotEmpty) await _tap(discard);
     await _waitGone(find.byType(RoutineBuilderScreen));
   });

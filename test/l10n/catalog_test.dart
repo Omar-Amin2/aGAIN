@@ -28,11 +28,13 @@ void main() {
   tearDown(L10n.reset);
 
   test('every tr() literal has its Arabic', () {
-    final literal = RegExp(r"""\btr\(\s*'((?:[^'\\\n]|\\.)*)'\s*[,)]""");
+    // In either quotes (tr("Couldn't …")), and a text split over lines in
+    // adjacent literals as one.
+    final literal = RegExp(r"""\btr\(\s*((?:(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")\s*)+)[,)]""");
     final missing = <String>{};
     for (final (path, source) in _sources()) {
       for (final m in literal.allMatches(source)) {
-        final key = _unquote(m[1]!);
+        final key = _literal.allMatches(m[1]!).map((l) => _unquote(l[1] ?? l[2]!)).join();
         if (!arCatalog.containsKey(key)) missing.add('$path: $key');
       }
     }
@@ -55,6 +57,27 @@ void main() {
     expect(added, isEmpty,
         reason: 'pass whole sentences to tr() (or tr() the words), and tr() what a snackbar shows; '
             'add the keys to tool/l10n/ar/extra.json');
+    expect(_englishBaseline.difference(found), isEmpty, reason: 'fixed: take it off _englishBaseline');
+  });
+
+  // "Discard" is إلغاء in Arabic, as "Cancel" is: a confirm dialog with
+  // both would show two buttons alike, so its button names what goes
+  // ("Discard changes").
+  test("a confirm dialog's button isn't Cancel's Arabic", () {
+    final label = RegExp(r"""\btr\(\s*'((?:[^'\\\n]|\\.)*)'""");
+    final alike = <String>{};
+    for (final (path, source) in _sources()) {
+      for (final m in RegExp(r'\bconfirmDialog\(').allMatches(source)) {
+        final body = _call(source, m.end - 1);
+        final at = body.indexOf('confirmLabel:');
+        if (at < 0) continue;
+        for (final l in label.allMatches(body.substring(at))) {
+          final key = _unquote(l[1]!);
+          if (arCatalog[key] == arCatalog['Cancel']) alike.add('$path: $key');
+        }
+      }
+    }
+    expect(alike, isEmpty, reason: 'give the button its own key, with Arabic other than إلغاء');
   });
 
   test('every counted noun has its Arabic forms', () {
@@ -118,30 +141,34 @@ const _keptWords = {
   'Google', 'Play', 'Store', 'App', 'iCloud', 'Drive', 'Health', 'Connect',
 };
 
-final _literal = RegExp(r"'((?:[^'\\\n]|\\.)*)'");
+/// A string literal in either quotes: its text is group 1 or 2.
+final _literal = RegExp(r"'((?:[^'\\\n]|\\.)*)'" '|' r'"((?:[^"\\\n]|\\.)*)"');
 
 /// The English string literals in [source] that reach the screen without
 /// tr(): in a tr() call's arguments after its text (not themselves a tr(),
-/// plural() or DateFormat() argument), or as what showSnack, showUndoSnack
-/// or an UndoBanner says.
+/// plural() or DateFormat() argument, nor a map's key: `o['label']`), or
+/// as what showSnack, showUndoSnack or an UndoBanner says.
 Iterable<String> _englishArguments(String source) sync* {
   final word = RegExp(r'[A-Za-z]{3,}');
   bool english(String text) => word
       .allMatches(text.replaceAll(RegExp(r'\$\{[^}]*\}|\$\w+'), ''))
       .any((m) => !_keptWords.contains(m[0]));
+  // The text, split over lines in adjacent literals or not.
+  final text = RegExp('(?:(?:${_literal.pattern})\\s*)+');
   for (final m in RegExp(r'\btr\(').allMatches(source)) {
     final body = _call(source, m.end - 1).trimLeft();
-    final first = _literal.matchAsPrefix(body);
+    final first = text.matchAsPrefix(body);
     if (first == null) continue;
     final rest = body.substring(first.end);
     for (final l in _literal.allMatches(rest)) {
       final before = rest.substring(0, l.start).trimRight();
       if (before.endsWith('tr(') ||
           before.endsWith('DateFormat(') ||
-          RegExp(r'plural\([^,()]+,\s*$').hasMatch(before)) {
+          RegExp(r'plural\([^,()]+(?:\([^()]*\))?[^,()]*,\s*$').hasMatch(before) ||
+          RegExp(r'[\w\])]\[$').hasMatch(before)) {
         continue;
       }
-      if (english(l[1]!)) yield l[0]!;
+      if (english(l[1] ?? l[2]!)) yield l[0]!;
     }
   }
   for (final m in RegExp(r"\b(?:showUndoSnack|showSnack)\(\s*[A-Za-z_.]+,\s*'((?:[^'\\\n]|\\.)*)'").allMatches(source)) {
@@ -152,20 +179,25 @@ Iterable<String> _englishArguments(String source) sync* {
   }
 }
 
-/// The text inside the brackets that open at [open] in [source].
+/// The text inside the brackets that open at [open] in [source]. A quote
+/// inside the other kind ("don't") or in a // comment opens no string.
 String _call(String source, int open) {
   var depth = 0;
-  var quoted = false;
+  String? quoted;
   for (var j = open; j < source.length; j++) {
     final c = source[j];
-    if (quoted) {
+    if (quoted != null) {
       if (c == r'\') {
         j++;
-      } else if (c == "'") {
-        quoted = false;
+      } else if (c == quoted) {
+        quoted = null;
       }
-    } else if (c == "'") {
-      quoted = true;
+    } else if (c == "'" || c == '"') {
+      quoted = c;
+    } else if (source.startsWith('//', j)) {
+      final end = source.indexOf('\n', j);
+      if (end < 0) break;
+      j = end;
     } else if ('([{'.contains(c)) {
       depth++;
     } else if (')]}'.contains(c)) {
@@ -179,65 +211,7 @@ String _call(String source, int open) {
 /// English arguments there when the check came in (F192); fix one, and
 /// take it off.
 const _englishBaseline = <String>{
-  r"""lib/state/live_workout.dart: '1 set'""",
-  r"""lib/state/live_workout.dart: '$logged sets'""",
-  r"""lib/state/account_controller.dart: 'This email'""",
-  r"""lib/utils/date_grouping.dart: 'MMM d'""",
-  r"""lib/utils/date_grouping.dart: 'MMM d, y'""",
-  r"""lib/screens/insights_plus_screen.dart: 'while you keep training it.'""",
-  r"""lib/screens/insights_plus_screen.dart: 'an RPE count as logged.'""",
-  r"""lib/screens/home_screen.dart: ', goal met'""",
-  r"""lib/screens/account_screen.dart: 'the App Store'""",
-  r"""lib/screens/account_screen.dart: 't" : "haven'""",
-  r"""lib/screens/account_screen.dart: 'it has'""",
-  r"""lib/screens/account_screen.dart: 'they have'""",
-  r"""lib/screens/active_session_screen.dart: ', paused'""",
-  r"""lib/screens/program_editor_screen.dart: ' Up next: $first.'""",
-  r"""lib/screens/progress_photos_screen.dart: ', file missing'""",
-  r"""lib/screens/training_settings_screen.dart: 'workout'""",
-  // A plural() noun (Arabic forms in arNouns) the scan can't tell apart.
-  r"""lib/screens/trends_screen.dart: 'workout'""",
-  r"""lib/screens/pro_screen.dart: 'Google account'""",
+  // Keys a backup's counts are looked up by (count('workouts')), never shown.
   r"""lib/screens/backup_screen.dart: 'workouts'""",
-  r"""lib/screens/backup_screen.dart: 'workout'""",
   r"""lib/screens/backup_screen.dart: 'routines'""",
-  r"""lib/screens/backup_screen.dart: 'routine'""",
-  r"""lib/screens/import/workout_import_screen.dart: 'the file'""",
-  r"""lib/screens/import/workout_import_screen.dart: 'matched'""",
-  r"""lib/screens/import/workout_import_screen.dart: 'needs a check'""",
-  r"""lib/screens/import/workout_import_screen.dart: 'new exercise'""",
-  r"""lib/screens/onboarding/onboarding_question_page.dart: 'label'""",
-  r"""lib/widgets/measurement_sheet.dart: ', the same day'""",
-  r"""lib/widgets/barbell.dart: ', plus ${formatPlateWeight(load.unloadable)} ${unit.label} in micro plates'""",
-  r"""lib/widgets/sync_widgets.dart: 'Nothing waiting'""",
-  r"""lib/widgets/routine_share_sheets.dart: 'them'""",
-  r"""lib/widgets/effort_picker.dart: '4 or more'""",
-  r"""lib/widgets/workout_bar.dart: 'Yesterday'""",
-  r"""lib/widgets/workout_bar.dart: 'yesterday'""",
-  r"""lib/widgets/workout_bar.dart: ', paused'""",
-  r"""lib/widgets/suggestion_chip.dart: 'a week'""",
-  r"""lib/widgets/suggestion_chip.dart: '$weeks weeks'""",
-  r"""lib/widgets/suggestion_chip.dart: 'with more help'""",
-  r"""lib/widgets/suggestion_chip.dart: 'to finish all $target.'""",
-  r"""lib/widgets/suggestion_chip.dart: 'less help'""",
-  r"""lib/widgets/suggestion_chip.dart: 'to try again.'""",
-  r"""lib/widgets/suggestion_chip.dart: 'Down'""",
-  r"""lib/widgets/suggestion_chip.dart: 'the next move'""",
-  r"""lib/widgets/suggestion_chip.dart: 'you get $step more help'""",
-  r"""lib/widgets/suggestion_chip.dart: 'it comes down about 10%'""",
-  r"""lib/widgets/suggestion_chip.dart: 'help'""",
-  r"""lib/widgets/suggestion_chip.dart: 'weight'""",
-  r"""lib/widgets/suggestion_chip.dart: 'takes help off'""",
-  r"""lib/widgets/suggestion_chip.dart: 'adds weight'""",
-  r"""lib/widgets/suggestion_chip.dart: 'adds $step of help'""",
-  r"""lib/widgets/suggestion_chip.dart: 'takes $step off'""",
-  r"""lib/widgets/session/exercise_card.dart: 'another exercise'""",
-  r"""lib/widgets/session/pr_toast.dart: 'miles'""",
-  r"""lib/widgets/session/pr_toast.dart: 'kilometers'""",
-  r"""lib/widgets/session/duration_sheet.dart: ', paused'""",
-  r"""lib/widgets/session/set_labels.dart: '4 or more'""",
-  r"""lib/widgets/routine_builder/routine_exercise_card.dart: 'Hide'""",
-  r"""lib/widgets/routine_builder/routine_exercise_card.dart: 'Show'""",
-  r"""lib/widgets/routine_builder/routine_exercise_card.dart: '$name, normal'""",
-  r"""lib/widgets/routine_builder/routine_rest.dart: 'Same as sets'""",
 };

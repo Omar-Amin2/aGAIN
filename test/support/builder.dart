@@ -51,7 +51,7 @@ Future<void> tapBuilderAdd(WidgetTester tester) async {
 Future<void> enterNumber(WidgetTester tester, String value) async {
   await tester.enterText(
       find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), value);
-  await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Set')));
+  await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
   await tester.pumpAndSettle();
 }
 

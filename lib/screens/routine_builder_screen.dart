@@ -929,7 +929,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       context,
       title: tr('Discard changes?'),
       message: tr('Your edits to this routine haven\'t been saved.'),
-      confirmLabel: tr('Discard'),
+      // Not "Discard": in Arabic both it and Cancel are إلغاء, two buttons alike.
+      confirmLabel: tr('Discard changes'),
     );
     if (discard && mounted) {
       _dirty = false;

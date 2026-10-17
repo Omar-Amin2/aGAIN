@@ -623,7 +623,8 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
                     ? Text(tr('From your history'), style: TextStyle(color: p.textSecondary))
                     : null,
                 trailing: Text(
-                  _maxes[id] == null ? tr('Set') : widget.unit.format(_maxes[id]!),
+                  // "Add", not "Set": in Arabic that key is the noun (a set of reps).
+                  _maxes[id] == null ? tr('Add') : widget.unit.format(_maxes[id]!),
                   style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700, fontSize: 16),
                 ),
                 onTap: () => _edit(id, library.find(id)?.displayName ?? id),

@@ -218,7 +218,7 @@ Future<void> _pass(String mode) async {
     // Unsaved: leaving asks, and Discard keeps the routine as it was.
     await _back();
     await _waitFor(find.text('Discard changes?'));
-    await _tap(find.text('Discard').last);
+    await _tap(find.text('Discard changes').last);
     await _waitGone(find.byType(RoutineBuilderScreen));
   });
 

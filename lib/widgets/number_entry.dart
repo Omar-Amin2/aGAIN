@@ -95,7 +95,8 @@ class _NumberEntryDialogState extends State<_NumberEntryDialog> {
   @override
   void initState() {
     super.initState();
-    _unbindDone = bindKeyboardDone([_focus], KeyboardDoneAction(tr('Set'), _submit));
+    // "Save", not "Set": in Arabic that key is the noun (a set of reps).
+    _unbindDone = bindKeyboardDone([_focus], KeyboardDoneAction(tr('Save'), _submit));
   }
 
   @override
@@ -163,7 +164,7 @@ class _NumberEntryDialogState extends State<_NumberEntryDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-        TextButton(onPressed: _submit, child: Text(tr('Set'))),
+        TextButton(onPressed: _submit, child: Text(tr('Save'))),
       ],
     );
   }

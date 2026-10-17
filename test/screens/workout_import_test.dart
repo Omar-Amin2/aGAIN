@@ -186,7 +186,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    await _tap(tester, find.widgetWithText(TextButton, 'Discard'));
+    await _tap(tester, find.widgetWithText(TextButton, 'Discard matches'));
     expect(find.text('Choose CSV file'), findsOneWidget, reason: 'the start page');
   });
 

@@ -136,14 +136,14 @@ Routine _day(String name) => _routines.routines.singleWhere((r) => r.name == nam
 Future<void> _fillMaxes() async {
   const typed = {'Barbell Back Squat': '100', 'Barbell Bench Press': '80', 'Barbell Deadlift': '140',
       'Overhead Press': '50'};
-  while (find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Set')).evaluate().isNotEmpty) {
-    final set = find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Set')).first;
+  while (find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Add')).evaluate().isNotEmpty) {
+    final set = find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Add')).first;
     final tile = find.ancestor(of: set, matching: find.byType(ListTile)).first;
     final name = _t.widget<ListTile>(tile).title is Text ? (_t.widget<ListTile>(tile).title as Text).data : null;
     await _tap(set);
     await _waitFor(find.byType(TextField));
     await _t.enterText(find.byType(TextField).last, typed[name] ?? '60');
-    await _tap(find.widgetWithText(TextButton, 'Set'));
+    await _tap(find.widgetWithText(TextButton, 'Save'));
   }
 }
 
