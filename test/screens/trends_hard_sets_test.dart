@@ -196,7 +196,7 @@ void main() {
         contains('a week on average over the last 4 full weeks'));
   });
 
-  testWidgets("a Pro lifter's own targets from Insights+ are what their rows say; when Pro ends, the band again",
+  testWidgets("a Pro lifter's own targets from Insights+ are what their rows say; when Pro ends they still show",
       (tester) async {
     final semantics = tester.ensureSemantics();
     final app = await _openTrends(tester, proOnSale: true);
@@ -217,10 +217,14 @@ void main() {
     expect(tester.widget<HorizontalBars>(find.byType(HorizontalBars)).band, (low: 10.0, high: 20.0),
         reason: 'the shading stays the general guide');
 
+    // Nothing the lifter made is locked (F106, owner 17 Oct): read-only here,
+    // since changing them is Insights+'s, which is Pro.
     app.billing.refund();
     await app.pro.refresh();
     await tester.pumpAndSettle();
-    expect(notes(), allOf(containsPair('Quads', '6 to go'), containsPair('Chest', 'In range')));
+    expect(app.pro.isPro, isFalse);
+    expect(notes(), allOf(containsPair('Quads', 'Target 4 met'), containsPair('Chest', 'Target 14')));
+    expect(notes()['Glutes'], '8 to go');
     expect(app.training.setTargets, {MuscleBucket.quads: 4, MuscleBucket.chest: 14}, reason: 'kept');
     semantics.dispose();
   });
