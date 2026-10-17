@@ -405,19 +405,29 @@ enum WorkoutCardFallback {
     return Shown(action: tap.action, rest: rest, before: before, after: after)
   }
 
+  /// Runner's `RestToneChannel` follows the alert with this: the tone it
+  /// plays at the end of a rest moves or goes with it. Set once, on the
+  /// main thread, as the app starts; nil in RestTimerLive.
+  @MainActor static var toneFollows: ((WorkoutCardAlertChange) -> Void)?
+
   /// The rest-over alert follows a tap the card followed and Dart didn't
-  /// take. A Complete set takes the ended rest's alert down and posts the
-  /// next rest's, with the words and sound Dart gave (`afterAlert`): with
-  /// no Complete set on it, since no rest of the app's is there to match.
+  /// take, and so does the tone. A Complete set takes the ended rest's alert
+  /// down and posts the next rest's, with the words and sound Dart gave
+  /// (`afterAlert`): with no Complete set on it, since no rest of the app's
+  /// is there to match. That alert keeps its own sound: the tone can't be
+  /// armed without Dart.
   static func followAlert(of shown: Shown) async {
     if shown.action == .complete {
+      await MainActor.run { toneFollows?(.takeDown) }
       await takeAlertDown(of: shown.rest)
       if shown.after.isResting, let end = shown.after.restEnd, let alert = shown.after.afterAlert {
         await postAlert(alert, at: end)
       }
       return
     }
-    switch alertChange(from: shown.before, to: shown.after) {
+    let change = alertChange(from: shown.before, to: shown.after)
+    await MainActor.run { toneFollows?(change) }
+    switch change {
     case .move(let end): await moveAlert(of: shown.rest, to: end)
     case .takeDown: await takeAlertDown(of: shown.rest)
     case .none: break

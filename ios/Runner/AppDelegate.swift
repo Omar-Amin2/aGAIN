@@ -1,3 +1,5 @@
+import AVFoundation
+import AudioToolbox
 import Flutter
 import HealthKit
 import UIKit
@@ -23,6 +25,9 @@ import flutter_local_notifications
   /// Finished workouts to Apple Health, when the lifter switched it on.
   lazy var health = HealthChannel(messenger: flutterEngine.binaryMessenger)
 
+  /// The rest-over tone the app plays itself, so it sounds on silent mode.
+  lazy var restTone = RestToneChannel(messenger: flutterEngine.binaryMessenger)
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -41,6 +46,7 @@ import flutter_local_notifications
     _ = openFiles
     _ = liveActivities
     _ = health
+    _ = restTone
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -68,6 +74,217 @@ import flutter_local_notifications
           code: "exclude_failed", message: error.localizedDescription, details: path))
       }
     }
+  }
+}
+
+/// `MethodChannelRestTone` in Dart (lib/services/rest_tone.dart), on channel
+/// `workout_tracker/rest_tone`: the rest-over tone, played by the app itself
+/// so it sounds with the ring/silent switch on silent (owner, 18 Oct). The
+/// notification's own sound can't: iOS mutes it there.
+///
+/// - `arm` {endsAt (ms since 1970), file, vibrate}: plays `file` (a bundled
+///   `Sounds/rest_<id>.caf`) at `endsAt`. Until then a silent loop keeps an
+///   audio session up (`UIBackgroundModes` audio) so iOS doesn't suspend the
+///   app before it. True once that session is up; false when it couldn't
+///   be, and the notification keeps its own sound then.
+/// - `disarm`: no tone, and the session goes. A tone already playing plays
+///   to its end.
+///
+/// The session mixes with other audio, so the lifter's music never stops;
+/// at the end it ducks it for the tone, then gives it back. No Now Playing
+/// info is set, so the music app keeps the lock screen's controls.
+///
+/// A card button Dart doesn't take moves the tone as it moves the alert
+/// (`WorkoutCardFallback.toneFollows`).
+@MainActor
+final class RestToneChannel: NSObject, AVAudioPlayerDelegate {
+  private struct Armed {
+    let end: Date
+    let file: String
+    let vibrate: Bool
+  }
+
+  private let channel: FlutterMethodChannel
+  private let session = AVAudioSession.sharedInstance()
+  private var armed: Armed?
+  private var timer: Timer?
+  /// The silent loop that keeps the app running until the end.
+  private var engine: AVAudioEngine?
+  private var tone: AVAudioPlayer?
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "workout_tracker/rest_tone", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.handle(call, result: result)
+    }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: session)
+    if #available(iOS 17.0, *) {
+      WorkoutCardFallback.toneFollows = { [weak self] change in self?.follow(change) }
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "arm":
+      guard let args = call.arguments as? [String: Any],
+            let ms = (args["endsAt"] as? NSNumber)?.doubleValue,
+            let file = args["file"] as? String
+      else { return result(false) }
+      let vibrate = (args["vibrate"] as? Bool) ?? false
+      result(arm(Armed(end: Date(timeIntervalSince1970: ms / 1000), file: file, vibrate: vibrate)))
+    case "disarm":
+      disarm()
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func arm(_ next: Armed) -> Bool {
+    guard next.end.timeIntervalSinceNow > 0.5,
+          Bundle.main.url(forResource: next.file, withExtension: nil) != nil
+    else {
+      disarm()
+      return false
+    }
+    guard keepAwake() else {
+      disarm()
+      return false
+    }
+    armed = next
+    timer?.invalidate()
+    let timer = Timer(fire: next.end, interval: 0, repeats: false) { [weak self] _ in
+      MainActor.assumeIsolated { self?.ring() }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    self.timer = timer
+    return true
+  }
+
+  private func disarm() {
+    timer?.invalidate()
+    timer = nil
+    armed = nil
+    guard engine != nil else { return }
+    stopEngine()
+    if tone == nil { release() }
+  }
+
+  /// A tap the card followed by itself, without Dart.
+  @available(iOS 17.0, *)
+  private func follow(_ change: WorkoutCardAlertChange) {
+    switch change {
+    case .move(let end):
+      if let armed = armed { _ = arm(Armed(end: end, file: armed.file, vibrate: armed.vibrate)) }
+    case .takeDown:
+      disarm()
+    case .none:
+      break
+    }
+  }
+
+  /// Starts the session and the silent loop, unless they run already.
+  private func keepAwake() -> Bool {
+    if engine?.isRunning == true { return true }
+    // A tone still playing from the rest before: its ducking goes with it.
+    if tone != nil {
+      tone?.stop()
+      tone = nil
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+    do {
+      try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+      try session.setActive(true)
+      let engine = AVAudioEngine()
+      let player = AVAudioPlayerNode()
+      engine.attach(player)
+      let format = engine.mainMixerNode.outputFormat(forBus: 0)
+      guard format.sampleRate > 0,
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(format.sampleRate)),
+            let channels = buffer.floatChannelData
+      else {
+        release()
+        return false
+      }
+      buffer.frameLength = buffer.frameCapacity
+      for c in 0..<Int(format.channelCount) {
+        channels[c].initialize(repeating: 0, count: Int(buffer.frameLength))
+      }
+      engine.connect(player, to: engine.mainMixerNode, format: format)
+      player.scheduleBuffer(buffer, at: nil, options: .loops)
+      try engine.start()
+      player.play()
+      self.engine = engine
+      return true
+    } catch {
+      NSLog("Rest tone: couldn't start the audio session: \(error)")
+      stopEngine()
+      release()
+      return false
+    }
+  }
+
+  private func stopEngine() {
+    engine?.stop()
+    engine = nil
+  }
+
+  /// The end of the rest: ducks other audio for the tone.
+  private func ring() {
+    timer = nil
+    guard let armed = armed else { return }
+    self.armed = nil
+    stopEngine()
+    guard let url = Bundle.main.url(forResource: armed.file, withExtension: nil) else {
+      release()
+      return
+    }
+    do {
+      // Ducking takes effect when the session is activated.
+      try? session.setActive(false)
+      try session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
+      try session.setActive(true)
+      let player = try AVAudioPlayer(contentsOf: url)
+      player.delegate = self
+      tone = player
+      player.play()
+    } catch {
+      NSLog("Rest tone: couldn't play: \(error)")
+      tone = nil
+      release()
+    }
+    if armed.vibrate { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+  }
+
+  /// Gives other audio its volume back.
+  private func release() {
+    tone = nil
+    try? session.setActive(false, options: .notifyOthersOnDeactivation)
+  }
+
+  nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    Task { @MainActor in
+      // Unless a new rest has the session meanwhile.
+      guard self.tone === player, self.engine == nil else { return }
+      self.release()
+    }
+  }
+
+  /// A call or Siri stops the loop; once it is over the loop starts again
+  /// if the rest hasn't ended.
+  @objc private func interrupted(_ note: Notification) {
+    guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+          AVAudioSession.InterruptionType(rawValue: raw) == .ended,
+          let armed = armed
+    else { return }
+    stopEngine()
+    _ = arm(armed)
   }
 }
 

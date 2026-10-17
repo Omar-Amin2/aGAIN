@@ -151,8 +151,10 @@ class FakeNotificationsGateway implements NotificationsGateway {
     required RestAlertSound sound,
     String? payload,
     bool completeAction = false,
+    bool muted = false,
   }) async {
-    log.add('schedule ${exact ? 'exact' : 'inexact'} ${_time(at)} ${inApp ? 'in-app' : 'heads-up'}');
+    log.add('schedule ${exact ? 'exact' : 'inexact'} ${_time(at)} ${inApp ? 'in-app' : 'heads-up'}'
+        '${muted ? ' muted' : ''}');
     await scheduleGate?.future;
     if (scheduleError != null) throw scheduleError!;
     if (exact && exactRevoked) {

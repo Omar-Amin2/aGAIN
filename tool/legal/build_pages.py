@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds docs/site/{privacy,delete-account,support,terms}.html from docs/legal/*.md (P9, p9d).
+"""Builds docs/site/{index,privacy,delete-account,support,terms}.html from docs/legal/*.md (P9, p9d).
 
 The Markdown is the source; run this after editing it:
     python3 tool/legal/build_pages.py
@@ -13,6 +13,8 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PAGES = [
+    # The site's home page: without it https://againgym.web.app/ was "Page not found".
+    ('index.md', 'index.html', 'aGAIN'),
     ('privacy.md', 'privacy.html', 'Privacy policy · aGAIN'),
     ('delete-account.md', 'delete-account.html', 'Delete your account · aGAIN'),
     ('support.md', 'support.html', 'Support · aGAIN'),
