@@ -15,6 +15,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/photo_backup_tile.dart';
 import '../widgets/progress_photo_image.dart';
 import '../widgets/undo_snack.dart';
 import '../state/pro_controller.dart';
@@ -109,6 +110,8 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
       body = ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
+          // Backup's switch, off unless the lifter turns it on (Pro).
+          const PhotoBackupTile(),
           // Android's floating button is the one way to add; iOS's bar
           // icon is small, so the empty page offers the action too.
           EmptyState(
@@ -124,6 +127,7 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
       body = _PhotoGrid(
         photos: photos,
         store: store,
+        top: const PhotoBackupTile(),
         header: tr('{0} · kept in the app, not in your gallery', [plural(photos.length, 'photo')]),
         // Said in words, beside the bar's icon: comparing is what the
         // photos are for.
@@ -209,11 +213,15 @@ class _PhotoGrid extends StatelessWidget {
     required this.onTap,
     this.picked,
     this.headerAction,
+    this.top,
   });
 
   final List<ProgressPhoto> photos;
   final ProgressPhotoStore store;
   final String header;
+
+  /// Above the header (photo backup's switch).
+  final Widget? top;
 
   /// At the header's end (under it at large text).
   final Widget? headerAction;
@@ -237,6 +245,11 @@ class _PhotoGrid extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (top case final top?)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
+              child: top,
+            ),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
                 AppSpacing.cardInset + AppSpacing.xs, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
@@ -304,13 +317,18 @@ class _PhotoTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final missing = store.fileOf(photo) == null;
+    // On its way from the account (photo backup), not lost.
+    final downloading = missing && (maybePhotoBackup(context)?.downloads(photo) ?? false);
     final note = photo.note;
     return Semantics(
       button: true,
       image: true,
       selected: picking ? picked : null,
-      label: tr('Progress photo, {0}{1}{2}',
-          [_date(photo.takenAt), note == null ? '' : '$listComma$note', missing ? tr(', file missing') : '']),
+      label: tr('Progress photo, {0}{1}{2}', [
+        _date(photo.takenAt),
+        note == null ? '' : '$listComma$note',
+        downloading ? tr(', downloading from your backup') : (missing ? tr(', file missing') : ''),
+      ]),
       // The label replaces the InkWell's node, so the tap is given here too:
       // without it a screen reader hears a button it can't activate.
       onTap: onTap,
@@ -590,9 +608,11 @@ class _PhotoViewer extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   child: file == null
-                      ? const ClipRRect(
-                          borderRadius: BorderRadius.all(Radius.circular(AppRadii.md)),
-                          child: MissingPhoto(),
+                      ? ClipRRect(
+                          borderRadius: const BorderRadius.all(Radius.circular(AppRadii.md)),
+                          child: maybePhotoBackup(context)?.downloads(photo) ?? false
+                              ? const PhotoDownloading()
+                              : const MissingPhoto(),
                         )
                       : InteractiveViewer(
                           maxScale: 4,

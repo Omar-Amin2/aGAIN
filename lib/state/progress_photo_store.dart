@@ -9,6 +9,25 @@ import 'package:uuid/uuid.dart';
 import '../models/progress_photo.dart';
 import 'hive_boxes.dart';
 
+/// What progress-photo backup (`PhotoBackupController`) hears from the
+/// store: the lifter's own deletes, an Undo, and the records replaced
+/// wholesale. A sync's own writes ([ProgressPhotoStore.putFromCloud],
+/// [ProgressPhotoStore.deleteFromCloud]) tell it nothing.
+abstract class ProgressPhotoHooks {
+  /// The lifter deleted [id]: at once, or while its Undo shows ([undoable]:
+  /// the cloud copy waits for [purged] or the next launch).
+  void deleted(String id, {required bool undoable});
+
+  /// The Undo of a delete brought [id] back.
+  void restored(String id);
+
+  /// [id]'s Undo is gone: its delete is final.
+  void purged(String id);
+
+  /// A restore, a merge or "Erase all data" replaced the records.
+  void replaced();
+}
+
 /// The lifter's progress photos: records in the Hive box [boxName] (key a
 /// uuid, value [ProgressPhoto.toMap]) and the image files under
 /// `<documents>/`[folder], never in the phone's gallery.
@@ -36,6 +55,9 @@ class ProgressPhotoStore {
 
   final Box<dynamic> _box;
   final Directory _root;
+
+  /// Progress-photo backup's hooks, once it starts.
+  ProgressPhotoHooks? hooks;
 
   /// False when the box couldn't be opened and an empty one stands in, in
   /// memory. A photo added then would be copied in but its record forgotten
@@ -170,6 +192,43 @@ class ProgressPhotoStore {
     final photo = find(id);
     if (photo != null) _deleteFile(photo.imagePath);
     await _box.delete(id);
+    if (photo != null) hooks?.deleted(id, undoable: false);
+  }
+
+  /// Where [photo]'s image is, or goes once photo backup downloads it.
+  File fileFor(ProgressPhoto photo) => File(p.join(_root.path, photo.imagePath));
+
+  /// Writes a record photo backup pulled from the account: a photo from
+  /// another phone (its image comes later, [fileArrived]) or its new date,
+  /// note or links. One already here keeps its image path. Throws when
+  /// ![canSave].
+  Future<void> putFromCloud(ProgressPhoto photo) async {
+    if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
+    final here = find(photo.id);
+    final kept = here == null
+        ? photo
+        : ProgressPhoto(
+            id: photo.id,
+            imagePath: here.imagePath,
+            takenAt: photo.takenAt,
+            note: photo.note,
+            measurementIds: photo.measurementIds,
+          );
+    await _box.put(photo.id, kept.toMap());
+  }
+
+  /// Deletes [id] because it was deleted on another phone of the account:
+  /// like [delete], without telling photo backup, which already knows.
+  Future<void> deleteFromCloud(String id) async {
+    final photo = find(id);
+    if (photo != null) _deleteFile(photo.imagePath);
+    await _box.delete(id);
+  }
+
+  /// Photo backup downloaded [id]'s image: the grid shows it.
+  Future<void> fileArrived(String id) async {
+    final value = _box.get(id);
+    if (value != null) await _box.put(id, value);
   }
 
   /// Takes [id]'s record out at once and moves its image aside (into
@@ -182,6 +241,7 @@ class ProgressPhotoStore {
     final photo = find(id);
     if (photo == null) return null;
     await _box.delete(id);
+    hooks?.deleted(id, undoable: true);
     final file = File(p.join(_root.path, photo.imagePath));
     try {
       // Not a file another record still shows.
@@ -218,6 +278,7 @@ class ProgressPhotoStore {
               if (!linkedElsewhere.contains(id)) id,
           ]);
     await _box.put(photo.id, back.toMap());
+    hooks?.restored(photo.id);
   }
 
   /// Deletes the image of a photo [remove] took out, unless it was put
@@ -226,6 +287,7 @@ class ProgressPhotoStore {
     if (_box.containsKey(photo.id) || photos.any((p) => p.imagePath == photo.imagePath)) return;
     _deleteFile(p.join(removedFolder, p.basename(photo.imagePath)));
     _deleteFile(photo.imagePath);
+    hooks?.purged(photo.id);
   }
 
   File _removedFile(ProgressPhoto photo) =>
@@ -278,6 +340,7 @@ class ProgressPhotoStore {
     if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
     await _box.clear();
     await _box.putAll({for (final photo in photos) photo.id: photo.toMap()});
+    hooks?.replaced();
   }
 
   /// Adds the records in [photos] this phone lacks, by id, keeping every
@@ -289,6 +352,7 @@ class ProgressPhotoStore {
         if (!_box.containsKey(photo.id)) photo.id: photo.toMap(),
     };
     await _box.putAll(missing);
+    if (missing.isNotEmpty) hooks?.replaced();
     return missing.length;
   }
 
@@ -299,6 +363,7 @@ class ProgressPhotoStore {
     final dir = directory;
     if (await dir.exists()) await dir.delete(recursive: true);
     _emptyRemoved();
+    hooks?.replaced();
   }
 
   void _deleteFile(String relative) {

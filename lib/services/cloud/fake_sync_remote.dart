@@ -39,12 +39,13 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     'programs',
     'measurements',
     'meta',
+    'photos',
   ];
 
   static const _dayMs = 86400000;
 
   /// What `validConsent()` in firestore.rules lets `users/{uid}.consent` hold.
-  static const _consentKeys = {'cloudAt', 'bodyDataAt', 'version', 'changedAt', 'withdrawnAt'};
+  static const _consentKeys = {'cloudAt', 'bodyDataAt', 'photosAt', 'version', 'changedAt', 'withdrawnAt'};
   static const _bookkeeping = {'updatedAt', 'serverUpdatedAt', 'deviceId', 'deleted'};
 
   final int Function() _clock;
@@ -331,6 +332,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
         if (consent.containsKey(key) && consent[key] is! int) return 'head: consent.$key';
       }
       if (consent['bodyDataAt'] != null && consent['bodyDataAt'] is! int) return 'head: consent.bodyDataAt';
+      if (consent['photosAt'] != null && consent['photosAt'] is! int) return 'head: consent.photosAt';
     }
     if (after.containsKey('proPreviewStartedAt') && after['proPreviewStartedAt'] is! int) return 'head: preview';
     if (before != null &&

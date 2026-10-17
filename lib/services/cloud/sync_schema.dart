@@ -305,8 +305,9 @@ class SyncSchema {
         'P9 can sync them as a field set (last writer wins per star) once it has a '
         'document for them; until then each phone keeps its own stars.',
     'progress_photos': 'Progress photo records whose images are files on this phone '
-        '(documents/progress). Syncing them needs file storage (Cloud Storage, not '
-        'Firestore) and its own consent text, as body photos are sensitive: P9 or later.',
+        '(documents/progress). Not the engine\'s: progress-photo backup (PhotoBackup, Pro) '
+        'syncs them beside it, the images in Cloud Storage and a record each in `photos`, '
+        'only with their own switch (consent.photosAt), as body photos are sensitive.',
     'routine_sections': "Which Routines tab sections are collapsed and the folders' order: "
         "how this phone's list is laid out. It also keeps the folders the lifter made or "
         'emptied (`keptFolder:<name>`): a folder with routines in it syncs with them '

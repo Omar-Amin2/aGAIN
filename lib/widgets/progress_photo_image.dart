@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/progress_photo.dart';
 import '../state/progress_photo_store.dart';
+import 'photo_backup_tile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../l10n/l10n.dart';
@@ -28,7 +29,11 @@ class ProgressPhotoImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final file = context.read<ProgressPhotoStore>().fileOf(photo);
-    if (file == null) return const MissingPhoto();
+    if (file == null) {
+      // In the account, on its way here (photo backup).
+      if (maybePhotoBackup(context)?.downloads(photo) ?? false) return const PhotoDownloading();
+      return const MissingPhoto();
+    }
     // The fill shows the photo's frame while it decodes.
     return ColoredBox(
       color: context.palette.glassFillStrong,

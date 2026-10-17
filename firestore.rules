@@ -45,7 +45,8 @@ service cloud.firestore {
     // createdAt         int (ms)
     // consent           map: the account's backup agreement, which every
     //                   phone of the account reads (v7): given,
-    //                   {cloudAt: int, bodyDataAt: int|null, version: int,
+    //                   {cloudAt: int, bodyDataAt: int|null, photosAt:
+    //                   int|null (progress-photo backup), version: int,
     //                   changedAt: int}, or turned off on one phone after it
     //                   erased the cloud copy, {withdrawnAt: int, changedAt: int}
     // proPreviewStartedAt int (ms), set once and never changed or removed
@@ -56,9 +57,10 @@ service cloud.firestore {
       return !('consent' in data) || (
         data.consent is map
         && data.consent.keys().hasOnly(
-             ['cloudAt', 'bodyDataAt', 'version', 'changedAt', 'withdrawnAt'])
+             ['cloudAt', 'bodyDataAt', 'photosAt', 'version', 'changedAt', 'withdrawnAt'])
         && optInt(data.consent, 'cloudAt')
         && optIntOrNull(data.consent, 'bodyDataAt')
+        && optIntOrNull(data.consent, 'photosAt')
         && optInt(data.consent, 'version')
         && optInt(data.consent, 'changedAt')
         && optInt(data.consent, 'withdrawnAt'));
@@ -108,10 +110,13 @@ service cloud.firestore {
 
     // `measurements` (body weight and tape measurements, v7) is body data:
     // the app uploads it only with the separate body-data consent.
+    // `photos` holds progress-photo backup's records (date, note, links; the
+    // images are in Cloud Storage, storage.rules), uploaded only with the
+    // photo switch (consent.photosAt).
     function syncedCollection(collection) {
       return collection in
         ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'measurements',
-         'meta'];
+         'meta', 'photos'];
     }
 
     function stamped(docId) {
