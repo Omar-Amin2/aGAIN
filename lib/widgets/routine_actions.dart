@@ -42,7 +42,8 @@ Future<void> renameRoutine(BuildContext context, Routine routine) async {
 /// targets and rest plans, its folder, its place in the list (a program
 /// day its day, and a program its delete ended runs again), and the link
 /// from its workouts. Its workouts are never deleted, so no confirm is
-/// asked: Undo is the way back. [messenger] is the one to say it on when
+/// asked: Undo is the way back, and after it Recently deleted for 30 days
+/// (F193), as a deleted workout has. [messenger] is the one to say it on when
 /// the caller's route is about to pop (the builder).
 Future<void> deleteRoutineWithUndo(
   BuildContext context,
@@ -59,7 +60,10 @@ Future<void> deleteRoutineWithUndo(
     await history.reread(removed.sessions.keys);
     showUndoSnack(
       m,
-      tr('Deleted "{0}".', [routine.name]),
+      store.keepsDeleted
+          ? tr('Deleted "{0}". It stays in Recently deleted for {1} days.',
+              [routine.name, RoutineStore.deletedRetention.inDays])
+          : tr('Deleted "{0}".', [routine.name]),
       undo: () async {
         await store.restore(removed);
         await history.reread(removed.sessions.keys);

@@ -809,5 +809,11 @@
   "{0} distance": "مسافة {0}",
   "{0} for {1}": "{0} لـ {1}",
   "Each week the percentages climb; beat your reps on the \"+\" set. After the deload, raise your training maxes (about {0} upper, {1} lower) and go again.": "كل أسبوع ترتفع النسب؛ حاول أن تتفوق على تكراراتك في مجموعة \"+\". بعد أسبوع التخفيف ارفع حدودك التدريبية (حوالي {0} للجزء العلوي و{1} للسفلي) وابدأ من جديد.",
-  "Keep these maxes": "إبقاء هذه الحدود"
+  "Keep these maxes": "إبقاء هذه الحدود",
+  "Deleted \"{0}\". It stays in Recently deleted for {1} days.": "حُذف \"{0}\". يبقى في \"المحذوفة مؤخرًا\" لمدة {1} يومًا.",
+  "Workouts and routines you delete stay here for {0} days, so you can put them back.": "التمارين والروتينات التي تحذفها تبقى هنا لمدة {0} يومًا، لتتمكن من إعادتها.",
+  "Deleted workouts and routines stay here for {0} days, then they are removed for good. Restore one to put it back.": "تبقى التمارين والروتينات المحذوفة هنا لمدة {0} يومًا، ثم تُزال نهائيًا. استعد أحدها لإعادته.",
+  "{0} is back in {1}.": "عاد {0} إلى {1}.",
+  "This routine is removed now. Your workouts stay. This can't be undone.": "يُزال هذا الروتين الآن. تبقى تمارينك. لا يمكن التراجع عن ذلك.",
+  "Deleted workouts and routines stay here for {0} days": "تبقى التمارين والروتينات المحذوفة هنا لمدة {0} يومًا"
 }

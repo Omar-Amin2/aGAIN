@@ -1,8 +1,13 @@
+import 'dart:convert';
+
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../db/repositories/program_repository.dart';
 import '../db/repositories/routine_repository.dart';
+import '../db/repositories/session_repository.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
@@ -12,11 +17,35 @@ import '../l10n/l10n.dart';
 /// of them are. One store for both, since a program's days are routines: a
 /// change to either reloads the list Home and the Routines tab show.
 class RoutineStore extends ChangeNotifier {
-  /// [programs] defaults to the one on [_repo]'s database.
-  RoutineStore(this._repo, {ProgramRepository? programs}) : _programRepo = programs ?? _repo.programs;
+  /// [programs] defaults to the one on [_repo]'s database. With [prefs], a
+  /// deleted routine stays in Recently deleted ([recentlyDeleted]).
+  RoutineStore(this._repo, {ProgramRepository? programs, SharedPreferences? prefs})
+      : _programRepo = programs ?? _repo.programs,
+        _prefs = prefs;
 
   final RoutineRepository _repo;
   final ProgramRepository _programRepo;
+  final SharedPreferences? _prefs;
+
+  /// Where [recentlyDeleted] is kept: on this phone only, not in a backup
+  /// (`PreferencesSection` has no `routines.` prefix) and cleared by Erase
+  /// all data.
+  static const deletedKey = 'routines.deleted';
+
+  /// How long a deleted routine stays in Recently deleted: as long as a
+  /// workout does (F193).
+  static const deletedRetention = SessionRepository.deletedRetention;
+
+  List<DeletedRoutine> _deleted = const [];
+
+  /// Routines deleted in the last [deletedRetention], the newest first,
+  /// each to put back after its Undo is gone ([restoreDeleted]). A deleted
+  /// workout gets 30 days; a routine, which takes longer to build again,
+  /// got only the 5 s of its Undo (F193).
+  List<DeletedRoutine> get recentlyDeleted => _deleted;
+
+  /// Whether deleted routines are kept ([recentlyDeleted]).
+  bool get keepsDeleted => _prefs != null;
 
   List<Routine> _routines = const [];
   Map<String, List<RoutineExercise>> _items = const {};
@@ -75,7 +104,76 @@ class RoutineStore extends ChangeNotifier {
     _routines = await _repo.getAll();
     _items = await _repo.getAllItemsByRoutine();
     _programs = await _programRepo.getAll();
+    await _readDeleted();
     _loaded = true;
+    notifyListeners();
+  }
+
+  /// [recentlyDeleted] as kept, without those past [deletedRetention].
+  Future<void> _readDeleted() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final now = clock.now();
+    try {
+      final all = [
+        for (final e in (jsonDecode(prefs.getString(deletedKey) ?? '[]') as List).cast<Map<String, Object?>>())
+          DeletedRoutine._fromJson(e),
+      ];
+      _deleted = [for (final d in all) if (now.difference(d.deletedAt) < deletedRetention) d];
+      if (_deleted.length != all.length) await _writeDeleted();
+    } catch (e) {
+      debugPrint('Recently deleted routines not read: $e');
+      _deleted = const [];
+    }
+  }
+
+  Future<void> _writeDeleted() async =>
+      _prefs?.setString(deletedKey, jsonEncode([for (final d in _deleted) d._toJson()]));
+
+  /// Keeps each routine [removed] took in [recentlyDeleted].
+  Future<void> _keepDeleted(RemovedRoutines removed) async {
+    if (_prefs == null || removed.routines.isEmpty) return;
+    final now = clock.now();
+    final gone = {for (final r in removed.routines) r['id']};
+    _deleted = [
+      for (final r in removed.each) DeletedRoutine._(r, now),
+      for (final d in _deleted) if (!gone.contains(d.id)) d,
+    ];
+    try {
+      await _writeDeleted();
+    } catch (e) {
+      // Undo still has it; only the 30 days are lost.
+      debugPrint('Deleted routine not kept: $e');
+    }
+  }
+
+  /// Drops routines [ids] from [recentlyDeleted]: they are back.
+  Future<void> _dropDeleted(Set<Object?> ids) async {
+    if (_prefs == null || !_deleted.any((d) => ids.contains(d.id))) return;
+    _deleted = [for (final d in _deleted) if (!ids.contains(d.id)) d];
+    try {
+      await _writeDeleted();
+    } catch (e) {
+      // Shown no more; read back at the next launch, where Restore makes a
+      // second copy at worst.
+      debugPrint('Recently deleted routines not written: $e');
+    }
+  }
+
+  /// Puts [deleted] back from Recently deleted, as a new routine
+  /// ([RoutineRepository.restoreCopy]): in its folder if [folders] still
+  /// has it, in its program if that is still here, else at the end of My
+  /// routines. Returns the routine, and the workouts that name it again.
+  Future<(Routine?, Iterable<String>)> restoreDeleted(DeletedRoutine deleted, {Set<String> folders = const {}}) async {
+    final ids = await _repo.restoreCopy(deleted.removed, const Uuid().v4, folders: folders);
+    await _dropDeleted({deleted.id});
+    await load();
+    return (find(ids.firstOrNull), deleted.removed.sessions.keys);
+  }
+
+  /// Removes [deleted] from Recently deleted now, for good.
+  Future<void> forgetDeleted(DeletedRoutine deleted) async {
+    await _dropDeleted({deleted.id});
     notifyListeners();
   }
 
@@ -113,7 +211,9 @@ class RoutineStore extends ChangeNotifier {
     _routines = [for (final r in _routines) if (r.id != routineId) r];
     notifyListeners();
     try {
-      return await _repo.deleteForUndo([routineId]);
+      final removed = await _repo.deleteForUndo([routineId]);
+      await _keepDeleted(removed);
+      return removed;
     } finally {
       await load();
     }
@@ -126,6 +226,7 @@ class RoutineStore extends ChangeNotifier {
   Future<void> restore(RemovedRoutines removed) async {
     try {
       await _repo.restore(removed);
+      await _dropDeleted({for (final r in removed.routines) r['id']});
     } finally {
       await load();
     }
@@ -218,7 +319,10 @@ class RoutineStore extends ChangeNotifier {
   /// then they go too. No workout is deleted either way.
   Future<RemovedRoutines> deleteProgram(String id, {bool withRoutines = false}) async {
     try {
-      return await _programRepo.deleteForUndo(id, withRoutines: withRoutines);
+      final removed = await _programRepo.deleteForUndo(id, withRoutines: withRoutines);
+      // Its routines, when they went too, stay in Recently deleted (F193).
+      await _keepDeleted(removed);
+      return removed;
     } finally {
       await load();
     }
@@ -403,4 +507,28 @@ class RoutineStore extends ChangeNotifier {
     await load();
     return copy;
   }
+}
+
+/// A routine in Recently deleted ([RoutineStore.recentlyDeleted]): what its
+/// delete took ([RemovedRoutines.each]) and when.
+class DeletedRoutine {
+  const DeletedRoutine._(this.removed, this.deletedAt);
+
+  factory DeletedRoutine._fromJson(Map<String, Object?> json) => DeletedRoutine._(
+      RemovedRoutines.fromJson(json['removed'] as Map<String, Object?>),
+      DateTime.fromMillisecondsSinceEpoch(json['deleted_at'] as int));
+
+  final RemovedRoutines removed;
+  final DateTime deletedAt;
+
+  Map<String, Object?> get _row => removed.routines.single;
+
+  /// The deleted routine's id (its copy, once restored, has a new one).
+  String get id => _row['id'] as String;
+  String get name => _row['name'] as String;
+  String? get folder => _row['folder'] as String?;
+  String? get programId => _row['program_id'] as String?;
+  int get exerciseCount => removed.items.length;
+
+  Map<String, Object?> _toJson() => {'removed': removed.toJson(), 'deleted_at': deletedAt.millisecondsSinceEpoch};
 }

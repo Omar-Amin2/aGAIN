@@ -5,8 +5,11 @@ import 'package:provider/provider.dart';
 
 import '../db/repositories/session_repository.dart';
 import '../models/workout_session.dart';
+import '../services/routine_sections.dart';
 import '../services/stats_service.dart';
 import '../state/history_store.dart';
+import '../state/routine_folders.dart';
+import '../state/routine_sections_store.dart';
 import '../state/routine_store.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -23,7 +26,9 @@ Future<void> openRecentlyDeleted(BuildContext context) => Navigator.of(context)
     .push(MaterialPageRoute<void>(builder: (_) => const RecentlyDeletedScreen()));
 
 /// Workouts deleted from History in the last 30 days, each with Restore. The
-/// startup purge removes them after that.
+/// startup purge removes them after that. Routines deleted in that time
+/// too, in their own section (F193): a routine takes longer to build again
+/// than its Undo's 5 s.
 class RecentlyDeletedScreen extends StatelessWidget {
   const RecentlyDeletedScreen({super.key});
 
@@ -33,6 +38,7 @@ class RecentlyDeletedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final deleted = context.watch<HistoryStore>().recentlyDeleted;
+    final routines = context.watch<RoutineStore>().recentlyDeleted;
     return GlassScaffold(
       appBar: AppBar(title: Text(tr('Recently deleted'))),
       body: ListView(
@@ -40,13 +46,40 @@ class RecentlyDeletedScreen extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: deleted.isEmpty
+            child: deleted.isEmpty && routines.isEmpty
                 ? EmptyState(
                     icon: Icons.delete_outline_rounded,
                     title: tr('Nothing here'),
-                    message: tr('Workouts you delete from History stay here for {0} days, so you can put them back.', [_days]),
+                    message: tr('Workouts and routines you delete stay here for {0} days, so you can put them back.', [_days]),
                   )
-                : Column(
+                : routines.isNotEmpty
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset),
+                            child: Text(
+                              tr('Deleted workouts and routines stay here for {0} days, then they are removed for good. Restore one to put it back.', [_days]),
+                              style: TextStyle(color: p.textSecondary),
+                            ),
+                          ),
+                          if (deleted.isNotEmpty) ...[
+                            SectionLabel(tr('Workouts')),
+                            AdaptiveColumns(
+                              minItemWidth: 360,
+                              runSpacing: AppSpacing.md,
+                              children: [for (final s in deleted) _DeletedTile(session: s)],
+                            ),
+                          ],
+                          SectionLabel(tr('Routines')),
+                          AdaptiveColumns(
+                            minItemWidth: 360,
+                            runSpacing: AppSpacing.md,
+                            children: [for (final r in routines) _DeletedRoutineTile(routine: r)],
+                          ),
+                        ],
+                      )
+                    : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Padding(
@@ -145,6 +178,91 @@ class _DeletedTile extends StatelessWidget {
               GlassIconButton(
                 icon: Icons.delete_forever_outlined,
                 tooltip: tr('Delete {0} for good', [title]),
+                color: p.dangerText,
+                onPressed: () => _deleteNow(context),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A routine in Recently deleted: its name, what it held, when it goes,
+/// Restore and Delete for good.
+class _DeletedRoutineTile extends StatelessWidget {
+  const _DeletedRoutineTile({required this.routine});
+  final DeletedRoutine routine;
+
+  Future<void> _restore(BuildContext context) async {
+    final store = context.read<RoutineStore>();
+    final history = context.read<HistoryStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    final folders = RoutineFolders(store, context.read<RoutineSectionsStore>()).names.toSet();
+    try {
+      final (back, workouts) = await store.restoreDeleted(routine, folders: folders);
+      await history.reread(workouts);
+      // Where it went: its folder, its program, or My routines.
+      final where = back?.folder ?? store.findProgram(back?.programId)?.name ?? tr(RoutineSection.mineTitle);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('{0} is back in {1}.', [routine.name, where]))));
+    } catch (e) {
+      debugPrint('Routine ${routine.id} not restored: $e');
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t bring back {0}. Try again.', [routine.name]))));
+    }
+  }
+
+  Future<void> _deleteNow(BuildContext context) async {
+    final ok = await confirmDialog(
+      context,
+      title: tr('Delete for good?'),
+      message: tr('This routine is removed now. Your workouts stay. This can\'t be undone.'),
+      confirmLabel: tr('Delete'),
+    );
+    if (!ok || !context.mounted) return;
+    await context.read<RoutineStore>().forgetDeleted(routine);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      radius: AppRadii.md,
+      padding: const EdgeInsets.all(AppSpacing.cardInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(routine.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          const SizedBox(height: 2),
+          Text(
+            [
+              plural(routine.exerciseCount, 'exercise'),
+              _DeletedTile._countdown(routine.deletedAt, clock.now()),
+            ].join(' · '),
+            style: TextStyle(color: p.textSecondary, fontSize: 12.5),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: GlassButton(
+                  label: tr('Restore'),
+                  icon: Icons.restore_rounded,
+                  expand: true,
+                  onPressed: () => _restore(context),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              GlassIconButton(
+                icon: Icons.delete_forever_outlined,
+                tooltip: tr('Delete {0} for good', [routine.name]),
                 color: p.dangerText,
                 onPressed: () => _deleteNow(context),
               ),

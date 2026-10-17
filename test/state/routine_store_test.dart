@@ -1,4 +1,7 @@
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -112,5 +115,80 @@ void main() {
     final copy = await store.duplicate(store.find('c')!);
     expect(store.routines.map((r) => r.id), [copy.id, 'a', 'b', 'c']);
     expect(store.itemsFor(copy.id), hasLength(1));
+  });
+
+  // F193: a deleted routine stays 30 days, as a deleted workout does, and
+  // comes back as a new routine.
+  group('Recently deleted', () {
+    late RoutineStore kept;
+    late Database db;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      db = (await openTestDatabase()).db;
+      kept = RoutineStore(RoutineRepository(db), prefs: await SharedPreferences.getInstance());
+      for (final id in ['c', 'b', 'a']) {
+        await kept.save(Routine(id: id, name: id.toUpperCase(), createdAt: DateTime(2026)),
+            [item(id, '$id-1'), item(id, '$id-2', order: 1, sets: 4)]);
+      }
+      await db.insert('workout_sessions', {'id': 'w', 'date': 1, 'routine_id': 'a'});
+    });
+
+    Future<String?> linked() async =>
+        (await db.query('workout_sessions', where: 'id = ?', whereArgs: ['w'])).single['routine_id'] as String?;
+
+    test('a deleted routine is kept, read back at the next launch; Undo takes it out', () async {
+      final removed = await kept.delete('a');
+      expect(kept.recentlyDeleted.map((d) => (d.name, d.exerciseCount)), [('A', 2)]);
+      final launch = RoutineStore(RoutineRepository(db), prefs: await SharedPreferences.getInstance());
+      await launch.load();
+      expect(launch.recentlyDeleted.map((d) => d.id), ['a']);
+
+      await kept.restore(removed);
+      expect(kept.recentlyDeleted, isEmpty, reason: 'back by Undo');
+      expect(kept.find('a'), isNotNull);
+    });
+
+    test('Restore makes it again under new ids, at the end, with its targets and its workouts', () async {
+      await kept.moveToFolder(['a'], 'Summer');
+      await kept.delete('a');
+      final (back, workouts) = await kept.restoreDeleted(kept.recentlyDeleted.single, folders: {'Summer'});
+      expect(back!.id, isNot('a'), reason: 'a delete another phone has stays final');
+      expect((back.name, back.folder), ('A', 'Summer'));
+      expect(kept.routines.last.id, back.id);
+      final items = kept.itemsFor(back.id);
+      expect(items.map((i) => i.targetSets), [3, 4]);
+      expect(items.map((i) => i.id).toSet().intersection({'a-1', 'a-2'}), isEmpty);
+      expect(items.first.setRestOverrides, [null, 180]);
+      expect(await linked(), back.id);
+      expect(workouts, ['w']);
+      expect(kept.recentlyDeleted, isEmpty);
+    });
+
+    test('a folder gone since leaves it in My routines; a program still here takes its day back', () async {
+      await kept.moveToFolder(['a'], 'Summer');
+      final program = await kept.createProgram('P', ['b', 'c']);
+      await kept.delete('a');
+      await kept.delete('b');
+      final (a, _) = await kept.restoreDeleted(kept.recentlyDeleted.singleWhere((d) => d.id == 'a'));
+      expect(a!.folder, isNull);
+      final (b, _) = await kept.restoreDeleted(kept.recentlyDeleted.single);
+      expect(kept.routinesIn(program.id).map((r) => r.id), [b!.id, 'c']);
+      expect(kept.activeProgram?.id, program.id, reason: 'it runs as it did');
+    });
+
+    test("a program deleted with its routines leaves them there; they go after 30 days", () async {
+      final program = await kept.createProgram('P', ['b', 'c']);
+      await kept.deleteProgram(program.id, withRoutines: true);
+      expect(kept.recentlyDeleted.map((d) => d.name).toSet(), {'B', 'C'});
+      final (b, _) = await kept.restoreDeleted(kept.recentlyDeleted.firstWhere((d) => d.id == 'b'));
+      expect(b!.programId, isNull, reason: 'its program is gone');
+
+      await withClock(Clock.fixed(DateTime.now().add(const Duration(days: 31))), () async {
+        final later = RoutineStore(RoutineRepository(db), prefs: await SharedPreferences.getInstance());
+        await later.load();
+        expect(later.recentlyDeleted, isEmpty);
+      });
+    });
   });
 }
