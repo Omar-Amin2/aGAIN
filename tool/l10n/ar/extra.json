@@ -1079,5 +1079,19 @@
   "{0}, last time {1}": "{0}، والمرة السابقة {1}",
   "\"+\" set": "مجموعة \"+\"",
   "\"+\" sets": "مجموعات \"+\"",
-  ", short of the {0} it asks for": "، أقل من الـ{0} المطلوبة"
+  ", short of the {0} it asks for": "، أقل من الـ{0} المطلوبة",
+  "{0}: no longer a personal record": "{0}: لم يعد رقمًا قياسيًا",
+  "Typo? Your best was {0}.": "خطأ في الكتابة؟ أفضل ما سجلته كان {0}.",
+  "Typo? Your best e1RM was {0}.": "خطأ في الكتابة؟ أفضل أقصى تكرار تقديري لك كان {0}.",
+  "Typo? Check the weight.": "خطأ في الكتابة؟ راجع الوزن.",
+  "Typo? Check the reps.": "خطأ في الكتابة؟ راجع التكرارات.",
+  "Undo it if so.": "إن كان كذلك فاضغط تراجع.",
+  "Tap the set to fix it.": "اضغط على المجموعة لتصحيحها.",
+  "No sets marked done": "لا مجموعات محددة كمنجزة",
+  "A set is saved once you tap its ✓. Mark the {0} you filled in as done?": "تُحفظ المجموعة عند الضغط على ✓ الخاصة بها. هل تحدد {0} التي ملأتها كمنجزة؟",
+  "Mark done": "تحديد كمنجزة",
+  "Date and time": "التاريخ والوقت",
+  "Date {0}. Change": "التاريخ {0}. تغيير",
+  "It would end after now. Pick an earlier time or a shorter length.": "سينتهي بعد الآن. اختر وقتًا أبكر أو مدة أقصر.",
+  "{0} keeps the time the workout was saved with.": "يحتفظ {0} بالوقت الذي حُفظ به التمرين."
 }

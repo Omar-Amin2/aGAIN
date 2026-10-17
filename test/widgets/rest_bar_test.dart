@@ -252,6 +252,38 @@ void main() {
         expect(find.text('Finish workout?'), findsOneWidget);
       });
     });
+
+    testWidgets('a freeform workout with every row in: Finish, the next set above it, and the rest goes on (F164)',
+        (tester) async {
+      final s = await pumpSession(tester, freeform: true);
+      s.controller.addExercise(s.app.library.find('seed-back-squat')!);
+      await tester.pumpAndSettle();
+      for (var n = 1; n <= 3; n++) {
+        await tester.tap(find.text('Log set $n'));
+        await tester.pump();
+      }
+      expect(find.text('Finish workout'), findsOneWidget);
+      expect(s.rest.isRunning, isTrue, reason: 'the next exercise may be added yet');
+      expect(workoutDone, findsNothing);
+
+      // The set after the last is a tap away; Finish asks, as the workout
+      // may go on.
+      await tester.tap(find.text('Log set 4 · Back Squat'));
+      await tester.pump();
+      expect(s.controller.exercises.single.sets, hasLength(4));
+      await tester.tap(find.text('Finish workout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Finish workout?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // An exercise added brings Log back.
+      s.controller.addExercise(s.app.library.find('seed-bicep-curl')!);
+      await tester.pumpAndSettle();
+      expect(find.text('Finish workout'), findsNothing);
+      expect(find.text('Log set 1'), findsOneWidget);
+      s.rest.skip();
+    });
   });
 
   testWidgets('overtime: green "Go · set 2" counting up with Done; the next set or five minutes clear it',

@@ -122,6 +122,13 @@ class SessionExercise {
   /// [target] until the card is switched.
   final RoutineExercise? routineItem;
 
+  /// A Repeat workout's card (F164): its rows are the repeated workout's,
+  /// a plan known from the start, so its working rows done count toward
+  /// [ActiveSessionController.workoutComplete] as a routine item's do.
+  /// Kept in the tables ([PlannedExercise.plannedAtStart]), so a workout
+  /// reopened keeps it. False for an exercise added mid-workout.
+  bool plannedAtStart = false;
+
   /// The routine item this exercise took over after sets were logged on
   /// the item's own card (its id): it came in right below that card with
   /// the sets left. Null otherwise.
@@ -556,6 +563,7 @@ class LogOutcome {
     required this.saved,
     this.records = const [],
     this.resumed = false,
+    this.recordCheck,
   });
 
   /// The new entry, or null when the values were invalid and nothing was
@@ -587,6 +595,10 @@ class LogOutcome {
 
   /// [records] (roadmap §3.9's name).
   List<PrHit> get prHits => records;
+
+  /// What the toast asks about [records] instead of cheering them, when they
+  /// look like a slip of the keypad ([ActiveSessionController.recordCheck]).
+  final String? recordCheck;
 
   /// The workout was paused, and logging resumed it.
   final bool resumed;
@@ -978,6 +990,40 @@ class ActiveSessionController extends ChangeNotifier {
   double get totalVolume =>
       volumeRules.totalKg([for (final e in exercises) ...e.sets], on: _timing.start);
 
+  /// Sets the lifter typed values into without logging them (F196): the
+  /// keypad's Next walks the table without logging, so a table filled in
+  /// that way and then finished had nothing to save. A single-side set
+  /// with both sides typed counts once, as [plannedSetsNotLogged] counts.
+  /// An exercise taken out (its Undo still up) isn't in [exercises].
+  int get draftSetCount => exercises.fold(0, (n, e) => n + {for (final r in _draftRows(e)) r.setNumber}.length);
+
+  /// [e]'s rows not logged that hold values of the lifter's, in table order.
+  List<SetRowKey> _draftRows(SessionExercise e) {
+    final ex = exerciseOf(e);
+    return [
+      for (final r in e.rowKeys(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide))
+        if (e._edits.containsKey(r) && !e.isLogged(r)) r,
+    ];
+  }
+
+  /// Logs the rows [draftSetCount] counts, in table order, with what they
+  /// show: Finish's "Mark done" (F196). Each once the one before is
+  /// written, as [_log] takes one set of an exercise at a time. No rest
+  /// starts and no record is celebrated: the workout is finishing. A row
+  /// [logRefusal] turns down is left as it is. Returns how many it logged.
+  Future<int> logDrafts() async {
+    var logged = 0;
+    for (final e in [...exercises]) {
+      for (final row in _draftRows(e)) {
+        if (_disposed || !exercises.contains(e) || e.isLogged(row)) continue;
+        final outcome = _log(e, row, exerciseOf(e));
+        if (outcome == null || outcome.entry == null) continue;
+        if (await outcome.saved == null) logged++;
+      }
+    }
+    return logged;
+  }
+
   /// Working sets the routine planned that aren't logged yet (a
   /// single-side set until both sides are): what the finish dialog warns
   /// about. Rows taken out of the table don't count, rows added do;
@@ -1018,6 +1064,8 @@ class ActiveSessionController extends ChangeNotifier {
             rest: e.rest,
             choice: _choiceOf(e),
             supersetGroup: e.supersetGroup,
+            calibrated: e.progression?.calibration != null,
+            plannedAtStart: e.plannedAtStart,
           ),
       ]);
 
@@ -1154,7 +1202,7 @@ class ActiveSessionController extends ChangeNotifier {
         records: records.forExercise(id),
         recordsReady: records.available,
         supersetGroup: group == null ? null : group + shift,
-      ));
+      )..plannedAtStart = true);
     }
     final day = loggedFor == null ? null : DateTime(loggedFor.year, loggedFor.month, loggedFor.day);
     final c = ActiveSessionController._(
@@ -1183,8 +1231,8 @@ class ActiveSessionController extends ChangeNotifier {
     c._focused = c._firstWithPendingRow() ?? exercises.firstOrNull;
     // Kept from the start: each routine item's card (its occurrence), so
     // its sets stay its own if the routine is edited while the workout is
-    // open; and the past day it is logged for.
-    if (items.isNotEmpty || day != null) c._saveLayout();
+    // open; the past day it is logged for; and a Repeat's cards, planned.
+    if (items.isNotEmpty || day != null || freeExercises.isNotEmpty) c._saveLayout();
     return c;
   }
 
@@ -1503,7 +1551,8 @@ class ActiveSessionController extends ChangeNotifier {
         .._planIsFallback = false
         ..rest = e.rest.withSet(1, p.restSeconds)
         .._keptChoice = p.choice
-        ..supersetGroup = p.supersetGroup;
+        ..supersetGroup = p.supersetGroup
+        ..plannedAtStart = p.plannedAtStart;
       out.add(e);
     }
     // Sets the tables don't know of (the tables were saved before them).
@@ -1791,6 +1840,13 @@ class ActiveSessionController extends ChangeNotifier {
   /// two cards (P7) every card of it is measured again, in the order their
   /// sets were logged, so a second card's set equal to the first card's is
   /// no record. Those other cards are marked changed.
+  ///
+  /// A card finding its weight (a first workout's calibration, §4.8) sets
+  /// the baseline but earns no records (F266): each step up is one the app
+  /// chose from a rating, not the lifter's achievement, and a Beginner's
+  /// first workout would buzz on nearly every set. Its plan's calibration,
+  /// not [ExercisePlan.calibrating], so a calibration that has ended never
+  /// puts medals on the sets it moved.
   void _recomputePrs(SessionExercise e) {
     final cards = [
       for (final x in exercises)
@@ -1820,7 +1876,7 @@ class ActiveSessionController extends ChangeNotifier {
     for (final s in ordered) {
       final hits = book.record(s, at(s), assisted: assisted);
       final x = cardOf[s.id]!;
-      if (hits.isEmpty || !x.recordsReady) continue;
+      if (hits.isEmpty || !x.recordsReady || x.progression?.calibration != null) continue;
       x.prHits[s.id] = hits;
       if (PrService.headline(hits) != null) x.prEntryIds.add(s.id);
     }
@@ -1832,6 +1888,72 @@ class ActiveSessionController extends ChangeNotifier {
     final hits = [...?e.prHits[entryId]?.where((h) => h.kind.headline)]
       ..sort((a, b) => a.kind.index.compareTo(b.kind.index));
     return hits;
+  }
+
+  /// What a record of entry [entryId] of [e] is asked about instead of
+  /// cheered (F267), or null for a record that looks real. A value far
+  /// beyond anything the lifter has done is likelier a slip on the keypad
+  /// (a doubled 0) than a lift, and once saved it is a best no later set
+  /// beats. Suspect is:
+  /// - a weight or e1RM at least twice the best before it and at least 20
+  ///   kg (or 4 of the exercise's steps, if less) above it, so a beginner's
+  ///   5 to 8 kg dumbbells, or a first set that was light, is no "Typo?";
+  /// - a bodyweight record's reps at least twice the best before, plus 5;
+  /// - a weight or reps that is a keypad slip ([TrainingLimits.isKeypadSlip])
+  ///   of what was typed over ([fromKg], [fromReps]: the row as planned, or
+  ///   the set before a correction), of last time's set, or of the best.
+  String? recordCheck(SessionExercise e, String entryId, {double? fromKg, int? fromReps}) {
+    final records = recordsOf(e, entryId);
+    final entry = e.sets.where((s) => s.id == entryId).firstOrNull;
+    if (records.isEmpty || entry == null) return null;
+    final ex = exerciseOf(e);
+    final unit = unitFor(ex);
+    final step = TrainingLimits.stepFor(ex, WeightUnit.kg) ?? TrainingLimits.fineStep(WeightUnit.kg);
+    PrHit? hit(PrKind kind) => e.prHits[entryId]?.where((h) => h.kind == kind).firstOrNull;
+    bool far(PrHit? h) => h != null && h.value >= 2 * h.previous && h.value - h.previous >= math.min(20, 4 * step);
+    final weight = hit(PrKind.weight), e1rm = hit(PrKind.e1rm), reps = hit(PrKind.reps);
+    if (far(weight)) return tr('Typo? Your best was {0}.', [unit.format(weight!.previous)]);
+    if (far(e1rm)) return tr('Typo? Your best e1RM was {0}.', [unit.format(e1rm!.previous)]);
+    if (reps != null && reps.value >= 2 * reps.previous + 5) {
+      final best = reps.previous.round();
+      return tr('Typo? Your best was {0}.', [plural(best, 'rep')]);
+    }
+    final last = e.previous?.sets.where((s) => s.setNumber == entry.setNumber && s.side == entry.side).firstOrNull;
+    bool slip(double typed, List<double?> from) =>
+        typed > 0 && from.any((v) => v != null && TrainingLimits.isKeypadSlip(typed, v));
+    double? shown(double? kg) => kg == null || kg <= 0 ? null : unit.fromKg(kg);
+    if (slip(unit.fromKg(entry.actualWeight), [shown(fromKg), shown(last?.actualWeight), shown(weight?.previous)])) {
+      return tr('Typo? Check the weight.');
+    }
+    if (slip(entry.actualReps.toDouble(),
+        [fromReps?.toDouble(), last?.actualReps.toDouble(), reps?.previous])) {
+      return tr('Typo? Check the reps.');
+    }
+    return null;
+  }
+
+  /// Sets the lock screen's Complete set logged that broke a record (F264),
+  /// oldest first, for the workout screen to celebrate when the lifter is
+  /// back ([takeLockScreenRecord]). Kept here, not with the lock screen's
+  /// handler, so a minimised workout's are there when its screen opens.
+  final List<String> _lockScreenRecords = [];
+
+  void noteLockScreenRecord(String entryId) => _lockScreenRecords.add(entryId);
+
+  /// The newest of [noteLockScreenRecord]'s sets that is still a record,
+  /// and forgets them all: one undone, corrected or deleted since is
+  /// dropped. Null for none.
+  ({SessionExercise exercise, SetEntry entry})? takeLockScreenRecord() {
+    final ids = [..._lockScreenRecords];
+    _lockScreenRecords.clear();
+    for (final id in ids.reversed) {
+      for (final e in exercises) {
+        if (!e.prEntryIds.contains(id)) continue;
+        final entry = e.sets.where((s) => s.id == id).firstOrNull;
+        if (entry != null) return (exercise: e, entry: entry);
+      }
+    }
+    return null;
   }
 
   /// The heaviest [e] has done for at least [minReps] reps in finished
@@ -2124,7 +2246,7 @@ class ActiveSessionController extends ChangeNotifier {
         // With nothing to read them from, it has none.
         recordsReady: _lookupRecords == null,
         previousReady: _lookup == null,
-      );
+      )..plannedAtStart = e.plannedAtStart;
 
   /// Whether [to] goes in "Replace exercise"'s like-for-like list
   /// (`SwapGroups.swapsFor`): while the workout logs reps only
@@ -2292,33 +2414,46 @@ class ActiveSessionController extends ChangeNotifier {
     );
   }
 
-  /// Whether [e] (a routine exercise) has no working row left to do,
-  /// leaving out set [except] (about to be logged).
+  /// Whether [e] has a plan to be done with: a routine item's card, or a
+  /// Repeat workout's ([SessionExercise.plannedAtStart]).
+  static bool _planned(SessionExercise e) => e.target != null || e.plannedAtStart;
+
+  /// Whether [e] (a [_planned] exercise) has no working row left to do,
+  /// leaving out set [except] (about to be logged): a warm-up row skipped
+  /// doesn't hold it up.
   bool _targetDone(SessionExercise e, {int? except}) {
     final ex = exerciseOf(e);
     return !e.hasPendingWorkingRow(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide, except: except);
   }
 
-  /// "All sets done · Finish": every routine exercise has its working sets
-  /// done, and nothing added is still to do (an exercise added after
-  /// everything else was done makes it false again). Never for a freeform
-  /// workout.
+  /// "All sets done · Finish": every [_planned] exercise (a routine's, or
+  /// a Repeat workout's, F164) has its working sets done, and nothing added
+  /// is still to do (an exercise added after everything else was done makes
+  /// it false again). Never for a freeform workout built as it goes: its
+  /// next exercise is usually not added yet ([allRowsLogged] there).
   bool get workoutComplete {
-    if (!exercises.any((e) => e.target != null)) return false;
+    if (!exercises.any(_planned)) return false;
     for (final e in exercises) {
-      if (e.target == null ? _hasPending(e) : !_targetDone(e)) return false;
+      if (_planned(e) ? !_targetDone(e) : _hasPending(e)) return false;
     }
     return true;
   }
 
-  /// Whether logging set [setNumber] of [e] (a routine exercise) finishes
-  /// the workout.
+  /// Every row of every exercise is logged, in a workout that isn't
+  /// [workoutComplete] (one built as it goes): the dock's Finish takes
+  /// Log's place there too, with the set after the last a tap above it
+  /// (F164). The rest and the lock screen go on as before: the next
+  /// exercise is usually still to be added.
+  bool get allRowsLogged => exercises.isNotEmpty && !exercises.any((e) => _hasPending(e));
+
+  /// Whether logging set [setNumber] of [e] (a [_planned] exercise)
+  /// finishes the workout.
   bool _completesWorkout(SessionExercise e, int setNumber) {
-    if (e.target == null) return false;
+    if (!_planned(e)) return false;
     for (final x in exercises) {
       if (identical(x, e)) {
         if (!_targetDone(x, except: setNumber)) return false;
-      } else if (x.target == null ? _hasPending(x) : !_targetDone(x)) {
+      } else if (_planned(x) ? !_targetDone(x) : _hasPending(x)) {
         return false;
       }
     }
@@ -3305,6 +3440,8 @@ class ActiveSessionController extends ChangeNotifier {
       effort: pending?.effort,
     );
     if (e._pendingRating?.row == row) e._pendingRating = null;
+    // What the lifter typed over, for [recordCheck]: the row as planned.
+    final typedOver = e._edits[row] == null ? null : _seed(e, row, ex, plan: e.progression, withEdit: false);
     final wasFocused = focusedExercise;
     if (wasFocused != null) _focusBefore[entry.id] = (wasFocused, currentRowOf(wasFocused));
     e.sets.add(entry);
@@ -3313,6 +3450,8 @@ class ActiveSessionController extends ChangeNotifier {
     _rateTargetId = entry.id;
     _recomputePrs(e);
     final records = recordsOf(e, entry.id);
+    final check =
+        records.isEmpty ? null : recordCheck(e, entry.id, fromKg: typedOver?.weightKg, fromReps: typedOver?.reps);
     final edit = e._edits.remove(row);
     _inFlight.add(e);
     _advanceFrom(e, row, ex);
@@ -3340,6 +3479,7 @@ class ActiveSessionController extends ChangeNotifier {
       decision: decision,
       records: records,
       resumed: resumed,
+      recordCheck: check,
       saved: stored.then((ok) {
         if (ok) return null;
         final i = e.sets.indexWhere((s) => s.id == entry.id);
@@ -4155,7 +4295,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// date" does), in the same write: if it fails, nothing is saved, this
   /// throws and the workout stays open, so Finish can be tried again. Its
   /// length is [lengthSeconds] when given (how long the lifter says it
-  /// took, [estimatedLength] offered), else the time spent logging it.
+  /// took, [estimatedLength] offered), else the time spent logging it; its
+  /// time of day [startTime] when given (when the lifter says it started,
+  /// F59), still never ending after now.
   ///
   /// Cards that aren't a routine item's (added, freeform) are put on the
   /// first cards their exercise has free, in workout order, in that write
@@ -4163,7 +4305,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// still had its Undo, or the second of two once the first was removed,
   /// is saved as the card it now is, so PREVIOUS, Repeat and the change set
   /// read it as that. A routine item's card keeps the item's.
-  Future<bool> finish({int? lengthSeconds}) async {
+  Future<bool> finish({int? lengthSeconds, ({int hour, int minute})? startTime}) async {
     if (_closed) return false;
     holds.cancelAll();
     // A set still being written decides whether there is anything to save.
@@ -4184,12 +4326,20 @@ class ActiveSessionController extends ChangeNotifier {
         ? lengthSeconds.clamp(0, maxLength.inSeconds)
         : _timing.activeSeconds(now);
     final cards = _closedGaps();
+    final at = startTime;
     await _repo.finishSession(
       _session.id,
       active,
       now,
       pausedSeconds: paused,
-      start: day == null ? null : movedSessionStart(session.copyWith(durationSeconds: active), day, now: now),
+      start: day == null
+          ? null
+          : movedSessionStart(
+              session.copyWith(
+                  durationSeconds: active,
+                  date: at == null ? null : DateTime(day.year, day.month, day.day, at.hour, at.minute)),
+              day,
+              now: now),
       occurrences: {
         for (final MapEntry(key: e, value: occurrence) in cards.entries)
           for (final s in e.sets) s.id: occurrence,

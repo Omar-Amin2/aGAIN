@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -19,6 +20,7 @@ import 'package:workout_tracker/services/rest_action_bridge.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
+import 'package:workout_tracker/widgets/session/pr_toast.dart';
 
 import '../support/fake_notifications.dart';
 import '../support/harness.dart';
@@ -134,6 +136,65 @@ void main() {
     lifecycle(tester, comeBack);
     await tester.pump();
     expect(find.text('Log set 3'), findsOneWidget);
+    s.rest.skip();
+  });
+
+  testWidgets('a record logged with Complete set is celebrated once the lifter is back, not while away (F264)',
+      (tester) async {
+    final haptics = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final s = await pumpSession(tester, beforeStart: (app) async {
+      final date = FakeClock.defaultStart.subtract(const Duration(days: 7));
+      await app.sessions.insertSession(WorkoutSession(
+          id: 'last-week', date: date, durationSeconds: 3600, finishedAt: date.add(const Duration(hours: 1))));
+      await app.sessions.insertSet(SetEntry(
+          id: 'last-week-1',
+          sessionId: 'last-week',
+          exerciseId: 'seed-back-squat',
+          actualReps: 5,
+          actualWeight: 100,
+          setNumber: 1,
+          loggedAt: date));
+      await app.history.load();
+    });
+    final squat = s.controller.exercises.single;
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    s.controller.updateDraft(squat, weight: 105);
+    lifecycle(tester, leave);
+    tester.takeAnnouncements();
+    haptics.clear();
+
+    s.alerts.tapOngoing(RestActionKind.complete);
+    await tester.pump();
+    expect(squat.prEntryIds, contains(squat.sets.last.id), reason: '105 × 5 beats 100 × 5');
+    expect(find.byType(PrToast), findsNothing);
+    expect(haptics, isNot(contains('HapticFeedbackType.heavyImpact')));
+
+    lifecycle(tester, comeBack);
+    await tester.pump();
+    expect(find.byType(PrToast), findsOneWidget);
+    expect(haptics, contains('HapticFeedbackType.heavyImpact'));
+    expect(tester.takeAnnouncements().map((a) => a.message),
+        contains(startsWith('Personal record, Back Squat: best estimated one-rep max')));
+
+    // Once: leaving and coming back again celebrates nothing more. (The
+    // toast's clock starts on the frame after the app came back.)
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(PrToast.hold);
+    }
+    await tester.pump();
+    expect(find.byType(PrToast), findsNothing);
+    haptics.clear();
+    lifecycle(tester, leave);
+    lifecycle(tester, comeBack);
+    await tester.pump();
+    expect(find.byType(PrToast), findsNothing);
+    expect(haptics, isNot(contains('HapticFeedbackType.heavyImpact')));
     s.rest.skip();
   });
 

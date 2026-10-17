@@ -125,6 +125,21 @@ void main() {
     });
   });
 
+  test('the time it started, as the lifter says, is its time of day on its day (F59)', () async {
+    final clock = FakeClock(now);
+    await clock.run(() async {
+      final c = await ActiveSessionController.start(
+          repo: repo, library: library, layouts: layouts, loggedFor: DateTime(2026, 10, 3));
+      final squat = c.addExercise(library['seed-back-squat']!);
+      expect(await c.logNext(squat)!.saved, isNull);
+      expect(await c.finish(lengthSeconds: 50 * 60, startTime: (hour: 7, minute: 15)), isTrue);
+      final s = (await repo.getSession(c.session.id))!;
+      expect(s.date, DateTime(2026, 10, 3, 7, 15), reason: 'not 18:30, when it was typed in');
+      expect(s.finishedAt, DateTime(2026, 10, 3, 8, 5));
+      expect((await repo.getSetsForSession(c.session.id)).single.loggedAt!.day, 3, reason: 'its set moves with it');
+    });
+  });
+
   test('a workout done now keeps its rest and its own length', () async {
     final clock = FakeClock(now);
     await clock.run(() async {

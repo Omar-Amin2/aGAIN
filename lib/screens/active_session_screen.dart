@@ -229,7 +229,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     WidgetsBinding.instance.addObserver(this);
     // The lock screen's rest buttons act on this workout now, and the taps
     // kept while the app was closed are replayed after the first frame.
-    final replayed = _live?.attach(_c, _rest, screen: this, notify: (message) {
+    final replayed = _live?.attach(_c, _rest, screen: this, onLogged: _celebrateLockScreen, notify: (message) {
       if (mounted) showSnack(context, message);
     });
     // A workout reopened from the bar: the time since it was left isn't
@@ -237,7 +237,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     // screen meanwhile counts as activity.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited((replayed ?? Future<void>.value()).whenComplete(() {
-        if (mounted) _excludeTimeAway();
+        if (!mounted) return;
+        _excludeTimeAway();
+        // Records the lock screen logged while it was minimised (F264).
+        _celebrateLockScreen();
       }));
     });
     // A workout opened again, from the bar or rebuilt after the app was
@@ -251,6 +254,19 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         _revealMember(f, animate: false);
       });
     }
+  }
+
+  /// A record logged with the lock screen's Complete set (F264), celebrated
+  /// once the lifter is back on the workout, not while away, when the
+  /// haptic and the announcement go nowhere: the newest still standing,
+  /// once, as a ✓ is. The snackbar of a replay stays as it is.
+  void _celebrateLockScreen() {
+    if (!mounted || _away) return;
+    final best = _c.takeLockScreenRecord();
+    if (best == null) return;
+    final (:exercise, :entry) = best;
+    celebrateRecords(context, exercise, entry, _c.recordsOf(exercise, entry.id),
+        check: _c.recordCheck(exercise, entry.id), controller: _c, toaster: _toaster);
   }
 
   void _onHoldTarget(HoldRun<SessionExercise, SetRowKey> run) {
@@ -300,6 +316,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         if (!_away) return;
         _away = false;
         _excludeTimeAway();
+        _celebrateLockScreen();
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
     }
@@ -614,7 +631,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   }
 
   /// With nothing logged there is nothing to save: the workout is
-  /// discarded without a question (roadmap P3 item 8). Otherwise the
+  /// discarded without a question (roadmap P3 item 8), unless sets were
+  /// filled in without their ✓ (the keypad's Next walks the table without
+  /// logging): then it asks to mark them done, and goes on as for logged
+  /// sets (F196, over decisions.md's "Nothing is lost but a start time").
+  /// Cancel keeps the rows as typed. Otherwise the
   /// dialog says how many planned sets weren't logged; unlogged sets are
   /// never filled in for the lifter. The dock's "Finish workout"
   /// ([fromDock]) shows only once every planned set is in, so it asks
@@ -625,9 +646,27 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// since nothing reads out the label Log changed to.
   Future<void> _finish({bool fromDock = false}) async {
     if (_closing) return;
+    // What the keypad holds typed is the row's, and counted.
+    if (SetKeypad.isOpen) {
+      SetKeypad.commitTyped();
+      SetKeypad.hide();
+    }
     if (!_c.hasEntries) {
-      await _close(save: false);
-      return;
+      final drafts = _c.draftSetCount;
+      if (drafts == 0) {
+        await _close(save: false);
+        return;
+      }
+      final ok = await confirmDialog(
+        context,
+        title: tr('No sets marked done'),
+        message:
+            tr('A set is saved once you tap its ✓. Mark the {0} you filled in as done?', [plural(drafts, 'set')]),
+        confirmLabel: tr('Mark done'),
+        destructive: false,
+      );
+      if (!ok || !mounted) return;
+      if (await _c.logDrafts() == 0 || !mounted) return;
     }
     final unit = context.read<SettingsController>().unit;
     final missed = _c.plannedSetsNotLogged;
@@ -635,16 +674,19 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         tr('{0}, {1} {2} lifted in total.', [plural(_c.totalSets, 'set'), formatCompact(unit.fromKg(_c.totalVolume)), unit.label]);
     final message = missed == 0 ? totals : tr('{0} not logged.\n{1}', [plural(missed, 'planned set'), totals]);
     // A past workout (H19) was typed in after the fact: it asks how long
-    // it took, offering what its sets and rests suggest.
+    // it took, offering what its sets and rests suggest, and when it
+    // started, offering when logging began (F59).
     if (_c.loggedFor != null) {
-      final length = await showPastWorkoutFinishSheet(
+      final picked = await showPastWorkoutFinishSheet(
         context,
         message: message,
         estimate: _c.estimatedLength,
+        start: TimeOfDay.fromDateTime(_c.startedAt),
         max: ActiveSessionController.maxLength,
       );
-      if (length == null || !mounted) return;
-      await _close(save: true, length: length);
+      if (picked == null || !mounted) return;
+      final (:start, :length) = picked;
+      await _close(save: true, length: length, startTime: (hour: start.hour, minute: start.minute));
       return;
     }
     // Read at the tap: a last set whose write failed takes it back.
@@ -760,7 +802,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// Saves (or discards) the workout and leaves: to the summary when it was
   /// saved, back where it was started from otherwise. If the write fails
   /// the screen stays, with Finish working again, so nothing is stuck.
-  Future<void> _close({required bool save, Duration? length}) async {
+  Future<void> _close({required bool save, Duration? length, ({int hour, int minute})? startTime}) async {
     if (_closing || !mounted) return;
     setState(() => _closing = true);
     final history = context.read<HistoryStore>();
@@ -776,7 +818,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final bool saved;
     try {
       if (save) {
-        saved = await _c.finish(lengthSeconds: length?.inSeconds);
+        saved = await _c.finish(lengthSeconds: length?.inSeconds, startTime: startTime);
       } else {
         await _c.discard();
         saved = false;

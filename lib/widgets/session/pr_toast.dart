@@ -137,7 +137,8 @@ class PrToaster {
   /// more: undone, deleted, corrected, or its save failed, on screen or
   /// while it waits; [note] alone, as soon as that set is gone. [note] is
   /// what a "+" set did ([plusSetText], F252): under the record, or with no
-  /// records a lighter pill of its own. Nothing for neither.
+  /// records a lighter pill of its own. Nothing for neither. [check] asks
+  /// about a record that looks like a slip of the keypad (F267).
   void show(
     BuildContext context, {
     required Exercise exercise,
@@ -147,13 +148,17 @@ class PrToaster {
     String? entryId,
     ActiveSessionController? session,
     String? note,
+    String? check,
   }) {
     if (_disposed || (records.isEmpty && note == null)) return;
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
     final followed = entryId != null && session != null;
     final toast = _Toast(exercise, records, unit, side,
-        entryIds: followed ? {entryId} : null, session: followed ? session : null, note: note);
+        entryIds: followed ? {entryId} : null,
+        session: followed ? session : null,
+        note: note,
+        check: check);
     final showing = _showing;
     if (showing == null) return _insert(overlay, toast);
     if (showing.exercise.id == exercise.id) {
@@ -189,6 +194,7 @@ class PrToaster {
         side: toast.bothSides ? null : toast.side,
         bothSides: toast.bothSides,
         note: toast.note,
+        check: toast.check,
         entering: entering,
         hurry: hurry,
         top: top,
@@ -258,7 +264,7 @@ class PrToaster {
 /// One exercise's records waiting for, or on, the toast.
 class _Toast {
   const _Toast(this.exercise, this.records, this.unit, this.side,
-      {this.entryIds, this.session, this.bothSides = false, this.note});
+      {this.entryIds, this.session, this.bothSides = false, this.note, this.check});
 
   final Exercise exercise;
   final List<PrHit> records;
@@ -270,6 +276,9 @@ class _Toast {
   final ActiveSessionController? session;
   final bool bothSides;
   final String? note;
+
+  /// A record that looks like a slip of the keypad, asked about (F267).
+  final String? check;
 
   /// Whether one of its sets is still a record (always, following none);
   /// a "+" set's [note] alone, whether its set is still logged.
@@ -296,7 +305,8 @@ class _Toast {
         entryIds: a == null || b == null ? null : {...a, ...b},
         session: session ?? other.session,
         bothSides: bothSides || sides,
-        note: other.note ?? note);
+        note: other.note ?? note,
+        check: other.check ?? check);
   }
 }
 
@@ -318,6 +328,7 @@ class PrToast extends StatefulWidget {
     this.hurry,
     this.top,
     this.note,
+    this.check,
   });
 
   final Exercise exercise;
@@ -333,6 +344,10 @@ class PrToast extends StatefulWidget {
   /// What a "+" set did (F252): under the record, or alone in a lighter
   /// pill, with no medal.
   final String? note;
+
+  /// "Typo? Your best was 100 kg. Undo it if so.": a record that looks like
+  /// a slip of the keypad is asked about under it (F267).
+  final String? check;
   final WeightUnit unit;
 
   /// The records of both sides of a single-side set: "Left and right".
@@ -502,6 +517,11 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
                       ],
                       if (note != null)
                         Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: quietStyle),
+                      if (widget.check case final check?)
+                        Text(check,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
                     ],
                   ),
                 ),

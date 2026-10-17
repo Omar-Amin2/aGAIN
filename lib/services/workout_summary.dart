@@ -3,7 +3,7 @@ import '../models/set_entry.dart';
 import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import 'pr_service.dart';
-import 'routine_change_set.dart' show SessionPlan;
+import 'routine_change_set.dart' show PlannedExercise, SessionPlan;
 import 'stats/volume_rules.dart';
 import 'stats_service.dart';
 
@@ -205,7 +205,10 @@ class WorkoutSummary {
           : StatsService.totalVolume(setsBySession[lastOfRoutine.id] ?? const [],
               rules: rules, on: lastOfRoutine.date),
       workoutNumber: before.length + (session.isFinished && !session.isDeleted ? 1 : 0),
-      records: recordsOf(session, sets, before, setsBySession, isAssisted: isAssisted),
+      records: recordsOf(session, sets, before, setsBySession, isAssisted: isAssisted, calibrated: {
+        for (final e in plan?.exercises ?? const <PlannedExercise>[])
+          if (e.calibrated) e.exerciseId,
+      }),
       plusSets: session.routineId == null
           ? const []
           : PlusSetResult.ofWorkout(items, sets, setsBySession[lastOfRoutine?.id] ?? const []),
@@ -215,12 +218,15 @@ class WorkoutSummary {
   /// The workout's personal records, one per exercise (the same rules as
   /// in the workout and in Trends, [PrRecords]): its sets replayed in the
   /// order they were logged on the records of the workouts [before] it.
+  /// The exercises that were [calibrated] (finding their weight) set their
+  /// baseline and break none, as in the workout (F266).
   static List<ExerciseRecord> recordsOf(
     WorkoutSession session,
     List<SetEntry> sets,
     List<WorkoutSession> before,
     Map<String, List<SetEntry>> setsBySession, {
     bool Function(String exerciseId)? isAssisted,
+    Set<String> calibrated = const {},
   }) {
     final ids = {for (final s in sets) s.exerciseId};
     final baseline = PrBaseline.fromHistory(
@@ -242,7 +248,7 @@ class WorkoutSummary {
       final book = books.putIfAbsent(
           s.exerciseId, () => baseline.forExercise(s.exerciseId)?.copy() ?? PrRecords());
       for (final hit in book.record(s, at(s), assisted: isAssisted?.call(s.exerciseId) ?? false)) {
-        if (!hit.kind.headline) continue;
+        if (!hit.kind.headline || calibrated.contains(s.exerciseId)) continue;
         final kinds = best.putIfAbsent(s.exerciseId, () {
           order.add(s.exerciseId);
           return {};

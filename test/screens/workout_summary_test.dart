@@ -352,6 +352,62 @@ void main() {
       expect(find.byType(WorkoutSummaryScreen), findsNothing);
       expect(await s.app.sessions.getSessions(), isEmpty);
     });
+
+    // F196: the keypad's Next walks the table without logging.
+    group('Finish with sets filled in but none ticked', () {
+      Future<SessionHarness> fillTwo(WidgetTester tester, {Size size = phoneSize}) async {
+        final s = await pumpSession(tester, size: size); // Back Squat 3 × 5 at 100 kg
+        final squat = s.controller.exercises.single;
+        s.controller
+          ..updateDraft(squat, weight: 40, row: (setNumber: 1, side: null))
+          ..updateDraft(squat, reps: 8, row: (setNumber: 2, side: null));
+        await tester.pump();
+        expect(s.controller.draftSetCount, 2);
+        await tester.tap(find.text('Finish').first);
+        await tester.pumpAndSettle();
+        return s;
+      }
+
+      testWidgets('asks to mark them done; Mark done saves them, as typed, then finishes as usual', (tester) async {
+        final s = await fillTwo(tester);
+        expect(find.text('No sets marked done'), findsOneWidget);
+        expect(find.text("A set is saved once you tap its ✓. Mark the 2 sets you filled in as done?"), findsOneWidget);
+        await tester.tap(find.text('Mark done'));
+        await tester.pumpAndSettle();
+        final stored = await s.app.sessions.getAllSets();
+        expect([for (final e in stored) (e.setNumber, e.actualWeight, e.actualReps)], [(1, 40.0, 5), (2, 100.0, 8)]);
+        expect(s.rest.isActive, isFalse, reason: 'no rest: the workout is finishing');
+
+        expect(find.text('Finish workout?'), findsOneWidget, reason: 'with the real totals');
+        expect(find.textContaining('1 planned set not logged'), findsOneWidget);
+        await tester.tap(find.text('Finish').last);
+        await tester.pumpAndSettle();
+        expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+      });
+
+      testWidgets('Cancel keeps the workout open, every row as typed', (tester) async {
+        final s = await fillTwo(tester);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveSessionScreen), findsOneWidget);
+        final squat = s.controller.exercises.single;
+        expect(squat.sets, isEmpty);
+        expect(s.controller.rowValues(squat, (setNumber: 1, side: null)).weightKg, 40);
+        expect(s.controller.rowValues(squat, (setNumber: 2, side: null)).reps, 8);
+        expect(await s.app.sessions.getSession(s.controller.session.id), isNotNull);
+      });
+
+      testWidgets('the question fits at 200% on a 360 × 640 phone', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await fillTwo(tester, size: const Size(360, 640));
+        expect(tester.takeException(), isNull);
+        expect(find.text('Mark done'), findsOneWidget);
+        await tester.tap(find.text('Mark done'));
+        await tester.pumpAndSettle();
+        expect(find.text('Finish workout?'), findsOneWidget);
+      });
+    });
   });
 
   testWidgets('a summary for a workout that is gone just says it was saved', (tester) async {

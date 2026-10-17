@@ -9,11 +9,14 @@ import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/rest_plan.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
+import 'package:workout_tracker/services/previous_performance.dart';
 import 'package:workout_tracker/services/rest_resolver.dart';
 import 'package:workout_tracker/services/routine_change_set.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/state/rest_store.dart';
+import 'package:workout_tracker/state/session_layout_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/utils/units.dart';
@@ -151,6 +154,57 @@ void main() {
       await log(c, c.exercises[1]);
     }
     expect(c.workoutComplete, isFalse, reason: 'a freeform workout is never done');
+    expect(c.allRowsLogged, isFalse, reason: "the squat's sets 2 and 3");
+  });
+
+  group("Repeat workout: the repeated workout's sets are its plan (F164)", () {
+    Future<ActiveSessionController> repeat({SessionLayoutStore? layouts}) {
+      final past = DateTime(2026, 9, 28, 18);
+      SetEntry set(String exerciseId, int n, {SetType type = SetType.normal}) => SetEntry(
+          id: '$exerciseId-$n', sessionId: 'past', exerciseId: exerciseId, actualReps: 5, actualWeight: 60,
+          setNumber: n, setType: type, loggedAt: past);
+      return ActiveSessionController.start(
+        repo: repo,
+        freeExercises: const ['seed-back-squat', 'seed-bicep-curl'],
+        library: library,
+        previous: PreviousPerformance(routine: {
+          'seed-back-squat': [set('seed-back-squat', 1, type: SetType.warmup), set('seed-back-squat', 2)],
+          'seed-bicep-curl': [set('seed-bicep-curl', 1), set('seed-bicep-curl', 2)],
+        }),
+        restFor: (e) => e.isBigLift ? 120 : 75,
+        restSettings: settingsOf(),
+        layouts: layouts,
+      );
+    }
+
+    test('it ends as a routine does: no rest after the final set, a warm-up skipped holding nothing up', () async {
+      final c = await repeat();
+      final (sq, cu) = (c.exercises[0], c.exercises[1]);
+      expect(sq.plannedAtStart && cu.plannedAtStart, isTrue);
+      c.focusRow(sq, (setNumber: 2, side: null)); // the warm-up skipped
+      await log(c, sq);
+      await log(c, cu);
+      expect(c.workoutComplete, isFalse);
+      expect(await log(c, cu), (0, RestSource.workoutComplete), reason: 'no rest after the final set');
+      expect(c.workoutComplete, isTrue);
+
+      // An exercise added afterwards turns it off again.
+      c.addExercise(library['seed-leg-press']!);
+      expect(c.workoutComplete, isFalse);
+      expect(c.exercises.last.plannedAtStart, isFalse);
+    });
+
+    test('a workout reopened keeps its cards planned', () async {
+      final layouts = SessionLayoutStore(await SharedPreferences.getInstance());
+      final c = await repeat(layouts: layouts);
+      await Future<void>.delayed(Duration.zero);
+      final layout = layouts.load(c.session.id);
+      expect([for (final p in layout!.exercises) p.plannedAtStart], [true, true]);
+      expect(SessionPlan.fromJson(layout.toJson())!.exercises.first.plannedAtStart, isTrue);
+      final back = ActiveSessionController.resume(
+          repo: repo, session: c.session, sets: const [], library: library, layout: layout);
+      expect([for (final e in back.exercises) e.plannedAtStart], [true, true]);
+    });
   });
 
   test('the first side of a single-side set rests none; the second side rests as the set', () async {

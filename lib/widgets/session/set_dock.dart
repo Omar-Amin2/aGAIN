@@ -82,7 +82,11 @@ class DockSurface extends StatelessWidget {
 ///
 /// Once every planned set is in ([ActiveSessionController.workoutComplete]),
 /// Log becomes "Finish workout" ([onFinish]) and the steppers step aside:
-/// an extra set is the table's "Add set" (owner, 12 Oct).
+/// an extra set is the table's "Add set" (owner, 12 Oct). In a workout
+/// built as it goes, once every row is in ([ActiveSessionController
+/// .allRowsLogged]), Finish takes Log's place too, with the set after the
+/// last a tap above it, as the lock screen's Complete set still logs it
+/// (F164).
 class SetDock extends StatelessWidget {
   const SetDock({super.key, this.onFinish, this.folded = false});
 
@@ -273,12 +277,23 @@ class SetDock extends StatelessWidget {
     final shownSummary = summary != null && amrap && tracking == ExerciseTracking.weightReps ? '$summary+' : summary;
 
     final finish = onFinish;
-    if (finish != null && c.workoutComplete) {
+    final done = c.workoutComplete;
+    if (finish != null && (done || c.allRowsLogged)) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (showEffort) ...[const EffortRow(), const SizedBox(height: 6)],
+          if (!done) ...[
+            TextButton.icon(
+              onPressed: () => logSet(context, e),
+              style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              icon: const Icon(Icons.add_rounded),
+              label: Text('${tr('Log {0}', [name])} · ${e.exercise.displayName}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            const SizedBox(height: 6),
+          ],
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,

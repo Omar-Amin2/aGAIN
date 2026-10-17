@@ -140,8 +140,9 @@ int? restDays(Iterable<DateTime> dates, {required DateTime now}) {
 /// Where [session] starts once moved to [day]: the same time of day, so
 /// the move changes only the date (its length is kept by the caller). A
 /// workout can't end in the future, so moved to today at a time still to
-/// come it ends [now] instead. History's "Change date", and a past workout
-/// logged from the calendar when it is finished (H19).
+/// come it ends [now] instead. History's "Date and time" with only the
+/// date changed, and a past workout logged from the calendar when it is
+/// finished (H19), at the time of day the lifter gave.
 DateTime movedSessionStart(WorkoutSession session, DateTime day, {required DateTime now}) {
   final d = session.date;
   final start =

@@ -457,7 +457,7 @@ void main() {
     expect(find.textContaining('1 set saved'), findsOneWidget, reason: 'not "0 sets"');
   });
 
-  testWidgets("History's detail: Change date, Repeat workout, Save as routine and Delete, "
+  testWidgets("History's detail: Date and time, Repeat workout, Save as routine and Delete, "
       'which moves it to Recently deleted', (tester) async {
     final app = await pumpApp(tester);
     final date = DateTime(2026, 9, 28, 18);
@@ -470,7 +470,7 @@ void main() {
 
     showSessionDetail(tester.element(find.byType(MainShell)), app.history.sessions.single).ignore();
     await tester.pumpAndSettle();
-    for (final action in ['Change date', 'Repeat workout', 'Save as routine', 'Delete workout']) {
+    for (final action in ['Date and time', 'Repeat workout', 'Save as routine', 'Delete workout']) {
       expect(find.text(action), findsOneWidget, reason: action);
     }
     await tester.ensureVisible(find.text('Delete workout'));

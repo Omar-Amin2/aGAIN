@@ -1,5 +1,6 @@
-// History › session detail › "Change date": the date picker moves a
-// finished workout to another day, keeping its time of day and length.
+// History › session detail › "Date and time" (F59, it was "Change date"):
+// the date picker moves a finished workout to another day, keeping its time
+// of day and length; the time it started and its length can be set too.
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/utils/date_grouping.dart' show movedSessionStart;
+import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/harness.dart';
@@ -17,9 +19,9 @@ DateTime get _today => DateUtils.dateOnly(DateTime.now());
 DateTime _daysAgo(int days, int hour, [int minute = 0, int second = 0]) =>
     DateTime(_today.year, _today.month, _today.day - days, hour, minute, second);
 
-/// A finished freeform workout from [start], [minutes] long, with one set
-/// logged 5 minutes in. History reloads.
-Future<void> _log(AppHarness app, DateTime start, {int minutes = 50}) async {
+/// A finished freeform workout from [start], [minutes] long (or [seconds]),
+/// with one set logged 5 minutes in. History reloads.
+Future<void> _log(AppHarness app, DateTime start, {int minutes = 50, int? seconds}) async {
   await app.sessions.insertSession(WorkoutSession(id: 'w', date: start, durationSeconds: 0));
   await app.sessions.insertSet(SetEntry(
     id: 'w-1',
@@ -30,7 +32,8 @@ Future<void> _log(AppHarness app, DateTime start, {int minutes = 50}) async {
     setNumber: 1,
     loggedAt: start.add(const Duration(minutes: 5)),
   ));
-  await app.sessions.finishSession('w', minutes * 60, start.add(Duration(minutes: minutes)));
+  final length = seconds ?? minutes * 60;
+  await app.sessions.finishSession('w', length, start.add(Duration(seconds: length)));
   await app.history.load();
 }
 
@@ -44,9 +47,27 @@ Future<void> _openDetail(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Taps "Change date" and types [day] into the picker's text field.
+/// Opens "Date and time".
+Future<void> _openTiming(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(AdaptiveTextButton, 'Date and time'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _save(WidgetTester tester) async {
+  await tester.tap(find.text('Save'));
+  await tester.pumpAndSettle();
+}
+
+/// Opens "Date and time", taps its Date, types [day] into the picker's text
+/// field, and Saves.
 Future<void> _pick(WidgetTester tester, DateTime day, {bool confirm = true}) async {
-  await tester.tap(find.text('Change date'));
+  await _openTiming(tester);
+  await _pickDay(tester, day, confirm: confirm);
+  await _save(tester);
+}
+
+Future<void> _pickDay(WidgetTester tester, DateTime day, {bool confirm = true}) async {
+  await tester.tap(find.text('Date'));
   await tester.pumpAndSettle();
   expect(find.text('Workout date'), findsOneWidget);
   await tester.tap(find.byTooltip('Switch to input'));
@@ -74,7 +95,7 @@ void main() {
         DateTime(2026, 3, 10, 18, 30, 15, 250));
   });
 
-  testWidgets('Change date moves the workout, its end and its sets to the day picked',
+  testWidgets('Date and time moves the workout, its end and its sets to the day picked',
       (tester) async {
     final app = await pumpApp(tester);
     final start = _daysAgo(3, 10, 15, 30);
@@ -83,12 +104,14 @@ void main() {
     expect(find.text('${_when(start)} · 50 min'), findsOneWidget);
 
     // Today is the last day on offer: a workout can't be moved ahead.
-    await tester.tap(find.text('Change date'));
+    await _openTiming(tester);
+    await tester.tap(find.text('Date'));
     await tester.pumpAndSettle();
     final picker = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
     expect((picker.initialDate, picker.lastDate), (DateUtils.dateOnly(start), _today));
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    await _save(tester);
 
     final day = _daysAgo(10, 0);
     await _pick(tester, day);
@@ -145,12 +168,72 @@ void main() {
 
     await _pick(tester, _daysAgo(6, 0));
     expect(tester.takeException(), isNull);
-    expect(find.text('Couldn\'t change the date. Try again.'), findsOneWidget);
+    const failed = 'Couldn\'t save that change. Please try again.';
+    expect(find.text(failed), findsOneWidget, reason: 'in the sheet, still open');
     expect(app.history.sessions.single.date, start);
 
     repo.failTiming = false;
-    await _pick(tester, _daysAgo(6, 0));
-    expect(find.text('Couldn\'t change the date. Try again.'), findsNothing);
+    await _save(tester);
+    expect(find.text(failed), findsNothing);
     expect(app.history.sessions.single.date, _daysAgo(6, 18));
+  });
+
+  /// Types [hour]:[minute] into the time picker "Started at" opens.
+  Future<void> pickTime(WidgetTester tester, int hour, int minute) async {
+    await tester.tap(find.text('Started at'));
+    await tester.pumpAndSettle();
+    expect(find.text('Workout started at'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(of: find.byType(TimePickerDialog), matching: find.byType(TextField));
+    await tester.enterText(fields.at(0), '${hour > 12 ? hour - 12 : hour}');
+    await tester.enterText(fields.at(1), '$minute'.padLeft(2, '0'));
+    await tester.tap(find.text(hour >= 12 ? 'PM' : 'AM'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("the time it started and its length are set there too; a date moved alone keeps 47:23 (F59)",
+      (tester) async {
+    final app = await pumpApp(tester);
+    final start = _daysAgo(2, 8, 4);
+    await _log(app, start, seconds: 47 * 60 + 23);
+    await _openDetail(tester);
+
+    // Logged at 8 in the morning, done at 6 in the evening.
+    await _openTiming(tester);
+    await pickTime(tester, 18, 0);
+    await _save(tester);
+    var s = app.history.sessions.single;
+    expect(s.date, _daysAgo(2, 18));
+    expect(s.durationSeconds, 47 * 60 + 23, reason: 'the length untouched');
+    expect(app.history.setsFor('w').single.loggedAt, _daysAgo(2, 18, 5), reason: 'the set moves with it');
+
+    // A date moved alone keeps the seconds of its length, for Trends.
+    await _pick(tester, _daysAgo(4, 0));
+    s = app.history.sessions.single;
+    expect((s.date, s.durationSeconds), (_daysAgo(4, 18), 47 * 60 + 23));
+
+    // The length, with its stepper: 47 is on the 5-minute grid at 45, +5 is 50.
+    await _openTiming(tester);
+    await tester.tap(find.byTooltip('5 minutes more'));
+    await _save(tester);
+    s = app.history.sessions.single;
+    expect((s.date, s.durationSeconds), (_daysAgo(4, 18), 50 * 60));
+    expect(s.finishedAt, _daysAgo(4, 18, 50));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a time picked that would end after now is turned down, not changed for the lifter (F59)',
+      (tester) async {
+    final app = await pumpApp(tester);
+    final start = _daysAgo(0, 0, 10);
+    await _log(app, start, minutes: 30);
+    await _openDetail(tester);
+    await _openTiming(tester);
+    await pickTime(tester, 23, 59);
+    await _save(tester);
+    expect(find.text('It would end after now. Pick an earlier time or a shorter length.'), findsOneWidget);
+    expect(app.history.sessions.single.date, start);
   });
 }

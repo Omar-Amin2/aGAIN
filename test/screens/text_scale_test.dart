@@ -34,6 +34,7 @@ import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/routine_builder/routine_exercise_card.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
+import 'package:workout_tracker/widgets/workout_timing.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -182,6 +183,8 @@ void main() {
     final screens = <String, Future<void> Function()>{
       // P3's Repeat and Save as routine beside P2's Change date and Delete.
       'Session detail': () => showSessionDetail(shell, app.history.sessions.first),
+      // Its Date and time (F59): the date, start and length rows.
+      'Date and time': () => showWorkoutTimingSheet(shell, app.history.sessions.first),
       'Back up and restore': () => openBackupScreen(shell),
       'Recently deleted': () => openRecentlyDeleted(shell),
       'Import': () => openWorkoutImport(shell),

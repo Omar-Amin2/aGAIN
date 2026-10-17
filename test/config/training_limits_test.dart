@@ -301,4 +301,13 @@ void main() {
       expect(TrainingLimits.stepFor(both, kg), 2.5);
     });
   });
+
+  test('a keypad slip: ten times, or a digit typed twice (F267)', () {
+    for (final (typed, from) in [(1000.0, 100.0), (55.0, 5.0), (622.5, 62.5), (88.0, 8.0), (122.0, 12.0), (25.0, 2.5)]) {
+      expect(TrainingLimits.isKeypadSlip(typed, from), isTrue, reason: '$from as $typed');
+    }
+    for (final (typed, from) in [(105.0, 100.0), (8.0, 5.0), (100.0, 1000.0), (15.0, 5.0), (65.0, 62.5), (5.0, 0.0)]) {
+      expect(TrainingLimits.isKeypadSlip(typed, from), isFalse, reason: '$from as $typed');
+    }
+  });
 }

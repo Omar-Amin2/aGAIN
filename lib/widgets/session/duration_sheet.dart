@@ -211,37 +211,42 @@ class _DurationSheetState extends State<_DurationSheet> {
               ),
             );
           }),
-          const SizedBox(height: AppSpacing.lg),
-          Semantics(
-            button: true,
-            label: tr('Started at {0}. Change', [started]),
-            onTap: _pickStart,
-            excludeSemantics: true,
-            child: InkWell(
+          // A past workout's start is asked at its finish (F59): this row's
+          // rules (not after now, nor after the first set) are about today's
+          // clock, and a past workout's start is another day's.
+          if (c.loggedFor == null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Semantics(
+              button: true,
+              label: tr('Started at {0}. Change', [started]),
               onTap: _pickStart,
-              borderRadius: BorderRadius.circular(AppRadii.sm),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    Icon(Icons.schedule_rounded, color: p.accent, size: 20),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(child: Text(tr('Started at'), style: TextStyle(fontWeight: FontWeight.w600))),
-                    Text(started,
-                        style: TextStyle(
-                          color: p.textPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        )),
-                    Icon(Icons.chevron_right_rounded, color: p.textSecondary),
-                  ],
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: _pickStart,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Icon(Icons.schedule_rounded, color: p.accent, size: 20),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(child: Text(tr('Started at'), style: TextStyle(fontWeight: FontWeight.w600))),
+                      Text(started,
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          )),
+                      Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            InlineError(_error!),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              InlineError(_error!),
+            ],
           ],
           const SizedBox(height: AppSpacing.lg),
           GlassButton(

@@ -72,7 +72,8 @@ import flutter_local_notifications
 }
 
 /// `ChannelHealthExporter` in Dart (lib/services/health_exporter.dart), on
-/// channel `workout_tracker/health`: writes only, and only workouts.
+/// channel `workout_tracker/health`: writes only (no read access is asked),
+/// and only workouts.
 /// - `isAvailable`: whether this phone has the Health store (no iPad before
 ///   iPadOS 17, no Mac).
 /// - `requestAccess`: the system's sheet, the first time; true when the app
@@ -87,6 +88,9 @@ import flutter_local_notifications
 ///   this app saved that id before (Dart sends again what it didn't hear
 ///   back about). An app reads its own samples without read access, so this
 ///   stays write-only (no NSHealthShareUsageDescription, p8d).
+/// - `deleteWorkout` {id}: deletes the app's own workouts with that
+///   `HKMetadataKeyExternalUUID` (a workout deleted in the app, F272), which
+///   needs only the share access. The number deleted, 0 for none.
 final class HealthChannel {
   private let channel: FlutterMethodChannel
   private lazy var store = HKHealthStore()
@@ -144,6 +148,16 @@ final class HealthChannel {
             }
           }
         }
+      }
+    case "deleteWorkout":
+      guard HKHealthStore.isHealthDataAvailable(), canWrite,
+            let args = call.arguments as? [String: Any],
+            let id = args["id"] as? String
+      else { return result(0) }
+      let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID,
+                                                  allowedValues: [id])
+      store.deleteObjects(of: HKObjectType.workoutType(), predicate: predicate) { ok, count, _ in
+        DispatchQueue.main.async { result(ok ? count : 0) }
       }
     default:
       result(FlutterMethodNotImplemented)

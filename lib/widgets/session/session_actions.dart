@@ -62,7 +62,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
       HapticFeedback.lightImpact();
       if (plus != null) _plusSet(context, item, entry, plus);
     } else {
-      _celebrate(context, item, records, entry, plus: plus);
+      celebrateRecords(context, item, entry, records, plus: plus, check: outcome.recordCheck);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -70,30 +70,47 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
   if (error != null && context.mounted) showSnack(context, error);
 }
 
-/// A personal record: the heavy haptic, the toast and the announcement
-/// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
-/// room from the set table. The toast goes once [entry] is no record any
-/// more (Undo, a swipe, a failed save). [plus] is what a "+" set did, said
-/// under the record (F252).
-void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, SetEntry entry,
-    {PlusSetResult? plus}) {
-  HapticFeedback.heavyImpact();
+/// A personal record [records] of [entry]: the heavy haptic, the toast and
+/// the announcement (roadmap P3 item 5, H6). No banner: the toast is an
+/// overlay and takes no room from the set table. The toast goes once
+/// [entry] is no record any more (Undo, a swipe, a failed save). [plus] is
+/// what a "+" set did, said under the record (F252).
+///
+/// A record that looks like a slip of the keypad ([check],
+/// [ActiveSessionController.recordCheck]) is asked about instead (F267): a
+/// light haptic, and the toast and the announcement say how to fix it: the
+/// dock's Undo while it can still take the set back, else the set itself
+/// (always for a [corrected] set, which Undo would take back whole).
+///
+/// [controller] and [toaster] are for a caller above the workout screen's
+/// providers: the screen itself.
+void celebrateRecords(BuildContext context, SessionExercise item, SetEntry entry, List<PrHit> records,
+    {PlusSetResult? plus,
+    String? check,
+    bool corrected = false,
+    ActiveSessionController? controller,
+    PrToaster? toaster}) {
+  final c = controller ?? context.read<ActiveSessionController>();
+  final undo = !corrected && c.undoable?.entry.id == entry.id;
+  final fix = check == null ? null : '$check ${undo ? tr('Undo it if so.') : tr('Tap the set to fix it.')}';
+  fix == null ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
   final unit = context.read<SettingsController>().unit;
   // A Beginner's lead with what was on the bar, the estimate last (F262).
   final named = PrService.toName(records, estimates: context.featureNow(Feature.strengthCharts));
-  context.read<PrToaster?>()?.show(context,
+  (toaster ?? context.read<PrToaster?>())?.show(context,
       exercise: item.exercise,
       records: named,
       unit: unit,
       side: entry.side,
       entryId: entry.id,
-      session: context.read<ActiveSessionController>(),
-      note: plus == null ? null : plusSetText(plus, unit));
+      session: c,
+      note: plus == null ? null : plusSetText(plus, unit),
+      check: fix);
   // A single-side set's record names its side, as the toast does.
   final side = entry.side;
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);
   final record = tr('Personal record, {0}: {1}', [what, spokenRecord(named.first, unit)]);
-  _announce(context, plus == null ? record : '$record. ${spokenPlusSet(plus, unit)}');
+  _announce(context, [record, if (plus != null) spokenPlusSet(plus, unit), ?fix].join('. '));
 }
 
 /// A "+" set that broke no record (F252): what it did, in the toast's
@@ -110,6 +127,24 @@ void _plusSet(BuildContext context, SessionExercise item, SetEntry entry, PlusSe
       session: context.read<ActiveSessionController>(),
       note: plusSetText(plus, unit));
   _announce(context, tr('{0}: {1}', [item.exercise.displayName, spokenPlusSet(plus, unit)]));
+}
+
+/// A logged set corrected on the keypad (F263): its medal appearing is
+/// celebrated as a ✓ is ("log first, fix the reps after" is how AMRAP sets
+/// are often logged), and one taken away is announced, so a screen reader
+/// hears what the medal shows. Only the medal's coming or going counts: a
+/// correction that adds a kind to a set already a record is not celebrated
+/// again, and other sets whose medal moves with it move silently.
+void celebrateCorrection(BuildContext context, SessionExercise item, SetEntry entry, {required bool wasRecord}) {
+  final c = context.read<ActiveSessionController>();
+  final isRecord = item.prEntryIds.contains(entry.id);
+  if (!wasRecord && isRecord) {
+    final check = c.recordCheck(item, entry.id, fromKg: entry.actualWeight, fromReps: entry.actualReps);
+    celebrateRecords(context, item, entry, c.recordsOf(item, entry.id), check: check, corrected: true);
+  } else if (wasRecord && !isRecord) {
+    final name = rowName(item, (setNumber: entry.setNumber, side: entry.side), spoken: true);
+    _announce(context, tr('{0}: no longer a personal record', [capitalized(name)]));
+  }
 }
 
 void _announce(BuildContext context, String message) {

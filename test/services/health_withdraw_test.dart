@@ -1,0 +1,96 @@
+// A workout deleted in the app leaves the health app too, and comes back
+// with it when the delete is undone or the workout restored (F272).
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/services/health_exporter.dart';
+
+import '../support/harness.dart';
+
+void main() {
+  group('HealthExport', () {
+    late SharedPreferences prefs;
+    late FakeHealthExporter exporter;
+    late HealthExport health;
+    final workout =
+        HealthWorkout(id: 'w1', title: 'Legs', start: DateTime(2026, 10, 12, 18), end: DateTime(2026, 10, 12, 19));
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      exporter = FakeHealthExporter();
+      health = HealthExport(prefs, exporter);
+      await health.setEnabled(true);
+    });
+
+    test('remove takes the copy out; restore puts back only what it took out', () async {
+      await health.send(workout);
+      expect(await health.remove('w1'), isTrue);
+      expect(exporter.saved, isEmpty);
+      expect(prefs.getStringList(HealthExport.withdrawnKey), ['w1']);
+      expect(await health.restore(workout), isTrue);
+      expect(exporter.saved.map((w) => w.id), ['w1']);
+      expect(prefs.getStringList(HealthExport.withdrawnKey), isEmpty);
+
+      // Never in Health (finished before the switch went on): nothing to
+      // take out, and a restore sends nothing.
+      final other = HealthWorkout(id: 'w2', title: '', start: workout.start, end: workout.end);
+      expect(await health.remove('w2'), isFalse);
+      expect(await health.restore(other), isFalse);
+      expect(exporter.saved.map((w) => w.id), ['w1']);
+    });
+
+    test('a removal runs with the switch off too; a restore waits for it to be on', () async {
+      await health.send(workout);
+      await health.setEnabled(false);
+      expect(await health.remove('w1'), isTrue, reason: "the lifter's own copy of a workout they deleted");
+      expect(await health.restore(workout), isFalse);
+      expect(exporter.saved, isEmpty);
+    });
+
+    test('a delete and its Undo straight after run one after the other', () async {
+      await health.send(workout);
+      final removing = health.remove('w1');
+      final restoring = health.restore(workout);
+      expect(await removing, isTrue);
+      expect(await restoring, isTrue, reason: 'after the removal, not before it');
+      expect(exporter.saved.map((w) => w.id), ['w1']);
+    });
+  });
+
+  testWidgets("History's delete takes the workout out of Health; Undo and Restore put it back", (tester) async {
+    final exporter = FakeHealthExporter();
+    final app = await pumpApp(tester, health: exporter, prefs: {HealthExport.enabledKey: true});
+    final date = DateTime(2026, 9, 28, 18);
+    await app.sessions.insertSession(WorkoutSession(id: 'w', date: date, durationSeconds: 1800));
+    await app.sessions.insertSet(const SetEntry(
+        id: 'w-1', sessionId: 'w', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1));
+    await app.sessions.finishSession('w', 1800, date.add(const Duration(minutes: 30)));
+    await app.history.load();
+    final health = app.history.health!;
+    await health.send(HealthWorkout.of(app.history.sessions.single, title: 'Legs'));
+
+    await app.history.deleteSession('w');
+    await tester.pump();
+    expect(exporter.removed, ['w']);
+    expect(exporter.saved, isEmpty);
+
+    await app.history.restoreSession('w');
+    await tester.pump();
+    expect(exporter.saved.single.id, 'w');
+    expect(exporter.saved.single.start, date);
+
+    // Its only set deleted: the workout goes, from Health too; Undo brings
+    // both back.
+    final removed = await app.history.deleteSet(app.history.setsFor('w').single);
+    await tester.pump();
+    expect(exporter.saved, isEmpty);
+    unawaited(app.history.restoreSet(removed));
+    await tester.pump();
+    await tester.pump();
+    expect(exporter.saved.single.id, 'w');
+  });
+}

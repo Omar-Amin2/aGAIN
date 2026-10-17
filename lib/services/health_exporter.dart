@@ -94,6 +94,16 @@ abstract class HealthExporter {
   /// True as well when it is there already, so sending it again after a
   /// save that wasn't recorded here adds no second copy.
   Future<bool> save(HealthWorkout workout);
+
+  /// Takes the app's own copy of workout [id] out of the store (F272): the
+  /// lifter deleted it in the app. Returns how many it took out, 0 when
+  /// there was none (which is harmless) or it couldn't. Needs only the
+  /// access [save] does.
+  Future<int> remove(String id);
+
+  /// Saves [workout] in place of any copy the store has of it: one put
+  /// back after [remove]. False when it couldn't.
+  Future<bool> replace(HealthWorkout workout);
 }
 
 /// None on this platform or build: Settings shows no row.
@@ -114,6 +124,12 @@ class NoHealthExporter implements HealthExporter {
 
   @override
   Future<bool> save(HealthWorkout workout) async => false;
+
+  @override
+  Future<int> remove(String id) async => 0;
+
+  @override
+  Future<bool> replace(HealthWorkout workout) async => false;
 }
 
 /// Apple Health through HealthKit (`ios/Runner/AppDelegate.swift`'s
@@ -140,6 +156,28 @@ class ChannelHealthExporter implements HealthExporter {
   @override
   Future<bool> save(HealthWorkout workout) => _call('saveWorkout', workout.toMap());
 
+  /// HealthKit's `deleteObjects` on the workouts with [id] as their
+  /// `HKMetadataKeyExternalUUID`: only the app's own.
+  @override
+  Future<int> remove(String id) async {
+    try {
+      return await _channel.invokeMethod<int>('deleteWorkout', {'id': id}) ?? 0;
+    } on PlatformException catch (e) {
+      debugPrint('Health deleteWorkout: ${e.message}');
+      return 0;
+    } on MissingPluginException {
+      return 0;
+    }
+  }
+
+  /// HealthKit keeps no id of its own to save over: the old copy goes, then
+  /// the new one is saved.
+  @override
+  Future<bool> replace(HealthWorkout workout) async {
+    await remove(workout.id);
+    return save(workout);
+  }
+
   Future<bool> _call(String method, [Object? arguments]) async {
     try {
       return await _channel.invokeMethod<bool>(method, arguments) ?? false;
@@ -161,6 +199,9 @@ class FakeHealthExporter implements HealthExporter {
   final saved = <HealthWorkout>[];
   int accessRequests = 0;
 
+  /// The ids [remove] was asked to take out, in order.
+  final removed = <String>[];
+
   @override
   String get name => tr('Apple Health');
 
@@ -181,6 +222,22 @@ class FakeHealthExporter implements HealthExporter {
     if (!available || !grants) return false;
     if (!saved.any((w) => w.id == workout.id)) saved.add(workout);
     return true;
+  }
+
+  /// Takes [id]'s copies out of [saved], as Health would.
+  @override
+  Future<int> remove(String id) async {
+    removed.add(id);
+    if (!available || !grants) return 0;
+    final before = saved.length;
+    saved.removeWhere((w) => w.id == id);
+    return before - saved.length;
+  }
+
+  @override
+  Future<bool> replace(HealthWorkout workout) async {
+    await remove(workout.id);
+    return save(workout);
   }
 }
 
@@ -219,6 +276,11 @@ class HealthExport {
   /// Set once the lifter's earlier workouts all went ([backfill]), so the
   /// offer doesn't come back: [sentKey] keeps only the newest [keep] ids.
   static const backfilledKey = 'health.backfilled';
+
+  /// Workouts [remove] took out of the health app (F272): the only ones
+  /// [restore] puts back, so a workout never sent (the switch off then, or
+  /// before it was turned on) isn't sent by a restore.
+  static const withdrawnKey = 'health.withdrawn';
 
   AppLifecycleListener? _lifecycle;
   bool _retrying = false;
@@ -361,4 +423,53 @@ class HealthExport {
     if (unsent.value.containsKey(workout.id)) unsent.value = {...unsent.value}..remove(workout.id);
     return true;
   }
+
+  /// Each workout's removals and restores, one at a time: a delete and its
+  /// Undo straight after would race, and a delete still on its way could
+  /// take out the copy just put back.
+  final _queue = <String, Future<void>>{};
+
+  Future<bool> _serial(String id, Future<bool> Function() run) {
+    final next = (_queue[id] ?? Future<void>.value()).then((_) => run());
+    final done = next.then<void>((_) {}, onError: (Object _) {});
+    _queue[id] = done;
+    done.whenComplete(() {
+      if (identical(_queue[id], done)) _queue.remove(id);
+    });
+    return next;
+  }
+
+  /// Takes workout [id]'s copy out of the health app (F272): the lifter
+  /// deleted it here. Whenever it may be there: with the switch turned off
+  /// since too (their own copy of a workout they deleted), and not only for
+  /// [sentKey]'s ids, which keep the last [keep]. One taken out is noted
+  /// ([withdrawnKey]) for [restore]. Returns whether one was. Never throws.
+  Future<bool> remove(String id) => _serial(id, () async {
+        try {
+          if (await exporter.remove(id) <= 0) return false;
+        } catch (e) {
+          debugPrint('Health removal of $id: $e');
+          return false;
+        }
+        final withdrawn = [...?_prefs.getStringList(withdrawnKey)]..remove(id);
+        final next = [...withdrawn, id];
+        await _prefs.setStringList(withdrawnKey, next.length > keep ? next.sublist(next.length - keep) : next);
+        return true;
+      });
+
+  /// Puts [workout] back in the health app: its delete undone, or restored
+  /// from Recently deleted. Only when [remove] took it out, and while the
+  /// switch is on. Returns whether it was. Never throws.
+  Future<bool> restore(HealthWorkout workout) => _serial(workout.id, () async {
+        final withdrawn = _prefs.getStringList(withdrawnKey) ?? const [];
+        if (!enabled || !withdrawn.contains(workout.id)) return false;
+        try {
+          if (!await exporter.replace(workout)) return false;
+        } catch (e) {
+          debugPrint('Health restore of ${workout.id}: $e');
+          return false;
+        }
+        await _prefs.setStringList(withdrawnKey, [...withdrawn]..remove(workout.id));
+        return true;
+      });
 }
