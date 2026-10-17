@@ -183,6 +183,63 @@ void main() {
     }
   });
 
+  // SegmentedButton lays out from its last segment in right-to-left text,
+  // stacked too: an Arabic stack read bottom to top.
+  testWidgets('GlassSegmented stacked right to left still reads top to bottom, each tap its own value',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    const values = ['Beginner', 'Intermediate', 'Advanced'];
+    var picked = 'Intermediate';
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(_p),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              child: StatefulBuilder(
+                builder: (context, setState) => GlassSegmented<String>(
+                  values: values,
+                  selected: picked,
+                  labelOf: (v) => v,
+                  onChanged: (v) => setState(() => picked = v),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>)).direction, Axis.vertical);
+    final tops = [for (final v in values) tester.getTopLeft(find.text(v)).dy];
+    expect(tops[0], lessThan(tops[1]));
+    expect(tops[1], lessThan(tops[2]));
+    expect(tester.getSemantics(find.text('Intermediate')), isSemantics(label: 'Intermediate', isSelected: true));
+    expect(tester.getSemantics(find.text('Beginner')), isSemantics(label: 'Beginner', isSelected: false));
+
+    // A screen reader goes top to bottom too.
+    final read = <String>[];
+    void visit(SemanticsNode node) {
+      if (values.contains(node.label)) read.add(node.label);
+      for (final child in node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder)) {
+        visit(child);
+      }
+    }
+
+    visit(tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
+    expect(read, values);
+
+    for (final v in [values.first, values.last]) {
+      await tester.tap(find.text(v));
+      await tester.pumpAndSettle();
+      expect(picked, v);
+      expect(tester.getSemantics(find.text(v)), isSemantics(label: v, isSelected: true));
+    }
+    semantics.dispose();
+  });
+
   testWidgets('GlassChip is a ChoiceChip, FilterChip or ActionChip with a 48 dp target',
       (tester) async {
     final semantics = tester.ensureSemantics();

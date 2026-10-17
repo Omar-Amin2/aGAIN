@@ -265,9 +265,13 @@ class GlassSegmented<T> extends StatelessWidget {
   Widget _build(BuildContext context, String Function(T) labelOf, {required bool stacked}) {
     final p = context.palette;
     final onChanged = this.onChanged;
+    // SegmentedButton lays its segments out from the last one in
+    // right-to-left text, stacked too, which turns a stack upside down in
+    // Arabic: there they go in reversed, so the first still reads at the top.
+    final ordered = stacked && Directionality.of(context) == TextDirection.rtl ? values.reversed : values;
     final button = SegmentedButton<T>(
         segments: [
-          for (final v in values)
+          for (final v in ordered)
             ButtonSegment<T>(
               value: v,
               label: _SegmentPill(

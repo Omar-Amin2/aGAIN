@@ -412,15 +412,19 @@ void main() {
         expect(tr('Progress'), 'التقدم');
         final screen = find.byType(ProgressScreen);
         expect(Directionality.of(tester.element(screen)), TextDirection.rtl);
-        // The test font's square glyphs don't fit three Arabic labels on a
-        // phone, so there they stack (F123); on the tablet they are a row.
+        final history = tester.getCenter(segment(tr('History')));
+        final trends = tester.getCenter(segment(tr('Trends')));
+        final measures = tester.getCenter(segment(tr('Measures')));
         if (size.width >= 600) {
-          final history = tester.getCenter(segment(tr('History')));
-          final trends = tester.getCenter(segment(tr('Trends')));
-          final measures = tester.getCenter(segment(tr('Measures')));
           expect(history.dy, trends.dy, reason: 'one row');
           expect(history.dx, greaterThan(trends.dx));
           expect(trends.dx, greaterThan(measures.dx));
+        } else {
+          // The test font's square glyphs don't fit three Arabic labels on
+          // a phone, so they stack (F123), History still on top.
+          expect(history.dx, trends.dx, reason: 'one row each');
+          expect(history.dy, lessThan(trends.dy));
+          expect(trends.dy, lessThan(measures.dy));
         }
         final title = tester.getRect(find.descendant(of: screen, matching: find.text(tr('Progress'))));
         final page = tester.getRect(screen);
