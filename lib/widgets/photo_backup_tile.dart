@@ -69,7 +69,7 @@ String photoBackupLine(PhotoBackupController backup) {
   final waiting = backup.waiting;
   final down = backup.toDownload;
   if (waiting > 0 && !backup.proUsable) {
-    return tr('New photos stay on this phone without Pro. The {0} backed up stay in your account.',
+    return tr('New photos stay on this phone without Pro. Your account keeps {0}.',
         [plural(backup.backedUp, 'photo')]);
   }
   if (down > 0) return tr('On. Downloading {0} from your account.', [plural(down, 'photo')]);

@@ -183,7 +183,7 @@ describe('users/{uid} head document', () => {
 
 describe('synced entities', () => {
   test('the owner can write every synced collection', async () => {
-    for (const col of ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'measurements', 'meta']) {
+    for (const col of ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'measurements', 'meta', 'photos']) {
       await assertSucceeds(setDoc(doc(alice(), `users/alice/${col}/id1`), synced({ name: col })));
       await assertSucceeds(getDoc(doc(alice(), `users/alice/${col}/id1`)));
     }
@@ -366,6 +366,30 @@ describe('sync engine writes', () => {
     await assertFails(setDoc(doc(bob(), 'users/alice/measurements/m2'), synced({ kind: 'weight' })));
     // Withdrawing the body-data consent hard-deletes the collection.
     await assertSucceeds(deleteDoc(doc(db, 'users/alice/measurements/m1')));
+  });
+
+  test("a progress photo's record (photo backup) is written, deleted for good and erased", async () => {
+    const db = alice();
+    let batch = writeBatch(db);
+    engineSet(batch, doc(db, 'users/alice/photos/p1'), {
+      takenAt: 1790000000000, note: null, measurementIds: ['m1'], ext: '.jpg', bytes: 420000,
+    }, 1000);
+    // The photo switch rides in the agreement, and is typed.
+    batch.set(
+      doc(db, 'users/alice'),
+      { lastWriteAt: serverTimestamp(), lastWriteDevice: 'install-a', consent: { ...consent, photosAt: 1790000000000 } },
+      { merge: true },
+    );
+    await assertSucceeds(batch.commit());
+    await assertFails(setDoc(doc(db, 'users/alice'), { consent: { ...consent, photosAt: 'yes' } }, { merge: true }));
+    await assertFails(getDoc(doc(bob(), 'users/alice/photos/p1')));
+    batch = writeBatch(db);
+    engineTombstone(batch, doc(db, 'users/alice/photos/p1'), 2000);
+    engineHead(batch, db);
+    await assertSucceeds(batch.commit());
+    await assertFails(setDoc(doc(db, 'users/alice/photos/p1'), synced({ takenAt: 1 }, { updatedAt: 3000 })));
+    // Turning the switch off hard-deletes the records.
+    await assertSucceeds(deleteDoc(doc(db, 'users/alice/photos/p1')));
   });
 
   test('one refused document refuses the whole batch', async () => {

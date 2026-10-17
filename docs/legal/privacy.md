@@ -1,6 +1,6 @@
 # Privacy policy: aGAIN
 
-_Last updated: 12 October 2026._
+_Last updated: 17 October 2026._
 
 aGAIN is a workout log. It works fully without an account, and everything you log
 stays on your phone unless you turn on backup.
@@ -33,15 +33,23 @@ to your account:
   library exercises), and goals;
 - body measurements (weight, body fat, tape measurements) and your height **only** if you also
   turn on "Include body measurements". Turning it off later erases them from your account;
+- progress photos **only** if you turn on "Back up progress photos" (a Pro feature; off unless you
+  turn it on, in Settings › Back up & sync or on the Progress photos screen): each image, and its
+  date, note and the measurements it is linked to. Deleting a photo in the app deletes its copy
+  from your account; turning the switch off deletes every copy from your account (the photos on
+  your phones stay); deleting your account deletes them all. If Pro ends, new photos stay on the
+  phone and the ones already backed up stay in your account until you delete them;
 - for each phone, a small status record (app version, time of the last sync, how many changes
   are waiting), so sync problems can be found.
 
-**Never uploaded:** progress photos, machine photos, and preferences such as theme and rest
-timer sounds.
+**Never uploaded:** machine photos, preferences such as theme and rest timer sounds, and
+progress photos while their switch is off.
 
 Your account and its data are stored in Google Firebase (Authentication and Cloud Firestore)
-in the EU (`eur3`). The data is encrypted in transit and at rest. Only you can read it: the
-database rules allow access to your own account only. We don't sell it or use it for ads.
+in the EU (`eur3`); backed-up progress photos are in Cloud Storage for Firebase, also in the EU
+(`europe-west1`). The data is encrypted in transit and at rest. Only you can read it: the
+database and storage rules allow access to your own account only. We don't sell it or use it
+for ads.
 
 ## AI apps (optional)
 
@@ -65,6 +73,7 @@ don't receive it. The app doesn't read anything from Health.
 ## Your choices
 
 - Turn backup off at any time in Settings › Back up & sync, and choose to erase the cloud copy.
+- Turn "Back up progress photos" off at any time: every copy in your account is deleted.
 - Sign out and keep your workouts on the phone, or remove them from the phone.
 - Delete your account in the app (Settings › Back up & sync › Delete account), or see
   [how to delete your account](delete-account.md) without the app. Deleting it erases

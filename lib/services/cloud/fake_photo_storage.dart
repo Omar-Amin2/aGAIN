@@ -48,7 +48,8 @@ class FakePhotoStorage implements PhotoStorage {
   @override
   Future<void> upload(String uid, String photoId, File file, {required String contentType}) async {
     _gate(uid);
-    final bytes = await file.readAsBytes();
+    // Synchronous, so a test's fake time needs no real I/O to finish.
+    final bytes = file.readAsBytesSync();
     if (!RegExp(r'^image/(jpeg|png|heic|heif|webp|gif)$').hasMatch(contentType)) {
       throw PhotoStorageException(PhotoStorageErrorKind.denied, 'content type $contentType');
     }
@@ -67,7 +68,7 @@ class FakePhotoStorage implements PhotoStorage {
     _gate(uid);
     final object = objects[PhotoStorage.pathOf(uid, photoId)];
     if (object == null) throw const PhotoStorageException(PhotoStorageErrorKind.notFound);
-    await into.writeAsBytes(object.bytes, flush: true);
+    into.writeAsBytesSync(object.bytes, flush: true);
     downloads++;
   }
 

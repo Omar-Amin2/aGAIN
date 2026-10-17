@@ -229,6 +229,7 @@ void main() {
       expect(stored.toFirestore(), {
         'cloudAt': first.cloudAt.millisecondsSinceEpoch,
         'bodyDataAt': now.millisecondsSinceEpoch,
+        'photosAt': null,
         'version': CloudConsent.currentVersion,
         'changedAt': now.millisecondsSinceEpoch,
       });

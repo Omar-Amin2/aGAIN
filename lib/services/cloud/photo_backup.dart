@@ -31,13 +31,17 @@ import 'sync_remote.dart';
 /// deleted from the cloud (the switch turned off); under `account.`, which
 /// "Erase all data" keeps, like the account's other unfinished erases.
 class PhotoBackupLedger {
-  PhotoBackupLedger(this._prefs);
+  PhotoBackupLedger(SharedPreferences prefs) : _prefs = _SharedPrefs(prefs);
+
+  /// In memory: each phone of a test its own.
+  @visibleForTesting
+  PhotoBackupLedger.memory() : _prefs = _MemoryPrefs();
 
   static const prefix = 'photoBackup.';
   static const kDeletes = 'photoBackup.deletes';
   static const kPurge = 'account.photoPurge';
 
-  final SharedPreferences _prefs;
+  final _Prefs _prefs;
   final _cache = <String, _Account>{};
   Map<String, bool>? _deletes;
 
@@ -144,6 +148,41 @@ class PhotoBackupLedger {
   String? get purgeFor => _prefs.getString(kPurge);
 
   Future<void> setPurge(String? uid) => uid == null ? _prefs.remove(kPurge) : _prefs.setString(kPurge, uid);
+}
+
+/// The few preference calls the ledger makes.
+abstract class _Prefs {
+  String? getString(String key);
+  Future<void> setString(String key, String value);
+  Future<void> remove(String key);
+  Set<String> getKeys();
+}
+
+class _SharedPrefs implements _Prefs {
+  _SharedPrefs(this._p);
+  final SharedPreferences _p;
+
+  @override
+  String? getString(String key) => _p.getString(key);
+  @override
+  Future<void> setString(String key, String value) => _p.setString(key, value);
+  @override
+  Future<void> remove(String key) => _p.remove(key);
+  @override
+  Set<String> getKeys() => _p.getKeys();
+}
+
+class _MemoryPrefs implements _Prefs {
+  final _values = <String, String>{};
+
+  @override
+  String? getString(String key) => _values[key];
+  @override
+  Future<void> setString(String key, String value) async => _values[key] = value;
+  @override
+  Future<void> remove(String key) async => _values.remove(key);
+  @override
+  Set<String> getKeys() => _values.keys.toSet();
 }
 
 /// One photo in the account, as this phone last wrote or read it.
@@ -547,7 +586,7 @@ class PhotoBackup {
       final file = store.fileOf(photo);
       if (file == null) continue;
       final type = PhotoStorage.contentTypeFor(photo.imagePath);
-      final bytes = await file.length();
+      final bytes = file.lengthSync();
       if (type == null || bytes == 0 || bytes >= PhotoStorage.maxBytes) {
         await ledger.skip(uid, photo.id, type == null ? 'type' : 'size');
         continue;
