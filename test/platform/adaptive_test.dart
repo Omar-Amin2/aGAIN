@@ -232,7 +232,6 @@ void main() {
     expect(tabIcons(tester), [
       CupertinoIcons.house_fill,
       CupertinoIcons.list_bullet,
-      CupertinoIcons.calendar,
       CupertinoIcons.chart_bar_alt_fill,
     ]);
   }, variant: ios);
@@ -242,7 +241,6 @@ void main() {
     expect(tabIcons(tester), [
       Icons.home_rounded,
       Icons.list_alt_outlined,
-      Icons.calendar_month_outlined,
       Icons.insights_outlined,
     ]);
   });

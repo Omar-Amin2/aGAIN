@@ -34,7 +34,6 @@ import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/exercise_merge_sheet.dart';
-import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/level_up_card.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
@@ -144,9 +143,9 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester, prefs: {..._arabic, 'settings.weekStart': first});
       await logFinished(app, null, ago: const Duration(days: 2));
-      MainShell.goTo(
+      MainShell.openProgress(
           tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-          AppTab.history);
+          ProgressSegment.history);
       await tester.pumpAndSettle();
       await tester.tap(find.text('التقويم'));
       await tester.pumpAndSettle();
@@ -453,7 +452,10 @@ void main() {
     // A question's default Delete is checked above.
     await logFinished(s.app, push, ago: const Duration(days: 1));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr('History'))));
+    await openProgress(tester, ProgressSegment.history);
+    // End program's snackbar, still up, would take the tap (the tile sits
+    // lower under the Progress tab's header and control).
+    ScaffoldMessenger.of(tester.element(find.byType(MainShell))).removeCurrentSnackBar();
     await tester.pumpAndSettle();
     await tester.tap(find.byType(SessionTile).first);
     await tester.pumpAndSettle();

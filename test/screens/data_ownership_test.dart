@@ -189,8 +189,7 @@ void main() {
 
   group('Recently deleted', () {
     Future<void> openWorkout(WidgetTester tester) async {
-      await tester.tap(find.text('History'));
-      await tester.pumpAndSettle();
+      await openProgress(tester, ProgressSegment.history);
       await tester.tap(find.descendant(
           of: find.byType(HistoryScreen), matching: find.byType(SessionTile)));
       await tester.pumpAndSettle();
@@ -700,8 +699,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('History'));
-      await tester.pumpAndSettle();
+      await openProgress(tester, ProgressSegment.history);
       await tester.tap(find.byType(SessionTile).first);
       await tester.pumpAndSettle();
       expect(find.text('Pendlay Row'), findsOneWidget);

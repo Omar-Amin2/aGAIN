@@ -7,6 +7,7 @@ import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/free_promise_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -38,9 +39,14 @@ void main() {
       if (english.isNotEmpty) report[screen] = english;
     }
 
-    for (final name in ['Home', 'Routines', 'History', 'Trends']) {
-      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr(name))));
-      await tester.pumpAndSettle();
+    for (final name in ['Home', 'Routines', 'History', 'Trends', 'Measures']) {
+      final page = ProgressSegment.values.asNameMap()[name.toLowerCase()];
+      if (page != null) {
+        await openProgress(tester, page);
+      } else {
+        await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr(name))));
+        await tester.pumpAndSettle();
+      }
       look(name);
       final scrollables = find.byType(Scrollable);
       if (scrollables.evaluate().isNotEmpty) {

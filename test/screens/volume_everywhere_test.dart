@@ -8,7 +8,6 @@
 // each kind is logged through the app and every place shows the same
 // number: the workout's header and its finish dialog, the summary, History's
 // tile and week line, Home's week and Trends' total.
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -95,12 +94,6 @@ String _homeOrTrendsValue(WidgetTester tester) => tester
     .widget<StatTile>(find.ancestor(of: find.text('kg lifted'), matching: find.byType(StatTile)).first)
     .value;
 
-Future<void> _goTo(WidgetTester tester, AppTab tab) async {
-  MainShell.goTo(
-      tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first), tab);
-  await tester.pumpAndSettle();
-}
-
 void main() {
   for (final c in _cases) {
     testWidgets('${c.name}: the workout, its summary, History, Home and Trends show the same volume',
@@ -140,11 +133,11 @@ void main() {
       await leaveSummary(tester);
 
       expect(_homeOrTrendsValue(tester), '${c.volume}', reason: "Home's week");
-      await _goTo(tester, AppTab.history);
+      await openProgress(tester, ProgressSegment.history);
       expect(find.descendant(of: find.byType(SessionTile), matching: find.text('${c.volume} kg')), findsOneWidget,
           reason: "History's tile");
       expect(find.textContaining('1 workout · ${c.volume} kg'), findsOneWidget, reason: "History's week line");
-      await _goTo(tester, AppTab.trends);
+      await openProgress(tester, ProgressSegment.trends);
       expect(_homeOrTrendsValue(tester), '${c.volume}', reason: "Trends' total");
     });
   }

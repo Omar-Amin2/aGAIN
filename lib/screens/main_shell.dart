@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../services/upsell_policy.dart';
 import '../state/live_workout.dart';
 import '../state/pro_controller.dart';
+import '../state/settings_controller.dart';
 import '../theme/layout.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
@@ -14,22 +15,26 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/settings_button.dart';
 import '../widgets/workout_bar.dart';
 import '../widgets/sync_widgets.dart';
-import 'history_screen.dart';
 import 'home_screen.dart';
+import 'progress_screen.dart';
 import 'routines_screen.dart';
 import 'trends_screen.dart';
 import '../l10n/l10n.dart';
 
+export 'progress_screen.dart' show ProgressSegment;
+
+/// Home · Routines · Progress (owner, 17 Oct: History, Trends and Measures
+/// are Progress's pages, [ProgressSegment]).
 enum AppTab {
   home(UpsellPlace.home),
   routines(UpsellPlace.routines),
-  history(UpsellPlace.history),
-  trends(UpsellPlace.trends);
+  progress(null);
 
   const AppTab(this.upsellPlace);
 
-  /// Where the tab sits in the no-nagging rules (History is a never-place).
-  final UpsellPlace upsellPlace;
+  /// Where the tab sits in the no-nagging rules; Progress's is its page's
+  /// ([ProgressSegment.upsellPlace]: History is a never-place).
+  final UpsellPlace? upsellPlace;
 }
 
 /// Tab container: floating glass tab bar on phones, a glass
@@ -46,23 +51,24 @@ enum AppTab {
 /// clear of it. It is the one way back into the workout and to discard
 /// it: Home's and History's banners, and History's badge, went with it.
 ///
-/// Android's Back on Routines, History or Trends goes to Home first; from
-/// Home it leaves the app (the start tab first, as most bottom-tab apps
-/// do). Screens pushed over the tabs pop first as ever. Should the shell's
-/// route ever get a drawer or a persistent bottom sheet, its open state has
-/// to go into the [PopScope]'s `canPop`: a blocked pop is decided before
-/// the route's local history, so Back wouldn't close it.
+/// Android's Back on Routines or Progress (any of its pages) goes to Home
+/// first; from Home it leaves the app (the start tab first, as most
+/// bottom-tab apps do). Screens pushed over the tabs pop first as ever.
+/// Should the shell's route ever get a drawer or a persistent bottom sheet,
+/// its open state has to go into the [PopScope]'s `canPop`: a blocked pop
+/// is decided before the route's local history, so Back wouldn't close it.
 ///
-/// A tap on the tab already shown scrolls it to its top (Routines: the
-/// page shown, Routines or Exercises), as most apps do. Each tab's list is
-/// its own [PrimaryScrollController], so iOS's tap on the status bar
-/// scrolls only the tab shown. Never from a drag of the tab bar's lens, nor
+/// A tap on the tab already shown scrolls it to its top (Routines and
+/// Progress: the page shown, Routines or Exercises, History, Trends or
+/// Measures), as most apps do. Each tab's list, and each Progress page's,
+/// is its own [PrimaryScrollController], so iOS's tap on the status bar
+/// scrolls only the one shown. Never from a drag of the tab bar's lens, nor
 /// from [MainShell.goTo].
 ///
 /// When the app comes back from the background to the tabs, Pro asks the
 /// store again (a renewal or refund made elsewhere) and lets it show a
 /// billing problem. Never while a workout, or any other screen, is open over
-/// the tabs (a minimised workout counts), and never on History.
+/// the tabs (a minimised workout counts), and never on History or Measures.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -70,13 +76,21 @@ class MainShell extends StatefulWidget {
   static void goTo(BuildContext context, AppTab tab) =>
       context.findAncestorStateOfType<_MainShellState>()?._select(tab.index);
 
+  /// The Progress tab on [segment] (Home's "See all": History).
+  static void openProgress(BuildContext context, ProgressSegment segment) {
+    final shell = context.findAncestorStateOfType<_MainShellState>();
+    if (shell == null) return;
+    shell._progress.show(segment);
+    shell._select(AppTab.progress.index);
+  }
+
   /// Trends on [section] (Home's This week: the goals, the weekly chart):
   /// its tab, or from 840 dp its card brought into view.
   static void openTrends(BuildContext context, TrendsSection section) {
     final shell = context.findAncestorStateOfType<_MainShellState>();
     if (shell == null) return;
-    shell._trends.show(section);
-    shell._select(AppTab.trends.index);
+    shell._progress.trends.show(section);
+    openProgress(context, ProgressSegment.trends);
   }
 
   @override
@@ -86,10 +100,18 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
   final _routines = RoutinesTabController();
-  final _trends = TrendsTabController();
+  late final _progress = ProgressTabController(context.read<SettingsController>().progressSegment);
 
-  /// Each tab's lists, in [AppTab] order (their [PrimaryScrollController]).
+  /// Built once: the shell's rebuilds (a page switched) rebuild none of its
+  /// pages.
+  late final _progressTab = ProgressScreen(controller: _progress);
+
+  /// Each tab's lists, in [AppTab] order (their [PrimaryScrollController]);
+  /// Progress's pages have theirs ([ProgressTabController.scrolls]).
   final _scrolls = [for (final _ in AppTab.values) ScrollController()];
+
+  /// The list the re-tap and the status bar scroll on tab [i].
+  ScrollController _scrollOf(int i) => i == AppTab.progress.index ? _progress.scroll : _scrolls[i];
 
   /// The app really left the screen (paused or hidden). A system prompt,
   /// such as the notification permission, or Control Center only makes it
@@ -100,13 +122,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // The status bar's list and the floating button follow the page.
+    _progress.segment.addListener(_pageChanged);
+  }
+
+  void _pageChanged() {
+    if (_index == AppTab.progress.index) setState(() {});
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _routines.dispose();
-    _trends.dispose();
+    _progress.dispose();
     for (final c in _scrolls) {
       c.dispose();
     }
@@ -142,17 +170,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // is now, so a message never lands on a workout or History opened
     // meanwhile.
     if (!_tabsOnTop) return;
-    await pro.showStoreMessages(place: AppTab.values[_index].upsellPlace);
+    final place = _index == AppTab.progress.index
+        ? _progress.segment.value.upsellPlace
+        : AppTab.values[_index].upsellPlace;
+    if (place == null) return;
+    await pro.showStoreMessages(place: place);
   }
 
-  // Cupertino glyphs on iOS, Material elsewhere. No badge on History for
-  // an unfinished workout: the workout bar above the tabs says so on every
-  // tab (UX round 2).
+  // Cupertino glyphs on iOS, Material elsewhere; Progress has Trends'
+  // chart. No badge on Progress for an unfinished workout: the workout bar
+  // above the tabs says so on every tab (UX round 2).
   static List<NavItem> _items() => [
         NavItem(AppIcons.home, AppIcons.homeSelected, tr('Home')),
         NavItem(AppIcons.routines, AppIcons.routinesSelected, tr('Routines')),
-        NavItem(AppIcons.history, AppIcons.historySelected, tr('History')),
-        NavItem(AppIcons.trends, AppIcons.trendsSelected, tr('Trends')),
+        NavItem(AppIcons.trends, AppIcons.trendsSelected, tr('Progress')),
       ];
 
   void _select(int i) {
@@ -167,7 +198,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       // The Exercises page keeps its own list.
       _routines.library.currentState?.scrollToTop();
     } else {
-      scrollListToTop(context, _scrolls[i]);
+      scrollListToTop(context, _scrollOf(i));
     }
   }
 
@@ -178,8 +209,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final tabs = [
       const HomeScreen(),
       RoutinesScreen(controller: _routines),
-      const HistoryScreen(),
-      TrendsScreen(controller: _trends),
+      _progressTab,
     ];
     // Back on another tab goes to Home first (see the class doc).
     return PopScope(
@@ -190,12 +220,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       // What a sync reports (a workout continued elsewhere, a routine
       // overwritten) shows over whatever is open, from here.
       child: SyncFeedback(child: PrimaryScrollController(
-        // The status bar's tap (iOS) scrolls the tab shown.
-        controller: _scrolls[_index],
+        // The status bar's tap (iOS) scrolls the tab shown (Progress: its
+        // page shown).
+        controller: _scrollOf(_index),
         child: GlassScaffold(
           floatingActionButton: _index == AppTab.routines.index && RoutinesFab.shown
               ? RoutinesFab(controller: _routines)
-              : null,
+              : _index == AppTab.progress.index &&
+                      ProgressFab.shown &&
+                      _progress.segment.value == ProgressSegment.measures
+                  ? ProgressFab(controller: _progress)
+                  : null,
           // The rail scrolls in a short window: on its own controller, not
           // the tab's.
           sideRail: rail

@@ -43,9 +43,9 @@ Future<AppHarness> _openTrends(WidgetTester tester, {String? level, Size size = 
   final app = await pumpApp(tester,
       size: size, librarySeed: bundledLibrary, prefs: {'training.level': ?level});
   await _fill(app);
-  MainShell.goTo(
+  MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-      AppTab.trends);
+      ProgressSegment.trends);
   await tester.pumpAndSettle();
   return app;
 }

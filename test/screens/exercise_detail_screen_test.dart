@@ -195,7 +195,7 @@ void main() {
       final app = await pumpApp(tester);
       await _squats(app);
       final shell = tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first);
-      MainShell.goTo(shell, AppTab.trends);
+      MainShell.openProgress(shell, ProgressSegment.trends);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Tab, 'Lifts'));
       await tester.pumpAndSettle();

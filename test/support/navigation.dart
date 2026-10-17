@@ -1,8 +1,11 @@
 // Getting around the app as a lifter would, for tests that need Settings.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
+
+import 'harness.dart';
 
 /// Opens Settings the way the app does: the gear on Home (or the rail).
 Future<void> openSettings(WidgetTester tester) async {
@@ -44,12 +47,11 @@ Future<void> revealInSettings(WidgetTester tester, Finder target, {double delta 
 }
 
 /// Trends, then [button] on its body card ('Measures' or 'Photos'), as a
-/// lifter reaches Measures and Progress photos.
+/// lifter reaches Measures (the Progress tab's page) and Progress photos.
 Future<void> openFromTrendsBody(WidgetTester tester, String button) async {
-  final shell = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'MainShell');
-  await tester.tap(find.descendant(of: shell, matching: find.text('Trends')).last);
-  await tester.pumpAndSettle();
-  final target = find.text(button);
+  await openProgress(tester, ProgressSegment.trends);
+  final trends = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'TrendsScreen');
+  final target = find.descendant(of: trends, matching: find.text(button));
   await tester.scrollUntilVisible(target, 300, scrollable: find.byType(Scrollable).last);
   await tester.pumpAndSettle();
   await tester.tap(target.last);

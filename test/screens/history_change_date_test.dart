@@ -40,9 +40,9 @@ Future<void> _log(AppHarness app, DateTime start, {int minutes = 50, int? second
 
 /// Opens History and the workout's detail sheet.
 Future<void> _openDetail(WidgetTester tester) async {
-  MainShell.goTo(
+  MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-      AppTab.history);
+      ProgressSegment.history);
   await tester.pumpAndSettle();
   await tester.tap(find.byType(SessionTile));
   await tester.pumpAndSettle();

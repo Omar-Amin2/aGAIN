@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
@@ -6,7 +9,9 @@ import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/trends_screen.dart';
+import 'package:workout_tracker/state/progress_segment_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
 
@@ -15,7 +20,7 @@ import '../support/harness.dart';
 /// The tab the shell shows.
 int shownTab(WidgetTester tester) => tester
     .widget<IndexedStack>(
-        find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)))
+        find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)).first)
     .index!;
 
 /// The vertical list of the tab [screen].
@@ -27,22 +32,27 @@ Future<AppHarness> pumpDemo(WidgetTester tester, {Size size = phoneSize, Map<Str
     pumpApp(tester, size: size, prefs: prefs, seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
 
 void main() {
-  const tabs = ['Home', 'Routines', 'History', 'Trends'];
+  const tabs = ['Home', 'Routines', 'Progress'];
   setUpAll(() async => L10n.init());
   tearDown(L10n.reset);
 
-  testWidgets("a screen-reader tap on 'Trends' selects index 3", (tester) async {
+  testWidgets("a screen-reader tap on 'Progress' selects index 2", (tester) async {
     final semantics = tester.ensureSemantics();
-    await pumpApp(tester);
+    await pumpApp(tester, prefs: {ProgressSegmentStore.key: ProgressSegment.trends.name});
     expect(find.byType(GlassNavBar), findsOneWidget);
     expect(shownTab(tester), 0);
 
-    tester.semantics.tap(find.semantics.byLabel('Trends'));
+    tester.semantics.tap(find.semantics.byLabel('Progress'));
     await tester.pumpAndSettle();
-    expect(shownTab(tester), 3);
+    expect(shownTab(tester), 2);
     expect(find.byType(TrendsScreen), findsOneWidget);
+    // The tab's button, and the header's title, now on screen.
     expect(
-      find.semantics.byLabel('Trends').evaluate().single,
+      find.semantics
+          .byLabel('Progress')
+          .evaluate()
+          .where((n) => n.getSemanticsData().hasAction(SemanticsAction.tap))
+          .single,
       isSemantics(isButton: true, isSelected: true, hasTapAction: true),
     );
     expect(find.semantics.byLabel('Home').evaluate().single, isSemantics(isSelected: false));
@@ -57,8 +67,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       await pumpApp(tester, size: size);
       expect(find.byType(nav), findsOneWidget);
-      for (final i in [3, 1, 2, 0]) {
-        // The rail's NavigationRail adds "Tab n of 4" after the name.
+      for (final i in [2, 1, 0]) {
+        // The rail's NavigationRail adds "Tab n of 3" after the name.
         tester.semantics.tap(find.semantics.byLabel(RegExp('^${tabs[i]}\\b')));
         await tester.pumpAndSettle();
         expect(shownTab(tester), i, reason: tabs[i]);
@@ -69,7 +79,7 @@ void main() {
 
   testWidgets('touch still selects by tapping the bar', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('History'));
+    await tester.tap(find.text('Progress'));
     await tester.pumpAndSettle();
     expect(shownTab(tester), 2);
   });
@@ -77,21 +87,58 @@ void main() {
   testWidgets('a re-tap of the tab shown scrolls it to its top; a drag of the lens back onto it does not (F18)',
       (tester) async {
     await pumpDemo(tester);
-    final history = find.descendant(of: find.byType(GlassNavBar), matching: find.text('History'));
-    await tester.tap(history);
+    final progress = find.descendant(of: find.byType(GlassNavBar), matching: find.text('Progress'));
+    await tester.tap(progress);
     await tester.pumpAndSettle();
     final list = listOf(tester, HistoryScreen);
     list.position.jumpTo(600);
     await tester.pumpAndSettle();
 
-    await tester.dragFrom(tester.getCenter(history), const Offset(24, 0));
+    await tester.dragFrom(tester.getCenter(progress), const Offset(-24, 0));
     await tester.pumpAndSettle();
     expect(shownTab(tester), 2);
     expect(list.position.pixels, 600, reason: 'a drag is no re-tap');
 
-    await tester.tap(history);
+    await tester.tap(progress);
     await tester.pumpAndSettle();
     expect(list.position.pixels, 0);
+  });
+
+  testWidgets("a re-tap of Progress scrolls the page shown, and only it; iOS's status bar too (F18)",
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await pumpDemo(tester);
+      tester.view.padding = const FakeViewPadding(top: 47 * 3);
+      addTearDown(tester.view.resetPadding);
+      final progress = find.descendant(of: find.byType(GlassNavBar), matching: find.text('Progress'));
+      await tester.tap(progress);
+      await tester.pumpAndSettle();
+      final history = listOf(tester, HistoryScreen);
+      history.position.jumpTo(600);
+      final page = find.descendant(of: find.byType(GlassSegmented<ProgressSegment>), matching: find.text('Trends'));
+      await tester.tap(page);
+      await tester.pumpAndSettle();
+      final trends = listOf(tester, TrendsScreen);
+      trends.position.jumpTo(300);
+      await tester.pumpAndSettle();
+
+      await tester.tap(progress);
+      await tester.pumpAndSettle();
+      expect(trends.position.pixels, 0);
+      expect(history.position.pixels, 600, reason: "History's list is its own");
+
+      // The status bar's tap scrolls the page shown.
+      trends.position.jumpTo(300);
+      await tester.pumpAndSettle();
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(SystemChannels.statusBar.name,
+          SystemChannels.statusBar.codec.encodeMethodCall(const MethodCall('handleScrollToTop')), (_) {});
+      await tester.pumpAndSettle();
+      expect(trends.position.pixels, 0);
+      expect(history.position.pixels, 600);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   for (final arabic in [false, true]) {
@@ -113,12 +160,12 @@ void main() {
     final home = listOf(tester, HomeScreen);
     home.position.jumpTo(home.position.maxScrollExtent);
     final rail = find.byType(GlassNavRail);
-    await tester.tap(find.descendant(of: rail, matching: find.text('History')));
+    await tester.tap(find.descendant(of: rail, matching: find.text('Progress')));
     await tester.pumpAndSettle();
     final history = listOf(tester, HistoryScreen);
     history.position.jumpTo(400);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: rail, matching: find.text('History')));
+    await tester.tap(find.descendant(of: rail, matching: find.text('Progress')));
     await tester.pumpAndSettle();
     expect(history.position.pixels, 0);
     expect(home.position.pixels, greaterThan(0), reason: "Home's list is its own");

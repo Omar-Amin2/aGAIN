@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/config/app_info.dart';
+import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -14,7 +16,13 @@ import 'package:workout_tracker/screens/body_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/progress_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/screens/trends_screen.dart';
+import 'package:workout_tracker/state/progress_segment_store.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/adaptive.dart';
+import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/screens/progress_photos_screen.dart';
@@ -41,10 +49,10 @@ Future<void> seedUnfinished(Database db) async {
 
 int shownTab(WidgetTester tester) => tester
     .widget<IndexedStack>(
-        find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)))
+        find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)).first)
     .index!;
 
-Finder get historyBadge => find.ancestor(of: find.byIcon(Icons.calendar_month_outlined), matching: find.byType(Badge));
+Finder get progressBadge => find.ancestor(of: find.byIcon(Icons.insights_outlined), matching: find.byType(Badge));
 
 void main() {
   group('bar or rail', () {
@@ -62,16 +70,16 @@ void main() {
       expect(rail, findsOneWidget);
       expect(tester.widget<NavigationRail>(rail).labelType, isNull,
           reason: 'labels come from navigationRailTheme');
-      expect(find.descendant(of: rail, matching: find.text('Trends')), findsOneWidget);
+      expect(find.descendant(of: rail, matching: find.text('Progress')), findsOneWidget);
 
       // The rail is as tall as its tabs, not the window.
       final height = tester.getSize(rail).height;
       expect(height, lessThan(500), reason: '$height');
 
-      await tester.tap(find.descendant(of: rail, matching: find.text('Trends')));
+      await tester.tap(find.descendant(of: rail, matching: find.text('Progress')));
       await tester.pumpAndSettle();
-      expect(shownTab(tester), 3);
-      expect(tester.widget<NavigationRail>(rail).selectedIndex, 3);
+      expect(shownTab(tester), 2);
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, 2);
 
       await tester.tap(find.descendant(of: rail, matching: find.byType(SettingsButton)));
       await tester.pumpAndSettle();
@@ -108,15 +116,14 @@ void main() {
   // a workout is unfinished on every tab, so History's badge and banner,
   // which pointed at it, are gone.
   group('an unfinished workout', () {
-    testWidgets('has the workout bar, not a History badge; History lists no banner', (tester) async {
+    testWidgets('has the workout bar, not a Progress badge; History lists no banner', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpApp(tester, seed: seedUnfinished);
-      expect(historyBadge, findsNothing);
-      expect(find.semantics.byLabel('History'), findsOne);
+      expect(progressBadge, findsNothing);
+      expect(find.semantics.byLabel('Progress'), findsOne);
       expect(workoutBar, findsOneWidget);
 
-      await tester.tap(find.text('History'));
-      await tester.pumpAndSettle();
+      await openProgress(tester, ProgressSegment.history);
       expect(find.descendant(of: find.byType(HistoryScreen), matching: find.textContaining('Resume')),
           findsNothing);
       expect(workoutBar, findsOneWidget);
@@ -214,9 +221,9 @@ void main() {
 
     testWidgets("Android's Back on another tab goes to Home first, then leaves the app (F19)", (tester) async {
       await pumpApp(tester);
-      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Trends')));
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Progress')));
       await tester.pumpAndSettle();
-      expect(shownTab(tester), 3);
+      expect(shownTab(tester), 2);
       expect(await tester.binding.handlePopRoute(), isTrue, reason: 'the shell took it');
       await tester.pumpAndSettle();
       expect(shownTab(tester), 0);
@@ -226,25 +233,30 @@ void main() {
 
     testWidgets('Back over the tabs closes only the screen pushed over them (F19)', (tester) async {
       await pumpApp(tester);
-      await openFromTrendsBody(tester, 'Measures');
-      expect(find.byType(BodyScreen), findsOneWidget);
+      await openFromTrendsBody(tester, 'Photos');
+      expect(find.byType(ProgressPhotosScreen), findsOneWidget);
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
-      expect(find.byType(BodyScreen), findsNothing);
-      expect(shownTab(tester), 3, reason: 'still on Trends');
+      expect(find.byType(ProgressPhotosScreen), findsNothing);
+      expect(shownTab(tester), 2, reason: 'still on Progress');
+      expect(find.byType(TrendsScreen), findsOneWidget, reason: 'on Trends');
     });
 
-    testWidgets("Trends' body card reaches Measures and Progress photos", (tester) async {
+    testWidgets("Trends' body card reaches Measures (the Progress tab's page) and Progress photos",
+        (tester) async {
       await pumpApp(tester);
-      MainShell.goTo(
-          tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-          AppTab.trends);
+      await openFromTrendsBody(tester, 'Measures');
+      expect(find.byType(BodyScreen), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing, reason: 'a page of the tab, not a screen over it');
+      expect(shownTab(tester), 2);
+      expect(tester.widget<GlassSegmented<ProgressSegment>>(find.byType(GlassSegmented<ProgressSegment>)).selected,
+          ProgressSegment.measures);
+      // Back goes Home, as from any page of the tab.
+      expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
-      final photos = find.text('Photos');
-      await tester.scrollUntilVisible(photos, 300, scrollable: find.byType(Scrollable).last);
-      expect(find.text('Measures'), findsWidgets);
-      await tester.tap(photos);
-      await tester.pumpAndSettle();
+      expect(shownTab(tester), 0);
+
+      await openFromTrendsBody(tester, 'Photos');
       expect(find.byType(ProgressPhotosScreen), findsOneWidget);
     });
 
@@ -265,5 +277,163 @@ void main() {
           .toList();
       expect(packages, hasLength(1), reason: 'registered once, however often it is opened');
     });
+  });
+
+  // Owner, 17 Oct: Home · Routines · Progress, and History | Trends |
+  // Measures are Progress's pages.
+  group('the Progress tab', () {
+    setUpAll(() async => L10n.init());
+    tearDown(L10n.reset);
+
+    Finder segment(String label) =>
+        find.descendant(of: find.byType(GlassSegmented<ProgressSegment>), matching: find.text(label));
+    ProgressSegment shownPage(WidgetTester tester) =>
+        tester.widget<GlassSegmented<ProgressSegment>>(find.byType(GlassSegmented<ProgressSegment>)).selected;
+
+    for (final (name, size, nav) in [
+      ('the phone bar', phoneSize, GlassNavBar),
+      ('the tablet rail', const Size(1280, 800), GlassNavRail),
+    ]) {
+      testWidgets('$name: three tabs; Progress has History, Trends and Measures under one header', (tester) async {
+        await pumpApp(tester, size: size);
+        final bar = find.byType(nav);
+        for (final tab in ['Home', 'Routines', 'Progress']) {
+          expect(find.descendant(of: bar, matching: find.text(tab)), findsOneWidget, reason: tab);
+        }
+        for (final gone in ['History', 'Trends', 'Measures']) {
+          expect(find.descendant(of: bar, matching: find.text(gone)), findsNothing, reason: gone);
+        }
+        if (nav == GlassNavRail) {
+          expect(find.descendant(of: bar, matching: find.byType(SettingsButton)), findsOneWidget,
+              reason: 'the gear at its foot');
+        }
+        await tester.tap(find.descendant(of: bar, matching: find.text('Progress')));
+        await tester.pumpAndSettle();
+        expect(shownTab(tester), AppTab.progress.index);
+        for (final (label, page) in [('Trends', TrendsScreen), ('Measures', BodyScreen), ('History', HistoryScreen)]) {
+          await tester.tap(segment(label));
+          await tester.pumpAndSettle();
+          expect(find.byType(page), findsOneWidget, reason: label);
+          // One header, the tab's: none of the pages has its own title.
+          expect(find.descendant(of: find.byType(ProgressScreen), matching: find.byType(ScreenHeader)), findsOneWidget,
+              reason: label);
+          expect(find.byType(AppBar), findsNothing, reason: label);
+          expect(find.text('Progress'), findsNWidgets(2), reason: "the tab's label and the header's title");
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a page keeps its place when another is shown', (tester) async {
+      await pumpApp(tester, seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
+      await openProgress(tester, ProgressSegment.history);
+      final history = tester
+          .stateList<ScrollableState>(
+              find.descendant(of: find.byType(HistoryScreen), matching: find.byType(Scrollable)))
+          .firstWhere((s) => s.position.axis == Axis.vertical);
+      history.position.jumpTo(500);
+      await tester.tap(segment('Trends'));
+      await tester.pumpAndSettle();
+      await tester.tap(segment('History'));
+      await tester.pumpAndSettle();
+      expect(history.mounted, isTrue, reason: 'the same list, not built anew');
+      expect(history.position.pixels, 500);
+    });
+
+    testWidgets('the page last shown is kept, after a restart too', (tester) async {
+      final app = await pumpApp(tester);
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Progress')));
+      await tester.pumpAndSettle();
+      expect(shownPage(tester), ProgressSegment.history, reason: 'History first, before any pick');
+      await tester.tap(segment('Measures'));
+      await tester.pumpAndSettle();
+      expect(app.prefs.getString(ProgressSegmentStore.key), 'measures');
+
+      // Back to Home and to Progress: still Measures.
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Home')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Progress')));
+      await tester.pumpAndSettle();
+      expect(find.byType(BodyScreen), findsOneWidget);
+
+      // The app opened again.
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(tester, prefs: {ProgressSegmentStore.key: 'measures'});
+      expect(shownTab(tester), AppTab.home.index, reason: 'the app still opens on Home');
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Progress')));
+      await tester.pumpAndSettle();
+      expect(shownPage(tester), ProgressSegment.measures);
+      expect(find.byType(BodyScreen), findsOneWidget);
+    });
+
+    testWidgets("Back from any of its pages goes Home, then leaves the app (F19)", (tester) async {
+      await pumpApp(tester);
+      for (final page in ProgressSegment.values) {
+        await openProgress(tester, page);
+        expect(await tester.binding.handlePopRoute(), isTrue, reason: page.name);
+        await tester.pumpAndSettle();
+        expect(shownTab(tester), AppTab.home.index, reason: page.name);
+      }
+      expect(await tester.binding.handlePopRoute(), isFalse);
+    });
+
+    testWidgets("Measures' Log measurement: Android's floating button, only on Measures; iOS's header +",
+        (tester) async {
+      await pumpApp(tester);
+      await openProgress(tester, ProgressSegment.trends);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      await tester.tap(segment('Measures'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FloatingActionButton, 'Log measurement'), findsOneWidget);
+      expect(find.byTooltip('Log measurement'), findsNothing, reason: 'Android logs from the button');
+      await tester.tap(find.text('Log measurement'));
+      await tester.pumpAndSettle();
+      expect(find.text('Body weight (kg)'), findsOneWidget, reason: 'the sheet, on the kind charted');
+    });
+
+    testWidgets("iOS: Measures' + is in the tab's header", (tester) async {
+      AppPlatform.debugIsIOS = true;
+      addTearDown(() => AppPlatform.debugIsIOS = null);
+      await pumpApp(tester);
+      await openProgress(tester, ProgressSegment.measures);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      await tester.tap(find.byTooltip('Log measurement'));
+      await tester.pumpAndSettle();
+      expect(find.text('Body weight (kg)'), findsOneWidget);
+    });
+
+    for (final size in [phoneSize, const Size(1024, 768)]) {
+      testWidgets('in Arabic at ${size.width.round()} dp: the tab and its pages read right to left, History first',
+          (tester) async {
+        await pumpApp(tester, size: size, prefs: {SettingsController.languageKey: AppLanguage.arabic.name});
+        final nav = find.byType(size.width < 600 ? GlassNavBar : GlassNavRail);
+        await tester.tap(find.descendant(of: nav, matching: find.text(tr('Progress'))));
+        await tester.pumpAndSettle();
+        expect(tr('Progress'), 'التقدم');
+        final screen = find.byType(ProgressScreen);
+        expect(Directionality.of(tester.element(screen)), TextDirection.rtl);
+        final history = tester.getCenter(segment(tr('History')));
+        final trends = tester.getCenter(segment(tr('Trends')));
+        final measures = tester.getCenter(segment(tr('Measures')));
+        if (size.width >= 600) {
+          expect(history.dy, trends.dy, reason: 'one row');
+          expect(history.dx, greaterThan(trends.dx));
+          expect(trends.dx, greaterThan(measures.dx));
+        } else {
+          // The test font's square glyphs don't fit three Arabic labels on
+          // a phone, so they stack (F123), History still on top.
+          expect(history.dx, trends.dx, reason: 'one row each');
+          expect(history.dy, lessThan(trends.dy));
+          expect(trends.dy, lessThan(measures.dy));
+        }
+        final title = tester.getRect(find.descendant(of: screen, matching: find.text(tr('Progress'))));
+        final page = tester.getRect(screen);
+        expect(title.right - page.left, greaterThan(page.width / 2), reason: 'the title starts at the right');
+        await tester.tap(segment(tr('Measures')));
+        await tester.pumpAndSettle();
+        expect(find.byType(BodyScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

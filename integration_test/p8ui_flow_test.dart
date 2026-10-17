@@ -135,8 +135,19 @@ Future<void> _shot(String name) async {
 BuildContext get _shell => _t.element(find.byType(MainShell, skipOffstage: false));
 late SettingsController _settings;
 
-Future<void> _tab(String label) =>
-    _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(label)));
+/// A tab by its label. History, Trends and Measures are the Progress tab's
+/// pages (owner, 17 Oct): Progress, then the page's segment.
+Future<void> _tab(String label) async {
+  final page = ProgressSegment.values.any((s) => s.label == label);
+  await _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(page ? 'Progress' : label)));
+  if (page) {
+    await _tap(find
+        .descendant(
+            of: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'ProgressScreen'),
+            matching: find.text(label))
+        .first);
+  }
+}
 
 Future<void> _openDrawer() async {
   final avatar = find.byTooltip('Settings');
@@ -154,15 +165,17 @@ Future<void> _openDrawer() async {
 }
 
 /// Where the side menu's places are now (owner, 13 Oct): Settings from
-/// the gear, Measures and Progress photos on Trends' body card, the guides
-/// and About in Settings › Help & about.
+/// the gear, Measures and Progress photos on Trends' body card (Measures is
+/// the Progress tab's page since 17 Oct), the guides and About in
+/// Settings › Help & about.
 Future<void> _drawerItem(String label) async {
   switch (label) {
     case 'Settings':
       await _openDrawer();
     case 'Measures' || 'Progress photos':
       await _tab('Trends');
-      final button = find.text(label == 'Measures' ? 'Measures' : 'Photos');
+      final button = find.descendant(
+          of: find.byType(TrendsScreen), matching: find.text(label == 'Measures' ? 'Measures' : 'Photos'));
       await _t.scrollUntilVisible(button, 300, scrollable: find.byType(Scrollable).last);
       await _tapInPlace(button.last);
     default:
@@ -226,7 +239,7 @@ Future<void> _pass(String mode) async {
   await _step('$mode: Measures from the drawer, charting the demo weigh-ins', () async {
     await _drawerItem('Measures');
     await _waitFor(find.byType(BodyScreen));
-    expect(find.widgetWithText(AppBar, 'Measures'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Measures'), findsNothing, reason: "the Progress tab's page");
     final latest = body.latest(MeasurementKind.weight)!;
     expect(latest.value, DemoSeeder.weighIns.last);
     expect(find.text('81.1 kg'), findsWidgets, reason: 'the headline and the newest row');

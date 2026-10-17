@@ -39,9 +39,9 @@ Future<void> _log(AppHarness app, int daysAgo, {int hour = 9}) async {
 
 Future<void> _openCalendar(WidgetTester tester, AppHarness app) async {
   await app.history.load();
-  MainShell.goTo(
+  MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-      AppTab.history);
+      ProgressSegment.history);
   await tester.pumpAndSettle();
   await tester.tap(find.text('Calendar'));
   await tester.pumpAndSettle();

@@ -54,9 +54,9 @@ Future<AppHarness> _openTrends(WidgetTester tester, {String? level, bool proOnSa
   await _log(app, today.isBefore(weekStart) ? weekStart : today, 'seed-back-squat', 4);
   await _log(app, weekStart.subtract(const Duration(days: 3)), 'seed-back-squat', 6);
   await app.history.load();
-  MainShell.goTo(
+  MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-      AppTab.trends);
+      ProgressSegment.trends);
   await tester.pumpAndSettle();
   return app;
 }
@@ -80,6 +80,9 @@ void main() {
     // The band's caveat stays in sight; the counting rules are behind (?).
     expect(find.textContaining('a commonly cited range, not a prescription'), findsOneWidget);
     expect(find.textContaining('RPE 7'), findsNothing);
+    // The card's title, clear of the Progress tab's header above the list.
+    await tester.ensureVisible(find.byTooltip('How hard sets are counted'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('How hard sets are counted'));
     await tester.pumpAndSettle();
     expect(find.textContaining('RPE 7 or harder'), findsOneWidget);

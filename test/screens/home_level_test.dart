@@ -394,7 +394,7 @@ void main() {
       final [push, _, _] = await savePushPullLegs(app);
       await logFinished(app, push, ago: const Duration(minutes: 90));
       await tester.pumpAndSettle();
-      MainShell.goTo(tester.element(find.byType(HomeScreen)), AppTab.trends);
+      MainShell.openProgress(tester.element(find.byType(HomeScreen)), ProgressSegment.trends);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Tab, 'Goals'));
       await tester.pumpAndSettle();

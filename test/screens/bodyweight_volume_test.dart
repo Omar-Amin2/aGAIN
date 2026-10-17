@@ -53,10 +53,10 @@ void main() {
       (tester) async {
     final app = await _pullUps(tester);
     expect(_statValue(tester, 'kg lifted'), '800', reason: "Home's week: 80 kg × 10");
-    await _goTo(tester, AppTab.history);
+    await openProgress(tester, ProgressSegment.history);
     expect(find.descendant(of: find.byType(SessionTile), matching: find.text('800 kg')), findsOneWidget);
     expect(find.textContaining('1 workout · 800 kg'), findsOneWidget, reason: "the week's line");
-    await _goTo(tester, AppTab.trends);
+    await openProgress(tester, ProgressSegment.trends);
     expect(_statValue(tester, 'kg lifted'), '800');
 
     final weighIn = app.body.latest(MeasurementKind.weight)!;
@@ -74,13 +74,13 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _pullUps(tester);
-    await _goTo(tester, AppTab.history);
+    await openProgress(tester, ProgressSegment.history);
     final line = find.textContaining('1 workout · 800 kg');
     expect(line, findsOneWidget);
     expect(tester.getTopLeft(line).dy, greaterThan(tester.getBottomLeft(find.text('This week').first).dy - 1),
         reason: 'under the week\'s name');
     expect(tester.takeException(), isNull);
-    await _goTo(tester, AppTab.trends);
+    await openProgress(tester, ProgressSegment.trends);
     expect(tester.takeException(), isNull, reason: "the weekly chart's \"800 kg\" and \"this week\"");
   });
 
@@ -114,7 +114,7 @@ void main() {
 
   testWidgets("Trends' volume captions say whether the body weight is counted, as the switch is", (tester) async {
     final app = await _pullUps(tester);
-    await _goTo(tester, AppTab.trends);
+    await openProgress(tester, ProgressSegment.trends);
     // In the weekly card's (?) sheet, beside how Duration and Sets count.
     Future<void> explain() async {
       await tester.tap(find.byTooltip('How weekly totals are counted'));

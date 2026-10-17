@@ -65,6 +65,8 @@ const _deviceLocal = <String, Object>{
   // custom chart.
   'charts.liftId': 'seed-bench-press',
   'charts.insightsMetric': 'volume',
+  // The Progress tab's page this phone showed last.
+  'progress.segment': 'measures',
 };
 
 /// One phone: its database, preferences, documents folder and backup

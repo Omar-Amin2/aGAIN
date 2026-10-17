@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
@@ -161,8 +162,9 @@ void main() {
     await tester.tap(seeAll);
     await tester.pumpAndSettle();
     final shell = tester.widget<IndexedStack>(
-        find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)));
-    expect(shell.index, AppTab.history.index);
+        find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)).first);
+    expect(shell.index, AppTab.progress.index);
+    expect(find.byType(HistoryScreen), findsOneWidget, reason: "Progress on History's page");
   });
 
   testWidgets('the Change sheet marks what Up next would be; picking it again drops the pick (F20)',

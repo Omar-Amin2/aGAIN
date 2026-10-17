@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
 
@@ -106,8 +107,7 @@ void main() {
     tester,
   ) async {
     final app = await pumpApp(tester);
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
+    await openProgress(tester, ProgressSegment.history);
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     expect(app.alerts.permissionRequests, 0);

@@ -100,8 +100,20 @@ bool get _rail => _shell.useNavRail;
 bool get _expanded => _shell.windowSize == WindowSize.expanded;
 
 /// The tab [label] in the bar or the rail.
-Future<void> _tab(String label) => _tap(find.descendant(
-    of: find.byType(_rail ? NavigationRail : GlassNavBar), matching: find.text(label)));
+/// A tab by its label. History, Trends and Measures are the Progress tab's
+/// pages (owner, 17 Oct): Progress, then the page's segment.
+Future<void> _tab(String label) async {
+  final page = ProgressSegment.values.any((s) => s.label == label);
+  await _tap(find.descendant(
+      of: find.byType(_rail ? NavigationRail : GlassNavBar), matching: find.text(page ? 'Progress' : label)));
+  if (page) {
+    await _tap(find
+        .descendant(
+            of: find.byWidgetPredicate((w) => w.runtimeType.toString() == 'ProgressScreen'),
+            matching: find.text(label))
+        .first);
+  }
+}
 
 /// The avatar that opens the drawer: at the rail's foot on a tablet, in
 /// Home's header on a phone.
@@ -126,7 +138,8 @@ Future<void> _drawerItem(String label) async {
       await _openDrawer();
     case 'Measures' || 'Progress photos':
       await _tab('Trends');
-      final button = find.text(label == 'Measures' ? 'Measures' : 'Photos');
+      final button = find.descendant(
+          of: find.byType(TrendsScreen), matching: find.text(label == 'Measures' ? 'Measures' : 'Photos'));
       await _t.scrollUntilVisible(button, 300, scrollable: find.byType(Scrollable).last);
       await _tap(button.last);
     default:
