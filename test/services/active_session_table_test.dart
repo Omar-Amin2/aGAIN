@@ -330,6 +330,84 @@ void main() {
       expect([for (final s in await repo.getAllSets()) s.id], [second.id]);
     });
 
+    // Undo while a sync is under way (it may be sending the delete): the
+    // set shows again only once sync has said under which id, and what is
+    // done to it while it is being written reaches its row.
+    group('while a sync runs', () {
+      late ActiveSessionController c;
+      late SessionExercise squat;
+      late RemovedSet removed;
+      late Completer<bool> sync;
+
+      Future<Future<String?>> undoDuringSync() async {
+        c = await start();
+        squat = c.exercises.single;
+        await logRow(c, squat, 1);
+        await logRow(c, squat, 2);
+        removed = c.removeSet(squat, 1)!;
+        expect(await removed.saved, isNull);
+        sync = Completer<bool>();
+        repo.forgetDeletes = (ids) => sync.future;
+        repo.restoreGate = Completer<void>();
+        final undo = c.restoreSet(removed);
+        await pumpEventQueue();
+        expect(squat.sets, hasLength(1), reason: 'not back before its id is known');
+        return undo;
+      }
+
+      Future<void> expectStoredAsShown() async {
+        List<(String, int, int, double?)> rows(Iterable<SetEntry> sets) =>
+            [for (final s in sets) (s.id, s.setNumber, s.actualReps, s.rpe)]..sort((a, b) => a.$2.compareTo(b.$2));
+        expect(rows(await repo.getAllSets()), rows(squat.sets));
+      }
+
+      for (final reached in [false, true]) {
+        final how = reached ? 'its delete in the account: back under a new id' : 'its delete unsent: back as it was';
+        test('$how, rated while it is written', () async {
+          final undo = await undoDuringSync();
+          sync.complete(!reached);
+          await pumpEventQueue();
+          final back = squat.entryFor(row(1))!;
+          expect(back.id == removed.entries.single.id, !reached);
+          // Being written: the rating waits for its row.
+          final rated = c.rateEntry(squat, back.id, rpe: 8);
+          await pumpEventQueue();
+          repo.restoreGate!.complete();
+          expect(await undo, isNull);
+          expect(await rated, isNull);
+          expect(squat.entryFor(row(1))!.rpe, 8);
+          await expectStoredAsShown();
+        });
+      }
+
+      test('its delete in the account: corrected while it is written, the change reaches its row', () async {
+        final undo = await undoDuringSync();
+        sync.complete(false);
+        await pumpEventQueue();
+        final corrected = c.correctSet(squat, squat.entryFor(row(1))!.id, reps: 8);
+        await pumpEventQueue();
+        repo.restoreGate!.complete();
+        expect(await undo, isNull);
+        expect(await corrected, isNull);
+        expect(squat.entryFor(row(1))!.actualReps, 8);
+        await expectStoredAsShown();
+      });
+
+      test('its delete in the account: deleted again, it leaves no copy behind', () async {
+        final undo = await undoDuringSync();
+        sync.complete(false);
+        await pumpEventQueue();
+        expect(squat.sets, hasLength(2));
+        final again = c.removeSet(squat, 1)!;
+        await pumpEventQueue();
+        repo.restoreGate!.complete();
+        expect(await undo, isNull);
+        expect(await again.saved, isNull);
+        expect(squat.sets, hasLength(1));
+        await expectStoredAsShown();
+      });
+    });
+
     test('a failed delete puts the set back and says so', () async {
       final c = await start();
       final squat = c.exercises.single;
