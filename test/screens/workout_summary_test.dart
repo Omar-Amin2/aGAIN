@@ -272,6 +272,25 @@ void main() {
     });
   });
 
+  testWidgets("the Duration tile opens History's Date and time; the length saved shows (F59)", (tester) async {
+    final app = await pumpApp(tester);
+    await finished(app, 'w', [('seed-back-squat', 100, 5)], routineId: null, daysAgo: 1);
+    await openSummary(tester, 'w');
+    final tile = find.bySemanticsLabel('Duration 45 min. Change');
+    expect(tile, findsOneWidget);
+    expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.text('Date and time'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Length'), '30');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Date and time'), findsNothing);
+    expect(app.history.sessionById('w')!.durationSeconds, 30 * 60);
+    expect(find.text('30 min'), findsOneWidget, reason: 'the summary shows the new length');
+    expect(find.bySemanticsLabel('Duration 30 min. Change'), findsOneWidget);
+  });
+
   group('leaving with ticked routine changes unanswered (F189)', () {
     /// Today's Legs with a curl the routine doesn't have: "Add Dumbbell
     /// Bicep Curl" starts ticked. Its summary, over the tabs.

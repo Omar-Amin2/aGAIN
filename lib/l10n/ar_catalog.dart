@@ -710,6 +710,7 @@ const arCatalog = <String, String>{
   'Duplicate': 'تكرار',
   'Duration': 'المدة',
   'Duration and pause': 'المدة والإيقاف المؤقت',
+  'Duration {0}. Change': 'المدة {0}. تغيير',
   'During a workout': 'أثناء التمرين',
   'ERASE': 'مسح',
   'EZ bar': 'بار EZ',

@@ -52,6 +52,7 @@ import '../widgets/session_tile.dart';
 import '../widgets/training_max_raise_sheet.dart' show CycleDoneLine;
 import '../widgets/volume_context.dart';
 import '../widgets/workout_notes.dart';
+import '../widgets/workout_timing.dart' show showWorkoutTimingSheet;
 import '../utils/date_grouping.dart' show workoutDayTime;
 import '../l10n/l10n.dart';
 import 'trends_screen.dart' show showGoalForm;
@@ -281,13 +282,23 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     // set changed, added or gone counts, not the notes or Save as routine.
     final sets = history.setsFor(summary.session.id);
     final before = _builtFrom;
-    if (sets.length == before.length && sets.indexed.every((e) => identical(e.$2, before[e.$1]))) return;
+    // Its date and time changed from the Duration tile (F59): the length
+    // and the date line show what was saved.
+    final stored = history.sessionById(summary.session.id)!;
+    final retimed =
+        stored.date != summary.session.date || stored.durationSeconds != summary.session.durationSeconds;
+    if (!retimed && sets.length == before.length && sets.indexed.every((e) => identical(e.$2, before[e.$1]))) {
+      return;
+    }
     _builtFrom = sets;
     final card = _changeSet.currentState;
     setState(() {
       // The workout as it opened: a freeform one saved as a routine here
       // keeps its summary.
-      _summary = _summaryOf(summary.session, sets);
+      final session = retimed
+          ? summary.session.copyWith(date: stored.date, durationSeconds: stored.durationSeconds)
+          : summary.session;
+      _summary = _summaryOf(session, sets);
       if (!_changesSaved && !(card?.saving ?? false)) _changes = _changeSetOf(sets);
     });
     if (_routine != null) unawaited(_loadNextTime(applyTargets: _autoTargets));
@@ -515,6 +526,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   /// "See all sets": the workout's sheet, its sets to correct.
   void _showSets(WorkoutSession session) => unawaited(showSessionDetail(context, session, fromSummary: true));
 
+  /// The Duration tile: History's "Date and time" (F59), so a workout left
+  /// open after its last set gets its length fixed where it shows.
+  void _editTiming(WorkoutSession session) {
+    final stored = context.read<HistoryStore>().sessionById(session.id);
+    if (stored != null) unawaited(showWorkoutTimingSheet(context, stored));
+  }
+
   /// The 1RM goals met, by the exercise whose record row says so.
   Map<String, Goal> _oneRepMaxGoals(WorkoutSummary summary) {
     final recorded = {for (final r in summary.records) r.exerciseId};
@@ -601,7 +619,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       _ScoreHero(score: summary.score!),
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    _Stats(summary: summary),
+                    _Stats(summary: summary, onDuration: () => _editTiming(summary.session)),
                     const SizedBox(height: AppSpacing.sm),
                     // The sets themselves, to check and correct (a typo's
                     // volume and record): the summary follows.
@@ -909,9 +927,12 @@ class _ScoreHero extends StatelessWidget {
 
 /// Duration, sets, and volume against the last time this routine was done.
 class _Stats extends StatelessWidget {
-  const _Stats({required this.summary});
+  const _Stats({required this.summary, this.onDuration});
 
   final WorkoutSummary summary;
+
+  /// A tap on Duration: its date and time to correct (F59).
+  final VoidCallback? onDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -925,12 +946,15 @@ class _Stats extends StatelessWidget {
     // Three tiles side by side while their words fit; one under another
     // for large text, so "Duration" never breaks mid-word.
     final wide = MediaQuery.textScalerOf(context).scale(10) > 13.5;
+    final length = formatWorkoutLength(summary.session.durationSeconds);
     final stats = [
       _Stat(
         icon: Icons.timer_outlined,
-        value: formatWorkoutLength(summary.session.durationSeconds),
+        value: length,
         label: tr('Duration'),
         wide: wide,
+        onTap: onDuration,
+        tapLabel: tr('Duration {0}. Change', [length]),
       ),
       _Stat(
         icon: Icons.format_list_numbered_rounded,
@@ -978,6 +1002,8 @@ class _Stat extends StatelessWidget {
     required this.label,
     this.note,
     this.wide = false,
+    this.onTap,
+    this.tapLabel,
   });
 
   final IconData icon;
@@ -989,6 +1015,10 @@ class _Stat extends StatelessWidget {
 
   /// One full-width line (large text): label at the start, value at the end.
   final bool wide;
+
+  /// A tap changes it, which [tapLabel] says ("Duration 45 min. Change").
+  final VoidCallback? onTap;
+  final String? tapLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1002,11 +1032,14 @@ class _Stat extends StatelessWidget {
           style: TextStyle(color: p.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
         ),
     ];
+    // A pencil says it can be changed.
+    final edit = onTap == null ? null : Icon(Icons.edit_outlined, size: 14, color: p.textSecondary);
     return GlassPanel(
       radius: AppRadii.md,
       padding: const EdgeInsets.all(AppSpacing.md),
+      onTap: onTap,
       child: Semantics(
-        label: '$label: $value${note == null ? '' : ', $note'}',
+        label: onTap != null ? tapLabel : '$label: $value${note == null ? '' : ', $note'}',
         excludeSemantics: true,
         child: wide
             ? Row(
@@ -1018,12 +1051,13 @@ class _Stat extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   number,
+                  if (edit != null) ...[const SizedBox(width: AppSpacing.sm), edit],
                 ],
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(icon, size: 18, color: p.textSecondary),
+                  Row(children: [Icon(icon, size: 18, color: p.textSecondary), const Spacer(), ?edit]),
                   const SizedBox(height: AppSpacing.xs),
                   FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: number),
                   ...words,
