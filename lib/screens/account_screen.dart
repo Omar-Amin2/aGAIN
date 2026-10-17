@@ -966,7 +966,7 @@ class _SignedInView extends StatelessWidget {
     final nav = Navigator.of(context);
     // A subscription belongs to the account and leaves the phone with it
     // (money.md §2.5): said before, and read now, since sign-out clears it
-    // at once. A lifetime purchase and a preview stay.
+    // at once. A lifetime purchase stays.
     ProController? pro;
     try {
       pro = Provider.of<ProController>(context, listen: false);

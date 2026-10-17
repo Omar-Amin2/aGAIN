@@ -296,18 +296,4 @@ void main() {
       expect(find.text('Insights+'), findsNothing);
     });
   });
-
-  testWidgets('the preview banner shows in the last two days only', (tester) async {
-    final cache = EntitlementCache(prefs);
-    await cache.write(Entitlements(previewStartedAt: now.subtract(const Duration(days: 11))));
-    await pump(tester, const ProPreviewBanner());
-    expect(find.textContaining('Your Pro preview ends'), findsNothing);
-
-    await cache.write(
-      Entitlements(previewStartedAt: now.subtract(const Duration(days: 12, hours: 1))),
-    );
-    await pump(tester, const ProPreviewBanner());
-    expect(find.textContaining('Your Pro preview ends'), findsOneWidget);
-    expect(find.textContaining('Nothing you made will be locked'), findsOneWidget);
-  });
 }

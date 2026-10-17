@@ -15,10 +15,9 @@ abstract class Billing {
   bool get isTestStore;
 
   /// True only for a test store that simulates purchases in this build
-  /// (debug and profile runs). It opens sales and the preview for QA before
-  /// any Pro feature ships. A release build without a RevenueCat key uses
-  /// the test store with this off, so it can't give Pro (or the one free
-  /// preview) away.
+  /// (debug and profile runs). It opens sales for QA before any Pro feature
+  /// ships. A release build without a RevenueCat key uses the test store
+  /// with this off, so it can't give Pro away.
   bool get simulatesSales;
 
   /// Starts the SDK. [appUserId] is the signed-in account, or null for a

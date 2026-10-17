@@ -24,12 +24,12 @@ import 'free_promise_screen.dart';
 import '../l10n/l10n.dart';
 
 /// Pro: what it adds, what stays free, the plans with the store's own
-/// prices, the free 14-day preview, restore and manage.
+/// prices (the yearly plan's store trial when the store gives it), restore
+/// and manage.
 ///
 /// Honest by construction (roadmap §5): it lists the free line in full,
-/// marks features that haven't shipped, shows prices only as the store
-/// gives them (offline: "connect to see prices", never a stale price), and
-/// the preview needs no card and can't turn into a charge.
+/// marks features that haven't shipped, and shows prices only as the store
+/// gives them (offline: "connect to see prices", never a stale price).
 ///
 /// Opened only by the user ([UpsellPolicy.mayOpenProScreen]): a Pro badge
 /// pushes it with `{'feature': name}` as the route arguments, Settings
@@ -108,12 +108,6 @@ class _ProScreenState extends State<ProScreen> {
     if (mounted) await _tellNotice(pro);
   }
 
-  Future<void> _preview() async {
-    final pro = context.read<ProController>();
-    await pro.startPreview();
-    if (mounted) await _tellNotice(pro);
-  }
-
   Future<void> _tellNotice(ProController pro) async {
     final notice = pro.notice;
     if (notice == null) return;
@@ -137,15 +131,10 @@ class _ProScreenState extends State<ProScreen> {
       ProNotice.nothingToRestore =>
         _ios ? tr('No purchases found for this Apple ID.') : tr('No purchases found for this Google account.'),
       ProNotice.pending => tr('Payment pending. Pro unlocks when {0} confirms it.', [_store]),
-      ProNotice.previewStarted =>
-        tr('Pro preview started. It ends on {0}, with nothing to cancel.', [_date(pro.previewEndsAt)]),
-      ProNotice.previewAlreadyUsed => tr('This account has already used its free preview.'),
       ProNotice.cancelOldSubscription => '',
     };
     _snack(ScaffoldMessenger.of(context), text);
   }
-
-  static String _date(DateTime? d) => d == null ? '' : DateFormat.yMMMd().format(d);
 
   /// One sentence per failure; null shows nothing.
   String _messageFor(BillingErrorCode code, {required bool testStore}) => switch (code) {
@@ -220,7 +209,6 @@ class _ProScreenState extends State<ProScreen> {
                 // this. Tap Restore purchases." points; a lifetime owner has
                 // nothing to buy, and finds it at the end.
                 if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro), _restore(pro)],
-                if (!pro.hasPurchase) _previewSection(pro),
                 SectionLabel(tr(FreePromise.headline)),
                 const FreePromisePanel(),
                 Align(
@@ -420,43 +408,6 @@ class _ProScreenState extends State<ProScreen> {
       tr('One payment through {0} for 12 months. It never renews by itself.', [_store]),
     ProPlan.lifetime => tr('One payment through {0}. No subscription, nothing renews.', [_store]),
   };
-
-  Widget _previewSection(ProController pro) {
-    final p = context.palette;
-    if (pro.previewActive) return const SizedBox.shrink();
-    final String text;
-    if (!pro.salesOpen) {
-      text = tr('A free 14-day preview opens when the first Pro feature ships.');
-    } else if (pro.previewUsed) {
-      text = tr('You\'ve used your free 14-day preview.');
-    } else {
-      text =
-          pro.userId == null
-              ? tr('No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per phone.')
-              : tr('No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per account.');
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (pro.canStartPreview)
-            GlassButton(
-              label: pro.busy == ProTask.preview ? tr('Starting…') : tr('Try Pro free for 14 days'),
-              icon: Icons.hourglass_top_rounded,
-              expand: true,
-              onPressed: pro.isBusy ? null : _preview,
-            ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 void _snack(ScaffoldMessengerState messenger, String message) => messenger
@@ -562,10 +513,6 @@ class _StatusPanel extends StatelessWidget {
             : (s?.willRenew ?? false)
             ? tr('Renews on {0}. Cancel anytime in {1}.', [date(s?.expiresAt), store])
             : tr('Ends on {0}. It won\'t renew.', [date(s?.expiresAt)]),
-      ),
-      ProSource.preview => (
-        tr('Pro preview'),
-        tr('Ends on {0}. Nothing you make will be locked when it ends, and there is nothing to cancel.', [date(pro.previewEndsAt)]),
       ),
       ProSource.none => ('', ''),
     };

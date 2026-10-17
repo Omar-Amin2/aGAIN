@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../cloud/cloud_bootstrap.dart';
 import '../config/pricing.dart';
 import '../config/pro_features.dart';
 import '../services/billing/billing.dart';
@@ -11,14 +10,13 @@ import '../services/billing/billing_config.dart';
 import '../services/billing/entitlement_cache.dart';
 import '../services/billing/entitlements.dart';
 import '../services/billing/fake_billing.dart';
-import '../services/billing/preview_ledger.dart';
 import '../services/billing/revenuecat_billing.dart';
 import '../services/upsell_policy.dart';
 
 enum OffersState { idle, loading, ready, failed }
 
 /// What the controller is doing (one thing at a time).
-enum ProTask { purchase, restore, preview }
+enum ProTask { purchase, restore }
 
 /// Something to tell the user once (a snackbar or dialog).
 enum ProNotice {
@@ -32,14 +30,10 @@ enum ProNotice {
 
   /// Paid with a method that confirms later.
   pending,
-  previewStarted,
-
-  /// This account already had its preview (on another phone).
-  previewAlreadyUsed,
 }
 
-/// Pro on this phone: the store's answer, the free preview and the offline
-/// cache, merged by [Entitlements]. Widgets read [isPro]; `ProGate` and the
+/// Pro on this phone: the store's answer and the offline cache, merged by
+/// [Entitlements]. Widgets read [isPro]; `ProGate` and the
 /// Pro screen are the only places that act on it.
 ///
 /// Offline-first like the rest of the app: the cached entitlement is read
@@ -52,12 +46,10 @@ class ProController extends ChangeNotifier {
     required Billing billing,
     required EntitlementCache cache,
     required this.upsell,
-    PreviewLedger? ledger,
     DateTime Function()? clock,
     bool? featuresReady,
   }) : _billing = billing,
        _cache = cache,
-       _ledger = ledger,
        _now = clock ?? DateTime.now,
        featuresReady = featuresReady ?? ProFeature.anyAvailable,
        _ent = cache.read();
@@ -65,7 +57,7 @@ class ProController extends ChangeNotifier {
   /// The app's controller: RevenueCat when a key was passed at build time
   /// (`REVENUECAT_ANDROID_KEY` / `REVENUECAT_IOS_KEY`), otherwise the test
   /// store, which sells nothing in release builds.
-  factory ProController.create({required SharedPreferences prefs, CloudBootstrap? cloud}) {
+  factory ProController.create({required SharedPreferences prefs}) {
     final key = kIsWeb ? null : BillingConfig.apiKeyFor(defaultTargetPlatform);
     return ProController(
       billing: key != null
@@ -73,19 +65,17 @@ class ProController extends ChangeNotifier {
           : FakeBilling(prefs: prefs, purchasesEnabled: !kReleaseMode),
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs),
-      ledger: cloud == null ? null : FirestorePreviewLedger.forCloud(cloud),
     );
   }
 
   final Billing _billing;
   final EntitlementCache _cache;
-  final PreviewLedger? _ledger;
   final DateTime Function() _now;
   final UpsellPolicy upsell;
 
-  /// Whether any Pro feature works in this build. Real purchases and the
-  /// preview stay closed until one does: selling (or starting the one free
-  /// preview) for features that don't exist yet would not be honest.
+  /// Whether any Pro feature works in this build. Real purchases stay
+  /// closed until one does: selling features that don't exist yet would not
+  /// be honest.
   final bool featuresReady;
 
   Entitlements _ent;
@@ -122,37 +112,20 @@ class ProController extends ChangeNotifier {
   /// The store's last answer (active or not), if any.
   StoreEntitlement? get store => _ent.store;
 
-  /// Pro from a purchase (not the preview).
+  /// Pro from a purchase (every Pro is one now).
   bool get hasPurchase => _ent.storeProAt(_now());
 
   bool get billingIssue => hasPurchase && (store?.billingIssue ?? false);
-
-  bool get previewActive => _ent.previewActiveAt(_now());
-  bool get previewUsed => _ent.previewUsed;
-  DateTime? get previewEndsAt => _ent.previewEndsAt;
-
-  /// The preview ends within two days and nothing was bought: the Trends
-  /// banner says so (no push notification).
-  bool get previewEndingSoon {
-    final end = previewEndsAt;
-    return previewActive &&
-        !hasPurchase &&
-        end != null &&
-        end.difference(_now()) <= Entitlements.previewEndingNotice;
-  }
 
   bool get isTestStore => _billing.isTestStore;
 
   /// The test store simulating purchases (debug and profile builds only).
   bool get simulatesSales => _billing.simulatesSales;
 
-  /// Purchases and the preview are open: in a test store that simulates
-  /// sales (for QA), and otherwise once a Pro feature ships and a real store
-  /// sells it. A release build without a store key keeps both closed, so the
-  /// one free preview isn't used up where nothing can be bought after it.
+  /// Purchases are open: in a test store that simulates sales (for QA),
+  /// and otherwise once a Pro feature ships and a real store sells it. A
+  /// release build without a store key keeps them closed.
   bool get salesOpen => _billing.simulatesSales || (featuresReady && !_billing.isTestStore);
-
-  bool get canStartPreview => salesOpen && !previewUsed && !hasPurchase;
 
   /// Whether the Pro features that launched free ([EarlyAccess]: advanced
   /// programs, measurements beyond weight and waist, progress photos) can be
@@ -188,8 +161,6 @@ class ProController extends ChangeNotifier {
     await upsell.recordLaunch();
     if (!await _ensureBilling()) return;
     await refresh();
-    final uid = _uid;
-    if (uid != null) await _reconcilePreview(uid);
   }
 
   Future<bool> _ensureBilling() => _configuring ??= _configure();
@@ -246,7 +217,6 @@ class ProController extends ChangeNotifier {
     }
     if (!_billingReady) return;
     await _identify(uid);
-    if (uid != null) await _reconcilePreview(uid);
   }
 
   Future<void> _identify(String? uid) async {
@@ -359,56 +329,6 @@ class ProController extends ChangeNotifier {
   Future<void> showStoreMessages({required UpsellPlace place, bool inWorkout = false}) async {
     if (inWorkout || !UpsellPolicy.allowsProGate(place) || !_billingReady) return;
     await _billing.showStoreMessages();
-  }
-
-  // ---- the preview ------------------------------------------------------------------------
-
-  /// Starts the free 14-day preview: no card, nothing to cancel, once per
-  /// phone and, when signed in, once per account.
-  Future<bool> startPreview() async {
-    if (_busy != null || !canStartPreview) return false;
-    _begin(ProTask.preview);
-    try {
-      var start = _now();
-      final uid = _uid;
-      final ledger = _ledger;
-      if (uid != null && ledger != null) {
-        try {
-          start = await ledger.recordStart(uid, start);
-        } on BillingFailure catch (f) {
-          // Offline: the phone's record holds for now, and the account gets
-          // it on the next launch or sign-in.
-          debugPrint('Preview not recorded on the account yet: $f');
-        }
-      }
-      await _set(_ent.withPreviewStart(start));
-      if (!previewActive) {
-        _notice = ProNotice.previewAlreadyUsed;
-        return false;
-      }
-      _notice = ProNotice.previewStarted;
-      return true;
-    } finally {
-      _end();
-    }
-  }
-
-  /// Makes the phone and the account agree on the preview: the earliest
-  /// start wins, so it happens once per account.
-  Future<void> _reconcilePreview(String uid) async {
-    final ledger = _ledger;
-    if (ledger == null) return;
-    try {
-      final local = _ent.previewStartedAt;
-      final remote = local == null
-          ? await ledger.startedAt(uid)
-          : await ledger.recordStart(uid, local);
-      if (remote != null && (local == null || remote.isBefore(local))) {
-        await _set(_ent.withPreviewStart(remote));
-      }
-    } on BillingFailure catch (f) {
-      debugPrint('Preview record not checked: $f');
-    }
   }
 
   // ---- helpers ------------------------------------------------------------------------------

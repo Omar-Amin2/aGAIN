@@ -13,7 +13,6 @@ import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
-import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/live_workout.dart';
@@ -269,26 +268,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('says when the Pro preview ends, in its last two days', (tester) async {
-      final clock = FakeClock(); // Monday 18:00
-      await clock.run(() async {
-        await pumpApp(tester, prefs: {
-          EntitlementCache.kPreviewStartedAt:
-              FakeClock.defaultStart.subtract(const Duration(days: 13)).millisecondsSinceEpoch,
-        });
-        await openTrends(tester);
-        expect(find.byType(ProPreviewBanner), findsOneWidget);
-        expect(find.textContaining('Your Pro preview ends Tuesday.'), findsOneWidget);
-      });
-    });
-
-    testWidgets('shows nothing about Pro otherwise', (tester) async {
+    // The 14-day preview and its ending banner went with the store trial
+    // (owner, 17 Oct).
+    testWidgets('shows nothing about Pro on a fresh install', (tester) async {
       final clock = FakeClock();
       await clock.run(() async {
-        await pumpApp(tester, prefs: {
-          EntitlementCache.kPreviewStartedAt:
-              FakeClock.defaultStart.subtract(const Duration(days: 2)).millisecondsSinceEpoch,
-        });
+        await pumpApp(tester);
         await openTrends(tester);
         expect(find.textContaining('Pro preview'), findsNothing);
         expect(find.text('Trends need a workout'), findsOneWidget);

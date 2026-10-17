@@ -236,13 +236,11 @@ void main() {
     expect(find.text('No purchases found for this Google account.'), findsOneWidget);
   });
 
-  testWidgets('Restore purchases sits right under the plans, above the preview and the free promise',
-      (tester) async {
+  testWidgets('Restore purchases sits right under the plans, above the free promise', (tester) async {
     await open(tester);
     double top(Finder f) => tester.getTopLeft(f).dy;
     final restore = top(find.text('Restore purchases'));
     expect(restore, greaterThan(top(find.widgetWithText(PrimaryButton, 'Subscribe yearly'))));
-    expect(restore, lessThan(top(find.text('Try Pro free for 14 days'))));
     expect(restore, lessThan(top(find.text(FreePromise.headline))));
   });
 
@@ -324,37 +322,29 @@ void main() {
     expect(find.text('Google Play had a problem. Try again in a moment.'), findsOneWidget);
   });
 
-  testWidgets('the free preview: no card, starts on a tap, then shows its end', (tester) async {
+  // The store trial replaced the 14-day no-card preview (owner, 17 Oct).
+  testWidgets('no preview: no "Try Pro free" button and no preview lines', (tester) async {
     await open(tester);
-    expect(find.textContaining('No card, nothing to cancel'), findsOneWidget);
-    await tapVisible(tester, find.text('Try Pro free for 14 days'));
-    expect(find.textContaining('Pro preview started'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, 3000));
-    await tester.pumpAndSettle();
-    expect(find.text('Pro preview'), findsOneWidget);
-    expect(find.textContaining('Ends on Oct 20, 2026'), findsOneWidget);
-    expect(find.text('Try Pro free for 14 days'), findsNothing);
-    expect(store.purchases, isEmpty);
+    for (final gone in ['Try Pro free', 'No card, nothing to cancel', 'preview']) {
+      expect(find.textContaining(gone, skipOffstage: false), findsNothing, reason: gone);
+    }
   });
 
   testWidgets('a real store with nothing shipped sells nothing and says why', (tester) async {
     store = _Store(clock: () => now, real: true);
     await open(tester, featuresReady: false);
     expect(find.textContaining("Pro isn't on sale yet"), findsOneWidget);
-    expect(find.text('Try Pro free for 14 days'), findsNothing);
-    expect(find.textContaining('opens when the first Pro feature ships'), findsOneWidget);
     final buy = tester.widget<PrimaryButton>(
       find.widgetWithText(PrimaryButton, 'Subscribe yearly'),
     );
     expect(buy.onPressed, isNull);
   });
 
-  testWidgets('a release build without a store key: no test-store note, no preview', (tester) async {
+  testWidgets('a release build without a store key: no test-store note', (tester) async {
     store = _Store(clock: () => now, purchasesEnabled: false);
     await open(tester, featuresReady: false);
     expect(find.textContaining('Test store'), findsNothing);
     expect(find.textContaining("Pro isn't on sale yet"), findsOneWidget);
-    expect(find.text('Try Pro free for 14 days'), findsNothing);
   });
 
   testWidgets('fits a 320 dp phone at text scale 1.3', (tester) async {
@@ -362,7 +352,7 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -6000));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tapVisible(tester, find.text('Try Pro free for 14 days'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
     await tester.drag(find.byType(ListView), const Offset(0, 6000));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

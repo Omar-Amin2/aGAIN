@@ -13,17 +13,10 @@ class EntitlementCache {
   EntitlementCache(this._prefs);
 
   static const kStore = 'pro.cache';
-  static const kPreviewStartedAt = 'pro.previewStartedAt';
 
   final SharedPreferences _prefs;
 
-  Entitlements read() {
-    final preview = _prefs.getInt(kPreviewStartedAt);
-    return Entitlements(
-      store: _readStore(),
-      previewStartedAt: preview == null ? null : DateTime.fromMillisecondsSinceEpoch(preview),
-    );
-  }
+  Entitlements read() => Entitlements(store: _readStore());
 
   StoreEntitlement? _readStore() {
     final raw = _prefs.getString(kStore);
@@ -46,12 +39,6 @@ class EntitlementCache {
       await _prefs.remove(kStore);
     } else {
       await _prefs.setString(kStore, jsonEncode(store.toJson()));
-    }
-    final preview = e.previewStartedAt;
-    if (preview == null) {
-      await _prefs.remove(kPreviewStartedAt);
-    } else {
-      await _prefs.setInt(kPreviewStartedAt, preview.millisecondsSinceEpoch);
     }
   }
 }

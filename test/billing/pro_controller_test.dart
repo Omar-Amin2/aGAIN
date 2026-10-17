@@ -7,7 +7,6 @@ import 'package:workout_tracker/services/billing/billing.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
-import 'package:workout_tracker/services/billing/preview_ledger.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/pro_controller.dart';
 
@@ -22,14 +21,12 @@ void main() {
   late SharedPreferences prefs;
   late DateTime now;
   late FakeBilling store;
-  late FakePreviewLedger ledger;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     now = DateTime(2026, 10, 6, 12);
     store = FakeBilling(countryCode: 'EG', clock: () => now);
-    ledger = FakePreviewLedger();
   });
 
   ProController make({Billing? billing, bool? featuresReady}) {
@@ -37,7 +34,6 @@ void main() {
       billing: billing ?? store,
       cache: EntitlementCache(prefs),
       upsell: UpsellPolicy(prefs, clock: () => now),
-      ledger: ledger,
       clock: () => now,
       featuresReady: featuresReady,
     );
@@ -310,71 +306,11 @@ void main() {
     });
   });
 
-  group('the preview', () {
-    test('needs no purchase, lasts 14 days and starts once per phone', () async {
-      final pro = make();
-      await pro.start();
-      expect(pro.canStartPreview, isTrue);
-      expect(await pro.startPreview(), isTrue);
-      expect(pro.notice, ProNotice.previewStarted);
-      expect(pro.source, ProSource.preview);
-      expect(store.purchases, isEmpty);
-
-      now = now.add(const Duration(days: 12, hours: 1));
-      expect(pro.previewEndingSoon, isTrue);
-      now = now.add(const Duration(days: 2));
-      expect(pro.isPro, isFalse);
-      expect(pro.canStartPreview, isFalse);
-      expect(await pro.startPreview(), isFalse);
-
-      // Still used after a relaunch.
-      final again = relaunch(pro);
-      expect(again.previewUsed, isTrue);
-      expect(again.canStartPreview, isFalse);
-    });
-
-    test('once per account: a second phone gets the earlier start', () async {
-      ledger.records['uid-1'] = now.subtract(const Duration(days: 20));
-      final pro = make();
-      await pro.start();
-      await pro.setUser('uid-1');
-      expect(pro.previewUsed, isTrue, reason: 'adopted from the account on sign-in');
-      expect(pro.canStartPreview, isFalse);
-    });
-
-    test('a race with another phone keeps the account start', () async {
-      final pro = make();
-      await pro.start();
-      // Not adopted yet: the other phone records it after this sign-in.
-      ledger.online = false;
-      await pro.setUser('uid-1');
-      ledger.online = true;
-      ledger.records['uid-1'] = now.subtract(const Duration(days: 20));
-      expect(await pro.startPreview(), isFalse);
-      expect(pro.notice, ProNotice.previewAlreadyUsed);
-    });
-
-    test('offline it starts on the phone and reaches the account later', () async {
-      ledger.online = false;
-      final pro = make();
-      await pro.start();
-      await pro.setUser('uid-1');
-      expect(await pro.startPreview(), isTrue);
-      expect(ledger.records, isEmpty);
-
-      ledger.online = true;
-      final again = relaunch(pro);
-      await again.start();
-      await again.setUser('uid-1');
-      expect(ledger.records['uid-1'], now);
-    });
-
-    test('a real store with no shipped Pro feature sells nothing and opens no preview', () async {
+  group('sales open only where something can be bought', () {
+    test('a real store with no shipped Pro feature sells nothing', () async {
       final pro = make(billing: _RealStore(clock: () => now), featuresReady: false);
       await pro.start();
       expect(pro.salesOpen, isFalse);
-      expect(pro.canStartPreview, isFalse);
-      expect(await pro.startPreview(), isFalse);
       await pro.loadOffers();
       expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
       expect(pro.isPro, isFalse);
@@ -387,40 +323,21 @@ void main() {
       expect(pro.offersError, BillingErrorCode.storeUnavailable);
     });
 
-    test('a release build without a store key opens no preview before a Pro feature ships', () async {
-      final pro = make(
-        billing: FakeBilling(clock: () => now, purchasesEnabled: false),
-        featuresReady: false,
-      );
-      await pro.start();
-      await pro.setUser('uid-1');
-      expect(pro.isTestStore, isTrue);
-      expect(pro.simulatesSales, isFalse);
-      expect(pro.salesOpen, isFalse);
-      expect(pro.canStartPreview, isFalse);
-      expect(await pro.startPreview(), isFalse);
-      expect(pro.isPro, isFalse);
-      expect(pro.previewUsed, isFalse, reason: 'the one free preview is still there');
-      expect(ledger.records, isEmpty, reason: 'nothing written to the account');
-      expect(EntitlementCache(prefs).read().previewStartedAt, isNull);
-    });
-
-    test('the same build opens the preview once a Pro feature ships, with a real store', () async {
+    test('the same build sells once a Pro feature ships, with a real store', () async {
       final pro = make(billing: _RealStore(clock: () => now), featuresReady: true);
       await pro.start();
       expect(pro.salesOpen, isTrue);
-      expect(await pro.startPreview(), isTrue);
     });
 
-    test('a release build without a store key keeps sales and the preview closed (13 Oct)',
-        () async {
+    test('a release build without a store key keeps sales closed (13 Oct)', () async {
       final pro = make(
         billing: FakeBilling(clock: () => now, purchasesEnabled: false),
         featuresReady: true,
       );
       await pro.start();
-      expect(pro.salesOpen, isFalse, reason: 'nothing could be bought once the preview ends');
-      expect(await pro.startPreview(), isFalse);
+      expect(pro.isTestStore, isTrue);
+      expect(pro.simulatesSales, isFalse);
+      expect(pro.salesOpen, isFalse);
     });
   });
 

@@ -49,7 +49,6 @@ import 'package:workout_tracker/services/app_storage.dart';
 import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
-import 'package:workout_tracker/services/billing/preview_ledger.dart';
 import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
@@ -933,7 +932,6 @@ Future<AppHarness> pumpApp(
     billing: billing,
     cache: EntitlementCache(sharedPrefs),
     upsell: UpsellPolicy(sharedPrefs, clock: now),
-    ledger: FakePreviewLedger(),
     clock: now,
   );
   final unlinkPro = linkProToAccount(account, pro);

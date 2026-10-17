@@ -1130,11 +1130,6 @@ class _Tabs extends StatelessWidget {
         child: Column(
           children: [
             const _Header(),
-            // Only in the last two days of a Pro preview the lifter started.
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
-            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: TabBar(
@@ -1206,8 +1201,6 @@ class _Dashboard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Only in the last two days of a Pro preview the lifter started.
-              const ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               ...parts.data.isEmpty
                 ? [
                     at(const [TrendsSection.lifts], parts.emptyOverview(context)),

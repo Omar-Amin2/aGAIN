@@ -110,9 +110,6 @@
     "A distance can be 1,000 km at most.": [
       "lib/state/active_session_controller.dart:2427"
     ],
-    "A free 14-day preview opens when the first Pro feature ships.": [
-      "lib/screens/pro_screen.dart:369"
-    ],
     "A hold can be 3 hours at most.": [
       "lib/state/active_session_controller.dart:2424"
     ],
@@ -1747,9 +1744,6 @@
     ],
     "Ends on {0}. It won't renew.": [
       "lib/screens/pro_screen.dart:502"
-    ],
-    "Ends on {0}. Nothing you make will be locked when it ends, and there is nothing to cancel.": [
-      "lib/screens/pro_screen.dart:506"
     ],
     "Ends {0}; its routines stay.": [
       "lib/widgets/routine_share_sheets.dart:844"
@@ -3529,12 +3523,6 @@
     "Pro isn't on sale yet: its features are still being built. Until then, the Pro features below marked free for now are yours to use.": [
       "lib/screens/pro_screen.dart:195"
     ],
-    "Pro preview": [
-      "lib/screens/pro_screen.dart:505"
-    ],
-    "Pro preview started. It ends on {0}, with nothing to cancel.": [
-      "lib/screens/pro_screen.dart:136"
-    ],
     "Pro, 12 months prepaid": [
       "lib/screens/pro_screen.dart:495"
     ],
@@ -4509,9 +4497,6 @@
     "Starter plans": [
       "lib/screens/program_picker_screen.dart:95"
     ],
-    "Starting…": [
-      "lib/screens/pro_screen.dart:383"
-    ],
     "Starts by itself after each set you log": [
       "lib/widgets/rest_timer_settings.dart:289"
     ],
@@ -4790,9 +4775,6 @@
     "They were backed up to a different account. Choose what happens to them before {0} backs up this phone.": [
       "lib/widgets/sync_widgets.dart:421"
     ],
-    "This account has already used its free preview.": [
-      "lib/screens/pro_screen.dart:137"
-    ],
     "This account has been turned off. Contact support for help.": [
       "lib/state/account_controller.dart:755"
     ],
@@ -4987,9 +4969,6 @@
     ],
     "Trends need a workout": [
       "lib/screens/trends_screen.dart:332"
-    ],
-    "Try Pro free for 14 days": [
-      "lib/screens/pro_screen.dart:383"
     ],
     "Try again": [
       "lib/screens/account_screen.dart:167",
@@ -5492,14 +5471,8 @@
     "You're on {0} now. {1} couldn't be set up; try again from Settings › Training.": [
       "lib/screens/training_settings_screen.dart:86"
     ],
-    "You've used your free 14-day preview.": [
-      "lib/screens/pro_screen.dart:371"
-    ],
     "Your 1 custom setting stays; routines and history don't change.": [
       "lib/screens/training_settings_screen.dart:272"
-    ],
-    "Your Pro preview ends {0}. Nothing you made will be locked.": [
-      "lib/widgets/pro_gate.dart:358"
     ],
     "Your account": [
       "lib/services/cloud/auth_service.dart:37"

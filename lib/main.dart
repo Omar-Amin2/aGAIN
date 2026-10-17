@@ -187,7 +187,7 @@ Future<void> main() async {
   final body = BodyStore(BodyMeasurementRepository(db));
   // Pro shows from the cached entitlement at once; the store starts after
   // the first frame and never holds up launch (see ProController).
-  final pro = ProController.create(prefs: prefs, cloud: cloud);
+  final pro = ProController.create(prefs: prefs);
   // The optional account (Settings › Back up & sync). Nothing waits for
   // it, and Pro follows its sign-ins. Its sign-out, deletion and
   // withdrawal stop the engine before they let go of the account; "remove
