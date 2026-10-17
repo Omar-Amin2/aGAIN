@@ -82,7 +82,8 @@ class PlannedSet {
 ///
 /// Set k of the plan is working set k (warm-ups and drop sets aren't
 /// counted, as for per-set rest); working sets past the plan use the
-/// item's own targets. Stored as `routine_exercises.set_plan`, a JSON list
+/// item's own targets, or today's set before them when a training-max item
+/// has no weight of its own (F256). Stored as `routine_exercises.set_plan`, a JSON list
 /// of [PlannedSet.toJson] ([encode]); null when the item has no plan.
 ///
 /// The data model and its codec only: the builder, the set table and the
