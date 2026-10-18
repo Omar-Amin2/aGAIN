@@ -43,6 +43,23 @@ enum ProFeature {
       'Rubber floor, Tread plate and Concrete backgrounds',
       'Each in light and dark',
     ],
+  ),
+
+  /// Plan with AI's Connect an app (owner, 18 Oct: AI planning is Pro).
+  /// Only the connection is: Copy & paste is a prompt anyone can copy, so
+  /// it stays free (gating text would be trivial to get round). Checked on
+  /// the server too (functions/src/mcp/pro.ts). Free until Pro goes on
+  /// sale, and for good for an account that connected before then
+  /// (grandfathered: nothing a lifter set up is taken away).
+  aiConnect(
+    title: 'Connect an AI app',
+    summary: 'Claude, ChatGPT or another AI app plans your routines and puts them straight into the app.',
+    points: [
+      'Works with Claude, ChatGPT and other apps that take connectors',
+      'It sees your routines and recent workouts, so the plan fits',
+      'It makes and changes routines; it can\'t delete anything',
+      'Copy & paste with any AI stays free',
+    ],
   );
 
   const ProFeature({required this.title, required this.summary, required this.points});
@@ -54,11 +71,11 @@ enum ProFeature {
   /// their own data (roadmap §5.1, "When Pro ends").
   final List<String> points;
 
-  /// Features that work in this build: all four (13 Oct), each tested
+  /// Features that work in this build: all five (AI from 18 Oct), each tested
   /// (roadmap §5.3 item 4). Sales still open only in a build given a store
   /// key (`REVENUECAT_*_KEY`): without one the test store sells nothing
   /// (`ProController.salesOpen`).
-  static const Set<ProFeature> shipped = {periodizedBlocks, insightsPlus, gymProfiles, themes};
+  static const Set<ProFeature> shipped = {periodizedBlocks, insightsPlus, gymProfiles, themes, aiConnect};
 
   bool get isAvailable => shipped.contains(this);
 
@@ -92,6 +109,12 @@ enum ProBenefit {
     ProFeature.insightsPlus,
   ),
   gyms('Gym profiles', "Each gym's equipment and weight steps, a tap to switch", ProFeature.gymProfiles),
+  // Not measured yet (owner, 18 Oct): after the measured ones.
+  ai(
+    'Connect an AI app',
+    'Claude or ChatGPT plans your routines and puts them straight into the app',
+    ProFeature.aiConnect,
+  ),
   liveSync('Live sync on all your phones', 'Every phone you sign in on stays up to date'),
   body('Body measurements and progress photos', 'Body fat, chest, arms and more, and photos side by side'),
   photoBackup('Progress-photo backup', 'Copies kept in your account, back on a new phone'),
@@ -185,6 +208,8 @@ abstract final class EarlyAccess {
     ('Progress photos', 'And comparing them side by side'),
     ('Long-range charts', 'Every chart over a year or all time'),
     ('Extra looks', 'The Blue plate and Garage themes and three more backgrounds'),
+    // Kept for good once connected ([ProFeature.aiConnect]), so said here.
+    ('Connecting an AI app', 'Connect one before Pro goes on sale and it stays free for you'),
   ];
 
   /// Starter programs (`ProgramTemplate.id`) that join Pro.

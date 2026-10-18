@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 
 import * as functions from 'firebase-functions/v1';
+import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -14,6 +15,7 @@ import { cleanUpUser } from './cleanup.ts';
 import { FirestoreStore } from './mcp/firestore_store.ts';
 import { type Exercise, bundledLibrary } from './mcp/library.ts';
 import { revokeAll } from './mcp/oauth.ts';
+import { parseOpensAt, revenueCatPro } from './mcp/pro.ts';
 import { handle } from './mcp/server.ts';
 
 initializeApp();
@@ -48,6 +50,20 @@ export const deleteUserData = functions
     });
   });
 
+/**
+ * When Pro goes on sale, the app's FOUNDERS_OPENS ("2026-11-01"): from then
+ * connecting an AI app needs Pro (src/mcp/pro.ts). Empty (the default)
+ * keeps it free for everyone. Set in functions/.env.
+ */
+const proSalesOpens = defineString('PRO_SALES_OPENS', { default: '' });
+
+/**
+ * RevenueCat's secret API key (v1, read only is enough), to ask whether an
+ * account has Pro. Created once with `firebase functions:secrets:set
+ * REVENUECAT_SECRET_KEY`; a deploy fails until it exists.
+ */
+const revenueCatKey = defineSecret('REVENUECAT_SECRET_KEY');
+
 /** The bundled exercise library, copied in by `npm run build`. */
 let library: Exercise[] | undefined;
 
@@ -58,7 +74,7 @@ let library: Exercise[] | undefined;
  * rewrites in firebase.json, so `/.well-known/…` sits at the root.
  * MCP_BASE_URL overrides the public origin.
  */
-export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances: 10 }, async (req, res) => {
+export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances: 10, secrets: [revenueCatKey] }, async (req, res) => {
   library ??= bundledLibrary(JSON.parse(readFileSync(new URL('../data/exercises.json', import.meta.url), 'utf8')));
   const out = await handle(
     {
@@ -80,6 +96,10 @@ export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances
         } catch {
           return null;
         }
+      },
+      pro: {
+        opensAt: parseOpensAt(proSalesOpens.value()),
+        isPro: (uid) => revenueCatPro(fetch, revenueCatKey.value(), uid, Date.now()),
       },
     },
   );

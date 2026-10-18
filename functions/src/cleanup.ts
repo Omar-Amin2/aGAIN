@@ -14,8 +14,9 @@ export interface Deleter {
   /** Deletes every Cloud Storage file whose name starts with [prefix]. */
   deleteFiles?(prefix: string): Promise<void>;
   /**
-   * Revokes every AI app's access of [uid] (mcp_tokens, mcp_pairings and
-   * mcp_codes, outside users/{uid}, so no delete above reaches them).
+   * Revokes every AI app's access of [uid] (mcp_tokens, mcp_pairings,
+   * mcp_codes, and pro.ts's mcp_early and mcp_pro: outside users/{uid}, so no
+   * delete above reaches them).
    */
   revokeAccess?(uid: string): Promise<void>;
 }

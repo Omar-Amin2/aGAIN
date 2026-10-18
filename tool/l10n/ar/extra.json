@@ -1302,5 +1302,15 @@
   "Works once. A new one shows here when it runs out.": "يعمل مرة واحدة. يظهر رمز جديد هنا عند انتهاء صلاحيته.",
   "Works with any chat AI, such as ChatGPT, Claude or Gemini. Nothing to sign up for.": "يعمل مع أي محادثة ذكاء اصطناعي، مثل ChatGPT أو Claude أو Gemini. بلا أي تسجيل.",
   "Your routines show here when you come back to the app.": "تظهر روتيناتك هنا عند عودتك إلى التطبيق.",
-  "Your sign-in has expired. Sign in again, then try again.": "انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم حاول مرة أخرى."
+  "Your sign-in has expired. Sign in again, then try again.": "انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم حاول مرة أخرى.",
+  "Claude, ChatGPT or another AI app plans your routines and puts them straight into the app.": "يخطط Claude أو ChatGPT أو تطبيق ذكاء اصطناعي آخر روتيناتك ويضعها في التطبيق مباشرة.",
+  "Works with Claude, ChatGPT and other apps that take connectors": "يعمل مع Claude وChatGPT والتطبيقات الأخرى التي تدعم الموصّلات",
+  "It sees your routines and recent workouts, so the plan fits": "يرى روتيناتك وتمارينك الأخيرة، فتناسبك الخطة",
+  "It makes and changes routines; it can't delete anything": "ينشئ الروتينات ويعدّلها، ولا يمكنه حذف أي شيء",
+  "Copy & paste with any AI stays free": "النسخ واللصق مع أي ذكاء اصطناعي يبقى مجانيًا",
+  "Claude or ChatGPT plans your routines and puts them straight into the app": "يخطط Claude أو ChatGPT روتيناتك ويضعها في التطبيق مباشرة",
+  "Connecting an AI app": "ربط تطبيق ذكاء اصطناعي",
+  "Connect one before Pro goes on sale and it stays free for you": "اربطه قبل طرح Pro للبيع ويبقى مجانيًا لك",
+  "Couldn't check your Pro just now. Try again in a minute.": "تعذّر التحقق من Pro الآن. حاول مجددًا بعد دقيقة.",
+  "The AI app works on your backed-up copy, so backup has to be on. Backup is free.": "يعمل تطبيق الذكاء الاصطناعي على نسختك الاحتياطية، لذا يجب أن يكون النسخ الاحتياطي مفعّلًا. والنسخ الاحتياطي مجاني."
 }

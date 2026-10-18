@@ -212,6 +212,13 @@ class ProController extends ChangeNotifier {
   /// [EarlyAccess], are offered), then with Pro.
   bool get proLooksUsable => !salesOpen || isPro;
 
+  /// Whether Plan with AI's Connect an app ([ProFeature.aiConnect]) is
+  /// surely open to this lifter: until sales open, then with Pro. Only a
+  /// hint for which way Plan with AI opens on: the server decides, and also
+  /// lets in an account that connected before sales opened (grandfathered,
+  /// which this phone can't know). Copy & paste is always free.
+  bool get aiConnectUsable => !salesOpen || isPro;
+
   String? get userId => _uid;
 
   OffersState get offersState => _offersState;

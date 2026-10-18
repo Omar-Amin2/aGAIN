@@ -60,6 +60,11 @@ app can read the routines and recent workouts in your backed-up account and crea
 routines. It can't delete anything. What you ask it, and what it reads, are also handled under
 that AI app's own privacy policy. Deleting your account disconnects every AI app.
 
+Connecting an AI app is part of Pro once Pro is on sale. Then, when you connect one or it uses
+your routines, our server asks RevenueCat (see Purchases) whether your account has Pro, with your
+account id, and keeps its latest answer. It also notes that your account connected one before
+Pro went on sale, so that connecting stays free for you. Both go when you delete your account.
+
 ## Purchases
 
 If you buy Pro, the purchase is handled by Apple or Google and by RevenueCat (a US company that

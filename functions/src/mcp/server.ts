@@ -19,6 +19,7 @@ import {
   protectedResourceMetadata,
   register,
 } from './oauth.ts';
+import { type Access, type ProCheck, access, proRequiredMessage, unknownMessage } from './pro.ts';
 import { Account, ToolError } from './routines.ts';
 import type { Data, Store } from './store.ts';
 import { tools } from './tools.ts';
@@ -48,6 +49,11 @@ export interface Deps {
   base: string;
   /** The uid of a Firebase ID token, or null (firebase-admin's verifyIdToken). */
   verifyIdToken(token: string): Promise<string | null>;
+  /**
+   * Who may connect once Pro is on sale (pro.ts). Without it connecting
+   * stays free, as before Pro (the local dev server).
+   */
+  pro?: ProCheck;
 }
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response => ({
@@ -135,6 +141,10 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
         if (e instanceof ToolError) throw new OAuthError('backup_off', e.message, 403);
         throw e;
       }
+      // Pro (or connected before it went on sale). The app shows Pro for 402.
+      const allowed = await access(store, deps.pro, uid, null);
+      if (allowed === 'pro_required') throw new OAuthError('pro_required', proRequiredMessage, 402);
+      if (allowed === 'unknown') throw new OAuthError('pro_unknown', unknownMessage, 503);
       return json(200, await pair(store, uid));
     }
   } catch (e) {
@@ -151,7 +161,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     }
     if (req.method === 'GET') return html(200, authorizePage(auth));
     try {
-      return { status: 302, headers: { location: await approve(store, auth, params.pairing_code), 'cache-control': 'no-store' }, body: '' };
+      return { status: 302, headers: { location: await approve(store, auth, params.pairing_code, deps.pro), 'cache-control': 'no-store' }, body: '' };
     } catch (e) {
       if (e instanceof OAuthError) return html(400, authorizePage(auth, e.message));
       throw e;
@@ -177,11 +187,14 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       return json(400, rpcError(null, -32700, 'Parse error'), cors);
     }
     const account = new Account(store, who.uid);
+    // Asked once per request, by the first tool call.
+    let allowed: Promise<Access> | undefined;
+    const gate = () => (allowed ??= access(store, deps.pro, who.uid, who.connectedAt));
     if (Array.isArray(message)) {
-      const answers = (await Promise.all(message.map((m) => rpc(m, account, deps)))).filter((a) => a !== null);
+      const answers = (await Promise.all(message.map((m) => rpc(m, account, deps, gate)))).filter((a) => a !== null);
       return answers.length ? json(200, answers, cors) : { status: 202, headers: cors, body: '' };
     }
-    const answer = await rpc(message, account, deps);
+    const answer = await rpc(message, account, deps, gate);
     return answer === null ? { status: 202, headers: cors, body: '' } : json(200, answer, cors);
   }
   return json(404, { error: 'not_found' });
@@ -191,8 +204,12 @@ function rpcError(id: unknown, code: number, message: string): Data {
   return { jsonrpc: '2.0', id: id ?? null, error: { code, message } };
 }
 
-/** One JSON-RPC message: its response, or null for a notification. */
-async function rpc(message: unknown, account: Account, deps: Deps): Promise<Data | null> {
+/**
+ * One JSON-RPC message: its response, or null for a notification. A tool
+ * call without Pro ([gate]) answers with why, for the AI app to pass on;
+ * initialize and the tool list still work, so the app shows the connector.
+ */
+async function rpc(message: unknown, account: Account, deps: Deps, gate: () => Promise<Access>): Promise<Data | null> {
   const m = message as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Data };
   if (typeof m !== 'object' || m === null || m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
     return rpcError(m?.id, -32600, 'Invalid request');
@@ -221,6 +238,10 @@ async function rpc(message: unknown, account: Account, deps: Deps): Promise<Data
     case 'tools/call': {
       const tool = tools.find((t) => t.name === m.params?.name);
       if (!tool) return rpcError(m.id, -32602, `Unknown tool: ${String(m.params?.name)}`);
+      const allowed = await gate();
+      if (allowed !== 'ok') {
+        return ok({ content: [{ type: 'text', text: allowed === 'pro_required' ? proRequiredMessage : unknownMessage }], isError: true });
+      }
       const args = (m.params?.arguments ?? {}) as Data;
       try {
         const result = await tool.run(account, typeof args === 'object' && args !== null ? args : {}, deps.library);
