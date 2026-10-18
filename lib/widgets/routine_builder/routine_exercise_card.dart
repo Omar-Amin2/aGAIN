@@ -34,6 +34,7 @@ import '../glass.dart';
 import '../number_entry.dart';
 import '../rest_plan_strip.dart';
 import '../superset_tag.dart';
+import '../session/session_actions.dart' show toggleExerciseUnit;
 import '../session/set_labels.dart' show capitalized, setTypeColor;
 import '../session/set_table.dart' show SetTable;
 import '../session/set_type_sheet.dart';
@@ -66,6 +67,13 @@ typedef BuilderNotice = void Function(String message, {VoidCallback? undo, Routi
 ///   Without it a stored range still shows, read-only, and the header
 ///   says what it means and links to Advanced targets in Training
 ///   settings ([showHiddenRangeSheet]; hidden is not deleted).
+/// - Weights show and are typed in [unit], the exercise's own when it has
+///   one (`unit_override`, the cable stack in pounds), as its workout
+///   card does. The KG header's ⇄ and the ⋮ menu's "Use lb for this
+///   exercise" switch it here, before the workout ([toggleExerciseUnit],
+///   the workout's own switch): it is the exercise's, every routine and
+///   workout of it follows, so it is set at once, not with Save. The
+///   targets stay stored in kg, so the same weight reads in the other unit.
 /// - With `restControls`, the rest row opens the per-set rest sheet
 ///   ([showRoutineRestSheet]). Without (Beginners), the routine's rest is
 ///   the only control, and a card whose rest differs from it says so in a
@@ -82,6 +90,7 @@ class RoutineExerciseCard extends StatelessWidget {
     required this.draft,
     required this.exercise,
     required this.unit,
+    required this.settingsUnit,
     required this.routineRest,
     this.keepsOwnRest = false,
     required this.onRemove,
@@ -94,7 +103,13 @@ class RoutineExerciseCard extends StatelessWidget {
 
   final RoutineItemDraft draft;
   final Exercise exercise;
+
+  /// What its weights (and a run's distance) are shown and typed in: the
+  /// exercise's own unit, else [settingsUnit].
   final WeightUnit unit;
+
+  /// Settings' unit: switching back to it clears the exercise's own.
+  final WeightUnit settingsUnit;
 
   /// The routine's rest after each set (a Beginner's "Rest between sets"):
   /// a Beginner's card with another rest says it has its own.
@@ -123,7 +138,8 @@ class RoutineExerciseCard extends StatelessWidget {
   final VoidCallback? onReplace;
 
   /// The ⋮ sheet (Hevy's, hevy-reference §2.10 and §3.2): Replace exercise,
-  /// Add to superset, Remove from superset, and Remove exercise in red.
+  /// Add to superset, Remove from superset, the unit, and Remove exercise
+  /// in red.
   Future<void> _openMenu(BuildContext context) async {
     final tag = superset;
     // P8's set plan, behind Advanced targets: reps and loads set by set.
@@ -143,7 +159,8 @@ class RoutineExerciseCard extends StatelessWidget {
                 onTap: () => Navigator.pop(ctx, action),
               ),
             );
-        // Up to six rows: at large text in landscape they scroll.
+        final other = unit == WeightUnit.kg ? WeightUnit.lb : WeightUnit.kg;
+        // Up to seven rows: at large text in landscape they scroll.
         return SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -159,6 +176,9 @@ class RoutineExerciseCard extends StatelessWidget {
                 row(draft.startPlan, Icons.format_list_numbered_rounded, tr('Plan set by set')),
               if (draft.plan != null && advanced)
                 row(draft.clearPlan, Icons.horizontal_rule_rounded, tr('Back to one target')),
+              if (exercise.tracking.usesWeight)
+                row(() => toggleExerciseUnit(context, exercise, settingsUnit), Icons.swap_horiz_rounded,
+                    tr('Use {0} for this exercise', [other.label])),
               row(onRemove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
             ],
           ),
@@ -248,6 +268,7 @@ class RoutineExerciseCard extends StatelessWidget {
                 onPlanReps: (row) => _editPlanReps(context, row),
                 onRepsMode: () => _pickRepsMode(context),
                 onRangeInfo: () => _explainRange(context),
+                onUnitTap: () => toggleExerciseUnit(context, exercise, settingsUnit, offerUndo: true),
               ),
               _AddSetButton(
                 exercise: exercise.displayName,
@@ -896,9 +917,13 @@ class _TargetTable extends StatelessWidget {
     required this.onDistance,
     required this.onPlanWeight,
     required this.onPlanReps,
+    required this.onUnitTap,
   });
 
   final RoutineItemDraft draft;
+
+  /// The KG header's ⇄: the exercise's weights in the other unit.
+  final VoidCallback onUnitTap;
 
   /// A set plan's own set: its load and its reps.
   final ValueChanged<_PlanRow> onPlanWeight;
@@ -951,6 +976,7 @@ class _TargetTable extends StatelessWidget {
           _HeaderRow(
             unit: unit,
             exercise: exercise.displayName,
+            onUnitTap: exercise.tracking.usesWeight ? onUnitTap : null,
             tracking: exercise.tracking,
             // A set plan says each set's reps: no range over it.
             onRepsMode: advanced && exercise.tracking.usesReps && draft.plan == null ? onRepsMode : null,
@@ -1058,6 +1084,7 @@ class _HeaderRow extends StatelessWidget {
     required this.exercise,
     required this.onRepsMode,
     required this.onRangeInfo,
+    this.onUnitTap,
     this.tracking = ExerciseTracking.weightReps,
   });
   final WeightUnit unit;
@@ -1073,6 +1100,11 @@ class _HeaderRow extends StatelessWidget {
   /// Without [onRepsMode], for a range shown read-only: what it means and
   /// the way to change it. Both null keep the header a label.
   final VoidCallback? onRangeInfo;
+
+  /// The KG header's tap, as the workout's (`SetTable.onUnitTap`): the
+  /// exercise's weights in the other unit. Eyes only; the ⋮ menu has the
+  /// full-size switch. Null leaves it a label.
+  final VoidCallback? onUnitTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1112,6 +1144,25 @@ class _HeaderRow extends StatelessWidget {
       ExerciseTracking.cardio => distanceUnitLabel(unit).toUpperCase(),
       _ => '+$kg',
     };
+    // With Hevy's ⇄ before it, as the workout's header (hevy-reference
+    // §2.3); a run's distance has no switch.
+    final unitTap = tracking == ExerciseTracking.cardio ? null : onUnitTap;
+    final Widget weightLabel = unitTap == null
+        ? Center(child: label(first))
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: unitTap,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.swap_horiz_rounded, size: 13, color: p.textSecondary),
+                  const SizedBox(width: 2),
+                  Text(first, maxLines: 1, style: style),
+                ]),
+              ),
+            ),
+          );
     if (!tracking.usesReps) {
       return ExcludeSemantics(
         child: Padding(
@@ -1119,7 +1170,7 @@ class _HeaderRow extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(width: SetTable.setWidth, child: Center(child: label(tr('SET')))),
-              Expanded(child: Center(child: label(first))),
+              Expanded(child: weightLabel),
               Expanded(child: Center(child: label(tr('TIME')))),
             ],
           ),
@@ -1130,7 +1181,7 @@ class _HeaderRow extends StatelessWidget {
       children: [
         // The rows carry their own labels; these are for eyes only.
         ExcludeSemantics(child: SizedBox(width: SetTable.setWidth, child: Center(child: label(tr('SET'))))),
-        Expanded(child: ExcludeSemantics(child: Center(child: label(first)))),
+        Expanded(child: ExcludeSemantics(child: weightLabel)),
         Expanded(
           child: reps == null
               ? ExcludeSemantics(
