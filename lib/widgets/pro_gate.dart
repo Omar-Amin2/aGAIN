@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../config/pro_features.dart';
 import '../screens/pro_screen.dart';
+import '../services/pro_offers.dart';
 import '../services/upsell_policy.dart';
 import '../state/pro_controller.dart';
 import '../theme/app_palette.dart';
@@ -79,7 +80,19 @@ class ProGate extends StatelessWidget {
   /// [ProScreen.push] anywhere else). Never at a place Pro doesn't appear
   /// ([UpsellPolicy.neverPlaces]) or inside one of [forbiddenScreens]: a
   /// debug build asserts, a release build opens nothing.
-  static Future<void> open(BuildContext context, {required UpsellPlace from, ProFeature? feature}) {
+  ///
+  /// [source] is the moment that opened it (a badge's tap, or Settings, by
+  /// default), for the store's per-moment counts; [reason] the line the
+  /// screen opens with ("See all 9 months of your Bench press"), and
+  /// [exerciseId] the lift its chart from the lifter's log shows.
+  static Future<void> open(
+    BuildContext context, {
+    required UpsellPlace from,
+    ProFeature? feature,
+    ProEntry? source,
+    String? reason,
+    String? exerciseId,
+  }) {
     assert(() {
       if (!UpsellPolicy.mayOpenProScreen(from)) {
         throw FlutterError('Pro opened from ${from.name}: Pro never appears there (roadmap §5.3).');
@@ -91,7 +104,13 @@ class ProGate extends StatelessWidget {
       return true;
     }());
     if (!UpsellPolicy.mayOpenProScreen(from)) return Future.value();
-    return ProScreen.push(context, feature: feature);
+    return ProScreen.push(
+      context,
+      feature: feature,
+      source: source ?? (from == UpsellPlace.settings && feature == null ? ProEntry.settings : ProEntry.badge),
+      reason: reason,
+      exerciseId: exerciseId,
+    );
   }
 
   /// The nearest forbidden screen above [context], or null.
@@ -317,44 +336,125 @@ ChartRange chartRangeFor(ChartRange range, {required bool full}) =>
 /// line saying so; where Pro never shows ([place] null: an exercise opened
 /// from a workout or the routine builder, roadmap §5.3) the choice gives
 /// way to "Charts show the last 4 months."
+///
+/// With [edge] (an exercise's chart whose history goes back further), the
+/// line under it may offer all of it instead, "See all 9 months of your
+/// Bench press" ([ProEntry.chartEdge], within [ProOffers]' caps), and Pro
+/// opens on that lift's chart over all its months.
 class ChartRangeControl extends StatelessWidget {
   const ChartRangeControl({
     super.key,
     required this.selected,
     required this.onChanged,
     required this.place,
+    this.edge,
   });
 
   final ChartRange selected;
   final ValueChanged<ChartRange> onChanged;
   final UpsellPlace? place;
+  final ChartEdge? edge;
 
   @override
   Widget build(BuildContext context) {
     final full = context.select<ProController, bool>((p) => p.allTimeCharts);
     final shown = chartRangeFor(selected, full: full);
     final from = place;
+    final e = edge != null && edge!.months > FreeCharts.months ? edge : null;
+    final seeAll = e == null ? null : tr('See all {0} months of your {1}', ['${e.months}', e.exerciseName]);
+    void openPro(UpsellPlace from) => ProGate.open(
+      context,
+      from: from,
+      feature: ProFeature.insightsPlus,
+      source: e == null ? null : ProEntry.chartEdge,
+      reason: seeAll,
+      exerciseId: e?.exerciseId,
+    );
     final control = GlassSegmented<ChartRange>(
       values: ChartRange.values,
       selected: shown,
       labelOf: (r) => r.label,
-      onChanged: (r) => full || !r.isPro || from == null
-          ? onChanged(r)
-          : ProGate.open(context, from: from, feature: ProFeature.insightsPlus),
+      onChanged: (r) => full || !r.isPro || from == null ? onChanged(r) : openPro(from),
     );
     if (full) return control;
     final window = tr('Charts show the last {0} months.', ['${FreeCharts.months}']);
     if (from == null) return Text(window, style: context.secondaryText);
+    final pro = context.read<ProController>();
+    final offer = seeAll != null &&
+        pro.proOffers.mayOffer(ProEntry.chartEdge, place: from, isPro: pro.isPro, salesOpen: pro.salesOpen);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         control,
         const SizedBox(height: AppSpacing.xs),
-        Text('$window ${tr('A year and all time come with Pro.')}',
-            style: Theme.of(context).textTheme.bodySmall),
+        if (offer)
+          ProOfferShown(
+            entry: ProEntry.chartEdge,
+            place: from,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AdaptiveTextButton(label: seeAll, onPressed: () => openPro(from)),
+            ),
+          )
+        else
+          Text('$window ${tr('A year and all time come with Pro.')}',
+              style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
+}
+
+/// An exercise's chart at the free window: the lift, and how many months
+/// its history covers ([ChartRangeControl.edge]).
+class ChartEdge {
+  const ChartEdge({required this.exerciseId, required this.exerciseName, required this.months});
+
+  /// [exerciseId]'s history from [oldest] to [now], in calendar months
+  /// counted inclusively (Mar to Oct is 8).
+  factory ChartEdge.since(
+    DateTime oldest, {
+    required DateTime now,
+    required String exerciseId,
+    required String exerciseName,
+  }) => ChartEdge(
+    exerciseId: exerciseId,
+    exerciseName: exerciseName,
+    months: ChartRange.fourMonths.includes(oldest, now)
+        ? FreeCharts.months
+        : (now.year - oldest.year) * 12 + now.month - oldest.month + 1,
+  );
+
+  final String exerciseId;
+  final String exerciseName;
+  final int months;
+}
+
+/// A Pro offer on screen ([ProOffers]): recorded as shown after its first
+/// frame, so the caps count it.
+class ProOfferShown extends StatefulWidget {
+  const ProOfferShown({super.key, required this.entry, required this.place, required this.child});
+
+  final ProEntry entry;
+  final UpsellPlace place;
+  final Widget child;
+
+  @override
+  State<ProOfferShown> createState() => _ProOfferShownState();
+}
+
+class _ProOfferShownState extends State<ProOfferShown> {
+  @override
+  void initState() {
+    super.initState();
+    final offers = context.read<ProController>().proOffers;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      offers.recordShown(widget.entry, widget.place).catchError(
+          (Object e) => debugPrint("Couldn't record the ${widget.entry.name} Pro offer: $e"));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Under a long-range chart in Trends with no range of its own while charts

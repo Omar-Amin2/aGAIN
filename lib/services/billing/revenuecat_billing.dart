@@ -80,9 +80,19 @@ class RevenueCatBilling implements Billing {
   Stream<StoreEntitlement> get changes => _changes.stream;
 
   @override
-  Future<List<PlanOffer>> offerings() => _guard(() async {
+  Future<List<PlanOffer>> offerings({String? placement}) => _guard(() async {
     final offerings = await _client.getOfferings();
-    final current = offerings.current;
+    // A placement set up in RevenueCat has its own offering; one that isn't
+    // (or can't be read) falls back to the current one.
+    Offering? placed;
+    if (placement != null) {
+      try {
+        placed = await _client.offeringForPlacement(placement);
+      } catch (e) {
+        debugPrint('No offering for placement $placement: $e');
+      }
+    }
+    final current = placed ?? offerings.current;
     if (current == null) {
       throw const BillingFailure(BillingErrorCode.notConfigured, 'no current offering');
     }
@@ -102,6 +112,31 @@ class RevenueCatBilling implements Billing {
     }
     return offers;
   });
+
+  @override
+  Future<Set<String>?> offersOff() async {
+    try {
+      final value = (await _client.getOfferings()).current?.metadata[offersOffKey];
+      if (value == null) return const {};
+      if (value is List) return {for (final v in value) '$v'};
+      return {'$value'};
+    } catch (e) {
+      debugPrint('Pro offers switch unknown: $e');
+      return null;
+    }
+  }
+
+  /// The current offering's metadata key that switches Pro offers off.
+  static const offersOffKey = 'pro_offers_off';
+
+  @override
+  Future<void> tagSource(String source) async {
+    try {
+      await _client.setAttributes({'pro_source': source});
+    } catch (e) {
+      debugPrint('pro_source not set: $e');
+    }
+  }
 
   /// The App Store products with a free introductory offer that this
   /// customer may still take (one per subscription group, ever). The App
@@ -377,6 +412,8 @@ class RevenueCatClient {
   Future<void> configure(PurchasesConfiguration c) => Purchases.configure(c);
   Future<CustomerInfo> getCustomerInfo() => Purchases.getCustomerInfo();
   Future<Offerings> getOfferings() => Purchases.getOfferings();
+  Future<Offering?> offeringForPlacement(String id) => Purchases.getCurrentOfferingForPlacement(id);
+  Future<void> setAttributes(Map<String, String> attributes) => Purchases.setAttributes(attributes);
   Future<PurchaseResult> purchase(Package p, {StoreProductChangeInfo? replacing}) =>
       Purchases.purchase(PurchaseParams.package(p, productChangeInfo: replacing));
   Future<CustomerInfo> restorePurchases() => Purchases.restorePurchases();

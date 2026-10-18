@@ -15,6 +15,7 @@ import '../services/billing/billing.dart';
 import '../services/billing/billing_config.dart';
 import '../services/billing/entitlements.dart';
 import '../services/pr_service.dart';
+import '../services/pro_offers.dart';
 import '../services/stats/insights_plus.dart';
 import '../services/stats_service.dart';
 import '../services/upsell_policy.dart';
@@ -67,18 +68,31 @@ class ProScreen extends StatefulWidget {
   /// Opens the store's subscription page and the legal pages; tests pass a fake.
   final Future<bool> Function(Uri url)? openUrl;
 
-  static Route<void> route({ProFeature? feature}) => MaterialPageRoute<void>(
-    settings: RouteSettings(
-      name: routeName,
-      arguments: feature == null ? null : {'feature': feature.name},
-    ),
-    builder: (_) => const ProScreen(),
-  );
+  /// [source] is the moment that opened it (`ProEntry`), [reason] the line
+  /// it opens with, [exerciseId] the lift its "from your log" chart shows
+  /// over all its months.
+  static Route<void> route({ProFeature? feature, ProEntry? source, String? reason, String? exerciseId}) {
+    final args = {
+      'feature': ?feature?.name,
+      'source': ?source?.name,
+      'reason': ?reason,
+      'exercise': ?exerciseId,
+    };
+    return MaterialPageRoute<void>(
+      settings: RouteSettings(name: routeName, arguments: args.isEmpty ? null : args),
+      builder: (_) => const ProScreen(),
+    );
+  }
 
   /// Only [ProGate.open] calls this (pro_gate_test): every way in has its
   /// place checked.
-  static Future<void> push(BuildContext context, {ProFeature? feature}) =>
-      Navigator.of(context).push(route(feature: feature));
+  static Future<void> push(
+    BuildContext context, {
+    ProFeature? feature,
+    ProEntry? source,
+    String? reason,
+    String? exerciseId,
+  }) => Navigator.of(context).push(route(feature: feature, source: source, reason: reason, exerciseId: exerciseId));
 
   @override
   State<ProScreen> createState() => _ProScreenState();
@@ -108,7 +122,7 @@ class _ProScreenState extends State<ProScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       pro.clearMessages();
-      pro.loadOffers();
+      pro.loadOffers(from: _arg('source', ProEntry.values) ?? ProEntry.badge);
       // A failed renewal is worth telling here, where nobody is training.
       pro.showStoreMessages(place: UpsellPlace.settings);
     });
@@ -117,6 +131,18 @@ class _ProScreenState extends State<ProScreen> {
   ProFeature? _featureArg(BuildContext context) {
     final args = ModalRoute.of(context)?.settings.arguments;
     return args is Map ? ProFeature.byName(args['feature']) : null;
+  }
+
+  T? _arg<T extends Enum>(String key, List<T> values) {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final name = args is Map ? args[key] : null;
+    return values.where((v) => v.name == name).firstOrNull;
+  }
+
+  String? _stringArg(String key) {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final v = args is Map ? args[key] : null;
+    return v is String ? v : null;
   }
 
   bool get _ios => Theme.of(context).platform == TargetPlatform.iOS;
@@ -230,6 +256,7 @@ class _ProScreenState extends State<ProScreen> {
     final feature = _featureArg(context);
     final source = pro.source;
     final free = source == ProSource.none;
+    final reason = _stringArg('reason');
     return GlassScaffold(
       appBar: AppBar(title: Text(tr('Pro'))),
       body: ListView(
@@ -240,6 +267,15 @@ class _ProScreenState extends State<ProScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Why it opened, from a moment that offered Pro (ProOffers):
+                // the lifter's own words for it, first.
+                if (free && reason != null) ...[
+                  Semantics(
+                    header: true,
+                    child: Text(reason, style: AppType.title(22, color: context.palette.textPrimary)),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 if (free)
                   _Hero(feature: feature, onSeePlans: pro.salesOpen ? _seePlans : null)
                 else
@@ -269,7 +305,7 @@ class _ProScreenState extends State<ProScreen> {
                 ],
                 // What Pro does with the lifter's own log, while it is theirs
                 // to buy (Insights+ shows only once Pro is on sale).
-                if (free && pro.salesOpen) ...[const SizedBox(height: AppSpacing.md), const _FromYourLog()],
+                if (free && pro.salesOpen) ...[const SizedBox(height: AppSpacing.md), _FromYourLog(exerciseId: _stringArg('exercise'))],
                 SectionLabel(tr('What Pro adds')),
                 _Benefits(highlight: feature),
                 // Only while sales aren't open (audit D2): after that these are
@@ -617,7 +653,15 @@ class _LiftTrend {
   final SideBalance? balance;
   final String? balanceName;
 
-  static _LiftTrend? of(HistoryStore history, LibraryStore library, DateTime now, {required int firstWeekday}) {
+  /// [exerciseId], when given and done twice, over all its workouts (the
+  /// chart at the free 4 months that opened Pro); else the most-logged lift.
+  static _LiftTrend? of(
+    HistoryStore history,
+    LibraryStore library,
+    DateTime now, {
+    required int firstWeekday,
+    String? exerciseId,
+  }) {
     final workouts = <String, int>{};
     final lastDone = <String, DateTime>{};
     for (final s in history.sessions) {
@@ -634,8 +678,9 @@ class _LiftTrend {
       }
     }
     if (workouts.isEmpty) return null;
+    final focus = (workouts[exerciseId] ?? 0) >= 2 ? exerciseId : null;
     // The most workouts; of two alike, the one done last.
-    final id = workouts.keys.reduce((a, b) {
+    final id = focus ?? workouts.keys.reduce((a, b) {
       final byCount = workouts[a]!.compareTo(workouts[b]!);
       if (byCount != 0) return byCount > 0 ? a : b;
       return lastDone[b]!.isAfter(lastDone[a]!) ? b : a;
@@ -660,7 +705,7 @@ class _LiftTrend {
     ).firstOrNull;
     return _LiftTrend(
       name: library.find(id)!.displayName,
-      points: recent.length >= 2 ? recent : all,
+      points: recent.length >= 2 && focus == null ? recent : all,
       best: best,
       plateau: plateau,
       balance: balance,
@@ -672,7 +717,9 @@ class _LiftTrend {
 /// Insights+ on the lifter's own log, or an example of it before there is
 /// one to work from.
 class _FromYourLog extends StatelessWidget {
-  const _FromYourLog();
+  const _FromYourLog({this.exerciseId});
+
+  final String? exerciseId;
 
   @override
   Widget build(BuildContext context) {
@@ -681,7 +728,7 @@ class _FromYourLog extends StatelessWidget {
     final weekStart = context.select<SettingsController?, int>((s) => s?.weekStart ?? DateTime.monday);
     final trend = history == null || library == null
         ? null
-        : _LiftTrend.of(history, library, clock.now(), firstWeekday: weekStart);
+        : _LiftTrend.of(history, library, clock.now(), firstWeekday: weekStart, exerciseId: exerciseId);
     return trend == null ? const _ExampleTrend() : _YourTrend(trend: trend);
   }
 }

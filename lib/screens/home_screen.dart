@@ -27,6 +27,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/home_nudges.dart';
+import '../widgets/pro_offer_cards.dart';
 import '../widgets/settings_button.dart';
 import '../widgets/program_sheets.dart';
 import '../widgets/session_tile.dart';
@@ -212,6 +213,8 @@ class _HomeScreenState extends State<HomeScreen> {
               // A routine the builder lost to the app being closed (F69).
               const UnsavedRoutineCard(),
               const HomeNudges(),
+              // Once per install, right after onboarding (ProOffers).
+              const ProWelcomeOffer(),
               if (noData) ...[
                 if (beginner) ...[
                   const _StarterPlanCard(prominent: true),

@@ -118,7 +118,7 @@ void main() {
     expect(pressed, 0);
     final settings = recorder.pushed.last;
     expect(settings.name, ProScreen.routeName);
-    expect(settings.arguments, {'feature': 'insightsPlus'});
+    expect(settings.arguments, {'feature': 'insightsPlus', 'source': 'badge'});
     expect(find.text('Insights+ is part of Pro'), findsOneWidget);
   });
 
@@ -244,7 +244,7 @@ void main() {
       await tester.tap(find.text('Gyms'));
       await tester.pumpAndSettle();
       expect(recorder.pushed.last.name, ProScreen.routeName);
-      expect(recorder.pushed.last.arguments, {'feature': 'gymProfiles'});
+      expect(recorder.pushed.last.arguments, {'feature': 'gymProfiles', 'source': 'badge'});
     });
 
     testWidgets('ProGate.open from a never-place, or inside a forbidden screen, asserts and opens nothing',

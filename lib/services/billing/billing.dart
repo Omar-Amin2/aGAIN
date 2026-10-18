@@ -42,7 +42,21 @@ abstract class Billing {
   /// The plans for sale in the user's store country, with the store's own
   /// price strings. Never cached between launches: offline it throws
   /// [BillingErrorCode.network], so stale prices are never shown.
-  Future<List<PlanOffer>> offerings();
+  ///
+  /// [placement] is the moment that opened the Pro screen (`ProEntry.id`):
+  /// the store's offering for that placement when one is set up, else the
+  /// current one.
+  Future<List<PlanOffer>> offerings({String? placement});
+
+  /// The Pro offers switched off remotely (`ProOffers.remoteOff`): the
+  /// current offering's `pro_offers_off` metadata, a list of `ProEntry.id`s
+  /// or `all`. Null when the store can't say now (keep the last answer).
+  Future<Set<String>?> offersOff();
+
+  /// Tags the store customer with the moment that opened the Pro screen
+  /// ([source], a `ProEntry.id`) as the `pro_source` attribute, sent with
+  /// the next purchase, so trial starts can be counted per moment.
+  Future<void> tagSource(String source);
 
   Future<PurchaseOutcome> purchase(PlanOffer offer);
 

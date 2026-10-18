@@ -1302,5 +1302,17 @@
   "Works once. A new one shows here when it runs out.": "يعمل مرة واحدة. يظهر رمز جديد هنا عند انتهاء صلاحيته.",
   "Works with any chat AI, such as ChatGPT, Claude or Gemini. Nothing to sign up for.": "يعمل مع أي محادثة ذكاء اصطناعي، مثل ChatGPT أو Claude أو Gemini. بلا أي تسجيل.",
   "Your routines show here when you come back to the app.": "تظهر روتيناتك هنا عند عودتك إلى التطبيق.",
-  "Your sign-in has expired. Sign in again, then try again.": "انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم حاول مرة أخرى."
+  "Your sign-in has expired. Sign in again, then try again.": "انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم حاول مرة أخرى.",
+  "See all {0} months of your {1}": "اعرض كل الأشهر الـ{0} من {1}",
+  "{0} plans your next four weeks for you.": "يخطط {0} أسابيعك الأربعة القادمة نيابةً عنك.",
+  "Try {0} days free": "جرّبه {0} أيام مجانًا",
+  "Your plan is ready.": "خطتك جاهزة.",
+  "You're all set.": "كل شيء جاهز.",
+  "Pro plans your next block for you, shows every chart over all time and tells you when a lift stalls.": "يخطط Pro مرحلتك التدريبية القادمة نيابةً عنك، ويعرض كل رسم بياني على مدار كل الوقت، ويخبرك حين يتوقف تقدّم أحد التمارين.",
+  "Everything free stays free, for good.": "كل ما هو مجاني يبقى مجانيًا، للأبد.",
+  "{0} workouts in.": "{0} تمرينًا حتى الآن.",
+  "Ready for a plan that progresses on its own? Pro's blocks do the planning for you.": "مستعد لخطة تتقدم من تلقاء نفسها؟ مراحل Pro التدريبية تتولى التخطيط عنك.",
+  "{0} hasn't moved in {1}.": "لم يتحسن {0} منذ {1}.",
+  "Pro's plateau alerts catch a stall early and say how to get going again.": "تنبيهات الثبات في Pro تلتقط توقف التقدم مبكرًا وتخبرك كيف تعود للتحسن.",
+  "See how": "اعرف كيف"
 }

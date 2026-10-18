@@ -13529,3 +13529,37 @@ into the three-tab, store-trial, Pro build. Both sides' decisions hold:
 - **tool/screenshots**: main's deletion of the old capture scripts stands; this branch's
   `pro_screen_capture_test.dart` and `merge_arabic_fonts.py` run on their own and stay (their
   default folder, `docs/devices/pro`, is now git-ignored).
+
+## Pro offers: the moments the app brings Pro up (owner, 18 Oct)
+
+The owner wants Pro to earn while free stays generous, and approved the plan as written ("do all
+you suggest", 18 Oct). Nothing free moves behind Pro and nothing the lifter made is locked or
+blurred (`FreePromise`): every moment below says what Pro adds, with the lifter's own numbers.
+
+- **The override.** Roadmap §5.3 item 6 said no paywall "at the end of onboarding, or in the first
+  3 launches". The owner overrides it for one sheet: once per install, on **Home right after
+  onboarding** ("Your plan is ready." / "You're all set." without one), leading with the yearly
+  plan's free days when the store gives them, with an obvious Not now. Onboarding's own pages
+  still never mention Pro (pro_gate_test), the sheet waits while a workout is open or anything
+  covers the tabs (so "Start now" sees it on the next Home after the workout, never on the
+  summary), and it is offered only within 7 days of onboarding, so existing installs never see
+  it. §5.3 item 6 is amended to match.
+- **In context** (`ProEntry`, `ProOffers`): an exercise's chart at the free 4 months whose history
+  goes back further says "See all N months of your <exercise>" in place of "A year and all time
+  come with Pro." (every 14 days), and Pro opens on that lift's chart over all its months; a Pro
+  program tapped in the picker opens Pro with "<program> plans your next four weeks for you." (the
+  lifter's own tap, no cap); a stalled lift found by Insights+'s plateau check shows a card above
+  Trends' Insights+ row (every 30 days); Home shows one card after the 10th workout (once ever).
+  A PR alone doesn't trigger anything: the first one comes too early to talk about Pro.
+- **Caps**: on top of `UpsellPolicy` (no quiet launches, one a day shared with every nudge, never
+  with Pro, mid-workout or at a never-place), at most one of these per 7 days; a card's × closes
+  it until its cooldown is over; one shown today stays on its screen. The onboarding sheet is
+  outside these caps and doesn't count toward them. Reduced motion opens the sheet without sliding.
+- **Remote switch**: the current RevenueCat offering's metadata `pro_offers_off`, a list of
+  `ProEntry` ids (`onboarding`, `chart_edge`, `plateau`, `milestone`) or `all`, read at each start
+  and kept when the store can't answer. Every moment is on by default. No Remote Config package.
+- **Measuring**: the Pro screen opens with its `ProEntry` (`badge` and `settings` for the lifter's
+  own taps). Its plans come from the RevenueCat placement of that id when one is set up (else the
+  current offering), and a purchase first sets the customer attribute `pro_source` to it, so trial
+  starts can be split per moment in RevenueCat. Setting up the placements is the owner's, in the
+  dashboard.

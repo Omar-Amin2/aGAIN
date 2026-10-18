@@ -140,6 +140,16 @@ class FakeClient implements RevenueCatClient {
   @override
   Future<Offerings> getOfferings() async => _maybeThrow('getOfferings', offerings);
 
+  /// What [offeringForPlacement] answers, by placement id.
+  final placed = <String, Offering>{};
+  final attributes = <String, String>{};
+
+  @override
+  Future<Offering?> offeringForPlacement(String id) async => placed[id];
+
+  @override
+  Future<void> setAttributes(Map<String, String> a) async => attributes.addAll(a);
+
   @override
   Future<PurchaseResult> purchase(Package p, {StoreProductChangeInfo? replacing}) async => _maybeThrow(
     'purchase ${p.identifier}${replacing == null ? '' : ' replacing ${replacing.oldProductIdentifier}'}',

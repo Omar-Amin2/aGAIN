@@ -13,6 +13,7 @@ import '../services/billing/fake_billing.dart';
 import '../services/billing/revenuecat_billing.dart';
 import '../services/billing/trial_reminder.dart';
 import '../services/crash_reports.dart';
+import '../services/pro_offers.dart';
 import '../services/upsell_policy.dart';
 
 enum OffersState { idle, loading, ready, failed }
@@ -73,6 +74,7 @@ class ProController extends ChangeNotifier {
        _timer = timer,
        featuresReady = featuresReady ?? ProFeature.anyAvailable,
        _ent = cache.read() {
+    proOffers = ProOffers(upsell.prefs, upsell, clock: _now);
     _scheduleChange();
   }
 
@@ -96,6 +98,14 @@ class ProController extends ChangeNotifier {
   final EntitlementCache _cache;
   final DateTime Function() _now;
   final UpsellPolicy upsell;
+
+  /// The caps on the moments the app offers Pro by itself.
+  late final ProOffers proOffers;
+
+  /// The moment that opened the Pro screen last ([loadOffers]), tagged on
+  /// the store customer before a purchase.
+  ProEntry? _entry;
+  ProEntry? get entry => _entry;
 
   /// The notification two days before a store trial charges; it follows
   /// every store answer ([_set]) and the cached one at [start].
@@ -249,6 +259,13 @@ class ProController extends ChangeNotifier {
     unawaited(_reminder?.follow(_ent.store));
     if (!await _ensureBilling()) return;
     await refresh();
+    await _followSwitch();
+  }
+
+  /// The store's word on which Pro offers are off; kept when it can't say.
+  Future<void> _followSwitch() async {
+    final off = await _billing.offersOff();
+    if (off != null) await proOffers.setRemoteOff(off);
   }
 
   Future<bool> _ensureBilling() => _configuring ??= _configure();
@@ -334,7 +351,10 @@ class ProController extends ChangeNotifier {
 
   // ---- offers and purchases -------------------------------------------------------------
 
-  Future<void> loadOffers() async {
+  /// [from] is the moment that opened the Pro screen: its RevenueCat
+  /// placement, and the `pro_source` a purchase is tagged with.
+  Future<void> loadOffers({ProEntry? from}) async {
+    if (from != null) _entry = from;
     if (_offersState == OffersState.loading) return;
     _offersState = OffersState.loading;
     _offersError = null;
@@ -346,7 +366,7 @@ class ProController extends ChangeNotifier {
       return;
     }
     try {
-      _offers = await _billing.offerings();
+      _offers = await _billing.offerings(placement: _entry?.id);
       _offersState = OffersState.ready;
     } on BillingFailure catch (f) {
       _offers = const [];
@@ -364,6 +384,7 @@ class ProController extends ChangeNotifier {
     _begin(ProTask.purchase);
     try {
       if (!await _identified()) return false;
+      await _billing.tagSource((_entry ?? ProEntry.badge).id);
       final outcome = await _billing.purchase(offer);
       switch (outcome.status) {
         case PurchaseStatus.cancelled:

@@ -1165,7 +1165,7 @@ The installer always writes explicit rules. **Intermediate and Advanced users ge
 3. Sync has run in beta for at least 4 weeks with **zero confirmed set loss**, and the oldest pending outbox entry is under 24 h for 99% of devices.
 4. At least two substantial Pro features (periodized blocks and Insights+) are tested, and the preview works.
 5. Billing QA with Play license testers and the App Store sandbox: restore, manage, lifetime on a second device, grace period, account hold, prepaid top-up, pending purchase, refund.
-6. `UpsellPolicy` and `NudgeQueue` caps are tested: no paywall at launch, at workout start, in the session, on the summary, at the end of onboarding, or in the first 3 launches.
+6. `UpsellPolicy`, `NudgeQueue` and `ProOffers` caps are tested: no paywall at launch, at workout start, in the session, on the summary, inside onboarding, or (but for the one Home sheet right after onboarding, owner 18 Oct: decisions.md, "Pro offers") in the first 3 launches.
 7. Play requirements: final `applicationId`, Play App Signing, targetSdk 36, Billing Library 8, closed test (12 testers × 14 days), Data safety form, privacy policy, deletion URL.
 8. A PDPL/GDPR consent screen before the first upload (EU Firestore region), confirmed by a lawyer before commercial launch.
 9. A support email with a stated response time.
