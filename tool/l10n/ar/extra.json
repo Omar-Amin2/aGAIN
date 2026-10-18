@@ -1302,5 +1302,9 @@
   "Works once. A new one shows here when it runs out.": "يعمل مرة واحدة. يظهر رمز جديد هنا عند انتهاء صلاحيته.",
   "Works with any chat AI, such as ChatGPT, Claude or Gemini. Nothing to sign up for.": "يعمل مع أي محادثة ذكاء اصطناعي، مثل ChatGPT أو Claude أو Gemini. بلا أي تسجيل.",
   "Your routines show here when you come back to the app.": "تظهر روتيناتك هنا عند عودتك إلى التطبيق.",
-  "Your sign-in has expired. Sign in again, then try again.": "انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم حاول مرة أخرى."
+  "Your sign-in has expired. Sign in again, then try again.": "انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم حاول مرة أخرى.",
+  "Update routine": "تحديث الروتين",
+  "Keep routine as is": "إبقاء الروتين كما هو",
+  "Update it": "تحديثه",
+  "{0} kept as is": "بقي {0} كما هو"
 }

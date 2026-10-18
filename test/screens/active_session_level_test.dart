@@ -775,7 +775,7 @@ void main() {
       await tester.tap(find.text('Update Legs?'));
       await tester.pumpAndSettle();
       expect(find.text('Replace Leg Press with Hack Squat: 10 × 10 kg'), findsOneWidget);
-      final update = find.text('Update Legs');
+      final update = find.text('Update routine');
       await tester.ensureVisible(update);
       await tester.tap(update);
       await tester.pumpAndSettle();

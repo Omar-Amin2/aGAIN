@@ -87,7 +87,7 @@ void main() {
       await tester.scrollUntilVisible(find.text('Update Legs?'), 200,
           scrollable: find.byType(Scrollable).last);
       expect(find.text('1 change · 0 selected · Details'), findsOneWidget);
-      final update = find.widgetWithText(FilledButton, 'Update Legs');
+      final update = find.widgetWithText(FilledButton, 'Update routine');
       expect(tester.widget<FilledButton>(update).onPressed, isNull, reason: 'nothing ticked yet');
       await tester.tap(find.text('Update Legs?'));
       await tester.pumpAndSettle();
