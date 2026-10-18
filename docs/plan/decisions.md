@@ -13529,3 +13529,38 @@ into the three-tab, store-trial, Pro build. Both sides' decisions hold:
 - **tool/screenshots**: main's deletion of the old capture scripts stands; this branch's
   `pro_screen_capture_test.dart` and `merge_arabic_fonts.py` run on their own and stay (their
   default folder, `docs/devices/pro`, is now git-ignored).
+
+## InBody scans: read on the phone, Pro from 1.0.1, typing them in stays free (owner, 18 Oct)
+
+The lifter photographs (or picks) an InBody result sheet; the app reads it and, after the lifter
+checks every value, logs it as one scan. The owner's answers to the plan's questions:
+
+- **Reading happens on the phone**: Apple Vision on iOS and ML Kit's on-device text recognition
+  on Android, through the app's own channel (no CocoaPods change, nothing downloaded at run time
+  but Play services' model), then a pure-Dart parser for the InBody 270/570/770 result sheets
+  (`InBodySheetParser`). The image never leaves the phone. A vision-model fallback through a Cloud
+  Function is phase 2, not now; when it comes, it needs its own consent, privacy-policy and store
+  label changes.
+- **Nothing is saved unreviewed**: a read always opens the check screen, where every value can be
+  corrected; a value the parser couldn't find, or found outside its sane range, is left blank,
+  never guessed.
+- **Pro from day one, in 1.0.1**: no "free for now" period and no free scans; the store trial is
+  the way to try it. Reading a sheet (camera or library) and the full scan progress view (the
+  scans card, muscle against fat, each scan's change since the last and the first, the scan list)
+  are Pro, offered once Pro is on sale.
+- **Typing an InBody result in by hand is free**: the scan's new kinds (skeletal muscle mass,
+  body fat mass, BMI, visceral fat level, BMR, InBody score) join body weight and waist as free
+  measurements, each with its own chart. Body fat % keeps its rule (Pro to log once Pro is on
+  sale), so a free lifter's typed-in scan has no body-fat row. Nothing free moved behind Pro.
+- **The sheet photo stays on the phone** with its scan, like a progress photo: deletable with the
+  scan, never uploaded, not in backup files.
+- **Main table first**: weight, skeletal muscle mass, body fat mass, body fat %, BMI, visceral
+  fat level, BMR and InBody score. Segmental lean and fat follow in a later version.
+- **No real sheet photos yet**: the parser is built and tested on OCR-text fixtures written to
+  the 270/570/770 layouts (`test/fixtures/inbody/`); the photos needed are listed in that
+  folder's README, and each one that arrives becomes a fixture.
+
+Schema v8 rebuilds `body_measurements`: the kind CHECK gains the scan kinds, BMR may go up to
+9999 kcal (every other kind stays below 1000), and `scan_id` groups a scan's rows (synced, no
+foreign key). An older build skips a pulled measurement of a kind it doesn't know (the sync
+engine's per-document fallback), so v8 pulls the measurements collection again once.

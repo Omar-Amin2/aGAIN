@@ -472,7 +472,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
         !(_proLocked && EarlyAccess.isProMeasurement(k)) &&
         !_another.any((m) => m.kind == k) &&
         !body.history(k).any((m) => DateUtils.isSameDay(m.measuredAt, _day));
-    final left = MeasurementKind.values.where(open);
+    final left = MeasurementKind.everyday.where(open);
     return left.where((k) => body.latest(k) != null).firstOrNull ?? left.firstOrNull;
   }
 
@@ -606,7 +606,9 @@ class _MeasurementFormState extends State<MeasurementForm> {
           Wrap(
             spacing: AppSpacing.sm,
             children: [
-              for (final k in MeasurementKind.values)
+              // A scan's own kinds are logged on its check screen; one of
+              // them edited here keeps its chip.
+              for (final k in [...MeasurementKind.everyday, if (widget.editing?.kind.scanOnly ?? false) widget.editing!.kind])
                 // Editing, the entry's own kind stays open even when it is
                 // Pro (the pledge: nothing you made is locked); switching it
                 // to another Pro kind would log that kind, so that opens Pro.

@@ -7,8 +7,11 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../../db/repositories/body_measurement_repository.dart';
+import '../../models/body_measurement.dart';
 import '../../models/exercise_tracking.dart';
 import '../../models/set_entry.dart';
+import '../../utils/csv.dart';
 import '../../utils/units.dart';
 import 'workout_csv.dart';
 import '../../l10n/l10n.dart';
@@ -145,6 +148,43 @@ class CsvExportService {
         ? 'workout_tracker_strong_$date.csv'
         : 'workout_tracker_$date.csv';
   }
+
+  /// Writes every body measurement, oldest first, to
+  /// `exports/workout_tracker_measurements_<date>.csv`, replacing earlier
+  /// exports: the day and time, the kind (its stored name and its English
+  /// name), the value in its stored unit (kg, cm, %, kcal, or none), the
+  /// InBody scan it was logged in, and the note. Returns the file and its
+  /// row count ([CsvExport.workouts] is 0). What Pro made stays the
+  /// lifter's to export (`EarlyAccess.intro`).
+  Future<CsvExport> exportMeasurements() async {
+    final rows = await _db.query(BodyMeasurementRepository.table, orderBy: 'measured_at, rowid');
+    final records = <List<Object?>>[
+      ['Date', 'Kind', 'Measurement', 'Value', 'Unit', 'Scan', 'Note'],
+      for (final r in rows)
+        if (MeasurementKind.fromDbName(r['kind']) case final kind?)
+          [
+            _isoMinute(DateTime.fromMillisecondsSinceEpoch(r['measured_at'] as int)),
+            kind.dbName,
+            kind.label,
+            r['value'],
+            kind.unit.name == 'none' ? '' : kind.unit.name,
+            r['scan_id'],
+            r['note'],
+          ],
+    ];
+    final dir = await _directory();
+    await clear(dir);
+    await dir.create(recursive: true);
+    final file = File(p.join(dir.path, measurementsFileName(clock.now())));
+    await file.writeAsBytes(Csv.encodeBytes(records), flush: true);
+    return CsvExport(file: file, workouts: 0, rows: records.length - 1);
+  }
+
+  static String _isoMinute(DateTime d) => d.toIso8601String().substring(0, 16).replaceFirst('T', ' ');
+
+  /// `workout_tracker_measurements_2026-10-18.csv`.
+  static String measurementsFileName(DateTime day) =>
+      fileName(CsvFormat.full, day).replaceFirst('workout_tracker_', 'workout_tracker_measurements_');
 
   /// Deletes the exports folder ([dir], or this service's) and what's in it.
   Future<void> clear([Directory? dir]) async {

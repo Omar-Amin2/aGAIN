@@ -7,18 +7,36 @@ void main() {
     test("the stored names are the table's CHECK vocabulary; anything else is null", () {
       expect(MeasurementKind.values.map((k) => k.dbName), [
         'weight', 'bodyFat', 'waist', 'chest', 'hips', 'arm', 'thigh', 'calf', 'neck', 'shoulders',
+        // An InBody scan's (v8).
+        'skeletalMuscle', 'bodyFatMass', 'bmi', 'visceralFat', 'bmr', 'inBodyScore',
       ]);
       expect(MeasurementKind.fromDbName('bodyFat'), MeasurementKind.bodyFat);
       expect(MeasurementKind.fromDbName('body_fat'), isNull);
       expect(MeasurementKind.fromDbName(null), isNull);
     });
 
-    test('stored metric: kg, % or cm (logging.md §16.4)', () {
+    test('stored metric: kg, % or cm (logging.md §16.4); a scan adds kcal and plain numbers', () {
       expect(MeasurementKind.weight.unit, MeasurementUnit.kg);
       expect(MeasurementKind.bodyFat.unit, MeasurementUnit.percent);
-      for (final k in MeasurementKind.values.skip(2)) {
+      for (final k in MeasurementKind.everyday.skip(2)) {
         expect(k.unit, MeasurementUnit.cm, reason: k.name);
       }
+      expect([for (final k in MeasurementKind.values) if (k.scanOnly) k.unit], [
+        MeasurementUnit.kg, MeasurementUnit.kg, MeasurementUnit.none, MeasurementUnit.none,
+        MeasurementUnit.kcal, MeasurementUnit.none,
+      ]);
+    });
+
+    test("a scan's kinds: lb converts its masses only; BMR goes above 1000", () {
+      expect(MeasurementKind.skeletalMuscle.toDisplay(10, WeightUnit.lb), closeTo(22.046, 1e-3));
+      expect(MeasurementKind.bmr.toDisplay(1650, WeightUnit.lb), 1650);
+      expect(MeasurementKind.bmi.format(24.1, WeightUnit.lb), '24.1');
+      expect(MeasurementKind.bmr.format(1650, WeightUnit.kg), contains('kcal'));
+      expect(MeasurementKind.bmr.accepts(1650), isTrue);
+      expect(MeasurementKind.bmr.accepts(10000), isFalse);
+      expect(MeasurementKind.inBodyScore.accepts(1000), isFalse);
+      expect(MeasurementKind.everyday, isNot(contains(MeasurementKind.bmi)));
+      expect(MeasurementKind.scan.first, MeasurementKind.weight);
     });
 
     test('shown in lb and inches when the unit is lb; percent either way', () {
@@ -57,6 +75,7 @@ void main() {
         'kind': 'waist',
         'value': 84.5,
         'note': 'Morning',
+        'scan_id': null,
       });
       final back = BodyMeasurement.fromMap(m.toMap())!;
       expect(back.toMap(), m.toMap());

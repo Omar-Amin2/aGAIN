@@ -24,6 +24,8 @@
 <p>aGAIN is a workout log. It works fully without an account, and everything you log stays on your phone unless you turn on backup.</p>
 <h2>Without an account</h2>
 <p>Your workouts, sets, routines, programs, custom exercises, goals, body measurements, progress photos and settings are stored on your phone only. We don't receive any of it. There are no ads, no analytics and no tracking in the app.</p>
+<h2>InBody scans</h2>
+<p>When you scan an InBody result sheet (a Pro feature), the app reads the photo on your phone with the phone's own text recognition (Apple Vision on iPhone, Google's ML Kit through Google Play services on Android). The photo is not sent to us or to anyone else. You check every value before it is saved, and the values are saved as body measurements. The sheet photo is kept on your phone with the scan until you delete the scan. It is never uploaded and is not in backup files.</p>
 <h2>Crash reports</h2>
 <p>When the app crashes or hits an unexpected error, it sends a crash report to Google Firebase Crashlytics: what went wrong in the code, the phone model, system version, app version and a random id for this install. It contains nothing you logged (no workouts, names or measurements), and we use it only to fix bugs. When buying or restoring Pro fails, it sends the same kind of report naming only the step and the store's error code (for example "purchase: network"), so we can see why buying didn't work; nothing about what you tapped or looked at.</p>
 <h2>App updates</h2>
@@ -32,11 +34,11 @@
 <p>If you create an account (Google, email or, on iPhone, Apple) and agree to backup, the app copies to your account:</p>
 <ul>
 <li>workouts and their sets, routines and programs, your own exercises (and changes you made to library exercises), and goals;</li>
-<li>body measurements (weight, body fat, tape measurements) and your height <strong>only</strong> if you also turn on "Include body measurements". Turning it off later erases them from your account;</li>
+<li>body measurements (weight, body fat, tape measurements, and the values of InBody scans) and your height <strong>only</strong> if you also turn on "Include body measurements". Turning it off later erases them from your account;</li>
 <li>progress photos <strong>only</strong> if you turn on "Back up progress photos" (a Pro feature; off unless you turn it on, in Settings › Back up &amp; sync or on the Progress photos screen): each image, and its date, note and the measurements it is linked to. Deleting a photo in the app deletes its copy from your account; turning the switch off deletes every copy from your account (the photos on your phones stay); deleting your account deletes them all. If Pro ends, new photos stay on the phone and the ones already backed up stay in your account until you delete them;</li>
 <li>for each phone, a small status record (app version, time of the last sync, how many changes are waiting), so sync problems can be found.</li>
 </ul>
-<p><strong>Never uploaded:</strong> machine photos, preferences such as theme and rest timer sounds, and progress photos while their switch is off.</p>
+<p><strong>Never uploaded:</strong> machine photos, InBody sheet photos, preferences such as theme and rest timer sounds, and progress photos while their switch is off.</p>
 <p>Your account and its data are stored in Google Firebase (Authentication and Cloud Firestore) in the EU (<code>eur3</code>); backed-up progress photos are in Cloud Storage for Firebase, also in the EU (<code>europe-west1</code>). The data is encrypted in transit and at rest. Only you can read it: the database and storage rules allow access to your own account only. We don't sell it or use it for ads.</p>
 <h2>AI apps (optional)</h2>
 <p>If you connect an AI app (such as Claude or ChatGPT) in Settings › Plan with AI › Connect an app, that app can read the routines and recent workouts in your backed-up account and create or change routines. It can't delete anything. What you ask it, and what it reads, are also handled under that AI app's own privacy policy. Deleting your account disconnects every AI app.</p>

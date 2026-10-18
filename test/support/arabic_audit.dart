@@ -12,6 +12,8 @@ const keptInArabic = {
   'Google', 'Apple', 'Dynamic', 'Island', 'Live', 'Activity', 'Health', 'Connect', 'iCloud',
   'Drive', 'Samsung', 'Xiaomi', 'Oppo', 'Realme', 'Tecno', 'Infinix', 'itel', 'Phone', 'Master',
   'Wear', 'Play', 'JSON', 'Firebase', 'Gmail', 'max', 'RM', 'PRO', 'wtroutine', 'wtbackup',
+  // The body-composition scanner's name, and BMR's unit (decisions, 18 Oct).
+  'InBody', 'kcal',
   // The set table's unit columns.
   'KG', 'LB', 'KM', 'MI',
   // Settings › Language names each language in its own words.

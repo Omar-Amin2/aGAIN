@@ -184,9 +184,11 @@ void main() {
       final app = await pumpApp(tester);
       await _seedWeights(app, [(82, _now)]);
       await _open(tester);
-      for (final kind in MeasurementKind.values) {
+      for (final kind in MeasurementKind.everyday) {
         expect(find.widgetWithText(ChoiceChip, kind.label), findsOneWidget, reason: kind.label);
       }
+      // An InBody scan's own kinds come once one is logged (its card offers them).
+      expect(find.widgetWithText(ChoiceChip, 'Skeletal muscle'), findsNothing);
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Chest'));
       expect(find.text('No chest entries yet. Log one and it charts here.'), findsOneWidget);
       await _tap(tester, find.widgetWithText(ElevatedButton, 'Log chest'));
@@ -1092,6 +1094,10 @@ void main() {
             await tester.pumpAndSettle();
           }
           final row = _row(app.body.measurements.first.id);
+          // Back up to the history: the InBody card ends the page.
+          await tester.scrollUntilVisible(row, -200,
+              scrollable: find.descendant(of: find.byType(BodyScreen), matching: find.byType(Scrollable)).first);
+          await tester.pumpAndSettle();
           await _tap(tester, row);
           expect(find.byType(MeasurementForm), findsOneWidget);
           for (final label in ['Save changes', 'Delete entry', 'Change date', 'Change photo', 'Add photo']) {

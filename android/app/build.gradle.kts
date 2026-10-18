@@ -98,4 +98,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // InBody sheets read on the phone (MainActivity's text recognition): the
+    // Play services build, whose model Play installs (the manifest's
+    // com.google.mlkit.vision.DEPENDENCIES), so the app itself stays small.
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
 }

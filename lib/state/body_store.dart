@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../db/repositories/body_measurement_repository.dart';
 import '../models/body_measurement.dart';
 import '../models/bodyweight_timeline.dart';
+import '../models/inbody_scan.dart';
 import '../utils/date_grouping.dart';
 
 /// The lifter's body measurements (logging.md §16.1): weigh-ins, body fat
@@ -26,6 +27,7 @@ class BodyStore extends ChangeNotifier {
   List<BodyMeasurement> _all = const [];
   double? _profileWeightKg;
   BodyweightTimeline? _timeline;
+  List<InBodyScan>? _scans;
   bool _loaded = false;
 
   /// Whether [load] has finished once.
@@ -47,6 +49,7 @@ class BodyStore extends ChangeNotifier {
     _all = List.unmodifiable(all);
     _profileWeightKg = profileWeightKg;
     _timeline = null;
+    _scans = null;
     _loaded = true;
     notifyListeners();
   }
@@ -146,6 +149,53 @@ class BodyStore extends ChangeNotifier {
     await load();
   }
 
+  /// The InBody scans, newest first (decisions, 18 Oct).
+  List<InBodyScan> get scans => _scans ??= List.unmodifiable(InBodyScan.group(_all));
+
+  /// The scan [id]; null when there is none.
+  InBodyScan? scan(String id) {
+    for (final s in scans) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  /// Saves an InBody scan of [values] (stored units, one per kind) taken at
+  /// [measuredAt], all of them or none, and returns it. [editing] is the
+  /// scan corrected: its rows keep their ids, and a kind left out of
+  /// [values] is deleted. Throws an [ArgumentError] for a value the table
+  /// refuses, or when [values] is empty, with nothing written.
+  Future<InBodyScan> saveScan({
+    required Map<MeasurementKind, double> values,
+    required DateTime measuredAt,
+    String? note,
+    InBodyScan? editing,
+  }) async {
+    if (values.isEmpty) throw ArgumentError.value(values, 'values', 'a scan needs a value');
+    final id = editing?.id ?? const Uuid().v4();
+    final rows = [
+      for (final MapEntry(key: kind, :value) in values.entries)
+        BodyMeasurement(
+          id: editing?.values[kind]?.id ?? const Uuid().v4(),
+          kind: kind,
+          value: value,
+          measuredAt: measuredAt,
+          note: _clean(note),
+          scanId: id,
+        ),
+    ];
+    await _repo.saveScan(rows, replacing: editing?.id);
+    await load();
+    return scan(id)!;
+  }
+
+  /// Deletes the scan [id]'s values. Its sheet photo is the caller's
+  /// (`InBodySheetPhotos`).
+  Future<void> deleteScan(String id) async {
+    await _repo.deleteScan(id);
+    await load();
+  }
+
   /// Deletes [id] and returns what was deleted, for Undo ([restore]); null
   /// when there was none. It leaves [measurements] at once; if the write
   /// fails it comes back and the error is rethrown.
@@ -155,12 +205,14 @@ class BodyStore extends ChangeNotifier {
     final before = _all;
     _all = List.unmodifiable([for (final m in _all) if (m.id != id) m]);
     _timeline = null;
+    _scans = null;
     notifyListeners();
     try {
       await _repo.delete(id);
     } catch (_) {
       _all = before;
       _timeline = null;
+      _scans = null;
       notifyListeners();
       rethrow;
     }
@@ -177,7 +229,8 @@ class BodyStore extends ChangeNotifier {
     final asWas = await forgetDelete?.call(m) ?? true;
     final back = asWas
         ? m
-        : BodyMeasurement(id: const Uuid().v4(), kind: m.kind, value: m.value, measuredAt: m.measuredAt, note: m.note);
+        : BodyMeasurement(
+            id: const Uuid().v4(), kind: m.kind, value: m.value, measuredAt: m.measuredAt, note: m.note, scanId: m.scanId);
     await _repo.insert(back);
     await load();
     return back;

@@ -81,6 +81,16 @@ class DataSettingsSection extends StatelessWidget {
                       style: sub(p.textSecondary)),
                   onTap: () => showExportSheet(context),
                 ),
+                // Its own context: on iPad the share sheet points at the row.
+                Builder(
+                  builder: (row) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.monitor_weight_outlined),
+                    title: Text(tr('Export measurements (CSV)')),
+                    subtitle: Text(tr('Body weight, tape measurements and InBody scans'), style: sub(p.textSecondary)),
+                    onTap: () => exportMeasurements(row),
+                  ),
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.download_rounded),
@@ -132,6 +142,31 @@ class DataSettingsSection extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// "Export measurements (CSV)": every measurement to the share sheet, in one
+/// tap (one layout, nothing to choose). [context] is the row's, which the
+/// share sheet points at on iPad.
+Future<void> exportMeasurements(BuildContext context) async {
+  final exporter = context.read<CsvExportService>();
+  final sharer = context.read<FileSharer>();
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final export = await exporter.exportMeasurements();
+    if (export.rows == 0) {
+      messenger.showSnackBar(SnackBar(content: Text(tr('Nothing to export yet: log a measurement first.'))));
+      return;
+    }
+    final box = context.mounted ? context.findRenderObject() as RenderBox? : null;
+    final origin = box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
+    final outcome = await sharer.shareFile(export.file,
+        mimeType: 'text/csv', subject: '${AppInfo.name} measurements', origin: origin);
+    if (outcome == ShareOutcome.dismissed) return;
+    messenger.showSnackBar(SnackBar(content: Text(tr('Exported {0}.', [plural(export.rows, 'measurement')]))));
+  } catch (e) {
+    debugPrint('Measurements export failed: $e');
+    messenger.showSnackBar(SnackBar(content: Text(tr("Couldn't export your measurements. Try again."))));
   }
 }
 

@@ -9,6 +9,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Log
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
@@ -32,6 +35,7 @@ class MainActivity : FlutterActivity() {
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
     registerDeviceChannel(flutterEngine)
+    registerTextRecognition(flutterEngine)
     openFiles = OpenFileChannel(this, flutterEngine.dartExecutor.binaryMessenger).also {
       if (!restored) it.receive(intent)
     }
@@ -43,6 +47,56 @@ class MainActivity : FlutterActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     openFiles?.receive(intent)
+  }
+
+  /// `MethodChannelSheetTextReader` in Dart (lib/services/inbody/sheet_text_reader.dart):
+  /// the lines of text on a photo (an InBody result sheet), read on the phone
+  /// by ML Kit through Play services, nothing sent anywhere (decisions,
+  /// 18 Oct). `recognize` takes the image's path and answers a list of
+  /// `{t, l, tp, r, b}`: each line's text and box as fractions of the
+  /// upright image from its top left. Errors: `unreadable` (not an image),
+  /// `unavailable` (Play services' model isn't there yet), `failed`.
+  private fun registerTextRecognition(flutterEngine: FlutterEngine) {
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "workout_tracker/text_recognition")
+      .setMethodCallHandler { call, result ->
+        val path = call.arguments as? String
+        if (call.method != "recognize" || path == null) {
+          result.notImplemented()
+          return@setMethodCallHandler
+        }
+        val image = try {
+          InputImage.fromFilePath(this, Uri.fromFile(File(path)))
+        } catch (e: Exception) {
+          result.error("unreadable", e.message, path)
+          return@setMethodCallHandler
+        }
+        // The box is in the upright image's pixels.
+        val turned = image.rotationDegrees == 90 || image.rotationDegrees == 270
+        val width = (if (turned) image.height else image.width).toDouble().coerceAtLeast(1.0)
+        val height = (if (turned) image.width else image.height).toDouble().coerceAtLeast(1.0)
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
+          .addOnSuccessListener { text ->
+            val lines = mutableListOf<Map<String, Any>>()
+            for (block in text.textBlocks) {
+              for (line in block.lines) {
+                val box = line.boundingBox ?: continue
+                lines.add(mapOf(
+                  "t" to line.text,
+                  "l" to box.left / width,
+                  "tp" to box.top / height,
+                  "r" to box.right / width,
+                  "b" to box.bottom / height,
+                ))
+              }
+            }
+            result.success(lines)
+          }
+          .addOnFailureListener { e ->
+            val waiting = e is com.google.mlkit.common.MlKitException &&
+              e.errorCode == com.google.mlkit.common.MlKitException.UNAVAILABLE
+            result.error(if (waiting) "unavailable" else "failed", e.message, null)
+          }
+      }
   }
 
   /// `PluginNotificationsGateway.deviceChannel` in Dart: the Android version,
