@@ -7,7 +7,9 @@ import 'package:http/http.dart' as http;
 /// Plan with AI's "Connect an app" (owner, 12 Oct): Claude, ChatGPT or any app that
 /// takes MCP connectors reaches the lifter's routines through the app's
 /// MCP server (functions/src/mcp), signing in with a pairing code from this
-/// phone. Free, like its Copy & paste.
+/// phone. Pro once Pro is on sale (owner, 18 Oct; `ProFeature.aiConnect`),
+/// which the server checks too ([McpPairingError.proRequired]); an AI app
+/// connected before then keeps working. Copy & paste stays free.
 abstract final class McpConnect {
   /// On since the server was deployed (13 Oct, againgym.web.app/mcp answers
   /// 401 with its OAuth metadata). Off leaves only Copy & paste in Plan with AI.
@@ -34,6 +36,12 @@ enum McpPairingError {
 
   /// Not signed in, or the sign-in needs renewing.
   signedOut,
+
+  /// Pro is on sale and this account has no Pro.
+  proRequired,
+
+  /// The server couldn't check Pro just now (the store didn't answer).
+  proUnknown,
   network,
   other,
 }
@@ -88,10 +96,25 @@ class McpPairing {
         throw const McpPairingException(McpPairingError.other);
       case 401:
         throw const McpPairingException(McpPairingError.signedOut);
+      case 402:
+        throw const McpPairingException(McpPairingError.proRequired);
       case 403:
         throw const McpPairingException(McpPairingError.backupOff);
+      // Only the server's own 503 says so: Google's front end has its own.
+      case 503 when _error(res.body) == 'pro_unknown':
+        throw const McpPairingException(McpPairingError.proUnknown);
       default:
         throw const McpPairingException(McpPairingError.other);
+    }
+  }
+
+  /// An OAuth error body's `error`, or null.
+  static String? _error(String body) {
+    try {
+      final v = jsonDecode(body);
+      return v is Map && v['error'] is String ? v['error'] as String : null;
+    } on FormatException {
+      return null;
     }
   }
 }

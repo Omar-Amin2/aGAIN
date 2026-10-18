@@ -2,7 +2,9 @@
 // Your data and made shorter, 18 Oct): the MCP server's address, the steps
 // for the AI app picked, and a pairing code asked for by itself with the
 // lifter's ID token, renewed when it runs out. McpConnect.enabled can hide
-// it, leaving Copy & paste.
+// it, leaving Copy & paste. Connecting is Pro (owner, 18 Oct): free for
+// now until Pro is on sale, then with Pro, checked by the server too
+// (functions/test/pro.test.ts).
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:workout_tracker/config/app_info.dart';
+import 'package:workout_tracker/config/pro_features.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
@@ -19,6 +22,7 @@ import 'package:workout_tracker/services/cloud/mcp_pairing.dart';
 import 'package:workout_tracker/widgets/connect_ai_sheet.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/plan_with_ai.dart';
+import 'package:workout_tracker/widgets/pro_gate.dart';
 
 import '../support/harness.dart';
 import '../support/navigation.dart';
@@ -26,8 +30,8 @@ import '../support/navigation.dart';
 void main() {
   tearDown(() => McpConnect.enabled = true);
 
-  Future<AppHarness> signedInWithBackup(WidgetTester tester) async {
-    final app = await pumpApp(tester);
+  Future<AppHarness> signedInWithBackup(WidgetTester tester, {bool proOnSale = false}) async {
+    final app = await pumpApp(tester, proOnSale: proOnSale);
     await app.account.recordConsent(bodyData: false);
     app.auth.addAccount(email: 'omar@example.com', password: 'secret123', displayName: 'Omar');
     app.auth.signInAs('omar@example.com');
@@ -208,5 +212,132 @@ void main() {
     await tester.tap(find.text('Open Back up & sync'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);
+  });
+
+  // ---- Pro (owner, 18 Oct) ------------------------------------------------------
+
+  McpPairing answering(List<int> statuses, {List<http.Request>? calls}) {
+    var n = 0;
+    return McpPairing(client: MockClient((req) async {
+      calls?.add(req);
+      final status = statuses[n < statuses.length ? n++ : statuses.length - 1];
+      return status == 200
+          ? http.Response(jsonEncode({'code': 'K7Q2-MPX4', 'expires_in': 600}), 200)
+          : http.Response(jsonEncode({'error': status == 402 ? 'pro_required' : 'pro_unknown'}), status);
+    }));
+  }
+
+  test('the server says Pro is needed (402), or that it could not check (its own 503 only)', () async {
+    Future<McpPairingError?> error(int status, String body) async {
+      try {
+        await McpPairing(client: MockClient((_) async => http.Response(body, status))).request('t');
+        return null;
+      } on McpPairingException catch (e) {
+        return e.error;
+      }
+    }
+
+    expect(await error(402, '{"error": "pro_required"}'), McpPairingError.proRequired);
+    expect(await error(503, '{"error": "pro_unknown"}'), McpPairingError.proUnknown);
+    expect(await error(503, '<html>Service Unavailable</html>'), McpPairingError.other);
+  });
+
+  test('Connect an app is Pro, on the Pro screen and free for now until Pro is on sale', () {
+    expect(ProFeature.aiConnect.isAvailable, isTrue);
+    expect(ProFeature.aiConnect.points, contains('Copy & paste with any AI stays free'));
+    expect(ProBenefit.ai.feature, ProFeature.aiConnect);
+    expect(EarlyAccess.areas.map((a) => a.$1), contains('Connecting an AI app'));
+  });
+
+  testWidgets('before Pro is on sale it is free for now: the badge says so and the code comes', (tester) async {
+    final app = await signedInWithBackup(tester);
+    expect(app.pro.aiConnectUsable, isTrue);
+    showPlanWithAi(tester.element(find.byType(GlassNavBar)), pairing: answering([200])).ignore();
+    await tester.pumpAndSettle();
+    expect(find.byType(ConnectAiPanel), findsOneWidget, reason: 'opens on Connect an app');
+    expect(find.text('Free for now'), findsOneWidget);
+    expect(find.text('K7Q2-MPX4'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('on sale, a free lifter: Plan with AI opens on Copy & paste; Connect an app shows what Pro adds',
+      (tester) async {
+    final app = await signedInWithBackup(tester, proOnSale: true);
+    expect(app.pro.aiConnectUsable, isFalse);
+    final calls = <http.Request>[];
+    showPlanWithAi(tester.element(find.byType(GlassNavBar)), pairing: answering([402], calls: calls)).ignore();
+    await tester.pumpAndSettle();
+    // Copy & paste stays free.
+    expect(find.byType(ConnectAiPanel), findsNothing);
+    expect(find.text('Copy the prompt'), findsWidgets);
+
+    await tester.tap(find.text('Connect an app'));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty, reason: 'no code without Pro');
+    expect(find.text('Free for now'), findsNothing);
+    expect(find.byType(ProBadge), findsWidgets);
+    expect(find.byType(ProLockedPanel), findsOneWidget);
+    expect(find.text('K7Q2-MPX4'), findsNothing);
+    expect(find.text(McpConnect.serverUrl), findsNothing);
+    expect(find.text('Copy & paste with any AI stays free'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
+
+  testWidgets('on sale with Pro, a server that has not seen the Pro yet: what Pro adds, and Try again',
+      (tester) async {
+    final app = await signedInWithBackup(tester, proOnSale: true);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    final calls = <http.Request>[];
+    openConnect(tester, answering([402, 402, 200], calls: calls));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProLockedPanel), findsOneWidget);
+    expect(calls, hasLength(1), reason: 'no asking again by itself');
+    await tester.ensureVisible(find.text('Try again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProLockedPanel), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('K7Q2-MPX4'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('on sale: buying Pro from the panel brings the code by itself', (tester) async {
+    final app = await signedInWithBackup(tester, proOnSale: true);
+    final calls = <http.Request>[];
+    openConnect(tester, answering([200], calls: calls));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProLockedPanel), findsOneWidget);
+    expect(calls, isEmpty);
+
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    expect(app.pro.isPro, isTrue);
+    expect(calls, hasLength(1));
+    expect(find.byType(ProLockedPanel), findsNothing);
+    expect(find.text('K7Q2-MPX4'), findsOneWidget);
+    expect(find.text('Free for now'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets("on sale with Pro the server can't check yet: it says so, with Try again", (tester) async {
+    final app = await signedInWithBackup(tester, proOnSale: true);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    expect(app.pro.aiConnectUsable, isTrue);
+    openConnect(tester, answering([503, 200]));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't check your Pro just now. Try again in a minute."), findsOneWidget);
+    await tester.ensureVisible(find.text('Try again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('K7Q2-MPX4'), findsOneWidget);
+    await close(tester);
   });
 }

@@ -210,6 +210,17 @@ in), then `firebase use workout-tracker-csen1114`.
   firebase deploy --only firestore:rules -P workout-tracker-csen1114
   firebase deploy --only storage -P workout-tracker-csen1114
   ```
+- [ ] **STOP, Omar: the AI connection's Pro check** (owner, 18 Oct: Plan with AI's Connect an app
+  is Pro; `functions/src/mcp/pro.ts`). Before the functions deploy below, which fails without
+  the key: in RevenueCat, Project settings › API keys › **+ New secret API key** (v1, read
+  only), then paste it at the prompt. And put the founders date (the same `yyyy-mm-dd` as
+  `FOUNDERS_OPENS`) in `functions/.env` as `PRO_SALES_OPENS=…` and commit it: from that day a
+  new connection needs Pro, while an AI app connected before keeps working. Left empty,
+  connecting stays free for everyone.
+
+  ```bash
+  firebase functions:secrets:set REVENUECAT_SECRET_KEY -P workout-tracker-csen1114
+  ```
 - [ ] §8.5 Functions: `deleteUserData` now also deletes `users/{uid}/` in the bucket, and the
   earlier changes in `functions/` go out with it (a deleted account's AI apps lose their access
   even when a delete fails; the connector's reworded Settings paths). **STOP** if the deploy

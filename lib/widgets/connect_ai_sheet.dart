@@ -6,13 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
+import '../config/pro_features.dart';
 import '../screens/account_screen.dart';
 import '../services/cloud/mcp_pairing.dart';
+import '../services/upsell_policy.dart';
 import '../state/account_controller.dart';
+import '../state/pro_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'pro_gate.dart';
 import '../l10n/l10n.dart';
 
 /// The AI apps Plan with AI walks through by name: where each keeps its
@@ -46,11 +50,21 @@ const kAiFirstAsk = 'Plan me a 3-day full-body routine in {0}.';
 /// out (owner, 18 Oct: fewer steps): the lifter never taps "Get a code" and
 /// never types one that has expired. It used to be a sheet of its own under
 /// Settings › Data; now it is one way in Plan with AI.
+///
+/// Pro ([ProFeature.aiConnect], owner 18 Oct), with an [EarlyAccessBadge]
+/// while it is free for now. Without Pro once Pro is on sale
+/// ([ProController.aiConnectUsable] off), or when the server refuses
+/// ([McpPairingError.proRequired]), what Pro adds shows in place of the
+/// steps and no code is asked for. Buying Pro here brings the code. An AI
+/// app connected before Pro went on sale keeps working: it needs no code.
 class ConnectAiPanel extends StatefulWidget {
-  const ConnectAiPanel({super.key, this.pairing});
+  const ConnectAiPanel({super.key, this.pairing, this.place = UpsellPlace.settings});
 
   /// The server's pairing endpoint; tests pass one with a fake client.
   final McpPairing? pairing;
+
+  /// Where Plan with AI is open, for the way to Pro.
+  final UpsellPlace place;
 
   @override
   State<ConnectAiPanel> createState() => _ConnectAiPanelState();
@@ -66,6 +80,15 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
   /// expired): Back up & sync is offered under it.
   bool _errorOpensBackup = false;
   bool _busy = false;
+
+  /// The server said this account needs Pro to connect (this phone thought
+  /// it had Pro, but the server hasn't seen it yet).
+  bool _proRequired = false;
+
+  /// A code was asked for again once this phone had Pro, or Pro was already
+  /// here when the server refused: a server that still says no (the store
+  /// not caught up) then waits for Try again.
+  bool _askedWithPro = false;
 
   /// A code was asked for by itself since the steps showed (or since the
   /// last one ran out): a refusal then waits for Try again, not a loop.
@@ -123,7 +146,10 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
     try {
       final code = await _pairing.request(await account.idToken());
       if (!mounted) return;
-      setState(() => _code = code);
+      setState(() {
+        _code = code;
+        _proRequired = false;
+      });
       // A code that has run out is replaced, not shown: the sign-in page
       // would only refuse it.
       _expiry = Timer(code.expiresAt.difference(DateTime.now()), () {
@@ -135,6 +161,9 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
       if (mounted) {
         setState(() {
           _code = null;
+          _proRequired = e.error == McpPairingError.proRequired;
+          // Refused with Pro already here: asking again waits for Try again.
+          if (_proRequired) _askedWithPro = context.read<ProController>().isPro;
           _error = switch (e.error) {
             // This phone has backup on, so the server's copy has no agreement
             // yet: the first backup hasn't got there (offline), or another
@@ -143,6 +172,9 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
               tr('Your backup hasn\'t reached the server yet. Open Back up & sync, back up now, then try again.'),
             McpPairingError.signedOut => tr('Your sign-in has expired. Sign in again, then try again.'),
             McpPairingError.network => tr('Couldn\'t reach the server. Check your connection and try again.'),
+            // Shown as what Pro adds, not as an error.
+            McpPairingError.proRequired => null,
+            McpPairingError.proUnknown => tr('Couldn\'t check your Pro just now. Try again in a minute.'),
             McpPairingError.other => tr('Couldn\'t get a code. Try again.'),
           };
           _errorOpensBackup = e.error == McpPairingError.backupOff || e.error == McpPairingError.signedOut;
@@ -172,7 +204,15 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
     final p = context.palette;
     final (ready, status) = context.select<AccountController, (bool, AccountStatus)>((a) => (a.backupEnabled, a.status));
     final code = _code;
-    if (ready && !_asked) {
+    final (isPro, usable) = context.select<ProController, (bool, bool)>((p) => (p.isPro, p.aiConnectUsable));
+    if (_proRequired && isPro && !_busy && !_askedWithPro) {
+      // Bought Pro from the panel below: the code comes now.
+      _askedWithPro = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _proRequired && !_busy) _getCode();
+      });
+    }
+    if (ready && usable && !_asked) {
       // Back from turning backup on, or the steps' first showing.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_asked) _getCode();
@@ -205,12 +245,14 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Align(alignment: AlignmentDirectional.centerStart, child: EarlyAccessBadge()),
+        const SizedBox(height: AppSpacing.sm),
         Text(tr('Claude, ChatGPT and other AI apps that take connectors see your routines and recent workouts, and make or change routines right in the app. They can\'t delete anything.'),
             style: context.secondaryText),
         const SizedBox(height: AppSpacing.lg),
         if (!ready) ...[
           // Not an error: a step to take, and the button that takes it.
-          Text(tr('The AI app works on your backed-up copy, so backup has to be on. It\'s free.'),
+          Text(tr('The AI app works on your backed-up copy, so backup has to be on. Backup is free.'),
               style: context.secondaryText),
           // Without the cloud this launch, Back up & sync can't turn it on.
           if (status != AccountStatus.unavailable) ...[
@@ -219,6 +261,17 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
               label: status == AccountStatus.needsReauth ? tr('Sign in again') : tr('Turn on backup'),
               icon: Icons.cloud_sync_outlined,
               onPressed: () => AccountScreen.push(context),
+            ),
+          ],
+        ] else if (!usable || _proRequired) ...[
+          ProLockedPanel(feature: ProFeature.aiConnect, place: widget.place),
+          if (isPro) ...[
+            // Pro here, but the server hasn't seen it yet.
+            const SizedBox(height: AppSpacing.sm),
+            TextButton(
+              onPressed: _busy ? null : _getCode,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(tr('Try again')),
             ),
           ],
         ] else ...[

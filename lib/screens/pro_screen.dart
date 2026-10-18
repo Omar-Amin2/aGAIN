@@ -608,6 +608,7 @@ IconData _iconFor(ProBenefit b) => switch (b) {
   ProBenefit.programs => Icons.view_week_rounded,
   ProBenefit.insights => Icons.insights_rounded,
   ProBenefit.gyms => Icons.fitness_center_rounded,
+  ProBenefit.ai => Icons.auto_awesome_rounded,
   ProBenefit.liveSync => Icons.devices_rounded,
   ProBenefit.body => Icons.straighten_rounded,
   ProBenefit.photoBackup => Icons.cloud_upload_outlined,

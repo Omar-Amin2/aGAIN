@@ -13,6 +13,8 @@
 // - Tokens are random strings; only their SHA-256 is stored (`mcp_tokens`),
 //   as are codes (`mcp_codes`, `mcp_pairings`) and clients (`mcp_clients`),
 //   top-level collections the security rules let no app read.
+// - Connecting is Pro once Pro is on sale; a connection made before keeps
+//   working (pro.ts): each token keeps when its connection was made.
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 
@@ -188,12 +190,18 @@ export async function approve(store: Store, req: AuthRequest, pairingCode: unkno
   return to.toString();
 }
 
-async function issue(store: Store, uid: string, clientId: string): Promise<Data> {
+/**
+ * A token pair. [connectedAt]: when the lifter connected this app (now, for a
+ * code; the refreshed token's, kept through refreshes). Undefined for a
+ * refresh token from before it was kept, which then carries none either.
+ */
+async function issue(store: Store, uid: string, clientId: string, connectedAt: number | undefined): Promise<Data> {
   const access = token();
   const refresh = token();
   const now = store.now();
-  await store.set(`mcp_tokens/${sha256(access)}`, { kind: 'access', uid, clientId, expiresAt: now + accessTtlSeconds * 1000 });
-  await store.set(`mcp_tokens/${sha256(refresh)}`, { kind: 'refresh', uid, clientId, expiresAt: now + refreshTtlSeconds * 1000 });
+  const since = connectedAt === undefined ? {} : { connectedAt };
+  await store.set(`mcp_tokens/${sha256(access)}`, { kind: 'access', uid, clientId, expiresAt: now + accessTtlSeconds * 1000, ...since });
+  await store.set(`mcp_tokens/${sha256(refresh)}`, { kind: 'refresh', uid, clientId, expiresAt: now + refreshTtlSeconds * 1000, ...since });
   return { access_token: access, token_type: 'Bearer', expires_in: accessTtlSeconds, refresh_token: refresh, scope };
 }
 
@@ -213,7 +221,7 @@ export async function exchange(store: Store, body: Record<string, string | undef
     if (createHash('sha256').update(verifier).digest('base64url') !== grant.codeChallenge) {
       throw new OAuthError('invalid_grant', 'The code_verifier doesn\'t match.');
     }
-    return issue(store, String(grant.uid), String(grant.clientId));
+    return issue(store, String(grant.uid), String(grant.clientId), store.now());
   }
   if (body.grant_type === 'refresh_token') {
     const path = `mcp_tokens/${sha256(body.refresh_token ?? '')}`;
@@ -223,24 +231,33 @@ export async function exchange(store: Store, body: Record<string, string | undef
       throw new OAuthError('invalid_grant', 'The refresh token is wrong or has run out.');
     }
     if (body.client_id !== undefined && body.client_id !== t.clientId) throw new OAuthError('invalid_grant', 'Another client\'s token.');
-    return issue(store, String(t.uid), String(t.clientId));
+    return issue(store, String(t.uid), String(t.clientId), typeof t.connectedAt === 'number' ? t.connectedAt : undefined);
   }
   throw new OAuthError('unsupported_grant_type', 'Only authorization_code and refresh_token.');
 }
 
-/** The account an access token is for, or null. */
-export async function bearer(store: Store, authorization: string | undefined): Promise<{ uid: string; clientId: string } | null> {
+/**
+ * The account an access token is for, or null. [connectedAt] is undefined for
+ * a token from before connections kept their date.
+ */
+export async function bearer(
+  store: Store,
+  authorization: string | undefined,
+): Promise<{ uid: string; clientId: string; connectedAt: number | undefined } | null> {
   const m = /^Bearer\s+(\S+)$/i.exec(authorization ?? '');
   if (!m) return null;
   const t = await store.get(`mcp_tokens/${sha256(m[1])}`);
   if (!t || t.kind !== 'access' || Number(t.expiresAt) < store.now() || typeof t.uid !== 'string') return null;
-  return { uid: t.uid, clientId: String(t.clientId) };
+  return { uid: t.uid, clientId: String(t.clientId), connectedAt: typeof t.connectedAt === 'number' ? t.connectedAt : undefined };
 }
 
-/** Every token and pairing code for [uid] (the account was deleted). */
+/**
+ * Every token and pairing code for [uid] (the account was deleted), and what
+ * pro.ts keeps about it.
+ */
 export async function revokeAll(store: Store, uid: string): Promise<number> {
   let n = 0;
-  for (const collection of ['mcp_tokens', 'mcp_pairings', 'mcp_codes']) {
+  for (const collection of ['mcp_tokens', 'mcp_pairings', 'mcp_codes', 'mcp_pro']) {
     for (const [id] of await store.query(collection, { where: [['uid', '==', uid]] })) {
       await store.delete(`${collection}/${id}`);
       n++;
