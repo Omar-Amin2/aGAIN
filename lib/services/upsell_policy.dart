@@ -62,11 +62,21 @@ class UpsellPolicy {
   static const kLastShownDay = 'upsell.lastShownDay';
   static const kLastShownPlace = 'upsell.lastShownPlace';
 
+  /// Which of Home's Pro lines the lifter hid (`ProHomeRow.kindFor`), or
+  /// unset. The row stays away until it would say something else.
+  static const kHomeRowHidden = 'upsell.homeRowHidden';
+
   final SharedPreferences _prefs;
   final DateTime Function() _now;
 
   /// For the Pro offers' own caps (`ProOffers`), kept beside these.
   SharedPreferences get prefs => _prefs;
+
+  /// The kind of Home's Pro line the lifter hid, or null.
+  String? get homeRowHidden => _prefs.getString(kHomeRowHidden);
+
+  /// Hides Home's Pro line while it says [kind].
+  Future<void> hideHomeRow(String kind) => _prefs.setString(kHomeRowHidden, kind);
 
   /// Whether a Pro badge or locked panel ([ProGate]) may appear at [place]
   /// at all.

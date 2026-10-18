@@ -118,6 +118,29 @@ void main() {
     expect(find.text('Payment problem: update your payment method'), findsOneWidget);
   });
 
+  testWidgets('Hide keeps that line away, also after a restart (owner, 19 Oct)', (tester) async {
+    await pump(tester, onSale: false);
+    await tester.tap(find.byTooltip('Hide'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProBadge), findsNothing);
+    expect(prefs.getString(UpsellPolicy.kHomeRowHidden), 'early');
+    await pump(tester, onSale: false);
+    expect(find.byType(ProBadge), findsNothing, reason: 'still hidden next time');
+  });
+
+  testWidgets('a hidden line comes back when it has something new to say', (tester) async {
+    await prefs.setString(UpsellPolicy.kHomeRowHidden, 'early');
+    await pump(tester);
+    expect(find.text('See what Pro adds'), findsOneWidget, reason: 'sales opened since');
+  });
+
+  testWidgets("a payment problem can't be hidden", (tester) async {
+    await prefs.setString(UpsellPolicy.kHomeRowHidden, 'payment');
+    await pump(tester, owned: subscription(billingIssue: true));
+    expect(find.text('Payment problem: update your payment method'), findsOneWidget);
+    expect(find.byTooltip('Hide'), findsNothing);
+  });
+
   testWidgets('a lifetime owner: nothing', (tester) async {
     await pump(tester, owned: StoreEntitlement(source: ProSource.lifetime, verifiedAt: now, customerId: 'x'));
     expect(find.byType(ProBadge), findsNothing);

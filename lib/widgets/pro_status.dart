@@ -73,7 +73,13 @@ class ProStatusLine extends StatelessWidget {
 /// to fix: it would add nothing. Without Pro it waits out the quiet first
 /// launches ([UpsellPolicy.inQuietLaunches]), as Trends' Insights+ row does:
 /// a fresh install's tabs say nothing about Pro.
-class ProHomeRow extends StatelessWidget {
+///
+/// It can be hidden (owner, 19 Oct: a line that always shows wears thin).
+/// Hiding keeps that kind of line ([kindFor]) away for good; the row comes
+/// back only when it has something new to say (sales open, a trial, early
+/// access ending). A payment problem can't be hidden: it costs the lifter
+/// their Pro. Settings' row ([ProSettingsRow]) stays the way in.
+class ProHomeRow extends StatefulWidget {
   const ProHomeRow({super.key, this.margin = EdgeInsets.zero});
 
   /// Space around the row, only while it shows.
@@ -94,20 +100,49 @@ class ProHomeRow extends StatelessWidget {
     };
   }
 
+  /// Which line [textFor] says, for hiding it: `payment`, `trial`, `early`
+  /// or `upsell`; null when the row doesn't show.
+  static String? kindFor(ProController pro) {
+    if (textFor(pro) == null) return null;
+    if (pro.source == ProSource.subscription) return pro.billingIssue ? 'payment' : 'trial';
+    return pro.salesOpen ? 'upsell' : 'early';
+  }
+
+  /// Whether the row shows: it has a line, and the lifter hasn't hidden
+  /// that kind of line (a payment problem always shows).
+  static bool showsFor(ProController pro) {
+    final kind = kindFor(pro);
+    return kind != null && (kind == 'payment' || pro.upsell.homeRowHidden != kind);
+  }
+
+  @override
+  State<ProHomeRow> createState() => _ProHomeRowState();
+}
+
+class _ProHomeRowState extends State<ProHomeRow> {
+  Future<void> _hide(ProController pro, String kind) async {
+    await pro.upsell.hideHomeRow(kind);
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final pro = context.watch<ProController>();
-    final text = textFor(pro);
-    if (text == null) return const SizedBox.shrink();
+    final text = ProHomeRow.textFor(pro);
+    final kind = ProHomeRow.kindFor(pro);
+    if (text == null || kind == null || !ProHomeRow.showsFor(pro)) return const SizedBox.shrink();
+    final margin = widget.margin;
     final p = context.palette;
     return Padding(
       padding: margin,
       child: GlassPanel(
-        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.md, AppSpacing.sm, AppSpacing.md),
+        // The hide button's 48 dp sets the height; the line stays one line.
+        padding: EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.lg, 0, kind == 'payment' ? AppSpacing.sm : 0, 0),
         onTap: () => ProGate.open(context, from: UpsellPlace.home),
         child: ConstrainedBox(
-          // A 48 dp tap target with the padding.
-          constraints: const BoxConstraints(minHeight: 24),
+          // A 48 dp tap target.
+          constraints: const BoxConstraints(minHeight: 48),
           child: Row(
             children: [
               const ProBadge(alsoForPro: true),
@@ -122,6 +157,13 @@ class ProHomeRow extends StatelessWidget {
                 ),
               ),
               Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+              if (kind != 'payment')
+                IconButton(
+                  onPressed: () => _hide(pro, kind),
+                  tooltip: tr('Hide'),
+                  icon: Icon(Icons.close_rounded, size: 20, color: p.textTertiary),
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                ),
             ],
           ),
         ),
