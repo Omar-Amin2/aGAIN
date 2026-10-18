@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
-import 'package:workout_tracker/screens/free_promise_screen.dart';
-import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
@@ -55,7 +53,7 @@ void main() {
     auth.dispose();
   });
 
-  testWidgets('Settings opens /account and /pro, and Pro links to /promise', (tester) async {
+  testWidgets('Settings opens /account; Pro is not here but at the top of Settings', (tester) async {
     final routes = _Routes();
     await tester.pumpWidget(
       MultiProvider(
@@ -79,19 +77,8 @@ void main() {
     Navigator.of(tester.element(find.byType(AccountScreen))).pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Pro'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ProScreen), findsOneWidget);
-    expect(routes.names.last, ProScreen.routeName);
-
-    final link = find.text('What stays free, for good');
-    await tester.ensureVisible(link);
-    await tester.pumpAndSettle();
-    await tester.tap(link);
-    await tester.pumpAndSettle();
-    expect(find.byType(FreePromiseScreen), findsOneWidget);
-    expect(routes.names.last, FreePromiseScreen.routeName);
-    expect(find.text('No ads, ever.'), findsOneWidget);
+    // Pro has its own row at the top of Settings (owner, 19 Oct), not one here.
+    expect(find.text('Pro'), findsNothing);
   });
 
   test('Pro follows the account: sign-in, sign-out and deletion, not a lost sign-in', () async {

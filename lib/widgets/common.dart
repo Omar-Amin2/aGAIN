@@ -402,7 +402,14 @@ class _SegmentPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: selected ? p.glassFillStrong : Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.sm),
-        border: Border.all(color: selected ? p.glassBorder : Colors.transparent),
+        // The text colour's own edge, not the glass border (owner, 19 Oct:
+        // on the light palettes the chosen segment barely showed, its fill
+        // and border almost the track's). 1.5 dp either way, so choosing
+        // one doesn't nudge the labels.
+        border: Border.all(
+          width: 1.5,
+          color: selected ? p.textPrimary.withValues(alpha: 0.45) : Colors.transparent,
+        ),
       ),
       child: icon == null
           ? text

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
 import '../state/nutrition_profile.dart';
@@ -110,7 +110,7 @@ class SettingsScreen extends StatelessWidget {
 enum SettingsGroup {
   // Which backup is where, from the hub: the account's copy in the cloud
   // here, the file (no account needed) under Your data.
-  account('Account & backup', 'Your name, cloud backup and Pro', Icons.person_outline_rounded),
+  account('Account & backup', 'Your name and cloud backup', Icons.person_outline_rounded),
   workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest timer', Icons.fitness_center_rounded),
   // Its own group, near the top (owner, 18 Oct): planning with an AI was
   // two rows in Your data, among backups and the erase.
@@ -214,8 +214,9 @@ class SettingsGroupScreen extends StatelessWidget {
             SettingsGroup.account => [
                 const _NameCard(),
                 // Optional, and only when the lifter asks: no account is
-                // needed anywhere, and Pro never comes up by itself here.
-                SectionLabel(tr('Cloud backup and Pro')),
+                // needed anywhere. Pro has its own row at the top of
+                // Settings (owner, 19 Oct: one way in, not two).
+                SectionLabel(tr('Cloud backup')),
                 const CloudSettingsCard(),
               ],
             SettingsGroup.workout => [
@@ -250,9 +251,44 @@ class SettingsGroupScreen extends StatelessWidget {
       );
 }
 
-/// Light or dark, the theme (and Pro's looks once on sale), the background.
-class _AppearanceCard extends StatelessWidget {
+/// Light or dark, the theme (Pro's looks in the same row once on sale),
+/// the background.
+///
+/// Without Pro, a tap on a Pro look tries it on (owner, 19 Oct: a preview
+/// before the paywall): the app shows it ([SettingsController.preview]),
+/// and a line on top says so, with Get Pro to keep it and Cancel. Leaving the
+/// page ends the preview; buying Pro from it keeps the look.
+class _AppearanceCard extends StatefulWidget {
   const _AppearanceCard();
+
+  @override
+  State<_AppearanceCard> createState() => _AppearanceCardState();
+}
+
+class _AppearanceCardState extends State<_AppearanceCard> {
+  late SettingsController _settings;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _settings = context.read<SettingsController>();
+  }
+
+  @override
+  void dispose() {
+    // Once the tree is settled: the app rebuilds its theme when the
+    // preview ends.
+    final settings = _settings;
+    Future.microtask(settings.endPreview);
+    super.dispose();
+  }
+
+  Future<void> _getPro(BuildContext context) async {
+    final pro = context.read<ProController>();
+    await ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.themes);
+    if (!mounted) return;
+    if (pro.proLooksUsable) await _settings.keepPreview();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -260,14 +296,40 @@ class _AppearanceCard extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final pro = context.watch<ProController>();
     // The look on screen: a Pro one only with Pro (AppPalettes.forPro),
-    // and every look until Pro is on sale (ProController.proLooksUsable).
+    // and every look until Pro is on sale (ProController.proLooksUsable);
+    // a look being tried on, as it is.
     final looksUsable = pro.proLooksUsable;
-    final shownTheme = AppPalettes.forPro(settings.palette.id, hasPro: looksUsable);
-    final shownBackdrop = settings.backdrop.forPro(hasPro: looksUsable);
+    final shownTheme = settings.previewPalette?.id ?? AppPalettes.forPro(settings.palette.id, hasPro: looksUsable);
+    final shownBackdrop = settings.previewBackdrop ?? settings.backdrop.forPro(hasPro: looksUsable);
+    final p = context.palette;
+    final tryingOn = settings.previewPalette != null
+        ? tr(settings.previewPalette!.name)
+        : settings.previewBackdrop?.label;
     return GlassPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (tryingOn != null) ...[
+            Container(
+              padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.md, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
+              decoration: BoxDecoration(
+                color: p.glassFillStrong,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+                border: Border.all(color: p.textPrimary.withValues(alpha: 0.25)),
+              ),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                children: [
+                  const ProBadge(),
+                  Text(tr('Trying on {0}', [tryingOn]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  TextButton(onPressed: settings.endPreview, child: Text(tr('Cancel'))),
+                  FilledButton(onPressed: () => _getPro(context), child: Text(tr('Get Pro to keep it'))),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Text(
             tr('Mode'),
             style: TextStyle(fontWeight: FontWeight.w600),
@@ -304,8 +366,8 @@ class _AppearanceCard extends StatelessWidget {
                     selected: preset.id == shownTheme,
                     pro: AppPalettes.isPro(preset.id),
                     onTap: () => !AppPalettes.isPro(preset.id) || looksUsable
-                        ? settings.setPalette(preset)
-                        : ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.themes),
+                        ? (settings..endPreview()).setPalette(preset)
+                        : settings.preview(palette: preset),
                   ),
                 ),
                 if (preset != AppPalettes.all.last)
@@ -313,18 +375,11 @@ class _AppearanceCard extends StatelessWidget {
               ],
             ],
           ),
-          // Pro's looks, once Pro is on sale (nothing to show a
-          // dead end for before). Without Pro, a tap opens Pro.
+          // The rest of Pro's looks, once Pro is on sale, under the same
+          // Theme label (owner, 19 Oct: a second "Pro looks" heading read as
+          // something other than a theme). Each swatch carries its PRO tag.
           if (pro.salesOpen) ...[
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              children: [
-                Text(tr('Pro looks'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(width: AppSpacing.sm),
-                const ProBadge(),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               children: [
                 for (final preset in AppPalettes.pro) ...[
@@ -334,8 +389,8 @@ class _AppearanceCard extends StatelessWidget {
                       selected: preset.id == shownTheme,
                       pro: true,
                       onTap: () => looksUsable
-                          ? settings.setPalette(preset)
-                          : ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.themes),
+                          ? (settings..endPreview()).setPalette(preset)
+                          : settings.preview(palette: preset),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -367,8 +422,8 @@ class _AppearanceCard extends StatelessWidget {
                   style: style,
                   selected: style == shownBackdrop,
                   onTap: () => !style.isPro || looksUsable
-                      ? settings.setBackdrop(style)
-                      : ProGate.open(context, from: UpsellPlace.settings, feature: ProFeature.themes),
+                      ? (settings..endPreview()).setBackdrop(style)
+                      : settings.preview(backdrop: style),
                 );
               },
             ),
@@ -392,7 +447,12 @@ class _LanguageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsController>();
     return GlassPanel(
-      child: GlassSegmented<AppLanguage>(
+      // Left to right in every language (owner, 19 Oct): picking Arabic
+      // flipped the segments' order under the finger, so the choice seemed
+      // to jump. Each label still reads in its own script.
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: GlassSegmented<AppLanguage>(
         values: AppLanguage.values,
         selected: settings.language,
         // Each language in its own words, so it can be found from either;
@@ -404,6 +464,7 @@ class _LanguageCard extends StatelessWidget {
           AppLanguage.arabic => 'العربية',
         },
         onChanged: settings.setLanguage,
+        ),
       ),
     );
   }

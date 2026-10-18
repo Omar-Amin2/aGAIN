@@ -160,7 +160,7 @@ void main() {
     await pumpApp(tester, onboarded: false, size: const Size(360, 640));
     await skipOnboardingFromWelcome(tester);
     for (final (group, rows) in [
-      (SettingsGroup.account, ['Your name', 'Back up & sync', 'What Pro adds, and what stays free']),
+      (SettingsGroup.account, ['Your name', 'Back up & sync', 'What backup stores, and how to delete your account']),
       (SettingsGroup.workout, ['Other exercises', 'Alert when rest ends']),
     ]) {
       await openSettingsGroup(tester, group);

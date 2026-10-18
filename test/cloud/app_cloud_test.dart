@@ -56,7 +56,7 @@ void main() {
     expect(app.cloud.isReady, isFalse, reason: 'widget tests never start Firebase');
   });
 
-  testWidgets("Settings: 'Back up & sync' opens the app's account, 'Pro' opens Pro",
+  testWidgets("Settings: 'Back up & sync' opens the app's account; Pro isn't on that page",
       (tester) async {
     final app = await pumpApp(tester);
     await openSettingsGroup(tester, SettingsGroup.account);
@@ -79,12 +79,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SettingsGroupScreen), findsOneWidget);
 
-    final pro = find.text('Pro');
-    await tester.ensureVisible(pro);
-    await tester.pumpAndSettle();
-    await tester.tap(pro);
-    await tester.pumpAndSettle();
-    expect(find.byType(ProScreen), findsOneWidget);
+    // Pro's way in is the first row of Settings (owner, 19 Oct), not here.
+    expect(find.text('Pro'), findsNothing);
     expect(app.billing.purchases, isEmpty);
   });
 

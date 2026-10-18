@@ -662,9 +662,7 @@
   "You're on {0} now. {1} couldn't be set up. Or add it from Routines › Create › Starter plan.": "أنت الآن على مستوى {0}. تعذّر إعداد {1}. أو أضفه من الروتينات › إنشاء › خطة جاهزة.",
   "For the plans that fit. Your weekly goal of {0} is your own.": "للخطط المناسبة. هدفك الأسبوعي البالغ {0} هو هدفك الخاص.",
   "Edit weekly goal": "تعديل الهدف الأسبوعي",
-  "Your name, cloud backup and Pro": "اسمك والنسخ الاحتياطي السحابي وPro",
   "Backup files, export, import, Recently deleted": "ملفات النسخ الاحتياطي والتصدير والاستيراد والمحذوفات الأخيرة",
-  "Cloud backup and Pro": "النسخ الاحتياطي السحابي وPro",
   "Open Your data": "افتح بياناتك",
   "Save a backup file instead": "احفظ ملف نسخة احتياطية بدلًا من ذلك",
   "You're signed out, but the workouts on this phone couldn't be removed. Erase them from Settings › Your data if you want them gone.": "سُجّل خروجك، لكن تعذّر حذف التمارين من هذا الهاتف. امسحها من الإعدادات › بياناتك إن أردت.",
@@ -1418,5 +1416,9 @@
   "Type in a scan": "اكتب فحصًا",
   "the sheet": "الورقة",
   "{0} since the first": "{0} منذ الأول",
-  "{0} since the last": "{0} منذ السابق"
+  "{0} since the last": "{0} منذ السابق",
+  "Trying on {0}": "تجربة {0}",
+  "Get Pro to keep it": "احصل على Pro للاحتفاظ به",
+  "Cloud backup": "النسخ الاحتياطي السحابي",
+  "Your name and cloud backup": "اسمك والنسخ الاحتياطي السحابي"
 }

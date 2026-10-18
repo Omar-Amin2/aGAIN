@@ -471,6 +471,43 @@ class SettingsController extends ChangeNotifier {
     await _prefs.setString(_kTheme, p.id);
   }
 
+  /// A Pro look tried on without Pro (owner, 19 Oct: "a preview before
+  /// the paywall"): shown by the app in place of the chosen one, never
+  /// saved, gone with [endPreview] or when the Appearance page closes.
+  AppPalette? get previewPalette => _previewPalette;
+  AppPalette? _previewPalette;
+
+  /// The background tried on, as [previewPalette].
+  BackdropStyle? get previewBackdrop => _previewBackdrop;
+  BackdropStyle? _previewBackdrop;
+
+  bool get previewing => _previewPalette != null || _previewBackdrop != null;
+
+  /// Tries on [palette] or [backdrop] (one at a time: the other preview
+  /// goes).
+  void preview({AppPalette? palette, BackdropStyle? backdrop}) {
+    _previewPalette = palette;
+    _previewBackdrop = backdrop;
+    notifyListeners();
+  }
+
+  /// Keeps what is being tried on, once it may be kept (Pro bought).
+  Future<void> keepPreview() async {
+    final palette = _previewPalette, backdrop = _previewBackdrop;
+    _previewPalette = null;
+    _previewBackdrop = null;
+    if (palette != null) await setPalette(palette);
+    if (backdrop != null) await setBackdrop(backdrop);
+    if (palette == null && backdrop == null) notifyListeners();
+  }
+
+  void endPreview() {
+    if (!previewing) return;
+    _previewPalette = null;
+    _previewBackdrop = null;
+    notifyListeners();
+  }
+
   Future<void> setUnit(WeightUnit u) async {
     _unit = u;
     notifyListeners();

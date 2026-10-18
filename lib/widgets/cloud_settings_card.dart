@@ -3,8 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../config/legal_links.dart';
 import '../screens/account_screen.dart';
-import '../services/upsell_policy.dart';
-import 'pro_gate.dart';
 import '../state/account_controller.dart';
 import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
@@ -13,7 +11,8 @@ import 'legal_link.dart';
 import 'sync_widgets.dart';
 import '../l10n/l10n.dart';
 
-/// Settings › Account & backup › Cloud backup and Pro: the two ways into the optional account and
+/// Settings › Account & backup › Cloud backup (Pro has its own row at the top of Settings, owner
+/// 19 Oct): the way into the optional account and
 /// Pro (user-initiated, so allowed from the first launch; roadmap §5.3),
 /// and the privacy policy, which Play and the App Store want reachable in
 /// the app.
@@ -68,13 +67,6 @@ class CloudSettingsCard extends StatelessWidget {
               tr(kCloudBackupLabel),
               summary,
               () => AccountScreen.push(context),
-            ),
-            Divider(color: p.glassBorder, height: 1),
-            row(
-              Icons.workspace_premium_outlined,
-              tr('Pro'),
-              tr('What Pro adds, and what stays free'),
-              () => ProGate.open(context, from: UpsellPlace.settings),
             ),
             Divider(color: p.glassBorder, height: 1),
             row(

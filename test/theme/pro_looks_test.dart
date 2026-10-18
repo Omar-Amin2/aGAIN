@@ -85,20 +85,49 @@ void main() {
     expect(_primary(tester), anyOf(AppPalettes.garage.primary, AppPalettes.garageChalk.primary));
   });
 
-  testWidgets('on sale, a free lifter\'s tap on Garage or Concrete opens Pro and changes nothing',
+  testWidgets("on sale, a free lifter's tap on Garage or Concrete tries it on, saving nothing (owner, 19 Oct)",
       (tester) async {
     final app = await pumpApp(tester, proOnSale: true);
     await _openSettings(tester);
     expect(find.text('Looks marked PRO are free until Pro goes on sale.', skipOffstage: false),
         findsNothing);
     await _tapLook(tester, 'Garage');
+    expect(find.byType(ProScreen), findsNothing, reason: 'a preview first, not the paywall');
+    expect(find.text('Trying on Garage', skipOffstage: false), findsOneWidget);
+    expect(_primary(tester), anyOf(AppPalettes.garage.primary, AppPalettes.garageChalk.primary));
+    expect(app.settings.palette.id, 'competition', reason: 'nothing saved');
+    await _tapBackdrop(tester, 'Concrete');
+    expect(app.settings.previewBackdrop, BackdropStyle.concrete);
+    expect(app.settings.previewPalette, isNull, reason: 'one preview at a time');
+    expect(app.settings.backdrop, BackdropStyle.plateStamp);
+  });
+
+  testWidgets('the try-on: Cancel puts the look back; Get Pro opens Pro; leaving ends it', (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    await _openSettings(tester);
+    await _tapLook(tester, 'Green plate');
+    final cancel = find.widgetWithText(TextButton, 'Cancel');
+    await tester.ensureVisible(cancel);
+    await tester.pumpAndSettle();
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(app.settings.previewing, isFalse);
+    expect(_primary(tester), anyOf(AppPalettes.competition.primary, AppPalettes.competitionChalk.primary));
+
+    await _tapLook(tester, 'Green plate');
+    final getPro = find.widgetWithText(FilledButton, 'Get Pro to keep it');
+    await tester.ensureVisible(getPro);
+    await tester.pumpAndSettle();
+    await tester.tap(getPro);
+    await tester.pumpAndSettle();
     expect(find.byType(ProScreen), findsOneWidget);
-    expect(app.settings.palette.id, 'competition');
     Navigator.of(tester.element(find.byType(ProScreen))).pop();
     await tester.pumpAndSettle();
-    await _tapBackdrop(tester, 'Concrete');
-    expect(find.byType(ProScreen), findsOneWidget);
-    expect(app.settings.backdrop, BackdropStyle.plateStamp);
+    expect(app.settings.palette.id, 'competition', reason: 'not bought, not kept');
+
+    Navigator.of(tester.element(find.text('Trying on Green plate'))).pop();
+    await tester.pumpAndSettle();
+    expect(app.settings.previewing, isFalse, reason: 'leaving Appearance ends the preview');
   });
 
   testWidgets('on sale, a background chosen while free shows as Plate face, and is kept',
@@ -109,15 +138,6 @@ void main() {
     final shown = Theme.of(tester.element(find.byType(Scaffold).last)).extension<AppBackdrop>()!.style;
     expect(shown, BackdropStyle.plateStamp);
     expect(app.settings.backdrop, BackdropStyle.concrete, reason: 'kept for when Pro comes in');
-  });
-
-  testWidgets('on sale, a free lifter\'s tap on a Pro look opens Pro and changes nothing',
-      (tester) async {
-    final app = await pumpApp(tester, proOnSale: true);
-    await _openSettings(tester);
-    await _tapLook(tester, 'Green plate');
-    expect(find.byType(ProScreen), findsOneWidget);
-    expect(app.settings.palette.id, 'competition');
   });
 
   testWidgets('with Pro the look applies; when Pro ends the app shows Competition and keeps it',
