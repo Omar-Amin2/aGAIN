@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../config/pro_features.dart';
 import '../config/rest_limits.dart';
 import '../config/training_limits.dart';
 import '../data/starter_programs.dart';
@@ -102,11 +103,14 @@ String routineItemTargetLabel(RoutineExercise item, WeightUnit unit) {
 
 /// One day of a program as it will be installed.
 class PlannedDay {
-  const PlannedDay(this.name, this.items);
+  const PlannedDay(this.name, this.items, {this.templateDay});
 
   /// The routine's name, " (2)" added when the lifter has one called that.
   final String name;
   final List<PlannedItem> items;
+
+  /// Its index in the template's days ([ProgramTemplate.days]).
+  final int? templateDay;
 
   /// How long the day takes, roughly: 40 s a set and the rest between them
   /// (none after the last set). The plan page shows it as "about 45 min".
@@ -183,16 +187,21 @@ class ProgramInstaller {
   /// for a template that plans loads from them
   /// ([ProgramTemplate.trainingMaxLifts]); a lift without one does its plan's
   /// reps at its own weight.
+  ///
+  /// [from] and [to] plan only those of the template's days (a block's week).
   static List<PlannedDay> plan(
     ProgramTemplate template, {
     required WeightUnit unit,
     required Exercise? Function(String id) findExercise,
     Iterable<String> takenNames = const [],
     Map<String, double> trainingMaxes = const {},
+    int from = 0,
+    int? to,
   }) {
     final taken = {for (final n in takenNames) _nameKey(n)};
     final days = <PlannedDay>[];
-    for (final day in template.days) {
+    for (var index = from; index < (to ?? template.days.length); index++) {
+      final day = template.days[index];
       final items = <PlannedItem>[];
       final seen = <String>{};
       for (final t in day.items) {
@@ -230,10 +239,23 @@ class ProgramInstaller {
       }
       final name = _freeName(tr(day.name), taken);
       taken.add(_nameKey(name));
-      days.add(PlannedDay(name, items));
+      days.add(PlannedDay(name, items, templateDay: index));
     }
     return days;
   }
+
+  /// A Pro block's days in a week ([ProPrograms.weeks]); null for any other
+  /// template, which installs whole.
+  static int? blockDaysPerWeek(ProgramTemplate template) =>
+      ProPrograms.ids.contains(template.id) ? template.days.length ~/ ProPrograms.weeks : null;
+
+  /// The id of a block's day [templateDay] in [programId], and of its
+  /// [item]-th exercise: the same on every phone, so a week two phones both
+  /// write (offline, then synced) is one week, not two.
+  static String blockDayId(String programId, int templateDay) =>
+      const Uuid().v5(Namespace.url.value, 'again:block-day:$programId:$templateDay');
+  static String blockItemId(String programId, int templateDay, int item) =>
+      const Uuid().v5(Namespace.url.value, 'again:block-item:$programId:$templateDay:$item');
 
   /// Whether [e] is a main lift: a barbell compound trained for load.
   static bool isMainLift(Exercise e) => e.equipmentType == 'Barbell' && e.isBigLift;
@@ -281,12 +303,16 @@ class ProgramInstaller {
         return InstalledProgram(program: active, days: days, reused: true);
       }
     }
+    // A Pro block: its first week now, the next ones a week at a time while
+    // Pro is on ([writeWeek], `BlockWeeks`).
+    final perWeek = blockDaysPerWeek(template);
     final planned = plan(
       template,
       unit: unit,
       findExercise: _find,
       takenNames: _routines.routines.map((r) => r.name),
       trainingMaxes: trainingMaxes,
+      to: perWeek,
     );
     if (planned.isEmpty) throw StateError('${template.id}: no exercise of it is in the library');
     final startedAt = now ?? clock.now();
@@ -296,15 +322,50 @@ class ProgramInstaller {
       name: tr(template.name),
       startedAt: startedAt,
     );
+    await _routines.enroll(program, _programDays(program, planned, startedAt, block: perWeek != null));
+    _fetchDemos(template);
+    final enrolled = _routines.findProgram(program.id) ?? program;
+    return InstalledProgram(program: enrolled, days: _routines.routinesIn(program.id), reused: false);
+  }
+
+  /// Writes week [week] (0 first) of Pro block [program] from [template]
+  /// after its days, on [trainingMaxes] (the block's current ones). Days
+  /// already there are left as they are ([ProgramRepository.addDays]).
+  Future<void> writeWeek(Program program, ProgramTemplate template, int week, WeightUnit unit,
+      {Map<String, double> trainingMaxes = const {}, DateTime? now}) async {
+    final perWeek = blockDaysPerWeek(template);
+    if (perWeek == null || week < 0 || week >= ProPrograms.weeks) return;
+    final planned = plan(
+      template,
+      unit: unit,
+      findExercise: _find,
+      takenNames: _routines.routines.map((r) => r.name),
+      trainingMaxes: trainingMaxes,
+      from: week * perWeek,
+      to: (week + 1) * perWeek,
+    );
+    if (planned.isEmpty) return;
+    await _routines.addProgramDays(program.id, _programDays(program, planned, now ?? clock.now(), block: true), at: now);
+  }
+
+  /// [planned] as routines of [program]: a block's with ids from its day
+  /// ([blockDayId]), any other's new.
+  List<(Routine, List<RoutineExercise>)> _programDays(Program program, List<PlannedDay> planned, DateTime createdAt,
+      {required bool block}) {
     final days = <(Routine, List<RoutineExercise>)>[];
     for (final day in planned) {
-      final routine = Routine(id: _uuid.v4(), name: day.name, createdAt: startedAt);
+      final d = day.templateDay;
+      final routine = Routine(
+        id: block && d != null ? blockDayId(program.id, d) : _uuid.v4(),
+        name: day.name,
+        createdAt: createdAt,
+      );
       days.add((
         routine,
         [
           for (var i = 0; i < day.items.length; i++)
             RoutineExercise(
-              id: _uuid.v4(),
+              id: block && d != null ? blockItemId(program.id, d, i) : _uuid.v4(),
               routineId: routine.id,
               exerciseId: day.items[i].exercise.id,
               targetSets: day.items[i].sets,
@@ -322,10 +383,7 @@ class ProgramInstaller {
         ],
       ));
     }
-    await _routines.enroll(program, days);
-    _fetchDemos(template);
-    final enrolled = _routines.findProgram(program.id) ?? program;
-    return InstalledProgram(program: enrolled, days: _routines.routinesIn(program.id), reused: false);
+    return days;
   }
 
   /// The how-to pictures of [template]'s exercises, in the background:

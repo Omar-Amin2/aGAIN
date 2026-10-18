@@ -149,6 +149,14 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   static const _steelOnChalk = Color(0xFF6B7178);
 
+  /// The PRO tag (`ProBadge`): the 25 kg plate's red as a tint, its text a
+  /// dark red on chalk and a light one on the dark palettes (owner, 18 Oct:
+  /// the yellow plate read as a sticker). Opaque, so its contrast is fixed:
+  /// about 6.7:1 on chalk, 7.7:1 on dark. [proTagEdge] keeps it crisp on glass.
+  Color get proTagFill => brightness == Brightness.dark ? const Color(0xFF4A1E21) : const Color(0xFFFCE3E3);
+  Color get proTagText => brightness == Brightness.dark ? const Color(0xFFFFA9AB) : const Color(0xFF9B1B20);
+  Color get proTagEdge => PlateColors.red.withValues(alpha: brightness == Brightness.dark ? 0.55 : 0.35);
+
   /// The solid surface a workout's exercise cards, and so their set
   /// tables, sit on: [glassFill] over [base], without the blur (only chrome
   /// is frosted).

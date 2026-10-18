@@ -24,6 +24,7 @@ import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart';
+import '../support/blocks.dart';
 
 void main() {
   late Map<String, Exercise> library;
@@ -251,7 +252,7 @@ void main() {
   test("5/3/1's and Strength Wave's main lifts plan their warm-ups, but not in the deload", () async {
     for (final t in [StarterPrograms.fiveThreeOne, StarterPrograms.strengthWave]) {
       final installer = ProgramInstaller(routines: store, findExercise: (id) => library[id]);
-      final installed = await installer.install(t, WeightUnit.kg);
+      final installed = await installWhole(installer, store, t, WeightUnit.kg);
       for (var d = 0; d < t.days.length; d++) {
         final deload = t.days[d].name.contains(tr('Deload'));
         for (final item in store.itemsFor(installed.days[d].id)) {

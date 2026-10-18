@@ -108,6 +108,19 @@ enum ProBenefit {
   final ProFeature? feature;
 }
 
+/// The three rows at the top of the Pro screen, by the outcome each one is
+/// for (owner, 18 Oct: "outcome first", the plans right under them). The
+/// details are [ProFeature]'s own words; [ProBenefit] stays the full list,
+/// a tap away.
+abstract final class ProHighlights {
+  /// (feature, title, detail).
+  static const rows = [
+    (ProFeature.periodizedBlocks, 'Periodized blocks', 'Multi-week strength and hypertrophy blocks that plan the work for you.'),
+    (ProFeature.insightsPlus, 'All-time charts and plateau alerts', 'Every chart over a year or all time, and a heads-up when you stall.'),
+    (ProFeature.gymProfiles, "Every gym's equipment", 'Equipment and dumbbell and stack steps for each gym'),
+  ];
+}
+
 /// The free line. It never moves (roadmap §5.1): published in the app, on
 /// the store listing and in the terms.
 abstract final class FreePromise {
@@ -155,9 +168,11 @@ abstract final class FreePromise {
     ('Look', 'The Competition theme in light and dark, and the Plate face and Plain backgrounds'),
   ];
 
-  /// The pledge the Pro screen repeats under its plans.
+  /// The pledge, in the Pro screen's small print at its foot (owner, 18
+  /// Oct). A block is written a week at a time while Pro is on
+  /// ([ProPrograms.weeks]), so it says what a block keeps.
   static const whenProEnds =
-      'If Pro ends, nothing you made is deleted, locked or blurred. Blocks carry on as ordinary routines.';
+      'Your workouts and data are always yours. If Pro ends, nothing you logged is deleted or locked. A block keeps the weeks it has written; the weeks after them come with Pro.';
 
   static const pledges = [
     'No ads, ever.',
@@ -207,8 +222,15 @@ abstract final class FreeCharts {
 
 /// Programs that are Pro from the start (Pro's periodized blocks, never
 /// free so nothing moves behind Pro later): offered once Pro is on sale.
-/// One already installed keeps running as ordinary routines if Pro ends.
+/// One already installed keeps the weeks it has written as ordinary
+/// routines if Pro ends; the weeks after them come with Pro (`BlockWeeks`).
 abstract final class ProPrograms {
   /// `ProgramTemplate.id`s.
   static const ids = {'pro_strength_wave', 'pro_ppl_hypertrophy'};
+
+  /// Weeks in a block: three that build and a deload. A block is written a
+  /// week at a time, each next week only while Pro is on (owner, 18 Oct):
+  /// written all at once, a month of Pro bought the whole block for good
+  /// (`BlockWeeks`).
+  static const weeks = 4;
 }

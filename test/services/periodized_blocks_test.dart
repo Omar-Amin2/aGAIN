@@ -25,6 +25,7 @@ import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart';
+import '../support/blocks.dart';
 
 void main() {
   group('A2 Strength Wave', () {
@@ -121,8 +122,9 @@ void main() {
       final library = {for (final e in await ExerciseRepository(db.db).getAll()) e.id: e};
       final store = RoutineStore(RoutineRepository(db.db), programs: ProgramRepository(db.db));
       await store.load();
-      final installed = await ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {})
-          .install(ppl, WeightUnit.kg, trainingMaxes: {for (final id in ppl.trainingMaxLifts) id: 100});
+      final installed = await installWhole(
+          ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {}), store, ppl, WeightUnit.kg,
+          trainingMaxes: {for (final id in ppl.trainingMaxLifts) id: 100});
       Routine day(String name) => installed.days.singleWhere((r) => r.name == name);
       final repo = SessionRepository(db.db);
       const press = 'fedb-Incline_Dumbbell_Press';
@@ -320,8 +322,9 @@ void main() {
 
     test('Strength Wave installs with its training maxes, and its deload ends a cycle', () async {
       await store.endProgram(store.activeProgram!.id);
-      final wave = await ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {})
-          .install(StarterPrograms.strengthWave, WeightUnit.kg, trainingMaxes: {'seed-bench-press': 100});
+      final wave = await installWhole(
+          ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {}), store,
+          StarterPrograms.strengthWave, WeightUnit.kg, trainingMaxes: {'seed-bench-press': 100});
       final w3 = wave.days.singleWhere((r) => r.name == 'Wave W3 Bench');
       expect(store.itemsFor(w3.id).first.trainingMaxKg, 100);
       expect(TrainingMaxRaise.deloadDays(wave.days, store.itemsFor).map((r) => r.name),
@@ -333,8 +336,9 @@ void main() {
       await store.endProgram(store.activeProgram!.id);
       final ppl = StarterPrograms.pplHypertrophy;
       expect(ppl.exerciseIds.where((id) => !library.containsKey(id)), isEmpty);
-      final installed = await ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {})
-          .install(ppl, WeightUnit.kg, trainingMaxes: {for (final id in ppl.trainingMaxLifts) id: 100});
+      final installed = await installWhole(
+          ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {}), store, ppl, WeightUnit.kg,
+          trainingMaxes: {for (final id in ppl.trainingMaxLifts) id: 100});
       expect(installed.days, hasLength(24));
       for (final (k, d) in installed.days.indexed) {
         final items = store.itemsFor(d.id);

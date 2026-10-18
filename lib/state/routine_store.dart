@@ -269,6 +269,16 @@ class RoutineStore extends ChangeNotifier {
     await load();
   }
 
+  /// Adds [days] after running program [programId]'s last day
+  /// ([ProgramRepository.addDays]): a block's next week.
+  Future<void> addProgramDays(String programId, List<ProgramDay> days, {DateTime? at}) async {
+    try {
+      await _programRepo.addDays(programId, days, at: at);
+    } finally {
+      await load();
+    }
+  }
+
   /// Ends program [id]; its routines stay, still its days.
   Future<void> endProgram(String id, {DateTime? at}) async {
     await _programRepo.end(id, at: at);

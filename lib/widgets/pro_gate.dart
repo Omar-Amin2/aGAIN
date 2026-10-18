@@ -164,11 +164,15 @@ class _LockedControl extends StatelessWidget {
   }
 }
 
-/// The small "PRO" tag: yellow plate, dark text (about 8:1 contrast).
+/// The small "PRO" tag, the same pill everywhere (a locked control, a
+/// locked panel, Settings' looks, the Pro screen, Home's Pro row): a tint
+/// of the 25 kg plate's red with dark red text, light red on the dark
+/// palettes ([AppPalette.proTagFill]; owner, 18 Oct: the yellow plate read
+/// as a sticker, not a mark).
 ///
 /// It marks what Pro adds for someone without it, so it hides for a lifter
 /// who has Pro (audit D8), except where [alsoForPro] says it is their own
-/// (the Pro screen's plan).
+/// (the Pro screen's status, Home's Pro row).
 class ProBadge extends StatelessWidget {
   const ProBadge({super.key, this.alsoForPro = false});
 
@@ -180,31 +184,32 @@ class ProBadge extends StatelessWidget {
     if (!alsoForPro && context.select<ProController?, bool>((p) => p?.isPro ?? false)) {
       return const SizedBox.shrink();
     }
-    return _badge();
-  }
-
-  Widget _badge() => Semantics(
-    label: tr('Pro'),
-    excludeSemantics: true,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: PlateColors.yellow,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        child: Text(
-          tr('PRO'),
-          style: TextStyle(
-            color: PlateColors.rubber,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.8,
+    final p = context.palette;
+    return Semantics(
+      label: tr('Pro'),
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: p.proTagFill,
+          border: Border.all(color: p.proTagEdge, width: 0.75),
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          child: Text(
+            tr('PRO'),
+            style: TextStyle(
+              color: p.proTagText,
+              fontSize: 10.5,
+              height: 1.25,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.9,
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A Pro feature that is free until Pro goes on sale ([EarlyAccess]): the

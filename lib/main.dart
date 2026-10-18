@@ -21,6 +21,7 @@ import 'db/repositories/profile_repository.dart';
 import 'db/repositories/routine_repository.dart';
 import 'db/repositories/session_repository.dart';
 import 'db/sqlite_sync_store.dart';
+import 'services/block_weeks.dart';
 import 'services/app_storage.dart';
 import 'services/backup/backup_exclusion.dart';
 import 'services/backup/backup_service.dart';
@@ -274,6 +275,8 @@ Future<void> main() async {
   // on a merge or delete moves or drops its star.
   await favorites.prune(library.byId.keys);
   linkFavoritesToLibrary(library, favorites);
+  // Pro's blocks, a week at a time while Pro is on.
+  linkBlockWeeks(routines: routines, history: history, pro: pro, library: library, settings: settings);
   // Collapsed sections of programs and folders that are gone.
   await routineSections.prune(RoutineSection.keysFor(routines.routines, routines.programs));
 

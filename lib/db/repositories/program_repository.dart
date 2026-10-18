@@ -91,6 +91,52 @@ class ProgramRepository {
     });
   }
 
+  /// Adds [days] to running program [programId] after its last day
+  /// (`program_day` on from the highest it has), under its days in the
+  /// routine list, in one transaction. A day already there (its id: a
+  /// block's next week another phone wrote and sync brought) is left as it
+  /// is, its items too. A blank day name throws an [ArgumentError] first.
+  Future<void> addDays(String programId, List<ProgramDay> days, {DateTime? at}) {
+    assert(
+        days.every((d) => d.$2.every((i) => i.routineId == d.$1.id)),
+        "Every item must belong to its day's routine");
+    final created = (at ?? clock.now()).millisecondsSinceEpoch;
+    return _db.transaction((txn) async {
+      for (final (routine, _) in days) {
+        Schema.checkRow(RoutineRepository.routines, {'name': routine.name});
+      }
+      final last = (await txn.rawQuery(
+        'SELECT MAX(program_day) AS day, MAX(position) AS position FROM ${RoutineRepository.routines} '
+        'WHERE program_id = ?',
+        [programId],
+      )).first;
+      final firstDay = ((last['day'] as int?) ?? -1) + 1;
+      final firstPosition = ((last['position'] as int?) ?? -1) + 1;
+      await txn.rawUpdate(
+          'UPDATE ${RoutineRepository.routines} SET position = position + ? WHERE position >= ?',
+          [days.length, firstPosition]);
+      final batch = txn.batch();
+      for (var i = 0; i < days.length; i++) {
+        final (routine, items) = days[i];
+        batch.insert(
+          RoutineRepository.routines,
+          {
+            ...routine.toMap(),
+            'program_id': programId,
+            'program_day': firstDay + i,
+            'position': firstPosition + i,
+            'created_at': created + i,
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        for (final item in items) {
+          batch.insert(RoutineRepository.items, item.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   /// Ends program [id] at [at] (now by default). Its routines keep
   /// `program_id`, so they still read as that program's days.
   Future<void> end(String id, {DateTime? at}) => _db.rawUpdate(

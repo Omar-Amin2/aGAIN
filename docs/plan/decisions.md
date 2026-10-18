@@ -13529,3 +13529,49 @@ into the three-tab, store-trial, Pro build. Both sides' decisions hold:
 - **tool/screenshots**: main's deletion of the old capture scripts stands; this branch's
   `pro_screen_capture_test.dart` and `merge_arabic_fonts.py` run on their own and stay (their
   default folder, `docs/devices/pro`, is now git-ignored).
+
+## Pro, outcome first; blocks a week at a time (owner, 18 Oct)
+
+- **The Pro screen leads with the outcome.** From three mockups the owner
+  chose "Outcome first": a status line that always says where Pro stands
+  (`ProStatusLine`: "Early access · free for now" before Pro is on sale,
+  "Pro · active", "· free trial", "· payment problem", "· for life"), the
+  headline "Keep progressing after the easy gains", three rows
+  (`ProHighlights`: periodized blocks, all-time charts and plateau alerts,
+  every gym's equipment) with the full list a tap away, then the plans:
+  Yearly chosen with a 2 dp edge, Lifetime, Monthly behind "More plans".
+  One button, then "Everything free stays free. No ads, ever." The owner
+  had tested a build that doesn't sell Pro and couldn't tell Pro was on.
+- **Early access says "free for now", not "all features on".** Before
+  sales open only `EarlyAccess`'s features are free; blocks and gym
+  profiles stay out of sight, so "all features on" would not be true.
+- **The PRO tag is the plate red.** A tint of the 25 kg red with dark red
+  text (light red on the dark palettes), the same pill everywhere
+  (`AppPalette.proTagFill`); the yellow plate read as a sticker.
+- **Home has one Pro line, Settings a Pro row first.** Home's `ProHomeRow`
+  (the tag, a few words, a chevron) shows early access or "See what Pro
+  adds" after the quiet first launches, a subscriber's trial end or
+  payment problem, and nothing to a lifetime owner or a subscriber with
+  nothing to fix. Settings' `ProSettingsRow` is the main way in, from the
+  first launch: its border of plate reds sweeps three slow turns each time
+  Settings opens, then rests (a border that never stops pulls the eye from
+  every other setting), and stands still with reduced motion.
+- **A periodized block is written a week at a time, each next week only
+  while Pro is on (or before Pro is on sale).** Written all four weeks at
+  install, a month of Pro bought the whole block for good. The installer
+  now writes week 1; `BlockWeeks` writes the next once the lifter finishes
+  the last one written (its last day, or all of its days). When Pro ends,
+  nothing is deleted or locked: the weeks written stay ordinary routines,
+  the program keeps running on them, and the weeks after them and the
+  training-max raise are what Pro adds. Back on Pro, the block carries on.
+  A week's routines get ids from the program and the day
+  (`ProgramInstaller.blockDayId`), so two phones that both write it offline
+  sync to one week. 5/3/1, PHUL and GZCLP still install whole: they are
+  early-access programs, not blocks; whether they should follow is open.
+  Home's "workout 1 of N" counts the days written so far.
+- **The pledge moved to the small print.** "If Pro ends…" left the area
+  by the plans for the foot of the Pro screen, reworded: "Your workouts and
+  data are always yours. If Pro ends, nothing you logged is deleted or
+  locked. A block keeps the weeks it has written; the weeks after them
+  come with Pro." The terms say the same (`docs/legal/terms.md`,
+  `docs/site/terms.html`; not deployed).
