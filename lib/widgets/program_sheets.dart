@@ -492,7 +492,7 @@ class ProgramDetailsSheet extends StatelessWidget {
             archived == null
                 ? tr('Up next rotates through these in order. Edit them like any routine.')
                 // Not filed or picked by Up next while it is there.
-                : tr('Start or edit them here; Start again picks up where you left off. To file one in a folder, use its ⋯ › Move to folder, which takes it out of the program.'),
+                : tr('Start or edit them here; Start again picks up where you left off. To file one in a folder or another program, use its ⋯ › Move to…, which takes it out of this one.'),
             style: context.secondaryText,
           ),
           const SizedBox(height: AppSpacing.md),

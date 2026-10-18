@@ -300,17 +300,18 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
 /// section: a program's days by `program_day` (Up next follows), the rest
 /// by `routines.position`.
 ///
-/// Hevy's long-press drag between folders (§3.1, P7): one of the lifter's
-/// own routines dragged over another folder or "My routines" (its header,
-/// its cards, an empty section's tile) lights up that section's header, and
-/// let go there it is filed in it, before the card under the finger (else
-/// at the end). Each section is a [SliverMainAxisGroup], whose painted
-/// extent says where the finger is. Only the finger holding the card
-/// counts (a second finger's tap changes nothing), and where it is when it
-/// lets go, as the list scrolls under a finger held at its edge. A
-/// program's days, and drops on a program, stay a reorder within the
-/// section, as before. Screen readers file a routine with its ⋯ › Move to
-/// folder.
+/// Hevy's long-press drag between folders (§3.1, P7), and between
+/// programs (owner request, 1.0.1): a routine dragged over another folder,
+/// "My routines" or another program (its header, its cards, an empty
+/// section's tile) lights up that section's header, and let go there it is
+/// filed in it, or becomes the program's day, before the card under the
+/// finger (else at the end); a program's day filed in a folder leaves its
+/// program. Each section is a [SliverMainAxisGroup], whose painted extent
+/// says where the finger is. Only the finger holding the card counts (a
+/// second finger's tap changes nothing), and where it is when it lets go,
+/// as the list scrolls under a finger held at its edge. The one day a
+/// running program has left only reorders ([RoutineStore.canMove]).
+/// Screen readers move a routine with its ⋯ › Move to….
 class _RoutineList extends StatefulWidget {
   const _RoutineList({required this.bottomPadding});
 
@@ -425,9 +426,11 @@ class _RoutineListState extends State<_RoutineList> {
   }
 
   void _startDrag(RoutineSection section, int index) {
-    // A program's days stay with it: their drags only reorder.
-    if (!section.takesRoutines || index >= section.routines.length) return;
+    if (index >= section.routines.length) return;
     final routine = section.routines[index];
+    // The one day a running program has left stays: its drag only
+    // reorders.
+    if (!context.read<RoutineStore>().canMove(routine)) return;
     _drag = (section: section, routine: routine);
     _pointer = _pointerOn(routine.id);
     _at = _pointer == null ? null : _downs[_pointer];
@@ -453,14 +456,12 @@ class _RoutineListState extends State<_RoutineList> {
     _setTarget(null);
   }
 
-  /// The section a drop at [global] would file [_drag] in: another folder
-  /// or "My routines", never a program or its own section.
+  /// The section a drop at [global] would move [_drag] to: another folder,
+  /// "My routines" or another program, never its own section.
   RoutineSection? _dropTarget(Offset global) {
     final drag = _drag;
     final over = _sectionAt(global);
-    if (drag == null || over == null || !over.takesRoutines || over.key == drag.section.key) {
-      return null;
-    }
+    if (drag == null || over == null || over.key == drag.section.key) return null;
     return over;
   }
 
@@ -506,9 +507,10 @@ class _RoutineListState extends State<_RoutineList> {
     _retarget();
   }
 
-  /// The dragging finger let go: over another folder (where it is now,
-  /// whatever lit up last), the routine is filed there instead of the
-  /// list's own drop (cancelled before the list sees the pointer up).
+  /// The dragging finger let go: over another section (where it is now,
+  /// whatever lit up last), the routine is filed there, or joins that
+  /// program as a day, instead of the list's own drop (cancelled before
+  /// the list sees the pointer up).
   void _onUp(PointerUpEvent e) {
     _downs.remove(e.pointer);
     final drag = _drag;
@@ -517,8 +519,11 @@ class _RoutineListState extends State<_RoutineList> {
     _endDrag();
     if (section == null) return;
     _lists[drag.section.key]?.currentState?.cancelReorder();
-    unawaited(moveRoutines(context, [drag.routine], section.folder,
-        before: _dropBefore(section, e.position)));
+    final before = _dropBefore(section, e.position);
+    unawaited(switch (section.program) {
+      final program? => moveRoutineToProgram(context, drag.routine, program, before: before),
+      null => moveRoutines(context, [drag.routine], section.folder, before: before),
+    });
   }
 
   void _onCancel(PointerCancelEvent e) {
@@ -1260,9 +1265,10 @@ enum _RoutineAction { edit, rename, duplicate, share, move, delete }
 
 /// A routine as Hevy lays it out: name, when it was last done, its
 /// exercises, and a full-width Start. Tap to edit; drag to reorder (or into
-/// another folder); swipe left to delete; ⋯ for Edit, Rename, Duplicate,
-/// Share, Move to folder (the lifter's own routines, and an ended program's
-/// days, which it takes out of the program) and Delete. Delete
+/// another folder or program); swipe left to delete; ⋯ for Edit, Rename,
+/// Duplicate, Share, Move to… (another program, or a folder, which takes a
+/// program's day out of it; not the one day a running program has left)
+/// and Delete. Delete
 /// asks nothing: its workouts stay, and the snackbar's Undo brings the
 /// routine back as it was. The one Home's Up next offers says "Up next"
 /// over its name, as Home's card does: starting another day of a program
@@ -1388,7 +1394,7 @@ class _RoutineCard extends StatelessWidget {
                   _RoutineAction.rename => renameRoutine(context, routine),
                   _RoutineAction.duplicate => _duplicate(context),
                   _RoutineAction.share => shareRoutine(context, routine),
-                  _RoutineAction.move => showMoveToFolderSheet(context, routine),
+                  _RoutineAction.move => showMoveToSheet(context, routine),
                   // Its folder stays if this was the last routine in it.
                   _RoutineAction.delete => deleteRoutineWithUndo(context, routine),
                 },
@@ -1399,10 +1405,10 @@ class _RoutineCard extends StatelessWidget {
                   // A routine with no exercises has nothing to share.
                   if (items > 0)
                     PopupMenuItem(value: _RoutineAction.share, child: Text(tr('Share'))),
-                  // A running program's day stays with it; an ended one's
-                  // leaves it to be filed.
-                  if (store.isOwn(routine) || store.isEndedDay(routine))
-                    PopupMenuItem(value: _RoutineAction.move, child: Text(tr('Move to folder'))),
+                  // To another program or a folder; the one day a running
+                  // program has left stays with it.
+                  if (store.canMove(routine))
+                    PopupMenuItem(value: _RoutineAction.move, child: Text(tr('Move to…'))),
                   PopupMenuItem(
                     value: _RoutineAction.delete,
                     child: Text(tr('Delete'), style: TextStyle(color: p.dangerText)),

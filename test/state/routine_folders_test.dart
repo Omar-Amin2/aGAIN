@@ -1,6 +1,6 @@
 // The lifter's folders (hevy-reference H15, §3.1; P7): New folder, Rename,
-// Add routine, Delete and Move to folder, on `routines.folder` and the
-// sections box. Every change is read back from a fresh store, so it is in
+// Add routine, Delete and Move to… (a folder, or another program), on
+// `routines.folder`, `program_id`/`program_day` and the sections box. Every change is read back from a fresh store, so it is in
 // the database, not only in memory.
 import 'dart:typed_data';
 
@@ -236,17 +236,109 @@ void main() {
     });
   });
 
-  test("a program's days are never filed; its own routines are", () async {
-    final library = {for (final e in await ExerciseRepository(db.db).getAll()) e.id: e};
-    final plan = await ProgramInstaller(routines: store, findExercise: (id) => library[id])
-        .install(StarterPrograms.starterFullBody, WeightUnit.kg);
-    final day = plan.first;
-    expect(store.isOwn(day), isFalse);
-    expect(folders.movable.map((x) => x.id), ['a', 'b', 'c', 'd', 'e']);
-    await folders.move([day.id, 'c'], 'Summer');
-    expect(store.find(day.id)!.folder, isNull);
-    expect(store.find('c')!.folder, 'Summer');
-    expect(labels().first, 'Starter Full Body · 2');
+  group('Move to… between programs (owner request, 1.0.1)', () {
+    /// Program [id]'s days as a fresh store reads them: (id, day).
+    Future<List<(String, int?)>> daysOf(String programId) async {
+      final fresh = RoutineStore(RoutineRepository(db.db));
+      await fresh.load();
+      return [for (final x in fresh.routinesIn(programId)) (x.id, x.programDay)];
+    }
+
+    test("a running program's day filed in a folder leaves it, the days left closing up; its one "
+        'day left stays', () async {
+      final program = await store.createProgram('Split', ['c', 'd', 'e']);
+      expect(store.isOwn(store.find('d')!), isFalse);
+      final before = await daysOf(program.id);
+      final moved = await folders.moveForUndo(['d'], 'Summer');
+      final d = store.find('d')!;
+      expect([d.programId, d.programDay, d.folder], [null, null, 'Summer']);
+      expect(await daysOf(program.id), [('c', 0), ('e', 1)], reason: '"Day 2 of" is E now');
+      expect(store.activeProgram?.id, program.id, reason: 'it goes on without it');
+
+      // Undo: back at its day, and E at its.
+      await folders.putBack(moved);
+      expect(await daysOf(program.id), before);
+      expect(store.find('d')!.folder, isNull);
+
+      await folders.move(['c', 'd'], null);
+      expect(await daysOf(program.id), [('e', 0)]);
+      final last = store.find('e')!;
+      expect(store.isOnlyRunningDay(last), isTrue);
+      expect(store.canMove(last), isFalse);
+      await folders.move(['e'], 'Summer');
+      expect(await daysOf(program.id), [('e', 0)], reason: 'a program runs with a day');
+      expect(await store.moveToProgram('a', program.id), isTrue, reason: 'one more day');
+      expect(store.canMove(store.find('e')!), isTrue);
+    });
+
+    test("a routine of the lifter's own joins a program as its last day, or before the day it was "
+        'dropped on; Undo takes it out again', () async {
+      final program = await store.createProgram('Split', ['c', 'd']);
+      final before = await saved();
+      final moved = await folders.moveToProgramForUndo('a', program.id);
+      expect(moved, isNotNull);
+      expect(await daysOf(program.id), [('c', 0), ('d', 1), ('a', 2)]);
+      expect(store.find('a')!.folder, 'Summer', reason: 'its folder waits for it, as Edit days keeps it');
+      expect(labels().first, 'Split · 3');
+
+      await folders.putBack(moved!);
+      expect(await daysOf(program.id), [('c', 0), ('d', 1)]);
+      expect(await saved(), before);
+      expect(store.isOwn(store.find('a')!), isTrue);
+
+      await store.moveToProgram('e', program.id, before: 'd');
+      expect(await daysOf(program.id), [('c', 0), ('e', 1), ('d', 2)]);
+    });
+
+    test('a day moved from one program to another: the one it left closes up; Undo puts both back',
+        () async {
+      final library = {for (final e in await ExerciseRepository(db.db).getAll()) e.id: e};
+      final plan = await ProgramInstaller(routines: store, findExercise: (id) => library[id])
+          .install(StarterPrograms.starterFullBody, WeightUnit.kg);
+      final starter = plan.program.id;
+      final own = await store.createProgram('Split', ['c', 'd', 'e']);
+      expect(store.activeProgram?.id, own.id, reason: 'the newest runs; the starter ended');
+      final starterBefore = await daysOf(starter);
+      final ownBefore = await daysOf(own.id);
+
+      final moved = await folders.moveToProgramForUndo('d', starter, before: plan.first.id);
+      expect(await daysOf(starter), [('d', 0), (plan.first.id, 1), (plan.days.last.id, 2)]);
+      expect(await daysOf(own.id), [('c', 0), ('e', 1)]);
+
+      await folders.putBack(moved!);
+      expect(await daysOf(starter), starterBefore);
+      expect(await daysOf(own.id), ownBefore);
+    });
+
+    test('nothing moves into an unknown program, into its own, or out of a running one with one day',
+        () async {
+      final program = await store.createProgram('Solo', ['c']);
+      expect(await store.moveToProgram('a', 'nope'), isFalse);
+      expect(await store.moveToProgram('c', program.id), isFalse);
+      final other = await store.createProgram('Two', ['d', 'e']);
+      expect(store.activeProgram?.id, other.id);
+      expect(await store.moveToProgram('c', other.id), isTrue, reason: 'Solo ended: free to go');
+      expect(await store.moveToProgram('d', program.id), isTrue);
+      expect(await store.moveToProgram('e', program.id), isTrue, reason: 'C is still in Two');
+      expect(await store.moveToProgram('c', program.id), isFalse, reason: "Two's one day left");
+      expect(store.routinesIn(other.id).map((x) => x.id), ['c']);
+    });
+
+    test('a move syncs as other routine edits do: each routine it changes is stamped', () async {
+      final program = await store.createProgram('Split', ['c', 'd', 'e']);
+      Future<Map<String, int>> stamps() async => {
+            for (final row in await db.db.query('routines', columns: ['id', 'updated_at']))
+              row['id'] as String: row['updated_at'] as int,
+          };
+      final before = await stamps();
+      await store.moveToProgram('a', program.id, before: 'd');
+      final after = await stamps();
+      for (final id in ['a', 'd', 'e']) {
+        expect(after[id]!, greaterThan(before[id]!), reason: '$id changed');
+      }
+      expect(after['c'], before['c'], reason: 'day 0 still: nothing to sync');
+      expect(after['b'], before['b']);
+    });
   });
 
   test('a blank folder is refused before anything is written', () async {

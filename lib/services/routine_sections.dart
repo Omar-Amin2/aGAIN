@@ -150,8 +150,8 @@ class RoutineSection {
 
   bool get isEmpty => routines.isEmpty;
 
-  /// Whether the lifter's own routines can be filed here, by "Move to
-  /// folder" or a drag: a folder or "My routines", never a program.
+  /// Whether a routine moved here (Move to…, a drag) is filed in a folder:
+  /// a folder or "My routines". One moved to a program becomes its day.
   bool get takesRoutines => kind != RoutineSectionKind.program;
 
   /// The folder a routine filed here has: the title for a folder, null for

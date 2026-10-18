@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../models/program.dart';
 import '../models/routine.dart';
 import '../screens/routine_builder_screen.dart';
 import '../services/routine_sections.dart';
@@ -13,14 +14,15 @@ import '../theme/app_theme.dart';
 import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'training_max_raise_sheet.dart' show usesTrainingMax;
 import 'undo_snack.dart';
 import '../l10n/l10n.dart';
 
 /// The Routines tab's folders (hevy-reference H15, §3.1): the sheets behind
-/// New folder (the tab's Create › Folder, and Move to folder's own row), a
+/// New folder (the tab's Create › Folder, and Move to…'s own row), a
 /// folder's ⋯ (Reorder folders, Rename, Add a routine, Delete; its Share is
-/// with the routine share sheets) and a routine's ⋯ › Move to folder. What
-/// they change goes through [RoutineFolders].
+/// with the routine share sheets) and a routine's ⋯ › Move to… (a folder or
+/// a program). What they change goes through [RoutineFolders].
 
 RoutineFolders _folders(BuildContext context) =>
     RoutineFolders(context.read<RoutineStore>(), context.read<RoutineSectionsStore>());
@@ -61,13 +63,19 @@ Future<void> showAddToFolderSheet(BuildContext context, String? folder) async {
 Future<void> showReorderFoldersSheet(BuildContext context) =>
     showGlassSheet<void>(context, builder: (_) => const _ReorderFoldersSheet());
 
-/// A routine's ⋯ › Move to folder: "My routines", the other folders, or a
-/// new one.
-Future<void> showMoveToFolderSheet(BuildContext context, Routine routine) async {
+/// A routine's ⋯ › Move to… (owner request, 1.0.1): another program, where
+/// it becomes the last day, "My routines", the other folders, or a new one.
+/// A program day filed in a folder leaves its program; the one day a
+/// running program has left has no Move to… ([RoutineStore.canMove]).
+Future<void> showMoveToSheet(BuildContext context, Routine routine) async {
   final messenger = ScaffoldMessenger.of(context);
   final pick = await showGlassSheet<_Destination>(
-      context, builder: (_) => _MoveToFolderSheet(routine: routine));
+      context, builder: (_) => _MoveToSheet(routine: routine));
   if (pick == null || !context.mounted) return;
+  if (pick.program case final program?) {
+    await moveRoutineToProgram(context, routine, program);
+    return;
+  }
   if (pick.isNew) {
     final folders = _folders(context);
     // Any of the lifter's routines may be ticked in the sheet.
@@ -92,9 +100,8 @@ Future<void> showMoveToFolderSheet(BuildContext context, Routine routine) async 
             for (final id in made.moved)
               if (before.folders.containsKey(id)) id: before.folders[id],
           },
-          days: {
-            for (final id in made.moved) id: ?before.days[id],
-          },
+          // A program day's program as it was, its other days too.
+          days: before.days,
           order: before.order,
         ));
         if (folders.routines.routinesInFolder(made.name).isEmpty) await folders.delete(made.name);
@@ -128,6 +135,29 @@ Future<void> moveRoutines(BuildContext context, List<Routine> routines, String? 
     );
   } catch (e) {
     debugPrint('Move to folder: $e');
+    _say(messenger, tr('Couldn\'t move it. Try again.'));
+  }
+}
+
+/// Makes [routine] a day of [program], before day [before] or its last
+/// ([RoutineFolders.moveToProgramForUndo]), and says so with Undo, which
+/// puts it, and the days of the programs it left and joined, back as they
+/// were. A failure says so.
+Future<void> moveRoutineToProgram(BuildContext context, Routine routine, Program program,
+    {String? before}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final folders = _folders(context);
+  try {
+    final moved = await folders.moveToProgramForUndo(routine.id, program.id, before: before);
+    if (moved == null) return;
+    showUndoSnack(
+      messenger,
+      tr('Moved {0} to {1}.', [routine.name, program.name]),
+      undo: () => folders.putBack(moved),
+      failed: tr('Couldn\'t bring {0} back. Try again.', [routine.name]),
+    );
+  } catch (e) {
+    debugPrint('Move to program: $e');
     _say(messenger, tr('Couldn\'t move it. Try again.'));
   }
 }
@@ -278,7 +308,7 @@ class _NewFolderSheetState extends State<_NewFolderSheet> {
       final moved = {..._ticked};
       final made = (name: await folders.create(_name.text, moved), moved: moved);
       nav.pop(made);
-      // Move to folder's "New folder" says where its routine went.
+      // Move to…'s "New folder" says where its routine went.
       if (widget.moving.isEmpty) _say(messenger, _madeText(made));
     } catch (e) {
       debugPrint('New folder: $e');
@@ -296,10 +326,10 @@ class _NewFolderSheetState extends State<_NewFolderSheet> {
     final folders = _folders(context);
     context.watch<RoutineStore>();
     final problem = folders.problem(_name.text);
-    // An ended program's day it was opened for shows too.
+    // A program's day it was opened for shows too.
     final movable = [
       for (final id in widget.moving)
-        if (folders.routines.find(id) case final r? when folders.routines.isEndedDay(r)) r,
+        if (folders.routines.find(id) case final r? when !folders.routines.isOwn(r) && folders.routines.canMove(r)) r,
       ...folders.movable,
     ];
     return SingleChildScrollView(
@@ -609,20 +639,27 @@ class _ReorderFoldersSheetState extends State<_ReorderFoldersSheet> {
   }
 }
 
-/// Where Move to folder sends a routine: a folder, "My routines" (null), or
-/// a new folder.
+/// Where Move to… sends a routine: a program, a folder, "My routines"
+/// (no program, no folder), or a new folder.
 class _Destination {
-  const _Destination.folder(this.folder) : isNew = false;
+  const _Destination.folder(this.folder)
+      : program = null,
+        isNew = false;
+  const _Destination.program(Program this.program)
+      : folder = null,
+        isNew = false;
   const _Destination.create()
       : folder = null,
+        program = null,
         isNew = true;
 
   final String? folder;
+  final Program? program;
   final bool isNew;
 }
 
-class _MoveToFolderSheet extends StatelessWidget {
-  const _MoveToFolderSheet({required this.routine});
+class _MoveToSheet extends StatelessWidget {
+  const _MoveToSheet({required this.routine});
   final Routine routine;
 
   @override
@@ -630,10 +667,16 @@ class _MoveToFolderSheet extends StatelessWidget {
     final p = context.palette;
     final store = context.watch<RoutineStore>();
     final folders = _folders(context);
-    // A day of an ended program is in no folder yet: filing it takes it out.
     final day = store.find(routine.id) ?? routine;
-    final leaves = store.isEndedDay(day) ? store.findProgram(day.programId) : null;
-    final current = leaves != null ? null : day.folder;
+    // A program's day is in no folder while it is one: filing it takes it
+    // out of the program.
+    final from = store.isOwn(day) ? null : store.findProgram(day.programId);
+    final current = from != null ? null : day.folder;
+    // The programs with days, as the list shows them (running first).
+    final programs = [
+      for (final s in RoutineSection.group(store.routines, store.programs))
+        if (s.program case final program? when program.id != from?.id) program,
+    ];
     String count(String? folder) => plural(store.routinesInFolder(folder).length, 'routine');
     Widget row(IconData icon, String title, String? subtitle, _Destination to) => ListTile(
           contentPadding: EdgeInsets.zero,
@@ -645,6 +688,22 @@ class _MoveToFolderSheet extends StatelessWidget {
               : Text(subtitle, style: TextStyle(color: p.textSecondary, fontSize: 13)),
           onTap: () => Navigator.pop(context, to),
         );
+    Widget heading(String text) => Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+        );
+    final String now;
+    if (from == null) {
+      now = tr('Now in {0}.', [current ?? tr(RoutineSection.mineTitle)]);
+    } else if (!from.isActive) {
+      now = tr('It leaves {0}. Start again won\'t include it.', [from.name]);
+    } else {
+      final at = store.routinesIn(from.id).indexWhere((r) => r.id == day.id);
+      now = tr('Now day {0} of {1}. Moved out, the program goes on without it.', [at + 1, from.name]);
+    }
+    // 5/3/1's raise and cycle go by its days: one moved out keeps its
+    // percentages, but its maxes are no longer raised with the others.
+    final maxes = from != null && from.isActive && usesTrainingMax(context, from);
     return SingleChildScrollView(
       child: Material(
         type: MaterialType.transparency,
@@ -656,13 +715,25 @@ class _MoveToFolderSheet extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(
-                leaves != null
-                    ? tr('It leaves {0}. Start again won\'t include it.', [leaves.name])
-                    : tr('Now in {0}.', [current ?? tr(RoutineSection.mineTitle)]),
-                style: context.secondaryText),
+            Text(now, style: context.secondaryText),
+            if (maxes) ...[
+              const SizedBox(height: 4),
+              Text(tr('Its training maxes and cycle won\'t count it then.'), style: context.secondaryText),
+            ],
             const SizedBox(height: AppSpacing.sm),
-            if (current != null || leaves != null)
+            if (programs.isNotEmpty) ...[
+              heading(tr('Programs')),
+              for (final program in programs)
+                row(
+                    AppIcons.program,
+                    program.name,
+                    program.isActive
+                        ? tr('As day {0}', [store.routinesIn(program.id).length + 1])
+                        : tr('Ended. As day {0}', [store.routinesIn(program.id).length + 1]),
+                    _Destination.program(program)),
+              heading(tr('Folders')),
+            ],
+            if (current != null || from != null)
               row(Icons.folder_off_outlined, tr(RoutineSection.mineTitle), count(null),
                   const _Destination.folder(null)),
             for (final name in folders.names)

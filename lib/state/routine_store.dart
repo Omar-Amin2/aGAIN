@@ -397,9 +397,24 @@ class RoutineStore extends ChangeNotifier {
   /// its folder says; `RoutineSection.group`).
   bool isOwn(Routine r) => r.programId == null || findProgram(r.programId) == null;
 
-  /// Whether [r] is a day of a program that ended: its ⋯ › Move to folder
+  /// Whether [r] is a day of a program that ended: its ⋯ › Move to…
   /// files it, which takes it out of the program ([moveToFolder]).
   bool isEndedDay(Routine r) => r.programId != null && findProgram(r.programId)?.isActive == false;
+
+  /// Whether [r] is the one day the running program has left: it stays,
+  /// as a program doesn't run with no day (End program is for that). Any
+  /// other routine can be moved to a folder or another program ([canMove]).
+  bool isOnlyRunningDay(Routine r) {
+    final program = isOwn(r) ? null : findProgram(r.programId);
+    return program != null && program.isActive && routinesIn(program.id).length == 1;
+  }
+
+  /// Whether [r] can go to a folder or another program (its ⋯ › Move to…,
+  /// a drag into another section): all but [isOnlyRunningDay]. A program
+  /// day that goes keeps its exercises and workouts; the program's
+  /// rotation goes on without it, and a training-max program's raise and
+  /// cycle no longer count it.
+  bool canMove(Routine r) => !isOnlyRunningDay(r);
 
   /// The folders the lifter's own routines are filed in (not those only a
   /// program day names), as stored.
@@ -413,20 +428,21 @@ class RoutineStore extends ChangeNotifier {
   List<Routine> routinesInFolder(String? folder) =>
       [for (final r in _routines) if (isOwn(r) && r.folder == folder) r];
 
-  /// Files the lifter's own routines [ids] in [folder] (null: "My
-  /// routines"); days of a running program among them are left alone, and
-  /// a day of an ended program leaves it to be filed ([isEndedDay], its ⋯
-  /// › Move to folder). They go before routine [before] when it is in that
-  /// folder, else after the folder's last routine (where they are already,
-  /// for an empty one). The list changes at once, as in [reorder]; if
-  /// saving fails, it returns to what was saved and the error is rethrown.
+  /// Files routines [ids] in [folder] (null: "My routines"). A program day
+  /// among them leaves its program to be filed (its ⋯ › Move to…, or a
+  /// drag out of its section), the days left closing up, but not the one
+  /// day a running program has left ([canMove]). They go before routine
+  /// [before] when it is in that folder, else after the folder's last
+  /// routine (where they are already, for an empty one). The list changes
+  /// at once, as in [reorder]; if saving fails, it returns to what was
+  /// saved and the error is rethrown.
   Future<void> moveToFolder(Iterable<String> ids, String? folder, {String? before}) async {
     final moving = {
       for (final id in ids)
-        if (find(id) case final r? when isOwn(r) || isEndedDay(r)) id,
+        if (find(id) case final r? when canMove(r)) id,
     };
     if (moving.isEmpty) return;
-    final leaving = {for (final id in moving) if (isEndedDay(find(id)!)) id};
+    final leaving = {for (final id in moving) if (!isOwn(find(id)!)) id};
     final order = orderAfterMove(_routines, moving,
         inTarget: (r) => isOwn(r) && r.folder == folder, before: before);
     final byId = {for (final r in _routines) r.id: r};
@@ -448,18 +464,57 @@ class RoutineStore extends ChangeNotifier {
     }
   }
 
-  /// Puts days [moveToFolder] took out of an ended program back in it, at
-  /// their days and in their folders, with the list in [order] (Move to
-  /// folder's Undo). Those whose program is gone are left alone.
-  Future<void> rejoinPrograms(Map<String, ({String programId, int? day, String? folder})> days,
+  /// Puts routines [moveToFolder] or [moveToProgram] moved back where they
+  /// were: in their programs at their days (or in none, `programId` null)
+  /// and in their folders, with the list in [order] (Move to…'s Undo).
+  /// Those whose program is gone are left alone.
+  Future<void> rejoinPrograms(Map<String, ({String? programId, int? day, String? folder})> days,
       {List<String>? order}) async {
     final known = {
       for (final MapEntry(key: id, value: d) in days.entries)
-        if (find(id) != null && findProgram(d.programId) != null) id: d,
+        if (find(id) != null && (d.programId == null || findProgram(d.programId) != null)) id: d,
     };
     if (known.isEmpty) return;
     try {
       await _repo.rejoinPrograms(known, order: order);
+    } finally {
+      await load();
+    }
+  }
+
+  /// Makes routine [id] a day of program [programId] (its ⋯ › Move to…, a
+  /// drag onto the program's section): before day [before] when that is
+  /// one of the program's, else its last day. A day of another program
+  /// leaves that one, which goes on without it ([canMove]: never the one
+  /// day a running program has left). Its exercises, workouts, folder and
+  /// place in the list stay ([RoutineRepository.joinProgram]). The list
+  /// changes at once, as in [reorder]; if saving fails, it returns to what
+  /// was saved and the error is rethrown. Returns whether it moved.
+  Future<bool> moveToProgram(String id, String programId, {String? before}) async {
+    final routine = find(id);
+    if (routine == null || findProgram(programId) == null) return false;
+    if (routine.programId == programId && !isOwn(routine)) return false;
+    if (!canMove(routine)) return false;
+    final from = isOwn(routine) ? null : routine.programId;
+    final days = [for (final r in routinesIn(programId)) r.id];
+    final at = before == null ? -1 : days.indexOf(before);
+    days.insert(at < 0 ? days.length : at, id);
+    final left = from == null ? const <String>[] : [for (final r in routinesIn(from)) if (r.id != id) r.id];
+    final dayOf = {
+      for (final (day, id) in days.indexed) id: day,
+      for (final (day, id) in left.indexed) id: day,
+    };
+    _routines = [
+      for (final r in _routines)
+        r.id == id
+            ? r.copyWith(programId: () => programId, programDay: () => dayOf[id])
+            : dayOf.containsKey(r.id)
+                ? r.copyWith(programDay: () => dayOf[r.id])
+                : r,
+    ];
+    notifyListeners();
+    try {
+      return await _repo.joinProgram(id, programId, before: before);
     } finally {
       await load();
     }

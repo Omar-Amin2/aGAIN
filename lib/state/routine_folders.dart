@@ -18,9 +18,11 @@ import 'routine_store.dart';
 /// only routines name (a restored or synced one) is kept once this empties
 /// it. The section's collapse state follows a rename and goes with a delete.
 ///
-/// A running program's days are never filed: they show with their program
-/// ([RoutineStore.isOwn]). An ended program's day filed from its ⋯ leaves
-/// the program, the lifter's own from then on ([RoutineStore.isEndedDay]).
+/// A program's days show with their program whatever their folder says
+/// ([RoutineStore.isOwn]). One filed in a folder from its ⋯ › Move to…, or
+/// dragged into one, leaves the program, the lifter's own from then on;
+/// one moved to another program joins that one ([moveToProgramForUndo]).
+/// The one day a running program has left stays ([RoutineStore.canMove]).
 class RoutineFolders {
   RoutineFolders(this.routines, this.sections);
 
@@ -70,19 +72,33 @@ class RoutineFolders {
   }
 
   /// What Undo needs to put routines [ids] back where they are now
-  /// ([putBack]): each one's folder, and the whole list's order.
-  MovedRoutines snapshot(Iterable<String> ids) => MovedRoutines(
-        folders: {
+  /// ([putBack]): each one's folder, the whole list's order, and for a
+  /// program day every day of its program as numbered now (the days left
+  /// close up as one goes). With [joining], a program they are about to
+  /// join: they and its days are kept as they are too.
+  MovedRoutines snapshot(Iterable<String> ids, {String? joining}) {
+    final programs = {
+      ?joining,
+      for (final id in ids)
+        if (routines.find(id) case final r? when !routines.isOwn(r)) r.programId!,
+    };
+    return MovedRoutines(
+      folders: {
+        for (final id in ids)
+          if (routines.find(id) case final r? when routines.canMove(r)) id: r.folder,
+      },
+      days: {
+        for (final programId in programs)
+          for (final r in routines.routinesIn(programId))
+            r.id: (programId: programId, day: r.programDay, folder: r.folder),
+        if (joining != null)
           for (final id in ids)
-            if (routines.find(id) case final r? when routines.isOwn(r) || routines.isEndedDay(r)) id: r.folder,
-        },
-        days: {
-          for (final id in ids)
-            if (routines.find(id) case final r? when routines.isEndedDay(r))
-              id: (programId: r.programId!, day: r.programDay, folder: r.folder),
-        },
-        order: [for (final r in routines.routines) r.id],
-      );
+            if (routines.find(id) case final r? when routines.isOwn(r))
+              id: (programId: null, day: null, folder: r.folder),
+      },
+      order: [for (final r in routines.routines) r.id],
+    );
+  }
 
   /// [move] with what Undo needs to put them back ([putBack]).
   Future<MovedRoutines> moveForUndo(Iterable<String> ids, String? folder, {String? before}) async {
@@ -92,15 +108,26 @@ class RoutineFolders {
     return moved;
   }
 
-  /// Puts routines [moveForUndo] moved back in the folders they were in, at
-  /// their places in the list, as [restore] does a deleted folder's: those
-  /// deleted since stay gone, routines made since stay first. An ended
-  /// program's day goes back into it, at its day. The folders kept on the
-  /// way stay kept.
+  /// [RoutineStore.moveToProgram] with what Undo needs to put it back
+  /// ([putBack]): routine [id] becomes a day of program [programId],
+  /// before day [before] or last. Null when it didn't move.
+  Future<MovedRoutines?> moveToProgramForUndo(String id, String programId, {String? before}) async {
+    final moved = snapshot([id], joining: programId);
+    return await routines.moveToProgram(id, programId, before: before) ? moved : null;
+  }
+
+  /// Puts routines [moveForUndo] or [moveToProgramForUndo] moved back in
+  /// the folders they were in, at their places in the list, as [restore]
+  /// does a deleted folder's: those deleted since stay gone, routines made
+  /// since stay first. A program day goes back into its program at its
+  /// day, the program's other days at theirs, and one that joined a
+  /// program leaves it. The folders kept on the way stay kept.
   Future<void> putBack(MovedRoutines moved) async {
     final days = {
       for (final MapEntry(key: id, value: d) in moved.days.entries)
-        if (routines.find(id) case final r? when r.programId == null) id: d,
+        if (routines.find(id) case final r?
+            when r.programId != d.programId || r.programDay != d.day || r.folder != d.folder)
+          id: d,
     };
     if (days.isNotEmpty) await routines.rejoinPrograms(days);
     final back = <String?, List<String>>{};
@@ -239,8 +266,10 @@ class MovedRoutines {
   /// Each one's folder before it moved (null: "My routines"), by id.
   final Map<String, String?> folders;
 
-  /// The days of an ended program among them: its program, day and folder.
-  final Map<String, ({String programId, int? day, String? folder})> days;
+  /// Where program days were, by id: their program, day and folder. Every
+  /// day of a program one of them left or joined, and one that joined a
+  /// program from none (`programId` null).
+  final Map<String, ({String? programId, int? day, String? folder})> days;
 
   /// The whole list of routines, in order, before they moved.
   final List<String> order;

@@ -137,8 +137,10 @@ class RoutineRepository {
   /// it was dropped, or nothing changes. A blank [folder] throws an
   /// [ArgumentError] before anything is written (the column's CHECK).
   /// Returns how many routines it filed; unknown ids are ignored. Those in
-  /// [leaving] (days of an ended program, filed from their ⋯) leave their
-  /// program in the same write, the lifter's own from then on.
+  /// [leaving] (program days filed from their ⋯ › Move to… or dragged out)
+  /// leave their program in the same write, the lifter's own from then on,
+  /// and the days left in it close up (0, 1, 2…), so "Day 3 of" still
+  /// reads right.
   Future<int> setFolder(Iterable<String> ids, String? folder,
       {List<String>? order, Set<String> leaving = const {}}) {
     if (folder != null && folder.replaceAll(' ', '').isEmpty) {
@@ -146,6 +148,7 @@ class RoutineRepository {
     }
     final list = ids.toList();
     return _db.transaction((txn) async {
+      final left = await _programsOf(txn, leaving);
       var count = 0;
       for (final id in list) {
         count += await txn.update(
@@ -158,14 +161,62 @@ class RoutineRepository {
             whereArgs: [id]);
       }
       if (order != null) await _reorder(txn, order);
+      for (final programId in left) {
+        await _orderDays(txn, programId, const []);
+      }
       return count;
     });
   }
 
-  /// Puts routines [days] back in their programs, at their days and in
-  /// their folders, as [setFolder]'s [leaving] took them out (that move's
-  /// Undo); with [order] the list in that order too. One transaction.
-  Future<void> rejoinPrograms(Map<String, ({String programId, int? day, String? folder})> days,
+  /// Makes routine [id] a day of program [programId] (a routine's ⋯ › Move
+  /// to…, or a drag onto the program's section), in one transaction: it
+  /// goes before day [before] when that is one of the program's days, else
+  /// after its last, and the program's days are numbered 0, 1, 2… again,
+  /// as the rotation goes. A day of another program leaves that one, whose
+  /// days close up. Its exercises, folder and place in the list stay (a
+  /// program day shows with its program whatever its folder says), as the
+  /// program editor's days do ([ProgramRepository.update]). Returns false,
+  /// writing nothing, when the routine or the program is unknown.
+  Future<bool> joinProgram(String id, String programId, {String? before}) =>
+      _db.transaction((txn) async {
+        final known = await txn.query(ProgramRepository.table,
+            columns: ['id'], where: 'id = ?', whereArgs: [programId]);
+        final row = await txn.query(routines, columns: ['program_id'], where: 'id = ?', whereArgs: [id]);
+        if (known.isEmpty || row.isEmpty) return false;
+        final from = row.single['program_id'] as String?;
+        final days = [
+          for (final r in await txn.query(routines,
+              columns: ['id'],
+              where: 'program_id = ? AND id != ?',
+              whereArgs: [programId, id],
+              orderBy: 'program_day, position, created_at, id'))
+            r['id'] as String,
+        ];
+        final at = before == null ? -1 : days.indexOf(before);
+        days.insert(at < 0 ? days.length : at, id);
+        await txn.update(routines, {'program_id': programId}, where: 'id = ?', whereArgs: [id]);
+        await _orderDays(txn, programId, days);
+        if (from != null && from != programId) await _orderDays(txn, from, const []);
+        return true;
+      });
+
+  /// The programs routines [ids] are days of.
+  static Future<Set<String>> _programsOf(Transaction txn, Set<String> ids) async {
+    if (ids.isEmpty) return const {};
+    final rows = await txn.query(routines,
+        columns: ['program_id'],
+        where: 'program_id IS NOT NULL AND id IN (${List.filled(ids.length, '?').join(', ')})',
+        whereArgs: [...ids]);
+    return {for (final r in rows) r['program_id'] as String};
+  }
+
+  /// Puts routines [days] back where they were: in their programs at their
+  /// days, or with no program (`programId` null) for one that joined a
+  /// program, and in their folders, as [setFolder]'s [leaving] and
+  /// [joinProgram] moved them (those moves' Undo, which lists every day of
+  /// the programs they left or joined, as they were numbered); with
+  /// [order] the list in that order too. One transaction.
+  Future<void> rejoinPrograms(Map<String, ({String? programId, int? day, String? folder})> days,
       {List<String>? order}) {
     return _db.transaction((txn) async {
       for (final MapEntry(key: id, value: d) in days.entries) {
@@ -180,29 +231,32 @@ class RoutineRepository {
   /// 0, 1, 2… in one transaction, so the rotation follows the new order.
   /// Days not listed keep their relative order after them; ids of other
   /// routines (or of no routine) are ignored.
-  Future<void> reorderProgramDays(String programId, List<String> ids) {
-    return _db.transaction((txn) async {
-      final current = [
-        for (final r in await txn.query(routines,
-            columns: ['id'],
-            where: 'program_id = ?',
-            whereArgs: [programId],
-            orderBy: 'program_day, position, created_at, id'))
-          r['id'] as String,
-      ];
-      final known = current.toSet();
-      final ordered = <String>{
-        for (final id in ids)
-          if (known.contains(id)) id,
-        ...current,
-      };
-      final batch = txn.batch();
-      var day = 0;
-      for (final id in ordered) {
-        batch.update(routines, {'program_day': day++}, where: 'id = ?', whereArgs: [id]);
-      }
-      await batch.commit(noResult: true);
-    });
+  Future<void> reorderProgramDays(String programId, List<String> ids) =>
+      _db.transaction((txn) => _orderDays(txn, programId, ids));
+
+  /// [reorderProgramDays] in [txn]; with no [ids], the days keep their
+  /// order and only close up.
+  static Future<void> _orderDays(Transaction txn, String programId, List<String> ids) async {
+    final current = [
+      for (final r in await txn.query(routines,
+          columns: ['id'],
+          where: 'program_id = ?',
+          whereArgs: [programId],
+          orderBy: 'program_day, position, created_at, id'))
+        r['id'] as String,
+    ];
+    final known = current.toSet();
+    final ordered = <String>{
+      for (final id in ids)
+        if (known.contains(id)) id,
+      ...current,
+    };
+    final batch = txn.batch();
+    var day = 0;
+    for (final id in ordered) {
+      batch.update(routines, {'program_day': day++}, where: 'id = ?', whereArgs: [id]);
+    }
+    await batch.commit(noResult: true);
   }
 
   /// Updates existing items in place, keyed by item id, in one transaction.

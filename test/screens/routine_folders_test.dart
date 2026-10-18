@@ -1,8 +1,9 @@
 // The Routines tab's folders (hevy-reference H15, §3.1; P7): New folder from
 // the header's folder icon or the tab's ⋯ (a name and routines to move), a
 // folder's ⋯ (Share, Reorder folders, Rename, Add routine, Delete), a
-// routine's ⋯ › Move to folder, an empty section's "Add a routine" tile, and
-// Hevy's long-press drag of a routine into another folder. Sections go
+// routine's ⋯ › Move to… (a folder or a program), an empty section's "Add a
+// routine" tile, and Hevy's long-press drag of a routine into another folder
+// or program. Sections go
 // programs, folders (A–Z, or the lifter's order), then "My routines".
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
@@ -258,13 +259,13 @@ void main() {
     expect(folderOf(app, null), ['Push', 'Pull', 'Legs']);
   });
 
-  testWidgets("a routine's ⋯ › Move to folder: another folder, My routines, or a new one",
+  testWidgets("a routine's ⋯ › Move to…: another folder, My routines, or a new one",
       (tester) async {
     final app = await pumpApp(tester, size: tallPhone);
     await fill(app);
     await openRoutinesTab(tester);
 
-    await routineMenu(tester, 'Push', 'Move to folder');
+    await routineMenu(tester, 'Push', 'Move to…');
     expect(find.text('Move Push'), findsOneWidget);
     expect(find.text('Now in My routines.'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'My routines'), findsNothing, reason: "it's there now");
@@ -272,12 +273,12 @@ void main() {
     expect(find.text('Moved Push to Summer.'), findsOneWidget);
     expect(folderOf(app, 'Summer'), ['Arms', 'Push']);
 
-    await routineMenu(tester, 'Arms', 'Move to folder');
+    await routineMenu(tester, 'Arms', 'Move to…');
     expect(find.text('Now in Summer.'), findsOneWidget);
     await tap(tester, find.widgetWithText(ListTile, 'My routines'));
     expect(folderOf(app, null), ['Pull', 'Legs', 'Arms']);
 
-    await routineMenu(tester, 'Legs', 'Move to folder');
+    await routineMenu(tester, 'Legs', 'Move to…');
     await tap(tester, find.widgetWithText(ListTile, 'New folder'));
     // The new folder's sheet has Legs ticked already.
     expect(find.text('Make folder with 1 routine'), findsOneWidget);
@@ -289,18 +290,93 @@ void main() {
     expect(top(tester, 'Lower · 1'), lessThan(top(tester, 'Summer · 1')));
   });
 
-  testWidgets("a program's days have no Move to folder", (tester) async {
+  testWidgets("a program's day has Move to…, but not the one day a running program has left",
+      (tester) async {
     final app = await pumpApp(tester, size: tallPhone, librarySeed: bundledLibrary);
     await fill(app);
     await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
         .install(StarterPrograms.starterFullBody, WeightUnit.kg);
     await openRoutinesTab(tester);
     await tap(tester, inCard('Full Body A', find.byTooltip('More')));
+    expect(find.text('Move to…'), findsOneWidget);
+    await tester.tap(find.text('Move to…'));
+    await tester.pumpAndSettle();
+    expect(find.text('Now day 1 of Starter Full Body. Moved out, the program goes on without it.'),
+        findsOneWidget);
+    expect(find.text('Programs'), findsOneWidget, reason: "the tab's heading: no other program to go to");
+    expect(find.widgetWithText(ListTile, 'My routines'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Summer'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+
+    // A program of one day: it stays (End program is for that).
+    await app.routines.createProgram('Solo', ['push']);
+    await tester.pumpAndSettle();
+    await tap(tester, inCard('Push', find.byTooltip('More')));
     expect(find.text('Duplicate'), findsOneWidget);
-    expect(find.text('Move to folder'), findsNothing);
+    expect(find.text('Move to…'), findsNothing);
   });
 
-  testWidgets("an ended program's day: Move to folder takes it out of the program; Undo puts it back at its day",
+  testWidgets("Move to… › a program: it becomes the program's last day; Undo takes it back out",
+      (tester) async {
+    final app = await pumpApp(tester, size: tallPhone);
+    await fill(app);
+    final program = await app.routines.createProgram('Split', ['push', 'pull']);
+    await openRoutinesTab(tester);
+    final before = await saved(app);
+    await routineMenu(tester, 'Legs', 'Move to…');
+    expect(find.text('Now in My routines.'), findsOneWidget);
+    expect(find.text('Programs'), findsNWidgets(2), reason: "the tab's heading, and the sheet's");
+    expect(find.text('Folders'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'As day 3'), findsOneWidget);
+    await tap(tester, find.widgetWithText(ListTile, 'Split'));
+    expect(find.text('Moved Legs to Split.'), findsOneWidget);
+    expect(find.text('Split · 3'), findsOneWidget);
+    expect(app.routines.routinesIn(program.id).map((r) => r.id), ['push', 'pull', 'legs']);
+    expect(top(tester, 'Legs'), lessThan(top(tester, 'Summer · 1')), reason: 'in the program now');
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Split · 2'), findsOneWidget);
+    expect(app.routines.routinesIn(program.id).map((r) => r.id), ['push', 'pull']);
+    expect(app.routines.isOwn(app.routines.find('legs')!), isTrue);
+    expect(await saved(app), before);
+  });
+
+  testWidgets("Move to… › a folder takes a running program's day out of it; Undo puts it back at its day",
+      (tester) async {
+    final app = await pumpApp(tester, size: tallPhone);
+    await fill(app);
+    final program = await app.routines.createProgram('Split', ['push', 'pull', 'legs']);
+    await openRoutinesTab(tester);
+    await routineMenu(tester, 'Pull', 'Move to…');
+    expect(find.text('Now day 2 of Split. Moved out, the program goes on without it.'), findsOneWidget);
+    expect(find.text("Its training maxes and cycle won't count it then."), findsNothing,
+        reason: 'no training max in Split');
+    await tap(tester, find.widgetWithText(ListTile, 'Summer'));
+    expect(find.text('Moved Pull to Summer.'), findsOneWidget);
+    expect(folderOf(app, 'Summer'), ['Arms', 'Pull']);
+    expect([for (final r in app.routines.routinesIn(program.id)) (r.id, r.programDay)],
+        [('push', 0), ('legs', 1)]);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect([for (final r in app.routines.routinesIn(program.id)) (r.id, r.programDay)],
+        [('push', 0), ('pull', 1), ('legs', 2)]);
+    expect(folderOf(app, 'Summer'), ['Arms']);
+  });
+
+  testWidgets("a 5/3/1 day's Move to… says its training maxes and cycle won't count it", (tester) async {
+    final app = await pumpApp(tester, size: tallPhone, librarySeed: bundledLibrary);
+    final maxes = {for (final id in StarterPrograms.fiveThreeOne.trainingMaxLifts) id: 100.0};
+    final plan = await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
+        .install(StarterPrograms.fiveThreeOne, WeightUnit.kg, trainingMaxes: maxes);
+    await openRoutinesTab(tester);
+    await routineMenu(tester, plan.first.name, 'Move to…');
+    expect(find.text("Its training maxes and cycle won't count it then."), findsOneWidget);
+  });
+
+  testWidgets("an ended program's day: Move to… takes it out of the program; Undo puts it back at its day",
       (tester) async {
     final app = await pumpApp(tester, size: tallPhone);
     await fill(app);
@@ -309,7 +385,7 @@ void main() {
     await openRoutinesTab(tester);
     // Its section is collapsed once ended.
     await tap(tester, find.textContaining('Split ·'));
-    await routineMenu(tester, 'Pull', 'Move to folder');
+    await routineMenu(tester, 'Pull', 'Move to…');
     expect(find.text("It leaves Split. Start again won't include it."), findsOneWidget);
     await tap(tester, find.widgetWithText(ListTile, 'Summer'));
     expect(find.text('Moved Pull to Summer.'), findsOneWidget);
@@ -469,13 +545,13 @@ void main() {
       expect(card('Pull'), findsOneWidget);
     });
 
-    testWidgets("Move to folder › New folder's Undo moves it back, and the folder it emptied goes",
+    testWidgets("Move to… › New folder's Undo moves it back, and the folder it emptied goes",
         (tester) async {
       final app = await pumpApp(tester, size: tallPhone);
       await fill(app);
       await openRoutinesTab(tester);
       final before = await saved(app);
-      await routineMenu(tester, 'Legs', 'Move to folder');
+      await routineMenu(tester, 'Legs', 'Move to…');
       await tap(tester, find.widgetWithText(ListTile, 'New folder'));
       await tester.enterText(find.widgetWithText(TextField, 'Folder name'), 'Lower');
       await tester.pump();
@@ -488,21 +564,65 @@ void main() {
       expect(find.textContaining('Lower'), findsNothing);
     });
 
-    testWidgets("within its own section it is a reorder, as before; a program's day never leaves",
-        (tester) async {
+    testWidgets("within its own section it is a reorder, as before; a running program's one day "
+        'never leaves', (tester) async {
       final app = await pumpApp(tester, size: tallPhone, librarySeed: bundledLibrary);
       await fill(app);
       final plan = await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
           .install(StarterPrograms.starterFullBody, WeightUnit.kg);
       await openRoutinesTab(tester);
       await longPressDrag(tester, tester.getCenter(find.text('Full Body A')),
+          tester.getCenter(find.text('Full Body B')).translate(0, 40));
+      expect(app.routines.routinesIn(plan.program.id).map((r) => r.name), ['Full Body B', 'Full Body A']);
+
+      final solo = await app.routines.createProgram('Solo', ['push']);
+      await tester.pumpAndSettle();
+      await longPressDrag(tester, tester.getCenter(find.text('Push')),
           tester.getCenter(find.text('Summer · 1')), whileOver: () async {
-        expect(find.text('Let go to move it here'), findsNothing, reason: 'a program day');
+        expect(find.text('Let go to move it here'), findsNothing, reason: "Solo's one day");
         expect(find.textContaining('Move to '), findsNothing);
       });
-      expect(app.routines.find(plan.first.id)!.folder, isNull);
-      expect(app.routines.routinesIn(plan.program.id).map((r) => r.name), ['Full Body B', 'Full Body A'],
-          reason: 'dropped past its section: the last of it, as P5a made it');
+      expect(app.routines.routinesIn(solo.id).map((r) => r.id), ['push']);
+      expect(app.routines.find('push')!.folder, isNull);
+    });
+
+    testWidgets("onto a program's section: it joins it as a day where it is let go; Undo takes it out",
+        (tester) async {
+      final app = await pumpApp(tester, size: tallPhone);
+      await fill(app);
+      final program = await app.routines.createProgram('Split', ['push', 'pull']);
+      await openRoutinesTab(tester);
+      // The lower half of Pull, Split's last day: after it.
+      final pull = tester.getRect(card('Pull'));
+      await longPressDrag(tester, tester.getCenter(find.text('Arms')), Offset(pull.center.dx, pull.bottom - 8),
+          whileOver: () async {
+        expect(find.text('Let go to move it here'), findsOneWidget);
+        expect(find.text('Move to Split'), findsOneWidget);
+      });
+      expect(find.text('Moved Arms to Split.'), findsOneWidget);
+      expect(app.routines.routinesIn(program.id).map((r) => r.id), ['push', 'pull', 'arms']);
+      // Onto the header: day 1.
+      await longPressDrag(
+          tester, tester.getCenter(find.text('Legs')), tester.getCenter(find.text('Split · 3')));
+      expect(app.routines.routinesIn(program.id).map((r) => r.id), ['legs', 'push', 'pull', 'arms']);
+      expect([for (final r in app.routines.routinesIn(program.id)) r.programDay], [0, 1, 2, 3]);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(app.routines.routinesIn(program.id).map((r) => r.id), ['push', 'pull', 'arms']);
+      expect(folderOf(app, null), ['Legs']);
+    });
+
+    testWidgets("a program's day dragged into a folder leaves the program", (tester) async {
+      final app = await pumpApp(tester, size: tallPhone);
+      await fill(app);
+      final program = await app.routines.createProgram('Split', ['push', 'pull']);
+      await openRoutinesTab(tester);
+      await longPressDrag(
+          tester, tester.getCenter(find.text('Push')), tester.getCenter(find.text('Summer · 1')));
+      expect(find.text('Moved Push to Summer.'), findsOneWidget);
+      expect(folderOf(app, 'Summer'), ['Push', 'Arms']);
+      expect([for (final r in app.routines.routinesIn(program.id)) (r.id, r.programDay)], [('pull', 0)]);
     });
   });
 
@@ -522,12 +642,12 @@ void main() {
     expect(find.text('Winter · 0'), findsOneWidget);
   });
 
-  testWidgets('Move to folder › New folder with the routine unticked says what it made',
+  testWidgets('Move to… › New folder with the routine unticked says what it made',
       (tester) async {
     final app = await pumpApp(tester, size: tallPhone);
     await fill(app);
     await openRoutinesTab(tester);
-    await routineMenu(tester, 'Legs', 'Move to folder');
+    await routineMenu(tester, 'Legs', 'Move to…');
     await tap(tester, find.widgetWithText(ListTile, 'New folder'));
     await tester.enterText(find.widgetWithText(TextField, 'Folder name'), 'Lower');
     await tester.pump();
@@ -538,7 +658,7 @@ void main() {
     expect(folderOf(app, null), ['Push', 'Pull', 'Legs']);
 
     // Unticked, and another ticked instead.
-    await routineMenu(tester, 'Legs', 'Move to folder');
+    await routineMenu(tester, 'Legs', 'Move to…');
     await tap(tester, find.widgetWithText(ListTile, 'New folder'));
     await tester.enterText(find.widgetWithText(TextField, 'Folder name'), 'Upper');
     await tester.pump();
@@ -644,8 +764,8 @@ void main() {
     expect(top(tester, 'Winter · 0'), lessThan(top(tester, 'Summer · 1')));
     expect(top(tester, 'Summer · 1'), lessThan(top(tester, 'My routines · 3')));
 
-    // Move to folder lists them in that order too.
-    await routineMenu(tester, 'Push', 'Move to folder');
+    // Move to… lists them in that order too.
+    await routineMenu(tester, 'Push', 'Move to…');
     expect(tester.getTopLeft(find.widgetWithText(ListTile, 'Winter')).dy,
         lessThan(tester.getTopLeft(find.widgetWithText(ListTile, 'Summer')).dy));
     Navigator.of(tester.element(find.text('Move Push'))).pop();
@@ -772,7 +892,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Push'), 200, scrollable: list);
     await tester.pumpAndSettle();
-    await routineMenu(tester, 'Push', 'Move to folder');
+    await routineMenu(tester, 'Push', 'Move to…');
     expect(tester.takeException(), isNull);
     Navigator.of(tester.element(find.text('Move Push'))).pop();
     await tester.pumpAndSettle();
