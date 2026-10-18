@@ -481,7 +481,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
             setsBySession: history.setsBySession,
             exerciseId: e.id,
           ),
-          unit: _unit,
+          unit: e.unitOverride ?? _unit,
         );
         _track(RoutineItemDraft(item, isNew: true));
       }
@@ -578,7 +578,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         setsBySession: history.setsBySession,
         exerciseId: to.id,
       ),
-      unit: _unit,
+      unit: to.unitOverride ?? _unit,
     );
     final item = d.toItem(routineId: d.base.routineId, order: d.base.orderInRoutine, newId: () => '');
     final n = RoutineItemDraft(replacedRoutineItem(item, to, fresh: fresh), isNew: d.isNew)
@@ -1174,7 +1174,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                                         key: d.cardKey,
                                         draft: d,
                                         exercise: exercise,
-                                        unit: _unit,
+                                        // The exercise's own unit, as its workout card's.
+                                        unit: exercise.unitOverride ?? _unit,
+                                        settingsUnit: _unit,
                                         routineRest: shownRest,
                                         keepsOwnRest: beginner && _keepsOwnRest(d, shownRest),
                                         onRemove: () => _remove(d),
