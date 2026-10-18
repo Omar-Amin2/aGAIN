@@ -95,13 +95,13 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Take progress photos of yourself, or a photo of a gym machine so you recognise it in a routine. Photos stay in the app, on this device.</string>
+	<string>Take progress photos of yourself, a photo of a gym machine so you recognise it in a routine, or a photo of an InBody sheet so its values are read on this device. Photos stay in the app, on this device.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>aGAIN doesn't read your Health data. It only saves the workouts you finish to Apple Health, when you switch that on in Settings.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Save each workout you finish to Apple Health as strength training, with its start and end time. Only when you switch it on in Settings.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose progress photos, or a photo of a gym machine for an exercise. The app keeps its own copy on this device and never changes your library.</string>
+	<string>Choose progress photos, a photo of a gym machine for an exercise, or a photo of an InBody sheet to read. The app keeps its own copy on this device and never changes your library.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

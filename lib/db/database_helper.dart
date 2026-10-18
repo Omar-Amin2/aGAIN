@@ -222,6 +222,22 @@ class DatabaseHelper {
       SyncTriggers.stateRow,
       ...SyncTriggers.create(7),
     ],
+    // InBody scans (decisions, 18 Oct): body_measurements is rebuilt for the
+    // scan's kinds, a BMR above 1000 and `scan_id`. Dropping the old table
+    // drops its triggers, so every trigger is made again at v8 (the
+    // measurement's now track `scan_id`). An older build skipped pulled
+    // measurements of kinds it didn't know, so the collection is pulled
+    // again from the start.
+    8: [
+      ...SyncTriggers.drop(7),
+      ...Schema.newTables(8),
+      ...Schema.addedColumns(8),
+      ...Schema.rebuilds(8),
+      ...Schema.addedIndexes(8),
+      ...SyncTriggers.create(8),
+      "DELETE FROM sync_cursors WHERE collection = 'measurements'",
+      'UPDATE sync_state SET last_pulled_head = NULL WHERE id = 1',
+    ],
   };
 
   /// Work a migration needs Dart for, run in the upgrade transaction right

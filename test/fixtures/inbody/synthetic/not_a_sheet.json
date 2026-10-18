@@ -1,0 +1,40 @@
+{
+ "note": "A gym receipt: no InBody value.",
+ "expect": {
+  "model": null,
+  "date": "2026-10-12T18:00",
+  "heightCm": null,
+  "values": {},
+  "flagged": []
+ },
+ "lines": [
+  {
+   "t": "CAIRO GYM",
+   "l": 0.3,
+   "tp": 0.05,
+   "r": 0.372,
+   "b": 0.062
+  },
+  {
+   "t": "Membership 3 months",
+   "l": 0.1,
+   "tp": 0.2,
+   "r": 0.252,
+   "b": 0.212
+  },
+  {
+   "t": "Total 2500.00 EGP",
+   "l": 0.1,
+   "tp": 0.3,
+   "r": 0.236,
+   "b": 0.312
+  },
+  {
+   "t": "12/10/2026 18:00",
+   "l": 0.1,
+   "tp": 0.4,
+   "r": 0.228,
+   "b": 0.412
+  }
+ ]
+}

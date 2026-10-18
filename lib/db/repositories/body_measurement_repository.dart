@@ -4,7 +4,8 @@ import '../../models/body_measurement.dart';
 import '../../models/bodyweight_timeline.dart';
 import 'profile_repository.dart';
 
-/// Body weight and tape measurements (`body_measurements`, logging.md §16):
+/// Body weight, tape measurements and InBody scans (`body_measurements`,
+/// logging.md §16):
 /// the reads and writes the Measures screen and bodyweight volume build on.
 /// Values are stored metric ([MeasurementKind.unit]); the screens convert.
 class BodyMeasurementRepository {
@@ -27,6 +28,30 @@ class BodyMeasurementRepository {
     final n = await _db.update(table, m.toMap()..remove('id'), where: 'id = ?', whereArgs: [m.id]);
     return n > 0;
   }
+
+  /// Saves an InBody scan's rows as one ([BodyMeasurement.scanId]), in one
+  /// batch: all of them or, when one is refused, none. With [replacing],
+  /// the scan's rows that aren't in [rows] go (a value cleared on its
+  /// check screen); the others are updated in place, so their ids, and
+  /// what sync knows of them, stay.
+  Future<void> saveScan(List<BodyMeasurement> rows, {String? replacing}) async {
+    rows.forEach(_check);
+    final batch = _db.batch();
+    if (replacing != null) {
+      final kept = [for (final m in rows) m.id];
+      batch.delete(table,
+          where: 'scan_id = ?${kept.isEmpty ? '' : ' AND id NOT IN (${List.filled(kept.length, '?').join(', ')})'}',
+          whereArgs: [replacing, ...kept]);
+    }
+    for (final m in rows) {
+      batch.insert(table, m.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
+      batch.update(table, m.toMap()..remove('id'), where: 'id = ?', whereArgs: [m.id]);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// Deletes the scan [scanId]'s rows; returns how many.
+  Future<int> deleteScan(String scanId) => _db.delete(table, where: 'scan_id = ?', whereArgs: [scanId]);
 
   /// Returns whether there was one with that id.
   Future<bool> delete(String id) async =>
@@ -107,8 +132,9 @@ class BodyMeasurementRepository {
 
   static void _check(BodyMeasurement m) {
     if (!m.isValid) {
+      final below = m.kind == MeasurementKind.bmr ? '10000' : '1000';
       throw ArgumentError.value(m.value, 'value',
-          '${m.kind.label} must be above 0 and below 1000${m.kind == MeasurementKind.bodyFat ? ', at most 75%' : ''}');
+          '${m.kind.label} must be above 0 and below $below${m.kind == MeasurementKind.bodyFat ? ', at most 75%' : ''}');
     }
   }
 }

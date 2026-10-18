@@ -343,7 +343,7 @@ void main() {
       expect(await describeSchema(migrated.db), await describeSchema(f.db));
       expect(await storedSql(migrated.db), await storedSql(f.db));
       expect(migrated.upgradeReport, isA<UpgradeReport>()
-          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (5, 7, true)));
+          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (5, Schema.version, true)));
       expect(f.upgradeReport, isNull, reason: 'created, not upgraded');
     });
 
@@ -406,8 +406,10 @@ void main() {
             unorderedEquals(Schema.addedColumns(v).map(normalizeSql)),
             reason: 'v$v');
       }
-      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5, 6, 7]);
-      expect(DatabaseHelper.schemaVersion, 7);
+      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5, 6, 7, 8]);
+      expect(DatabaseHelper.schemaVersion, 8);
+      // v8's one new column comes with its table's rebuild.
+      expect(Schema.addedColumns(8), isEmpty);
       // v7 adds the sync version to every synced table and the workout's
       // writer, and drops the old accounts.
       expect(Schema.addedColumns(7).map(normalizeSql), [
@@ -1361,6 +1363,7 @@ void main() {
         'kind': 'weight',
         'value': 79.5,
         'note': null,
+        'scan_id': null,
       });
       expect(await measurementsAfter(null), isEmpty, reason: 'no profile');
       expect(await measurementsAfter({'height_cm': 181.0}), isEmpty, reason: 'no weight');
@@ -1438,9 +1441,10 @@ void main() {
       expect(await describeSchema(migrated.db), await describeSchema(f.db));
       expect(await storedSql(migrated.db), await storedSql(f.db));
       final triggers = await migrated.db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'trigger'");
-      expect(triggers.map((r) => r['name']), unorderedEquals(SyncTriggers.create(7).map(SyncTriggers.nameOf)));
+      expect(triggers.map((r) => r['name']),
+          unorderedEquals(SyncTriggers.create(Schema.version).map(SyncTriggers.nameOf)));
       expect(migrated.upgradeReport, isA<UpgradeReport>()
-          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (6, 7, true)));
+          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (6, Schema.version, true)));
     });
 
     test('schema v7 is frozen: fresh installs and the v6 → v7 upgrade stay as shipped', () async {
@@ -1494,7 +1498,7 @@ void main() {
       }, prefs);
       final after = DateTime.now().millisecondsSinceEpoch;
       final db = h.db;
-      expect(await db.getVersion(), 7);
+      expect(await db.getVersion(), Schema.version);
       for (final MapEntry(key: table, value: row) in _v6Rows.entries) {
         if (table == 'users') continue;
         final stored = (await db.query(table, where: table == 'exercise_aliases' ? null : 'id = ?',
@@ -1543,6 +1547,70 @@ void main() {
       await db.delete('set_entries', where: 'id = ?', whereArgs: ['e']);
       expect((await db.query('sync_tombstones')).single['entity_id'], 'e');
       expect(await db.query('sync_outbox'), isEmpty, reason: 'a guest queues nothing');
+    });
+  });
+
+  // InBody scans (decisions, 18 Oct): body_measurements rebuilt for the
+  // scan's kinds, a BMR above 1000 and scan_id; every trigger made again.
+  group('v8', () {
+    Future<DatabaseHelper> fromV7([Future<void> Function(Database db)? fill]) async {
+      final h = await DatabaseHelper.open(
+          factory: databaseFactoryFfi, path: await legacyFile('v7.db', 7, schemaV7, fill));
+      addTearDown(h.close);
+      return h;
+    }
+
+    test('v7 → latest: columns, indexes, stored SQL and the triggers', () async {
+      final migrated = await fromV7();
+      final f = await fresh();
+      expect(await describeSchema(migrated.db), await describeSchema(f.db));
+      expect(await storedSql(migrated.db), await storedSql(f.db));
+      final triggers = await migrated.db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'trigger'");
+      expect(triggers.map((r) => r['name']),
+          unorderedEquals(SyncTriggers.create(Schema.version).map(SyncTriggers.nameOf)));
+      expect(migrated.upgradeReport, isA<UpgradeReport>()
+          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (7, Schema.version, true)));
+    });
+
+    test('a v7 phone keeps its measurements and their versions; measurements are pulled again',
+        () async {
+      final h = await fromV7((db) async {
+        await db.rawUpdate("UPDATE sync_state SET owner_uid = 'u', hlc = 500, last_pulled_head = 777 WHERE id = 1");
+        await db.rawUpdate('UPDATE sync_state SET applying_remote = 1 WHERE id = 1');
+        await db.insert('body_measurements',
+            {'id': 'm', 'measured_at': 1000, 'kind': 'bodyFat', 'value': 18.5, 'note': 'am', 'updated_at': 123});
+        await db.insert('sync_cursors', {'collection': 'measurements', 'server_micros': 999});
+        await db.insert('sync_cursors', {'collection': 'routines', 'server_micros': 555});
+        await db.rawUpdate('UPDATE sync_state SET applying_remote = 0 WHERE id = 1');
+      });
+      final db = h.db;
+      expect(await db.query('body_measurements'), [
+        {'id': 'm', 'measured_at': 1000, 'kind': 'bodyFat', 'value': 18.5, 'note': 'am', 'scan_id': null, 'updated_at': 123},
+      ]);
+      expect(await db.query('sync_cursors'), [
+        {'collection': 'routines', 'server_micros': 555},
+      ]);
+      final state = (await db.query('sync_state')).single;
+      expect((state['owner_uid'], state['hlc'], state['last_pulled_head']), ('u', 500, null));
+      for (final t in ['sync_outbox', 'sync_tombstones']) {
+        expect(await db.query(t), isEmpty, reason: '$t: the rebuild is nobody\'s change');
+      }
+
+      // The scan's kinds go in, BMR above 1000 only, and scan_id is synced.
+      await db.insert('body_measurements',
+          {'id': 'b', 'measured_at': 2000, 'kind': 'bmr', 'value': 1650.0, 'scan_id': 's'});
+      await db.insert('body_measurements',
+          {'id': 'k', 'measured_at': 2000, 'kind': 'skeletalMuscle', 'value': 32.4, 'scan_id': 's'});
+      await expectLater(
+          db.insert('body_measurements', {'id': 'x', 'measured_at': 2000, 'kind': 'weight', 'value': 1500.0}),
+          throwsA(isA<DatabaseException>()));
+      await expectLater(
+          db.insert('body_measurements', {'id': 'y', 'measured_at': 2000, 'kind': 'bmr', 'value': 10000.0}),
+          throwsA(isA<DatabaseException>()));
+      expect((await db.query('sync_outbox')).map((r) => r['entity_id']), ['b', 'k']);
+      await db.delete('sync_outbox');
+      await db.update('body_measurements', {'scan_id': 't'}, where: 'id = ?', whereArgs: ['m']);
+      expect((await db.query('sync_outbox')).map((r) => r['entity_id']), ['m'], reason: 'scan_id is tracked');
     });
   });
 }

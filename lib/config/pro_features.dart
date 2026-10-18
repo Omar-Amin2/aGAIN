@@ -232,7 +232,9 @@ abstract final class EarlyAccess {
   /// Measurements that stay free ([FreePromise]'s Body).
   static const freeMeasurements = {MeasurementKind.weight, MeasurementKind.waist};
 
-  static bool isProMeasurement(MeasurementKind kind) => !freeMeasurements.contains(kind);
+  /// An InBody scan's own kinds are free to type in too (owner, 18 Oct);
+  /// reading them off a sheet's photo is Pro's (`inBodyScanUsable`).
+  static bool isProMeasurement(MeasurementKind kind) => !freeMeasurements.contains(kind) && !kind.scanOnly;
 }
 
 /// How far back charts reach without Pro (owner, 14 Oct: 4 months, a

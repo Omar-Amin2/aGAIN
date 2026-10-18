@@ -173,11 +173,54 @@ class PhotoService {
     }
   }
 
-  /// Deletes every stored machine photo ("Erase all data").
+  /// Deletes every stored machine photo and InBody sheet ("Erase all data").
   Future<void> deleteAll() async {
-    final dir = Directory(p.join(_docsDir.path, folder));
-    if (await dir.exists()) await dir.delete(recursive: true);
+    for (final name in [folder, sheetFolder]) {
+      final dir = Directory(p.join(_docsDir.path, name));
+      if (await dir.exists()) await dir.delete(recursive: true);
+    }
     emptyRemoved();
+  }
+
+  /// Where the InBody sheets' photos are kept (decisions, 18 Oct): on this
+  /// phone only, one per scan, `<scan id>.jpg`. Never uploaded, and not in
+  /// the backup file or Android's backups.
+  static const sheetFolder = 'inbody_sheets';
+
+  /// A photo of an InBody sheet, from the back camera, large enough for
+  /// its small print to be read.
+  Future<XFile?> takeSheetPhoto() => _guard(
+        ImageSource.camera,
+        () => _picker.pickImage(source: ImageSource.camera, imageQuality: 90, maxWidth: 2400, maxHeight: 2400),
+      );
+
+  /// A photo of an InBody sheet from the library.
+  Future<XFile?> chooseSheetPhoto() => _guard(
+        ImageSource.gallery,
+        () => _picker.pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 2400, maxHeight: 2400),
+      );
+
+  File _sheet(String scanId) => File(p.join(_docsDir.path, sheetFolder, '$scanId.jpg'));
+
+  /// The scan [scanId]'s sheet photo on this phone; null when there is none
+  /// (typed in, deleted, or synced from another phone).
+  File? sheetPhotoOf(String scanId) {
+    final f = _sheet(scanId);
+    return f.existsSync() ? f : null;
+  }
+
+  /// Keeps a copy of [path] as the scan [scanId]'s sheet photo. Sync, as
+  /// the progress photos' copies are: one photo of a few hundred KB.
+  void keepSheetPhoto(String scanId, String path) {
+    final f = _sheet(scanId);
+    f.parent.createSync(recursive: true);
+    File(path).copySync(f.path);
+  }
+
+  /// Deletes the scan [scanId]'s sheet photo, if it has one.
+  void deleteSheetPhoto(String scanId) {
+    final f = _sheet(scanId);
+    if (f.existsSync()) f.deleteSync();
   }
 
   static PhotoFailure _mapError(String code, ImageSource source) {

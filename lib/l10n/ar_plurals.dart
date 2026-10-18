@@ -46,6 +46,8 @@ const arNouns = <String, ArNoun>{
   'record': ArNoun('رقم قياسي', 'رقمان قياسيان', 'أرقام قياسية'),
   'lift': ArNoun('تمرين', 'تمرينان', 'تمارين'),
   'measurement': ArNoun('قياس', 'قياسان', 'قياسات'),
+  'value': ArNoun('قيمة', 'قيمتان', 'قيم', feminine: true),
+  'scan': ArNoun('فحص', 'فحصان', 'فحوصات'),
   'entry': ArNoun('إدخال', 'إدخالان', 'إدخالات'),
   'program': ArNoun('برنامج', 'برنامجان', 'برامج'),
   'folder': ArNoun('مجلد', 'مجلدان', 'مجلدات'),

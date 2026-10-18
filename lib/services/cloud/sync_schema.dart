@@ -578,7 +578,8 @@ class SyncSchema {
     ],
   );
 
-  /// Body weight and tape measurements (schema v6, logging.md §16): body
+  /// Body weight, tape measurements and InBody scans' values (schema v6;
+  /// `scanId` v8, decisions 18 Oct), logging.md §16: body
   /// data, so like the profile they go up only with the separate body-data
   /// consent (money.md §3.9), and withdrawing it erases the collection.
   static const _measurement = SyncEntitySpec(
@@ -592,6 +593,7 @@ class SyncSchema {
       SyncField('kind', 'kind', SyncFieldType.text, since: 6, required: true),
       SyncField('value', 'value', SyncFieldType.real, since: 6, required: true),
       SyncField('note', 'note', SyncFieldType.text, since: 6),
+      SyncField('scan_id', 'scanId', SyncFieldType.text, since: 8),
     ],
   );
 

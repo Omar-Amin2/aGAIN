@@ -4,6 +4,7 @@ import Flutter
 import HealthKit
 import UIKit
 import UserNotifications
+import Vision
 // FlutterLocalNotificationsPlugin.setPluginRegistrantCallback, below.
 import flutter_local_notifications
 
@@ -28,6 +29,9 @@ import flutter_local_notifications
   /// The rest-over tone the app plays itself, so it sounds on silent mode.
   lazy var restTone = RestToneChannel(messenger: flutterEngine.binaryMessenger)
 
+  /// The text on a photo of an InBody sheet, read on the phone.
+  lazy var textRecognition = TextRecognitionChannel(messenger: flutterEngine.binaryMessenger)
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -47,6 +51,7 @@ import flutter_local_notifications
     _ = liveActivities
     _ = health
     _ = restTone
+    _ = textRecognition
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -541,5 +546,76 @@ final class OpenFileChannel {
 
   private static func removeInboxCopy(_ url: URL) {
     if isInbox(url) { try? FileManager.default.removeItem(at: url) }
+  }
+}
+
+/// `MethodChannelSheetTextReader` in Dart (lib/services/inbody/sheet_text_reader.dart):
+/// the lines of text on a photo (an InBody result sheet), read on the phone
+/// with Vision, nothing sent anywhere (decisions, 18 Oct). `recognize` takes
+/// the image's path and answers a list of `{t, l, tp, r, b}`: each line's
+/// text and box as fractions of the upright image from its top left.
+/// Errors: `unreadable` (not an image), `failed` (Vision's own error).
+final class TextRecognitionChannel {
+  private let channel: FlutterMethodChannel
+  private let queue = DispatchQueue(label: "workout_tracker.text_recognition", qos: .userInitiated)
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "workout_tracker/text_recognition", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "recognize", let path = call.arguments as? String, let self = self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.queue.async { self.recognize(path, result: result) }
+    }
+  }
+
+  private func recognize(_ path: String, result: @escaping FlutterResult) {
+    func answer(_ value: Any?) { DispatchQueue.main.async { result(value) } }
+    guard let image = UIImage(contentsOfFile: path), let cg = image.cgImage else {
+      answer(FlutterError(code: "unreadable", message: "Not an image", details: path))
+      return
+    }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    // The sheet's labels are English; numbers must not be "corrected".
+    request.recognitionLanguages = ["en-US"]
+    request.usesLanguageCorrection = false
+    let handler = VNImageRequestHandler(
+      cgImage: cg, orientation: Self.orientation(image.imageOrientation), options: [:])
+    do {
+      try handler.perform([request])
+    } catch {
+      answer(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
+      return
+    }
+    var lines: [[String: Any]] = []
+    for observation in request.results ?? [] {
+      guard let text = observation.topCandidates(1).first?.string else { continue }
+      // Vision's box is normalised with its origin at the bottom left.
+      let box = observation.boundingBox
+      lines.append([
+        "t": text,
+        "l": Double(box.minX),
+        "tp": Double(1 - box.maxY),
+        "r": Double(box.maxX),
+        "b": Double(1 - box.minY),
+      ])
+    }
+    answer(lines)
+  }
+
+  private static func orientation(_ o: UIImage.Orientation) -> CGImagePropertyOrientation {
+    switch o {
+    case .up: return .up
+    case .down: return .down
+    case .left: return .left
+    case .right: return .right
+    case .upMirrored: return .upMirrored
+    case .downMirrored: return .downMirrored
+    case .leftMirrored: return .leftMirrored
+    case .rightMirrored: return .rightMirrored
+    @unknown default: return .up
+    }
   }
 }

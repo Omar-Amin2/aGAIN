@@ -22,11 +22,12 @@ void main() {
     expect(EarlyAccess.advancedPrograms, hasLength(3));
   });
 
-  test('body weight and waist stay free; every other measurement is Pro', () {
+  test("body weight, waist and an InBody scan's own kinds stay free; every other measurement is Pro", () {
     expect(EarlyAccess.isProMeasurement(MeasurementKind.weight), isFalse);
     expect(EarlyAccess.isProMeasurement(MeasurementKind.waist), isFalse);
     for (final k in MeasurementKind.values.where((k) => !EarlyAccess.freeMeasurements.contains(k))) {
-      expect(EarlyAccess.isProMeasurement(k), isTrue, reason: k.name);
+      // Typed in, a scan's kinds are free (owner, 18 Oct); reading a sheet is Pro.
+      expect(EarlyAccess.isProMeasurement(k), !k.scanOnly, reason: k.name);
     }
   });
 

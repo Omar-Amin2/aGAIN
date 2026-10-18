@@ -21,6 +21,7 @@ import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/inbody_scans_card.dart';
 import '../widgets/measurement_sheet.dart';
 import 'nutrition_screen.dart';
 import '../services/upsell_policy.dart';
@@ -136,6 +137,8 @@ class BodyScreenState extends State<BodyScreen> {
                     onAction: ios ? log : null,
                   ),
                   const SizedBox(height: AppSpacing.lg),
+                  const InBodyScansCard(),
+                  const SizedBox(height: AppSpacing.md),
                   const NutritionTargetsCard(),
                 ],
               )
@@ -177,6 +180,9 @@ class BodyScreenState extends State<BodyScreen> {
   Widget _content(BuildContext context, BodyStore body, ProgressPhotoStore photos, WeightUnit unit,
       {required bool locked, required double end}) {
     final history = body.history(_kind);
+    // The InBody card above the history once there is a scan; before that
+    // at the end, so the history the page is for stays in view.
+    final scansFirst = body.scans.isNotEmpty;
     // Each linked measurement's photo whose file is there, read once (the
     // newest, as `photoForMeasurement` picks).
     final photoOf = <String, String>{};
@@ -210,18 +216,25 @@ class BodyScreenState extends State<BodyScreen> {
               child: Wrap(
                 spacing: AppSpacing.sm,
                 children: [
+                  // A scan's own kinds once one is logged: before that, the
+                  // InBody card below offers them.
                   for (final k in MeasurementKind.values)
-                    GlassChip(
-                      // Marked, but still the chart's: what was logged stays
-                      // theirs to see and edit (decisions, 13 Oct), so no Pro
-                      // screen here as the sheet's chips open.
-                      label: locked && EarlyAccess.isProMeasurement(k) ? tr('{0} · Pro', [k.label]) : k.label,
-                      selected: k == _kind,
-                      onTap: () => setState(() => _kind = k),
-                    ),
+                    if (!k.scanOnly || k == _kind || body.latest(k) != null)
+                      GlassChip(
+                        // Marked, but still the chart's: what was logged stays
+                        // theirs to see and edit (decisions, 13 Oct), so no Pro
+                        // screen here as the sheet's chips open.
+                        label: locked && EarlyAccess.isProMeasurement(k) ? tr('{0} · Pro', [k.label]) : k.label,
+                        selected: k == _kind,
+                        onTap: () => setState(() => _kind = k),
+                      ),
                 ],
               ),
             ),
+            if (scansFirst) ...[
+              const SizedBox(height: AppSpacing.md),
+              const InBodyScansCard(),
+            ],
             const SizedBox(height: AppSpacing.md),
             const NutritionTargetsCard(),
             if (history.isNotEmpty) SectionLabel(tr('{0} history', [_kind.label])),
@@ -229,7 +242,7 @@ class BodyScreenState extends State<BodyScreen> {
         ),
         SliverPadding(
           // Clear of the floating button at the end.
-          padding: EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, end),
+          padding: EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, scansFirst ? end : AppSpacing.md),
           sliver: SliverList.separated(
             itemCount: history.length,
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
@@ -248,6 +261,11 @@ class BodyScreenState extends State<BodyScreen> {
             },
           ),
         ),
+        if (!scansFirst)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, end),
+            sliver: const SliverToBoxAdapter(child: InBodyScansCard()),
+          ),
       ],
     );
   }

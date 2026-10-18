@@ -11,6 +11,14 @@ Your workouts, sets, routines, programs, custom exercises, goals, body measureme
 photos and settings are stored on your phone only. We don't receive any of it. There are no ads,
 no analytics and no tracking in the app.
 
+## InBody scans
+
+When you scan an InBody result sheet (a Pro feature), the app reads the photo on your phone with
+the phone's own text recognition (Apple Vision on iPhone, Google's ML Kit through Google Play
+services on Android). The photo is not sent to us or to anyone else. You check every value before
+it is saved, and the values are saved as body measurements. The sheet photo is kept on your phone
+with the scan until you delete the scan. It is never uploaded and is not in backup files.
+
 ## Crash reports
 
 When the app crashes or hits an unexpected error, it sends a crash report to Google Firebase
@@ -33,7 +41,8 @@ to your account:
 
 - workouts and their sets, routines and programs, your own exercises (and changes you made to
   library exercises), and goals;
-- body measurements (weight, body fat, tape measurements) and your height **only** if you also
+- body measurements (weight, body fat, tape measurements, and the values of InBody scans) and
+  your height **only** if you also
   turn on "Include body measurements". Turning it off later erases them from your account;
 - progress photos **only** if you turn on "Back up progress photos" (a Pro feature; off unless you
   turn it on, in Settings › Back up & sync or on the Progress photos screen): each image, and its
@@ -44,8 +53,8 @@ to your account:
 - for each phone, a small status record (app version, time of the last sync, how many changes
   are waiting), so sync problems can be found.
 
-**Never uploaded:** machine photos, preferences such as theme and rest timer sounds, and
-progress photos while their switch is off.
+**Never uploaded:** machine photos, InBody sheet photos, preferences such as theme and rest timer
+sounds, and progress photos while their switch is off.
 
 Your account and its data are stored in Google Firebase (Authentication and Cloud Firestore)
 in the EU (`eur3`); backed-up progress photos are in Cloud Storage for Firebase, also in the EU

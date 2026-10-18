@@ -127,6 +127,11 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Play installs ML Kit's text recognition model with the app, so an
+             InBody sheet can be read the first time (MainActivity). -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr" />
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>

@@ -997,7 +997,7 @@ void main() {
 
       final weight = (await phone.db.query('body_measurements')).single;
       expect({...weight}..remove('id'),
-          {'measured_at': created, 'kind': 'weight', 'value': 80.0, 'note': null, 'updated_at': created},
+          {'measured_at': created, 'kind': 'weight', 'value': 80.0, 'note': null, 'scan_id': null, 'updated_at': created},
           reason: "the profile's 80 kg, dated when the backup was made");
       expect((await phone.db.query('routines', where: "id = 'r2'")).single['name'], 'Unnamed routine');
       // The v6 columns take their defaults.

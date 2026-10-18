@@ -234,7 +234,7 @@ class Schema {
   Schema._();
 
   /// The newest version in the registry.
-  static const version = 7;
+  static const version = 8;
 
   /// The tables of the schema at [version], in creation order: what the
   /// app's code reads, backs up and erases.
@@ -543,20 +543,33 @@ class Schema {
     // Body weight and tape measurements over time (logging.md §2.3, §16):
     // kg, % or cm by kind, always stored metric. In SQLite rather than a
     // Hive box because bodyweight volume joins them with sets by date.
-    TableDef('body_measurements', since: 6, columns: [
+    // v8 rebuilds it for an InBody scan (decisions, 18 Oct): its kinds, a
+    // BMR in kcal (above 1000) and the scan's rows grouped by `scan_id`.
+    TableDef('body_measurements', since: 6, rebuilds: [8], columns: [
       ColumnDef('id', 'TEXT PRIMARY KEY'),
       ColumnDef('measured_at', 'INTEGER NOT NULL'),
       ColumnDef(
           'kind',
           "TEXT NOT NULL CHECK (kind IN ('weight','bodyFat','waist','chest','hips','arm',"
-              "'thigh','calf','neck','shoulders'))"),
-      ColumnDef('value', 'REAL NOT NULL CHECK (value > 0 AND value < 1000)'),
+              "'thigh','calf','neck','shoulders','skeletalMuscle','bodyFatMass','bmi',"
+              "'visceralFat','bmr','inBodyScore'))",
+          sqlBefore: {
+            8: "TEXT NOT NULL CHECK (kind IN ('weight','bodyFat','waist','chest','hips','arm',"
+                "'thigh','calf','neck','shoulders'))",
+          }),
+      ColumnDef('value', 'REAL NOT NULL CHECK (value > 0 AND value < 10000)',
+          sqlBefore: {8: 'REAL NOT NULL CHECK (value > 0 AND value < 1000)'}),
       ColumnDef('note', 'TEXT'),
+      // The InBody scan the row was logged in; its rows share it. No
+      // foreign key: a scan is its rows.
+      ColumnDef('scan_id', 'TEXT', since: 8),
       _updatedAt,
     ], checks: [
       TableCheck("CHECK (kind <> 'bodyFat' OR value <= 75)"),
+      TableCheck("CHECK (kind = 'bmr' OR value < 1000)", since: 8),
     ], indexes: [
       IndexDef('idx_body_measurements_kind_date', 'kind, measured_at'),
+      IndexDef('idx_body_measurements_scan', 'scan_id', since: 8),
     ]),
     // ---- sync bookkeeping (v7; money.md §3.4, decisions.md cloud-d) ----
     // Filled by the change-tracking triggers (`SyncTriggers`) and the sync

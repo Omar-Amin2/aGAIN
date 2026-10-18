@@ -132,6 +132,13 @@ abstract final class AppStorage {
     ),
     StoredData(
       owner: 'services/photo_service.dart',
+      holds: "InBody sheets' photos, one per scan, named by its id (documents/inbody_sheets)",
+      eraseStep: DataEraser.photosStep,
+      why: 'the sheet shows the name, age and height (decisions, 18 Oct): kept on this phone '
+          'only, never in a backup; the values read from it are measurements, which are',
+    ),
+    StoredData(
+      owner: 'services/photo_service.dart',
       holds: 'a machine photo taken off or replaced, while its Undo shows '
           '(documents/machine_photos_removed)',
       eraseStep: DataEraser.photosStep,
