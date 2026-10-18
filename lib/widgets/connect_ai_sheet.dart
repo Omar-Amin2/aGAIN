@@ -15,26 +15,50 @@ import 'buttons.dart';
 import 'common.dart';
 import '../l10n/l10n.dart';
 
-/// Settings › Data › Connect an AI app ([McpConnect]): the server's address
-/// to add as a connector in the AI app, and a pairing code for its sign-in
-/// page. Needs the backup on: the AI reads and writes the backed-up copy,
-/// which reaches this phone when it syncs. With it off, the sheet opens Back
-/// up & sync above itself, and shows the steps once the lifter is back.
-Future<void> showConnectAi(BuildContext context, {McpPairing? pairing}) =>
-    showGlassSheet<void>(context, builder: (_) => _ConnectAiSheet(pairing: pairing ?? McpPairing()));
+/// The AI apps Plan with AI walks through by name: where each keeps its
+/// connectors differs, and the first step says where (owner, 18 Oct: "the
+/// whole flow made easier ... obvious next action"). [other] is any app
+/// that takes MCP connectors.
+enum AiApp {
+  claude('Claude'),
+  chatGpt('ChatGPT'),
+  other('Other');
 
-const kConnectAiLabel = 'Connect an AI app';
-const kConnectAiDetail = 'Claude, ChatGPT and others plan routines straight into the app';
+  const AiApp(this._label);
+  final String _label;
 
-class _ConnectAiSheet extends StatefulWidget {
-  const _ConnectAiSheet({required this.pairing});
-  final McpPairing pairing;
-
-  @override
-  State<_ConnectAiSheet> createState() => _ConnectAiSheetState();
+  /// Brand names stay as they are; "Other" is translated.
+  String get label => this == AiApp.other ? tr(_label) : _label;
 }
 
-class _ConnectAiSheetState extends State<_ConnectAiSheet> {
+/// What the lifter can ask once connected, to copy into the AI app: a
+/// first message that works as it is ({0} is the app's name).
+const kAiFirstAsk = 'Plan me a 3-day full-body routine in {0}.';
+
+/// Plan with AI's "Connect an app" ([McpConnect]): the server's address to
+/// add as a connector in the AI app, and the pairing code its sign-in page
+/// asks for. Needs the backup on: the AI reads and writes the backed-up
+/// copy, which reaches this phone when it syncs (on coming back to the app).
+/// With it off, one button opens Back up & sync above, and the steps show
+/// once the lifter is back.
+///
+/// The code is asked for as soon as the steps show, and again when it runs
+/// out (owner, 18 Oct: fewer steps): the lifter never taps "Get a code" and
+/// never types one that has expired. It used to be a sheet of its own under
+/// Settings › Data; now it is one way in Plan with AI.
+class ConnectAiPanel extends StatefulWidget {
+  const ConnectAiPanel({super.key, this.pairing});
+
+  /// The server's pairing endpoint; tests pass one with a fake client.
+  final McpPairing? pairing;
+
+  @override
+  State<ConnectAiPanel> createState() => _ConnectAiPanelState();
+}
+
+class _ConnectAiPanelState extends State<ConnectAiPanel> {
+  late final McpPairing _pairing = widget.pairing ?? McpPairing();
+  AiApp _app = AiApp.claude;
   PairingCode? _code;
   String? _error;
 
@@ -43,14 +67,23 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
   bool _errorOpensBackup = false;
   bool _busy = false;
 
-  /// What was just copied ('address' or 'code'): its button shows a tick and
-  /// "Copied" for [_copiedFor]. A snackbar would sit behind the sheet.
+  /// A code was asked for by itself since the steps showed (or since the
+  /// last one ran out): a refusal then waits for Try again, not a loop.
+  bool _asked = false;
+
+  /// Ends [_code] when it runs out, and asks for the next one.
+  Timer? _expiry;
+
+  /// What was just copied ('address', 'code' or 'ask'): its button shows a
+  /// tick and "Copied" for [_copiedFor]. A snackbar would sit behind the
+  /// sheet.
   String? _copied;
   Timer? _copiedTimer;
   static const _copiedFor = Duration(seconds: 2);
 
   @override
   void dispose() {
+    _expiry?.cancel();
     _copiedTimer?.cancel();
     super.dispose();
   }
@@ -80,24 +113,35 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
 
   Future<void> _getCode() async {
     final account = context.read<AccountController>();
+    _asked = true;
+    _expiry?.cancel();
     setState(() {
       _busy = true;
       _error = null;
       _errorOpensBackup = false;
     });
     try {
-      final code = await widget.pairing.request(await account.idToken());
-      if (mounted) setState(() => _code = code);
+      final code = await _pairing.request(await account.idToken());
+      if (!mounted) return;
+      setState(() => _code = code);
+      // A code that has run out is replaced, not shown: the sign-in page
+      // would only refuse it.
+      _expiry = Timer(code.expiresAt.difference(DateTime.now()), () {
+        if (!mounted) return;
+        setState(() => _code = null);
+        _getCode();
+      });
     } on McpPairingException catch (e) {
       if (mounted) {
         setState(() {
+          _code = null;
           _error = switch (e.error) {
             // This phone has backup on, so the server's copy has no agreement
             // yet: the first backup hasn't got there (offline), or another
             // phone turned backup off.
             McpPairingError.backupOff =>
               tr('Your backup hasn\'t reached the server yet. Open Back up & sync, back up now, then try again.'),
-            McpPairingError.signedOut => tr('Your sign-in has expired. Sign in again, then get a code.'),
+            McpPairingError.signedOut => tr('Your sign-in has expired. Sign in again, then try again.'),
             McpPairingError.network => tr('Couldn\'t reach the server. Check your connection and try again.'),
             McpPairingError.other => tr('Couldn\'t get a code. Try again.'),
           };
@@ -109,11 +153,31 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
     }
   }
 
+  /// Step 1, where [_app] keeps its connectors.
+  String get _whereToAdd => switch (_app) {
+        AiApp.claude => tr('In Claude, open Settings › Connectors and tap Add custom connector.'),
+        AiApp.chatGpt => tr('In ChatGPT, open Settings › Apps & Connectors and create a connector. It may ask you to turn on developer mode first.'),
+        AiApp.other => tr('In your AI app, add a custom connector (it may say MCP server).'),
+      };
+
+  /// Under step 1: what trips people up in [_app].
+  String? get _whereToAddNote => switch (_app) {
+        AiApp.claude => tr('On a phone, add it at claude.ai in the browser; the Claude app then has it too.'),
+        AiApp.chatGpt => tr('Connectors are added on chatgpt.com in a browser.'),
+        AiApp.other => null,
+      };
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final (ready, status) = context.select<AccountController, (bool, AccountStatus)>((a) => (a.backupEnabled, a.status));
     final code = _code;
+    if (ready && !_asked) {
+      // Back from turning backup on, or the steps' first showing.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_asked) _getCode();
+      });
+    }
     Widget box(Widget child) => Container(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
           decoration: BoxDecoration(
@@ -123,89 +187,103 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
           ),
           child: child,
         );
-    Widget step(int n, String text) => Padding(
+    Widget step(int n, String text, {String? note}) => Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox(width: 24, child: Text('$n.', style: const TextStyle(fontWeight: FontWeight.w700))),
-            Expanded(child: Text(text)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(text),
+                if (note != null) ...[
+                  const SizedBox(height: 2),
+                  Text(note, style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                ],
+              ]),
+            ),
           ]),
         );
-    return SingleChildScrollView(
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(tr(kConnectAiLabel), style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(tr('An AI app that takes connectors (MCP), such as Claude or ChatGPT, can see your routines and recent workouts and make or change routines for you. It can\'t delete anything. Free.'),
-                style: context.secondaryText),
-            const SizedBox(height: AppSpacing.lg),
-            if (!ready) ...[
-              // Not an error: a step to take, and the button that takes it.
-              Text(tr('The AI app works on your backed-up copy, so backup has to be on. It\'s free.'),
-                  style: context.secondaryText),
-              // Without the cloud this launch, Back up & sync can't turn it on.
-              if (status != AccountStatus.unavailable) ...[
-                const SizedBox(height: AppSpacing.md),
-                GlassButton(
-                  label: status == AccountStatus.needsReauth ? tr('Sign in again') : tr('Turn on backup'),
-                  icon: Icons.cloud_sync_outlined,
-                  expand: true,
-                  onPressed: () => AccountScreen.push(context),
-                ),
-              ],
-            ] else ...[
-              step(1, tr('In the AI app, add a custom connector with this address:')),
-              box(Row(children: [
-                Expanded(
-                  child: SelectableText(McpConnect.serverUrl,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
-                ),
-                _copyButton('address', tr('Copy the address'), McpConnect.serverUrl, tr('Address copied.')),
-              ])),
-              const SizedBox(height: AppSpacing.md),
-              step(2, tr('When it opens {0}\'s page, get a code here and type it there.', [AppInfo.name])),
-              if (code != null) ...[
-                box(Row(children: [
-                  Expanded(
-                    child: Semantics(
-                      label: tr('Code {0}', [code.code.split('').join(' ')]),
-                      excludeSemantics: true,
-                      child: Text(code.code, style: AppType.numeral(32, color: p.textPrimary)),
-                    ),
-                  ),
-                  _copyButton('code', tr('Copy the code'), code.code, tr('Code copied.')),
-                ])),
-                const SizedBox(height: 4),
-                Text(tr('Works once, for 10 minutes.'), style: TextStyle(fontSize: 13, color: p.textSecondary)),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-              if (_error != null) ...[
-                InlineError(_error!),
-                if (_errorOpensBackup)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      onPressed: () => AccountScreen.push(context),
-                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                      child: Text(tr('Open Back up & sync')),
-                    ),
-                  ),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-              GlassButton(
-                label: code == null ? tr('Get a code') : tr('Get a new code'),
-                icon: Icons.key_rounded,
-                expand: true,
-                onPressed: _busy ? null : _getCode,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              step(3, tr('Ask it to plan your routines. They show here after the next sync.')),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('Claude, ChatGPT and other AI apps that take connectors see your routines and recent workouts, and make or change routines right in the app. They can\'t delete anything.'),
+            style: context.secondaryText),
+        const SizedBox(height: AppSpacing.lg),
+        if (!ready) ...[
+          // Not an error: a step to take, and the button that takes it.
+          Text(tr('The AI app works on your backed-up copy, so backup has to be on. It\'s free.'),
+              style: context.secondaryText),
+          // Without the cloud this launch, Back up & sync can't turn it on.
+          if (status != AccountStatus.unavailable) ...[
+            const SizedBox(height: AppSpacing.md),
+            PrimaryButton(
+              label: status == AccountStatus.needsReauth ? tr('Sign in again') : tr('Turn on backup'),
+              icon: Icons.cloud_sync_outlined,
+              onPressed: () => AccountScreen.push(context),
+            ),
           ],
-        ),
-      ),
+        ] else ...[
+          GlassSegmented<AiApp>(
+            values: AiApp.values,
+            selected: _app,
+            labelOf: (a) => a.label,
+            onChanged: (a) => setState(() => _app = a),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          step(1, _whereToAdd, note: _whereToAddNote),
+          step(2, tr('Paste this address and add it:')),
+          box(Row(children: [
+            Expanded(
+              child: SelectableText(McpConnect.serverUrl,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+            ),
+            _copyButton('address', tr('Copy the address'), McpConnect.serverUrl, tr('Address copied.')),
+          ])),
+          const SizedBox(height: AppSpacing.md),
+          step(3, tr('Tap Connect. When {0}\'s page opens, type this code:', [AppInfo.name])),
+          if (code != null) ...[
+            box(Row(children: [
+              Expanded(
+                child: Semantics(
+                  label: tr('Code {0}', [code.code.split('').join(' ')]),
+                  excludeSemantics: true,
+                  child: Text(code.code, style: AppType.numeral(32, color: p.textPrimary)),
+                ),
+              ),
+              _copyButton('code', tr('Copy the code'), code.code, tr('Code copied.')),
+            ])),
+            const SizedBox(height: 4),
+            Text(tr('Works once. A new one shows here when it runs out.'),
+                style: TextStyle(fontSize: 13, color: p.textSecondary)),
+          ] else if (_busy)
+            box(const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Center(child: SizedBox.square(dimension: 24, child: CircularProgressIndicator.adaptive())),
+            )),
+          if (_error != null) ...[
+            InlineError(_error!),
+            Wrap(spacing: AppSpacing.sm, children: [
+              TextButton(
+                onPressed: _busy ? null : _getCode,
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                child: Text(tr('Try again')),
+              ),
+              if (_errorOpensBackup)
+                TextButton(
+                  onPressed: () => AccountScreen.push(context),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: Text(tr('Open Back up & sync')),
+                ),
+            ]),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          step(4, tr('Then ask it for a plan, for example:'),
+              note: tr('Your routines show here when you come back to the app.')),
+          box(Row(children: [
+            Expanded(child: Text(tr(kAiFirstAsk, [AppInfo.name]), style: const TextStyle(fontStyle: FontStyle.italic))),
+            _copyButton('ask', tr('Copy the request'), tr(kAiFirstAsk, [AppInfo.name]), tr('Request copied.')),
+          ])),
+        ],
+      ],
     );
   }
 }

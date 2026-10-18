@@ -6,7 +6,7 @@
 // - Clients register themselves (RFC 7591 dynamic registration, public
 //   clients, no secret).
 // - Sign-in is a pairing code from the app, not a password here: the lifter
-//   opens aGAIN › Settings › Data › Connect an AI app, which asks
+//   opens aGAIN › Plan with AI › Connect an app, which asks
 //   this server for a code with their Firebase ID token ([pair]), and types it
 //   on the authorization page. So every sign-in method the app has (Apple,
 //   Google, email) works, with no web sign-in to set up.
@@ -287,7 +287,7 @@ button{margin-top:16px;width:100%;padding:14px;border:0;border-radius:12px;backg
 <p>It will be able to:</p>
 <ul><li>see your routines, exercises and recent workouts</li><li>create routines and change them</li></ul>
 <p>It can't delete anything. Your backup has to be on in the app.</p>
-<ol><li>Open aGAIN on your phone.</li><li>Go to Settings › Your data › Connect an AI app and tap Get a code.</li><li>Type the code here.</li></ol>
+<ol><li>Open aGAIN on your phone.</li><li>Go to Settings › Plan with AI › Connect an app (or Routines › Create › Plan with AI). The code shows there.</li><li>Type the code here.</li></ol>
 <form method="post" action="authorize">${hidden}
 <label for="code">Code from the app</label>
 <input id="code" name="pairing_code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="XXXX-XXXX" required autofocus>

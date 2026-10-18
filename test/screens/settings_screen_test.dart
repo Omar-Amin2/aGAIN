@@ -182,8 +182,9 @@ void main() {
   test("every 'Settings › …' in the app's copy names a Settings group", () {
     final groups = {for (final g in SettingsGroup.values) g.title};
     // The phone's own Settings, in the rest alert's help and the import's
-    // (Hevy's own language, F136).
-    const phone = {'Apps', 'Battery', 'Notifications', 'Hevy'};
+    // (Hevy's own language, F136); and the AI apps', where Plan with AI says
+    // to add the connector (Claude's Connectors, ChatGPT's Apps & Connectors).
+    const phone = {'Apps', 'Battery', 'Notifications', 'Hevy', 'Connectors'};
     final path = RegExp(r"Settings › ([^'\n]*)");
     final stale = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {

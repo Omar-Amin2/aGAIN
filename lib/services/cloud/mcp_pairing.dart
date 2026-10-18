@@ -4,13 +4,13 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-/// "Connect an AI app" (owner, 12 Oct): Claude, ChatGPT or any app that
+/// Plan with AI's "Connect an app" (owner, 12 Oct): Claude, ChatGPT or any app that
 /// takes MCP connectors reaches the lifter's routines through the app's
 /// MCP server (functions/src/mcp), signing in with a pairing code from this
-/// phone. Free, like Ask your AI.
+/// phone. Free, like its Copy & paste.
 abstract final class McpConnect {
   /// On since the server was deployed (13 Oct, againgym.web.app/mcp answers
-  /// 401 with its OAuth metadata). Off leaves the row out of Settings.
+  /// 401 with its OAuth metadata). Off leaves only Copy & paste in Plan with AI.
   static bool enabled = true;
 
   /// Hosting's origin, which serves the server through firebase.json's

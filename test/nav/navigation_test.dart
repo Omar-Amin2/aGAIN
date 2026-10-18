@@ -172,7 +172,7 @@ void main() {
   // the rail, in six groups; Measures and photos are in Trends, Exercises
   // in Routines, the guides and About in Settings › Help & about.
   group('Settings, from the gear', () {
-    testWidgets("Home's gear opens Settings: six groups, each its own page", (tester) async {
+    testWidgets("Home's gear opens Settings: seven groups, each its own page", (tester) async {
       await pumpApp(tester);
       expect(find.byTooltip('Settings'), findsOneWidget);
       await openSettings(tester);

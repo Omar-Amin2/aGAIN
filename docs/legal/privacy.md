@@ -1,6 +1,6 @@
 # Privacy policy: aGAIN
 
-_Last updated: 17 October 2026._
+_Last updated: 18 October 2026._
 
 aGAIN is a workout log. It works fully without an account, and everything you log
 stays on your phone unless you turn on backup.
@@ -55,7 +55,7 @@ for ads.
 
 ## AI apps (optional)
 
-If you connect an AI app (such as Claude or ChatGPT) in Settings › Data › Connect an AI app, that
+If you connect an AI app (such as Claude or ChatGPT) in Settings › Plan with AI › Connect an app, that
 app can read the routines and recent workouts in your backed-up account and create or change
 routines. It can't delete anything. What you ask it, and what it reads, are also handled under
 that AI app's own privacy policy. Deleting your account disconnects every AI app.

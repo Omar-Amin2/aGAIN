@@ -1,16 +1,16 @@
-// "Ask your AI" (owner, 12 Oct): Routines › Create › Ask your AI copies a
-// prompt for any chat AI and reads its answer back into Add a shared
+// Plan with AI › Copy & paste (was "Ask your AI", owner 12 Oct): from
+// Routines › Create › Plan with AI, it copies a prompt for any chat AI and reads its answer back into Add a shared
 // routine, which adds the routines (here into the folder the AI named).
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/screens/data_settings.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/services/routine_share.dart';
-import 'package:workout_tracker/widgets/ask_ai_sheet.dart';
+import 'package:workout_tracker/widgets/plan_with_ai.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 
 import '../support/harness.dart';
+import '../support/navigation.dart';
 import '../support/routines_tab.dart';
 
 void main() {
@@ -50,13 +50,13 @@ Here is your plan. Two days, as you asked:
 
 Want me to add a third day?''';
 
-  testWidgets('Create › Ask your AI: copy the prompt, paste the answer, see both days, add them in their folder',
+  testWidgets('Create › Plan with AI: without backup it opens on Copy & paste; copy the prompt, paste the answer, see both days, add them in their folder',
       (tester) async {
     fakeClipboard(tester);
     final app = await pumpApp(tester);
     await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
     await tester.pumpAndSettle();
-    await createFromRoutines(tester, kAskAiLabel);
+    await createFromRoutines(tester, kPlanWithAiLabel);
     expect(find.text('Copy the prompt'), findsWidgets);
 
     await tester.tap(find.widgetWithText(GlassButton, 'Copy the prompt'));
@@ -68,6 +68,8 @@ Want me to add a third day?''';
 
     // The AI answered; its whole answer is on the clipboard.
     clipboard = answer;
+    await tester.ensureVisible(find.text('Paste the answer'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Paste the answer'));
     await tester.pumpAndSettle();
     expect(find.text('Add a shared routine'), findsOneWidget);
@@ -95,7 +97,9 @@ Want me to add a third day?''';
   testWidgets('Paste the answer with nothing copied says so and stays open', (tester) async {
     fakeClipboard(tester);
     await pumpApp(tester);
-    showAskAi(tester.element(find.byType(GlassNavBar))).ignore();
+    showPlanWithAi(tester.element(find.byType(GlassNavBar)), way: PlanWithAiWay.paste).ignore();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Paste the answer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paste the answer'));
     await tester.pumpAndSettle();
@@ -106,9 +110,11 @@ Want me to add a third day?''';
   testWidgets("pasting the AI's questions says it isn't the plan yet and stays open", (tester) async {
     fakeClipboard(tester);
     await pumpApp(tester);
-    showAskAi(tester.element(find.byType(GlassNavBar))).ignore();
+    showPlanWithAi(tester.element(find.byType(GlassNavBar)), way: PlanWithAiWay.paste).ignore();
     await tester.pumpAndSettle();
     clipboard = 'I need to know your goal first. How many days a week?';
+    await tester.ensureVisible(find.text('Paste the answer'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Paste the answer'));
     await tester.pumpAndSettle();
     expect(find.textContaining("That's not the plan yet."), findsOneWidget);
@@ -125,16 +131,10 @@ Want me to add a third day?''';
     expect(find.text('Add a shared routine'), findsNothing);
   });
 
-  testWidgets('Settings › Data has it too', (tester) async {
+  testWidgets('Settings has it as its own page, Plan with AI', (tester) async {
     await pumpApp(tester);
-    Navigator.of(tester.element(find.byType(GlassNavBar)))
-        .push(MaterialPageRoute<void>(
-            builder: (_) => Scaffold(body: ListView(children: const [DataSettingsSection()]))))
-        .ignore();
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text(kAskAiLabel), 200, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text(kAskAiLabel));
-    await tester.pumpAndSettle();
+    await openSettingsGroup(tester, SettingsGroup.ai);
+    expect(find.text('Copy & paste'), findsOneWidget);
     expect(find.text('Paste the answer'), findsOneWidget);
   });
 }

@@ -64,7 +64,7 @@ void main() {
       ('Routine', 'One workout you can start any time'),
       ('Program', 'Routines that take turns on Home, in order'),
       ('Starter plan', 'A ready-made program to begin with'),
-      ('Ask your AI', 'ChatGPT, Claude or Gemini plans it; you paste it in'),
+      ('Plan with AI', 'Claude, ChatGPT or another AI plans your routines'),
       ('Folder', 'Only groups routines'),
       ('Shared routine', 'One someone sent you'),
     ]) {

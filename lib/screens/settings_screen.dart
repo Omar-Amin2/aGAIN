@@ -34,6 +34,7 @@ import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
 import '../widgets/health_settings.dart';
 import '../widgets/measurement_sheet.dart';
+import '../widgets/plan_with_ai.dart';
 import '../widgets/pro_gate.dart';
 import '../widgets/rest_timer_settings.dart';
 import '../widgets/session/workout_settings_sheet.dart' show keepScreenAwakeDetail, keepScreenAwakeTitle;
@@ -46,7 +47,7 @@ import 'tips_screen.dart';
 import 'training_settings_screen.dart';
 import '../l10n/l10n.dart';
 
-/// Screen 10: Settings, as six groups (owner, 13 Oct: one long page was
+/// Screen 10: Settings, as seven groups (owner, 13 Oct: one long page was
 /// "cluttered and hard to reach things"). Each opens its own page:
 /// [SettingsGroup]. The app needs no account: backup is a choice, made
 /// from Account & backup.
@@ -107,6 +108,9 @@ enum SettingsGroup {
   // here, the file (no account needed) under Your data.
   account('Account & backup', 'Your name, cloud backup and Pro', Icons.person_outline_rounded),
   workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest timer', Icons.fitness_center_rounded),
+  // Its own group, near the top (owner, 18 Oct): planning with an AI was
+  // two rows in Your data, among backups and the erase.
+  ai(kPlanWithAiLabel, kPlanWithAiDetail, Icons.auto_awesome_outlined),
   appearance('Appearance', 'Mode, theme, background, language', Icons.palette_outlined),
   body('Body & health', 'Height, body weight, nutrition', Icons.monitor_weight_outlined),
   data('Your data', 'Backup files, export, import, Recently deleted', Icons.folder_outlined),
@@ -234,6 +238,7 @@ class SettingsGroupScreen extends StatelessWidget {
               ],
             // Files on this phone: export, import, backup to a file,
             // Recently deleted and the erase. Never paywalled.
+            SettingsGroup.ai => const [PlanWithAiSection()],
             SettingsGroup.data => const [DataSettingsSection()],
             SettingsGroup.help => const [_HelpCard()],
           },

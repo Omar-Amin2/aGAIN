@@ -6,7 +6,7 @@ import '../models/experience_level.dart';
 import '../utils/units.dart';
 import 'routine_share.dart';
 
-/// "Ask your AI" (owner, 12 Oct: "people can connect their AI to the app to
+/// Plan with AI's "Copy & paste" (was "Ask your AI", owner, 12 Oct: "people can connect their AI to the app to
 /// create their workouts instead of manually doing it"): the words the
 /// lifter copies into any chat AI (ChatGPT, Claude, Gemini). The AI asks
 /// what they want, then answers with routines as the routine-share
@@ -83,7 +83,7 @@ Rules for the JSON:
 
 ${exercises.join('\n')}
 
-I will copy your whole answer and paste it into ${AppInfo.name} (Routines › Create › Ask your AI › Paste the answer), which shows the routines and adds them.''';
+I will copy your whole answer and paste it into ${AppInfo.name} (Routines › Create › Plan with AI › Copy & paste › Paste the answer), which shows the routines and adds them.''';
   }
 
   /// The exercises the prompt names: the core library (`seed-`), every

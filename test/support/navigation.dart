@@ -17,6 +17,9 @@ Future<void> openSettings(WidgetTester tester) async {
 /// Opens Settings, then [group]'s page.
 Future<void> openSettingsGroup(WidgetTester tester, SettingsGroup group) async {
   await openSettings(tester);
+  // Seven groups: at large text the last ones are below the fold.
+  await tester.ensureVisible(find.text(group.title));
+  await tester.pumpAndSettle();
   await tester.tap(find.text(group.title));
   await tester.pumpAndSettle();
   expect(find.byType(SettingsGroupScreen), findsOneWidget);

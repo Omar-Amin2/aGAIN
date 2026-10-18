@@ -22,7 +22,7 @@ import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
 import '../state/pro_controller.dart';
 import '../widgets/adaptive.dart';
-import '../widgets/ask_ai_sheet.dart';
+import '../widgets/plan_with_ai.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
@@ -72,8 +72,8 @@ enum _Create { routine, program, starterPlan, askAi, folder, shared }
 /// text buttons all do the same thing right? it makes me feel confused"):
 /// the header's "+" on iOS, the floating Create on Android, both opening
 /// this sheet. Each row says what it makes, so a program no longer reads
-/// as a folder: Routine, Program, Starter plan, Ask your AI (owner, 12
-/// Oct), Folder and Shared routine.
+/// as a folder: Routine, Program, Starter plan, Plan with AI (owner, 12
+/// Oct; was Ask your AI), Folder and Shared routine.
 Future<void> showCreateMenu(BuildContext context) async {
   final pick = await showAdaptiveChooser<_Create>(
     context,
@@ -100,8 +100,8 @@ Future<void> showCreateMenu(BuildContext context) async {
       ),
       ChooserOption(
         value: _Create.askAi,
-        label: tr(kAskAiLabel),
-        detail: tr(kAskAiDetail),
+        label: tr(kPlanWithAiLabel),
+        detail: tr(kPlanWithAiDetail),
         icon: AppIcons.askAi,
       ),
       ChooserOption(
@@ -127,7 +127,7 @@ Future<void> showCreateMenu(BuildContext context) async {
     case _Create.starterPlan:
       await choosePlan(context);
     case _Create.askAi:
-      await showAskAi(context);
+      await showPlanWithAi(context);
     case _Create.folder:
       await showNewFolderSheet(context);
     case _Create.shared:
