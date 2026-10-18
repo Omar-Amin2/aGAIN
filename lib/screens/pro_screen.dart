@@ -462,7 +462,7 @@ class _ProScreenState extends State<ProScreen> {
                         _showPrepaid = true;
                         _selected = ProPlan.yearlyPrepaid;
                       }),
-                child: Text(tr('Prefer to pay once with no auto-renew?')),
+                child: Text(tr("Card doesn't work for subscriptions? Pay for a year up front")),
               ),
             )
           else
@@ -1365,7 +1365,7 @@ class _PlanCard extends StatelessWidget {
             ? tr('{0} days free, then {1} a month. Cancel anytime.', ['$trial', offer.priceString])
             : tr('Renews every month. Cancel anytime.'),
       ),
-      ProPlan.yearlyPrepaid => (tr('12 months, paid once'), '', tr('No auto-renew. Top up when it ends.')),
+      ProPlan.yearlyPrepaid => (tr('12 months, paid up front'), '', tr('No auto-renew. Top up when it ends.')),
       ProPlan.lifetime => (
         tr('Lifetime'),
         tr('once'),

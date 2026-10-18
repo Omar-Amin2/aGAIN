@@ -339,9 +339,9 @@ void main() {
 
   testWidgets('the prepaid plan sits behind a link under Yearly', (tester) async {
     await open(tester);
-    expect(find.text('12 months, paid once'), findsNothing);
-    await tapVisible(tester, find.text('Prefer to pay once with no auto-renew?'));
-    expect(find.text('12 months, paid once'), findsOneWidget);
+    expect(find.text('12 months, paid up front'), findsNothing);
+    await tapVisible(tester, find.text("Card doesn't work for subscriptions? Pay for a year up front"));
+    expect(find.text('12 months, paid up front'), findsOneWidget);
     expect(find.textContaining('It never renews by itself'), findsOneWidget);
     await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
     expect(store.purchases, [ProPlan.yearlyPrepaid]);

@@ -68,7 +68,7 @@
     "1 rep": [
       "lib/widgets/session/set_keypad.dart:458"
     ],
-    "12 months, paid once": [
+    "12 months, paid up front": [
       "lib/screens/pro_screen.dart:646"
     ],
     "2 photos picked": [
@@ -3491,7 +3491,7 @@
       "lib/screens/settings_screen.dart:234",
       "lib/widgets/session/workout_settings_sheet.dart:88"
     ],
-    "Prefer to pay once with no auto-renew?": [
+    "Card doesn't work for subscriptions? Pay for a year up front": [
       "lib/screens/pro_screen.dart:323"
     ],
     "Preferences": [

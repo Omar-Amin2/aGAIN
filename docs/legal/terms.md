@@ -44,7 +44,7 @@ app yet. You can buy it as:
 
 - **Pro Monthly** or **Pro Yearly**: a subscription that renews automatically, at the price and
   for the length shown before you buy, until you cancel it.
-- **Pro for 12 months, paid once** (Google Play, in some countries): one payment for 12 months.
+- **Pro for 12 months, paid up front** (Google Play, in some countries): one payment for 12 months.
   It never renews by itself.
 - **Pro Lifetime**: one payment. No subscription, nothing renews.
 
