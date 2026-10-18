@@ -928,6 +928,7 @@ void main() {
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
       FocusManager.instance.primaryFocus?.unfocus();
       await _tap(tester, find.text('Save targets'));
+      await _tap(tester, find.text('Done'));
       expect(find.byType(SettingsGroupScreen), findsOneWidget);
       final height = find.widgetWithText(TextFormField, 'Height (cm)');
       expect(find.descendant(of: height, matching: find.text('181')), findsOneWidget);

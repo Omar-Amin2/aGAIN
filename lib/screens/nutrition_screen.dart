@@ -24,6 +24,7 @@ import '../widgets/glass.dart';
 import '../widgets/height_field.dart';
 import '../widgets/undo_snack.dart';
 import '../l10n/l10n.dart';
+import 'nutrition_results_screen.dart';
 
 /// Opens Nutrition targets ([AppRoutes.nutrition]). With [onboarding] it is
 /// onboarding's last, optional step: Skip and Continue both go on.
@@ -51,7 +52,9 @@ double? recentBodyFat(BodyStore body) {
 /// targets above the form follow every answer. "Set my own" takes calories
 /// and protein by hand. A weight that differs from the latest weigh-in is
 /// logged as a new one, so Measures and the targets agree. Says it is an
-/// estimate, not medical advice.
+/// estimate, not medical advice. Save opens the results
+/// ([NutritionResultsScreen]) over the form; in onboarding, Continue goes
+/// on to Home, where [NutritionHomeCard] shows them.
 class NutritionScreen extends StatefulWidget {
   const NutritionScreen({super.key, this.onboarding = false});
 
@@ -289,8 +292,42 @@ class _NutritionScreenState extends State<NutritionScreen> {
       return;
     }
     if (!mounted) return;
-    if (!widget.onboarding) showSnack(context, tr('Nutrition targets saved.'));
-    Navigator.of(context).pop();
+    final targets = widget.onboarding
+        ? null
+        : nutrition.targetsFor(heightCm: height, weightKg: kg, bodyFatPercent: recentBodyFat(body));
+    // Onboarding's Continue goes on to Home, whose card shows them.
+    if (targets == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    // The results, over the form (owner, 18 Oct): Done closes both, Edit
+    // details or Back comes back to the answers as they were.
+    final done = await showNutritionResults(
+      context,
+      targets: targets,
+      inputs: NutritionInputs(
+        sex: nutrition.sex!,
+        age: nutrition.age!.clamp(NutritionCalculator.minAge, NutritionCalculator.maxAge),
+        heightCm: height,
+        weightKg: kg,
+        activity: nutrition.activity,
+        goal: nutrition.goal,
+        bodyFatPercent: recentBodyFat(body),
+      ),
+      customCalories: nutrition.customCalories != null,
+      customProtein: nutrition.customProteinG != null,
+    );
+    if (!mounted) return;
+    if (done ?? false) {
+      Navigator.of(context).pop();
+      return;
+    }
+    // Saved: the next Save takes the weight now logged as the shown one.
+    setState(() {
+      _saving = false;
+      _weightShownKg = kg;
+      _profile = UserProfile(heightCm: height, weightKg: _profile.weightKg);
+    });
   }
 
   Future<void> _skip() async {
@@ -591,8 +628,8 @@ class _TargetsPanel extends StatelessWidget {
   }
 }
 
-/// "2,450 kcal a day" with protein, carbs and fat: the screen's panel and
-/// the cards in Measures and Settings.
+/// "2,450 kcal a day" with protein, carbs and fat: the screen's panel, the
+/// results after Save and Measures' card.
 class NutritionTargetsSummary extends StatelessWidget {
   const NutritionTargetsSummary({super.key, required this.targets, required this.goal});
 
@@ -663,13 +700,24 @@ class NutritionTargetsCard extends StatefulWidget {
   State<NutritionTargetsCard> createState() => _NutritionTargetsCardState();
 }
 
-class _NutritionTargetsCardState extends State<NutritionTargetsCard> {
+/// The targets' cards' height, read from the body profile at first, again
+/// after [_open], and whenever the targets are saved: Nutrition targets
+/// may have saved a new one, from Home's tab, Measures or Settings.
+mixin _TargetsCardHeight<T extends StatefulWidget> on State<T> {
   double? _heightCm;
+  late final NutritionProfile _nutrition;
 
   @override
   void initState() {
     super.initState();
+    _nutrition = context.read<NutritionProfile>()..addListener(_readHeight);
     _readHeight();
+  }
+
+  @override
+  void dispose() {
+    _nutrition.removeListener(_readHeight);
+    super.dispose();
   }
 
   Future<void> _readHeight() async {
@@ -679,10 +727,18 @@ class _NutritionTargetsCardState extends State<NutritionTargetsCard> {
 
   Future<void> _open() async {
     await openNutrition(context);
-    // The screen may have saved a new height.
     if (mounted) await _readHeight();
   }
 
+  /// The targets now; null until set up, or without a height or a weight.
+  NutritionTargets? _targets(NutritionProfile nutrition, BodyStore body) => nutrition.targetsFor(
+        heightCm: _heightCm,
+        weightKg: body.currentWeightKg,
+        bodyFatPercent: recentBodyFat(body),
+      );
+}
+
+class _NutritionTargetsCardState extends State<NutritionTargetsCard> with _TargetsCardHeight {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -716,12 +772,7 @@ class _NutritionTargetsCardState extends State<NutritionTargetsCard> {
         ),
       );
     }
-    final body = context.watch<BodyStore>();
-    final targets = nutrition.targetsFor(
-      heightCm: _heightCm,
-      weightKg: body.currentWeightKg,
-      bodyFatPercent: recentBodyFat(body),
-    );
+    final targets = _targets(nutrition, context.watch<BodyStore>());
     return Semantics(
       button: true,
       child: GlassPanel(
@@ -744,5 +795,65 @@ class _NutritionTargetsCardState extends State<NutritionTargetsCard> {
         ),
       ),
     );
+  }
+}
+
+/// Home's card (owner, 18 Oct): the day's calories and macros on one slim
+/// panel, so they stay in sight after Save. Opens [NutritionScreen]. Shown
+/// only with targets to show: none set up (Home's one-time nudge and
+/// Measures offer them) or no height or weight, and it isn't there.
+class NutritionHomeCard extends StatefulWidget {
+  const NutritionHomeCard({super.key, this.top = 0});
+
+  /// The space above the card, gone with it.
+  final double top;
+
+  @override
+  State<NutritionHomeCard> createState() => _NutritionHomeCardState();
+}
+
+class _NutritionHomeCardState extends State<NutritionHomeCard> with _TargetsCardHeight {
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final targets = _targets(context.watch<NutritionProfile>(), context.watch<BodyStore>());
+    if (targets == null) return const SizedBox.shrink();
+    final number = NumberFormat.decimalPattern();
+    final strong = TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600);
+    final card = Semantics(
+      button: true,
+      child: MergeSemantics(
+        child: GlassPanel(
+          onTap: _open,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset, vertical: AppSpacing.sm),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(tr('Daily targets'), style: context.secondaryText),
+                    const SizedBox(height: AppSpacing.xs),
+                    // Whole phrases that wrap at large text, never cut off.
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        Text(tr('{0} kcal', [number.format(targets.calories)]), style: strong),
+                        Text(tr('{0} g protein', [targets.proteinG])),
+                        Text(tr('{0} g carbs', [targets.carbsG])),
+                        Text(tr('{0} g fat', [targets.fatG])),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Padding(padding: EdgeInsets.only(top: widget.top), child: card);
   }
 }

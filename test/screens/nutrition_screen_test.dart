@@ -10,7 +10,9 @@ import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/user_profile.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/nutrition_results_screen.dart';
 import 'package:workout_tracker/screens/nutrition_screen.dart';
 import 'package:workout_tracker/services/nutrition_calculator.dart';
 import 'package:workout_tracker/state/nutrition_profile.dart';
@@ -59,13 +61,39 @@ void main() {
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Lose fat'));
     expect(find.text('2,210'), findsOneWidget);
 
+    // Save shows what was saved, over the form (owner, 18 Oct).
     await _tap(tester, find.text('Save targets'));
+    expect(find.byType(NutritionResultsScreen), findsOneWidget);
+    expect(find.text('2,210'), findsOneWidget);
+    expect(find.text('175 g'), findsOneWidget);
+    expect(find.text('From your age, height, weight and how active you are, you burn about 2,760 kcal a day.'),
+        findsOneWidget);
+    expect(find.text('To lose fat, your target is 20% under that.'), findsOneWidget);
+    expect(find.text('Protein is 2.2 g for each kg of your body weight.'), findsOneWidget);
+    expect(find.text('Fat is about a quarter of the calories, and carbs make up the rest.'), findsOneWidget);
+
+    // Edit details: the form again, as it was filled in.
+    await _tap(tester, find.text('Edit details'));
+    expect(find.byType(NutritionResultsScreen), findsNothing);
+    expect(find.descendant(of: _field('Birth year'), matching: find.text('${DateTime(2026).year - 30}')),
+        findsOneWidget);
+    await _tap(tester, find.widgetWithText(ChoiceChip, 'Build muscle'));
+    await _tap(tester, find.text('Save targets'));
+    expect(find.text('To build muscle, your target is 10% over that.'), findsOneWidget);
+    expect(find.text('Protein is 1.8 g for each kg of your body weight.'), findsOneWidget);
+    await _tap(tester, find.text('Edit details'));
+    await _tap(tester, find.widgetWithText(ChoiceChip, 'Lose fat'));
+    await _tap(tester, find.text('Save targets'));
+
+    // Done closes both.
+    await _tap(tester, find.text('Done'));
+    expect(find.byType(NutritionResultsScreen), findsNothing);
     expect(find.byType(NutritionScreen), findsNothing);
     final n = app.settings.nutrition;
     expect(n.isSetUp, isTrue);
     expect(n.sex, NutritionSex.male);
     expect(n.goal, NutritionGoal.lose);
-    expect(app.body.history(MeasurementKind.weight), hasLength(1), reason: 'the weight was unchanged');
+    expect(app.body.history(MeasurementKind.weight), hasLength(1), reason: 'the weight was unchanged, three Saves');
     // Measures' card shows them now, and follows a new weigh-in.
     expect(find.text('2,210'), findsOneWidget);
     await app.body.add(kind: MeasurementKind.weight, value: 90, measuredAt: DateTime(2026, 1, 4));
@@ -82,6 +110,7 @@ void main() {
     await tester.enterText(_field('Birth year'), '1990');
     await tester.enterText(_field('Body weight (kg)'), '62.5');
     await _tap(tester, find.text('Save targets'));
+    await _tap(tester, find.text('Done'));
     expect(app.body.latest(MeasurementKind.weight)!.value, 62.5);
     expect(app.settings.nutrition.isSetUp, isTrue);
     ScaffoldMessenger.of(tester.element(find.byType(MainShell))).removeCurrentSnackBar();
@@ -107,6 +136,7 @@ void main() {
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
     await tester.enterText(_field('Birth year'), '1990');
     await _tap(tester, find.text('Save targets'));
+    await _tap(tester, find.text('Done'));
     Future<double?> stored() async => (await ProfileRepository(app.db.db).get()).heightCm;
     expect(await stored(), 180, reason: 'not 180.09 through 5 ft 10.9 in');
     ScaffoldMessenger.of(tester.element(find.byType(MainShell))).removeCurrentSnackBar();
@@ -123,6 +153,8 @@ void main() {
     await tester.enterText(feet, '6');
     await tester.enterText(inches, '0');
     await _tap(tester, find.text('Save targets'));
+    expect(find.text('Protein is 0.8 g for each lb of your body weight.'), findsOneWidget);
+    await _tap(tester, find.text('Done'));
     expect(find.byType(NutritionScreen), findsNothing);
     expect(await stored(), closeTo(182.88, 1e-9));
   });
@@ -261,5 +293,61 @@ void main() {
     expect(app.training.isOnboarded, isTrue);
     expect(app.settings.nutrition.offered, isTrue);
     expect(app.settings.nutrition.isSetUp, isFalse);
+  });
+
+  testWidgets("Home's card: none without targets; with them, the calories and macros, and a tap opens them",
+      (tester) async {
+    final app = await pumpApp(tester);
+    await ProfileRepository(app.db.db).save(const UserProfile(heightCm: 180));
+    await app.body.add(kind: MeasurementKind.weight, value: 80, measuredAt: DateTime(2026, 1, 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.text('Daily targets'), findsNothing, reason: 'not set up: Measures and the nudge offer them');
+
+    await app.settings.nutrition.save(
+      sex: NutritionSex.male,
+      birthYear: DateTime(2026).year - 30,
+      activity: ActivityLevel.moderate,
+      goal: NutritionGoal.maintain,
+    );
+    await tester.pumpAndSettle();
+    final card = find.byType(NutritionHomeCard);
+    expect(find.descendant(of: card, matching: find.text('Daily targets')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('2,760 kcal')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('145 g protein')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.textContaining('g carbs')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.textContaining('g fat')), findsOneWidget);
+
+    await _tap(tester, card);
+    expect(find.byType(NutritionScreen), findsOneWidget);
+    await _tap(tester, find.text('Turn off targets'));
+    ScaffoldMessenger.of(tester.element(find.byType(MainShell))).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+    expect(find.text('Daily targets'), findsNothing, reason: 'turned off, it goes');
+  });
+
+  test('the lines on how: calories set by hand, and the floor under a deficit', () {
+    const inputs = NutritionInputs(
+      sex: NutritionSex.female,
+      age: 60,
+      heightCm: 150,
+      weightKg: 45,
+      activity: ActivityLevel.sedentary,
+      goal: NutritionGoal.lose,
+    );
+    final floor = NutritionCalculator.targets(inputs);
+    expect(floor.atMinimum, isTrue);
+    expect(floor.calories, 1200);
+    expect(
+      NutritionResultsScreen.howLines(floor, inputs,
+          unit: WeightUnit.kg, customCalories: false, customProtein: false),
+      contains("1,200 kcal is the lowest target to set without a professional's advice."),
+    );
+    final own = NutritionCalculator.targets(inputs, customCalories: 1800, customProteinG: 100);
+    expect(own.atMinimum, isFalse);
+    expect(
+      NutritionResultsScreen.howLines(own, inputs, unit: WeightUnit.kg, customCalories: true, customProtein: true),
+      containsAll(['Your calories are the ones you set.', 'Protein is the amount you set.']),
+    );
   });
 }
