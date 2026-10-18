@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/config/pricing.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
@@ -92,6 +93,7 @@ class _Case {
     this.trial,
     this.subscribed = false,
     this.founders = false,
+    this.onSale = true,
     this.textScale = 1,
     this.size = const Size(390, 844),
   });
@@ -115,6 +117,9 @@ class _Case {
 
   /// The founders window open since the 1st of this month.
   final bool founders;
+
+  /// False: a build that doesn't sell Pro yet (early access).
+  final bool onSale;
   final double textScale;
   final Size size;
 }
@@ -139,6 +144,9 @@ void main() {
     _Case('07_trial_garage_dark', palette: AppPalettes.garage, trial: 7),
     _Case('08_text200_360_en_dark', palette: AppPalettes.bluePlate, trial: 7, textScale: 2, size: Size(360, 640)),
     _Case('09_egypt_360_en_light', mode: 'light', country: 'EG', trial: 7, founders: true, size: Size(360, 640)),
+    _Case('10_early_access_en_dark', onSale: false),
+    _Case('11_early_access_en_light', mode: 'light', onSale: false),
+    _Case('12_lifetime_ar_dark', arabic: true, country: 'EG'),
   ];
 
   for (final c in cases) {
@@ -160,10 +168,12 @@ void main() {
       if (c.founders) Founders.opensAt = DateTime(DateTime.now().year, DateTime.now().month);
       final store = _Store(countryCode: c.country)..yearlyTrialDays = c.trial;
       if (c.subscribed) store.grantSubscription(endsAt: DateTime.now().add(const Duration(days: 214)));
+      if (c.name.contains('lifetime')) store.grantLifetime();
       final pro = ProController(
         billing: store,
         cache: EntitlementCache(app.prefs),
         upsell: UpsellPolicy(app.prefs),
+        featuresReady: c.onSale ? null : false,
       );
       addTearDown(pro.dispose);
       tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(
@@ -174,7 +184,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      if (c.subscribed) {
+      if (c.subscribed || c.name.contains('lifetime')) {
         await pro.refresh();
         await tester.pumpAndSettle();
       }
@@ -188,6 +198,40 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'page ${page + 1}');
       }
+    });
+  }
+
+  // Home's one Pro row (owner, 18 Oct), past the quiet first launches.
+  for (final (name, mode) in const [('20_home_row_dark', 'dark'), ('21_home_row_light', 'light')]) {
+    testWidgets(name, (tester) async {
+      await pumpApp(
+        tester,
+        size: const Size(390, 844),
+        librarySeed: bundledLibrary,
+        prefs: {'settings.themeMode': mode, UpsellPolicy.kLaunches: UpsellPolicy.quietLaunches + 2},
+        seed: (db) => DemoSeeder(db).seedIfEmpty(),
+      );
+      tester.view.physicalSize = const Size(390, 844) * 2;
+      tester.view.devicePixelRatio = 2;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _shot(tester, name);
+    });
+  }
+
+  // Settings' Pro row (owner, 18 Oct), its border caught mid-sweep.
+  for (final (name, mode) in const [('22_settings_row_dark', 'dark'), ('23_settings_row_light', 'light')]) {
+    testWidgets(name, (tester) async {
+      await pumpApp(tester, size: const Size(390, 844), prefs: {'settings.themeMode': mode});
+      tester.view.physicalSize = const Size(390, 844) * 2;
+      tester.view.devicePixelRatio = 2;
+      tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.settings);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+      await _shot(tester, name);
+      await tester.pumpAndSettle();
     });
   }
 }

@@ -50,6 +50,7 @@ class GlassPanel extends StatelessWidget {
     this.strong = false,
     this.blur = true,
     this.borderColor,
+    this.borderWidth = 1,
     this.contentMaxWidth,
     this.checked,
     this.customSemanticsActions,
@@ -72,6 +73,9 @@ class GlassPanel extends StatelessWidget {
   final bool blur;
   final Color? borderColor;
 
+  /// The edge's width: 1, or 2 for what is chosen (the Pro screen's plan).
+  final double borderWidth;
+
   /// For a tappable panel that picks something (a row in a pick list): its
   /// state, read with the panel's text as one checkbox.
   final bool? checked;
@@ -86,7 +90,7 @@ class GlassPanel extends StatelessWidget {
     final br = BorderRadius.circular(radius);
     final shape = RoundedRectangleBorder(
       borderRadius: br,
-      side: BorderSide(color: borderColor ?? p.glassBorder),
+      side: BorderSide(color: borderColor ?? p.glassBorder, width: borderWidth),
     );
     final solid = !blur || MediaQuery.highContrastOf(context);
     final fill = strong ? p.glassFillStrong : p.glassFill;

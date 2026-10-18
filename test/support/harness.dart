@@ -45,6 +45,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
+import 'package:workout_tracker/services/block_weeks.dart';
 import 'package:workout_tracker/services/app_storage.dart';
 import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
@@ -953,6 +954,7 @@ Future<AppHarness> pumpApp(
   final progressPhotos = await openTestProgressPhotos(documents, canSave: photoBoxOpens);
   final routineSections = await openTestRoutineSections();
   linkFavoritesToLibrary(library, favorites);
+  addTearDown(linkBlockWeeks(routines: routines, history: history, pro: pro, library: library, settings: settings));
   final csvExport = CsvExportService(db,
       directory: () async => Directory(p.join(documents.path, 'exports')),
       runInBackground: runInPlace);

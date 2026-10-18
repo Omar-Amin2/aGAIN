@@ -27,27 +27,27 @@ import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
-import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/legal_link.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/pro_status.dart';
 import '../widgets/training_max_raise_sheet.dart' show usesTrainingMax;
 import 'free_promise_screen.dart';
 import '../l10n/l10n.dart';
 
-/// Pro: what it does for this lifter, what it adds, the plans with the
-/// store's own prices (the yearly plan's store trial when the store gives
-/// it), restore and manage.
+/// Pro: where Pro stands, what it is for, the plans with the store's own
+/// prices (the yearly plan's store trial when the store gives it), restore
+/// and manage.
 ///
-/// The owner (17 Oct): "the paywall should show real value and look nice".
-/// So it leads with Insights+ worked out on the lifter's own log (an
-/// example, marked as one, before there is a log), lists every Pro feature
-/// in one line each by what keeps lifters, and reaches the plans fast
-/// (Masareefy's paywall lessons). Yearly comes first, with its saving
-/// against 12 months of Monthly worked out from the two store prices.
+/// Outcome first (owner, 18 Oct, from three mockups: the 17 Oct screen
+/// "won't sell to anyone"): a status line that always says what state Pro
+/// is in ([ProStatusLine]), one headline about the outcome, three rows
+/// ([ProHighlights]) with every feature a tap away, then the plans, Yearly
+/// chosen, one button and the pledge. Monthly waits behind "More plans":
+/// Yearly and Lifetime are the two choices most lifters weigh.
 ///
 /// Honest by construction (roadmap §5): only features that are built,
 /// prices only as the store gives them (offline: "connect to see prices",
@@ -58,7 +58,7 @@ import '../l10n/l10n.dart';
 ///
 /// Opened only by the user, through [ProGate.open] (which checks the place,
 /// [UpsellPolicy.mayOpenProScreen]): a Pro badge pushes it with
-/// `{'feature': name}` as the route arguments, Settings without.
+/// `{'feature': name}` as the route arguments, Settings and Home without.
 class ProScreen extends StatefulWidget {
   const ProScreen({super.key, this.openUrl});
 
@@ -88,18 +88,11 @@ class _ProScreenState extends State<ProScreen> {
   ProPlan _selected = ProPlan.yearly;
   var _showPrepaid = false;
 
-  /// The plans' heading, for the hero's "See the plans".
-  final _plansKey = GlobalKey();
+  /// Monthly, behind "More plans" until asked for.
+  var _showMore = false;
 
-  Future<void> _seePlans() async {
-    final target = _plansKey.currentContext;
-    if (target == null) return;
-    await Scrollable.ensureVisible(
-      target,
-      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 350),
-      curve: Curves.easeOutCubic,
-    );
-  }
+  /// Every Pro feature ([ProBenefit]) under the three rows.
+  var _showAll = false;
 
   @override
   void initState() {
@@ -230,6 +223,7 @@ class _ProScreenState extends State<ProScreen> {
     final feature = _featureArg(context);
     final source = pro.source;
     final free = source == ProSource.none;
+    final p = context.palette;
     return GlassScaffold(
       appBar: AppBar(title: Text(tr('Pro'))),
       body: ListView(
@@ -240,10 +234,27 @@ class _ProScreenState extends State<ProScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (free)
-                  _Hero(feature: feature, onSeePlans: pro.salesOpen ? _seePlans : null)
-                else
+                const ProStatusLine(),
+                const SizedBox(height: AppSpacing.md),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    tr('Keep progressing after the easy gains'),
+                    style: AppType.title(30, color: p.textPrimary),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  tr('Programs that progress on their own, and charts that show what\'s working.'),
+                  style: TextStyle(color: p.textSecondary, fontSize: 16, height: 1.35),
+                ),
+                // Opened from a Pro badge: which feature that was (Masareefy's
+                // paywall lesson 2: the screen names the gate).
+                if (feature != null) ...[const SizedBox(height: AppSpacing.md), _FeatureNote(feature: feature)],
+                if (!free) ...[
+                  const SizedBox(height: AppSpacing.lg),
                   _StatusPanel(store: _billedBy(pro), onManage: _openManage),
+                ],
                 if (pro.simulatesSales) ...[
                   const SizedBox(height: AppSpacing.md),
                   _Note(
@@ -267,11 +278,23 @@ class _ProScreenState extends State<ProScreen> {
                     text: tr('Pro isn\'t on sale yet. Until it is, the Pro features under "Free for now" are yours to use.'),
                   ),
                 ],
-                // What Pro does with the lifter's own log, while it is theirs
-                // to buy (Insights+ shows only once Pro is on sale).
-                if (free && pro.salesOpen) ...[const SizedBox(height: AppSpacing.md), const _FromYourLog()],
-                SectionLabel(tr('What Pro adds')),
-                _Benefits(highlight: feature),
+                const SizedBox(height: AppSpacing.lg),
+                const _Highlights(),
+                // Every feature, one line each; open by itself on a badge's
+                // feature, whose points it shows.
+                if (_showAll || feature != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _Benefits(highlight: feature),
+                ] else
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _showAll = true),
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      icon: const Icon(Icons.expand_more_rounded, size: 20),
+                      label: Text(tr('See everything Pro adds')),
+                    ),
+                  ),
                 // Only while sales aren't open (audit D2): after that these are
                 // Pro like the rest.
                 if (!pro.salesOpen) ...[
@@ -286,13 +309,23 @@ class _ProScreenState extends State<ProScreen> {
                 // Restore right under the plans; a lifetime owner has
                 // nothing to buy, and finds it at the end.
                 if (source != ProSource.lifetime) ...[
-                  KeyedSubtree(key: _plansKey, child: SectionLabel(tr('Plans'))),
+                  SectionLabel(tr('Plans')),
                   _plans(pro),
                   _restore(pro),
                 ],
+                // What Pro does with the lifter's own log, while it is theirs
+                // to buy (Insights+ shows only once Pro is on sale): after the
+                // ask, for whoever wants proof before buying.
+                if (free && pro.salesOpen) ...[const SizedBox(height: AppSpacing.lg), const _FromYourLog()],
                 const SizedBox(height: AppSpacing.lg),
                 _Reassurance(store: _store, subscriptions: source != ProSource.lifetime),
                 if (source == ProSource.lifetime) ...[const SizedBox(height: AppSpacing.sm), _restore(pro)],
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  tr(FreePromise.whenProEnds),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: p.textSecondary, fontSize: 12, height: 1.35),
+                ),
               ],
             ),
           ),
@@ -342,10 +375,18 @@ class _ProScreenState extends State<ProScreen> {
     }
     final offers = pro.offers;
     final prepaid = pro.offerFor(ProPlan.yearlyPrepaid);
+    final monthly = pro.offerFor(ProPlan.monthly);
+    final hasSubscription = pro.hasPurchase && pro.source == ProSource.subscription;
+    // Monthly behind "More plans", unless it is the lifter's own plan or the
+    // only one left to show.
+    final showMonthly = _showMore ||
+        (hasSubscription && pro.store?.plan == ProPlan.monthly) ||
+        (pro.offerFor(ProPlan.yearly) == null && pro.offerFor(ProPlan.lifetime) == null);
     final shown = [
-      for (final plan in const [ProPlan.yearly, ProPlan.monthly, ProPlan.lifetime])
-        ?pro.offerFor(plan),
+      ?pro.offerFor(ProPlan.yearly),
       if (_showPrepaid) ?prepaid,
+      ?pro.offerFor(ProPlan.lifetime),
+      if (showMonthly) ?monthly,
     ];
     var selected = pro.offerFor(_selected);
     if (selected == null || !shown.contains(selected)) {
@@ -358,8 +399,7 @@ class _ProScreenState extends State<ProScreen> {
     // sale leaves the others.
     final refused = error == BillingErrorCode.notAllowed ||
         (error == BillingErrorCode.productUnavailable && pro.errorPlan == selected?.plan);
-    final hasSubscription = pro.hasPurchase && pro.source == ProSource.subscription;
-    final yearly = pro.offerFor(ProPlan.yearly), monthly = pro.offerFor(ProPlan.monthly);
+    final yearly = pro.offerFor(ProPlan.yearly);
     final saving = yearly == null || monthly == null ? null : PlanOffer.yearlySaving(yearly: yearly, monthly: monthly);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -392,6 +432,16 @@ class _ProScreenState extends State<ProScreen> {
           else
             const SizedBox(height: AppSpacing.sm),
         ],
+        if (monthly != null && !showMonthly)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: pro.isBusy ? null : () => setState(() => _showMore = true),
+              icon: const Icon(Icons.expand_more_rounded, size: 20),
+              label: Text(tr('More plans')),
+            ),
+          ),
         if (selected != null) ...[
           const SizedBox(height: AppSpacing.sm),
           // One button, its label the chosen plan's: the trial when the
@@ -408,6 +458,13 @@ class _ProScreenState extends State<ProScreen> {
               pro.busy == null &&
               (error != BillingErrorCode.productUnavailable || pro.errorPlan == selected.plan))
             _ErrorText(_messageFor(error, testStore: pro.isTestStore)),
+          // The pledge, right under the ask (owner, 18 Oct).
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            tr('Everything free stays free. No ads, ever.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, height: 1.35),
+          ),
           const SizedBox(height: AppSpacing.sm),
           Text(
             _finePrint(selected),
@@ -518,73 +575,82 @@ IconData _iconFor(ProBenefit b) => switch (b) {
   ProBenefit.looks => Icons.palette_outlined,
 };
 
-/// The top of the screen for a lifter without Pro: the plate, "aGAIN Pro"
-/// and what it is for; opened from a Pro badge, which feature that was
-/// (Masareefy's paywall lesson 2: the headline names the gate).
-class _Hero extends StatelessWidget {
-  const _Hero({this.feature, this.onSeePlans});
-  final ProFeature? feature;
-
-  /// Down to the plans, past what the lifter may already have read.
-  final VoidCallback? onSeePlans;
+/// Under the headline when a Pro badge opened the screen: that feature is
+/// part of Pro, and what it does.
+class _FeatureNote extends StatelessWidget {
+  const _FeatureNote({required this.feature});
+  final ProFeature feature;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final f = feature;
-    return GlassPanel(
-      strong: true,
-      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, AppSpacing.md),
+    return MergeSemantics(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ExcludeSemantics(child: PlateGlyph(color: PlateColors.yellow, size: 56, icon: Icons.workspace_premium)),
-          const SizedBox(height: AppSpacing.md),
-          Semantics(
-            header: true,
-            child: Text(
-              tr('{0} Pro', [AppInfo.name]),
-              textAlign: TextAlign.center,
-              style: AppType.title(34, color: p.textPrimary),
-            ),
+          Text(
+            tr('{0} is part of Pro', [_latinName(tr(feature.title))]),
+            style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          if (f == null)
-            Text(
-              tr('Programs that progress on their own, and charts that show what\'s working.'),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: p.textSecondary, fontSize: 16, height: 1.35),
-            )
-          else ...[
-            Text(
-              tr('{0} is part of Pro', [_latinName(tr(f.title))]),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              tr(f.summary),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: p.textSecondary, height: 1.35),
-            ),
-            if (!f.isAvailable)
-              Text(
-                tr('It isn\'t in the app yet.'),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: p.textSecondary, fontSize: 13),
-              ),
-          ],
-          if (onSeePlans != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            TextButton.icon(
-              onPressed: onSeePlans,
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              icon: const Icon(Icons.arrow_downward_rounded, size: 18),
-              label: Text(tr('See the plans')),
-            ),
-          ] else
-            const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
+          Text(tr(feature.summary), style: TextStyle(color: p.textSecondary, height: 1.35)),
+          if (!feature.isAvailable)
+            Text(tr('It isn\'t in the app yet.'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
         ],
       ),
+    );
+  }
+}
+
+/// The three rows under the headline ([ProHighlights]), each with its icon.
+class _Highlights extends StatelessWidget {
+  const _Highlights();
+
+  static IconData _icon(ProFeature f) => switch (f) {
+    ProFeature.periodizedBlocks => Icons.view_week_rounded,
+    ProFeature.insightsPlus => Icons.insights_rounded,
+    ProFeature.gymProfiles => Icons.fitness_center_rounded,
+    ProFeature.themes => Icons.palette_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, (feature, title, detail)) in ProHighlights.rows.indexed) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.md),
+          MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: p.accentLarge.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: Icon(_icon(feature), size: 22, color: p.accentLarge),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr(title), style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(tr(detail), style: TextStyle(color: p.textSecondary, fontSize: 13.5, height: 1.3)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -986,8 +1052,9 @@ class _BenefitRow extends StatelessWidget {
   }
 }
 
-/// Under the plans, in two lines: how to cancel, and that nothing is ever
-/// locked; then the free promise, a tap away.
+/// Under the plans: how to cancel, then the free promise, a tap away. That
+/// nothing logged is locked when Pro ends is the screen's small print, at
+/// its foot (owner, 18 Oct).
 class _Reassurance extends StatelessWidget {
   const _Reassurance({required this.store, required this.subscriptions});
   final String store;
@@ -1015,7 +1082,6 @@ class _Reassurance extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (subscriptions) line(Icons.event_available_rounded, tr('Cancel a subscription anytime in {0}.', [store])),
-          line(Icons.lock_open_rounded, tr(FreePromise.whenProEnds)),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -1172,7 +1238,7 @@ class _Note extends StatelessWidget {
 }
 
 /// A short label on a plan or a card: filled with the 15 kg plate's yellow
-/// (dark text, about 8:1, as the PRO badge), or outlined in the accent's
+/// (dark text, about 8:1), or outlined in the accent's
 /// text shade.
 class _Tag extends StatelessWidget {
   const _Tag(this.text, {required this.filled});
@@ -1293,8 +1359,10 @@ class _PlanCard extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 64),
           child: GlassPanel(
             strong: selected,
-            // The selection edge: the yellow is 1.6:1 on chalk.
+            // The selection edge, 2 dp (owner, 18 Oct): the yellow is 1.6:1
+            // on chalk, so its text shade there.
             borderColor: selected ? p.selectionEdge : null,
+            borderWidth: selected ? 2 : 1,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
             onTap: onTap,
             child: Row(

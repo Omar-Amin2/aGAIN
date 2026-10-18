@@ -36,6 +36,7 @@ import '../widgets/health_settings.dart';
 import '../widgets/measurement_sheet.dart';
 import '../widgets/plan_with_ai.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/pro_status.dart';
 import '../widgets/rest_timer_settings.dart';
 import '../widgets/session/workout_settings_sheet.dart' show keepScreenAwakeDetail, keepScreenAwakeTitle;
 import '../widgets/sync_widgets.dart';
@@ -77,6 +78,9 @@ class SettingsScreen extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
         children: [
+          // Pro first, the main way into it (owner, 18 Oct).
+          const RepaintBoundary(child: ProSettingsRow()),
+          const SizedBox(height: AppSpacing.md),
           for (final group in SettingsGroup.values) ...[
             // Body & health names the health app only where its page has
             // the row: not on Android, nor an iPad without Health (F275).

@@ -32,8 +32,8 @@ top.
 And these promises:
 
 - No ads, ever.
-- If Pro ends, nothing you made is deleted, locked or blurred. Blocks carry on as ordinary
-  routines.
+- Your workouts and data are always yours. If Pro ends, nothing you logged is deleted or
+  locked. A block keeps the weeks it has written; the weeks after them come with Pro.
 - Lifetime means lifetime: every Pro feature that runs on your phone, now and later.
 - If we ever shut down, a final update unlocks every Pro feature offline for everyone.
 
@@ -84,8 +84,10 @@ does, and if we ever shut down, the final update below keeps it working.
 
 ## If Pro ends
 
-If a subscription or a trial ends, nothing you made is deleted, locked or blurred. You keep
-seeing and exporting everything you recorded, and blocks carry on as ordinary routines.
+If a subscription or a trial ends, nothing you logged is deleted or locked. You keep seeing and
+exporting everything you recorded. A periodized block is written a week at a time while you have
+Pro: the weeks it has written stay yours as ordinary routines, and the weeks after them, and the
+training-max raise after its deload, come with Pro.
 
 ## If we ever shut down
 

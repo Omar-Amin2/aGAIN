@@ -28,6 +28,7 @@ import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/home_nudges.dart';
 import '../widgets/settings_button.dart';
+import '../widgets/pro_status.dart';
 import '../widgets/program_sheets.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/training_max_raise_sheet.dart' show CycleDoneHint;
@@ -212,6 +213,8 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               // A routine the builder lost to the app being closed (F69).
               const UnsavedRoutineCard(),
+              // Pro in one line, not a card (owner, 18 Oct).
+              const ProHomeRow(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               const HomeNudges(),
               if (noData) ...[
                 if (beginner) ...[
