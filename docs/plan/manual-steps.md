@@ -125,9 +125,9 @@ Still to do:
   Authentication processes sign-in data (not verified yet; the in-app text says only that
   workout data is kept in the EU), list Google Firebase and RevenueCat (US, purchases
   only) as processors, as the in-app consent now does, and link the policy from the OAuth
-  consent screen and the store listing. Get a lawyer to confirm the consent text,
-  including the purchase line and "Turn off backup and erase the cloud copy", before
-  commercial launch (roadmap §5.3 item 8).
+  consent screen and the store listing. No lawyer review (owner, 18 Oct): the
+  consent text, including the purchase line and "Turn off backup and erase the cloud copy",
+  ships as written (roadmap §5.3 item 8).
 - [ ] **Clean up after account deletion on the server** (needs Blaze). The app stops its
   own sync before erasing, but another phone still signed in to the account keeps a
   valid ID token for up to an hour and can write documents back after the erase; once the
@@ -250,8 +250,8 @@ exactly, and the prices must match `lib/config/pricing.dart`.
   - The terms are drafted in `docs/legal/terms.md` (built to `docs/site/terms.html`, linked
     by the Pro screen as `LegalLinks.terms`): the free promise, renewing and cancelling, the
     preview, the lifetime clause (with an allowance for anything charged per use) and the
-    shutdown clause. Get a lawyer to review them, remove the draft line, rebuild
-    (`python3 tool/legal/build_pages.py`) and deploy hosting before Pro goes to review.
+    shutdown clause. No lawyer review (owner, 18 Oct): they ship as
+    written, deployed with hosting (publish checklist §8.4) before Pro goes to review.
 - [ ] **Write down the lifetime fallback** (money.md §2.6): if RevenueCat is ever dropped,
   `in_app_purchase` restore can confirm `pro_lifetime` straight from the store, with no
   server.

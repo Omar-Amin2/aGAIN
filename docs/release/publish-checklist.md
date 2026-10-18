@@ -240,9 +240,6 @@ in), then `firebase use workout-tracker-csen1114`.
   firebase deploy --only hosting -P workout-tracker-csen1114
   curl -sI https://againgym.web.app/terms https://againgym.web.app/privacy   # 200 each
   ```
-- [ ] **STOP: a lawyer reads the terms** (`docs/legal/terms.md`, still "Draft of 17 October
-  2026"). Then remove the draft line, `python3 tool/legal/build_pages.py`, commit, and deploy
-  hosting again. App Review must see the final page.
 
 ### 4. The 1.0.1 builds
 

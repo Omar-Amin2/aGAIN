@@ -1,7 +1,6 @@
 # Terms of use: aGAIN
 
-_Draft of 17 October 2026, to be reviewed by a lawyer before Pro goes on sale. Remove this line
-once it has been._
+_Last updated: 18 October 2026._
 
 These terms cover the aGAIN app and aGAIN Pro. By using the app you agree to them. If you got
 aGAIN from the App Store, Apple's
