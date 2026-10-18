@@ -42,6 +42,7 @@ class TrainingProfile extends ChangeNotifier {
   static final _kLevel = _k('level');
   static final _kLevelSetAt = _k('levelSetAt');
   static final _kOnboardedAt = _k('onboardedAt');
+  static final _kPlanChosenAt = _k('planChosenAt');
   static final _kOnboardingStarted = _k('onboardingStarted');
   static final _kLegacyChecked = _k('legacyChecked');
   static final _kLegacyIntro = _k('legacyIntro');
@@ -202,6 +203,12 @@ class TrainingProfile extends ChangeNotifier {
   DateTime? get onboardedAt => _time(_kOnboardedAt);
 
   bool get isOnboarded => onboardedAt != null;
+
+  /// When onboarding's plan page finished with a plan or the lifter's own
+  /// way ([completeOnboarding] with `planChosen`): not Skip, a restore, an
+  /// account's workouts or a carry-over from before onboarding. Home's
+  /// one-time "Your plan is ready." follows it (`ProWelcomeOffer`).
+  DateTime? get planChosenAt => _time(_kPlanChosenAt);
 
   /// Whether the onboarding questions were started on this install, done
   /// or not. It keeps [migrateLegacy] from taking a lifter who quit halfway
@@ -584,9 +591,10 @@ class TrainingProfile extends ChangeNotifier {
   /// Takes the lifter past Welcome, at [level] when one is given (otherwise
   /// none is chosen and Intermediate applies). Welcome's "Start training"
   /// calls it with no level; P5's questions pass the answer.
-  Future<void> completeOnboarding({ExperienceLevel? level}) async {
+  Future<void> completeOnboarding({ExperienceLevel? level, bool planChosen = false}) async {
     final now = clock.now().millisecondsSinceEpoch;
     if (level != null) await _writeLevel(level, now);
+    if (planChosen) await _prefs.setInt(_kPlanChosenAt, now);
     await _prefs.setInt(_kOnboardedAt, now);
     notifyListeners();
   }

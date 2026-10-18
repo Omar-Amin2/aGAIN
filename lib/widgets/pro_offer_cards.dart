@@ -65,7 +65,7 @@ class _ProWelcomeOfferState extends State<ProWelcomeOffer> {
           isPro: pro.isPro,
           salesOpen: pro.salesOpen,
           inWorkout: inWorkout,
-          onboardedAt: context.read<TrainingProfile>().onboardedAt,
+          onboardedAt: context.read<TrainingProfile>().planChosenAt,
         );
   }
 
@@ -95,7 +95,7 @@ class _ProWelcomeOfferState extends State<ProWelcomeOffer> {
     // Rebuilt when the tabs come back on top, a workout ends or Pro changes.
     context.watch<ProController>();
     context.watch<HistoryStore>();
-    context.select<TrainingProfile, DateTime?>((t) => t.onboardedAt);
+    context.select<TrainingProfile, DateTime?>((t) => t.planChosenAt);
     if (!_opened && _allowed(context)) {
       _opened = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _open());

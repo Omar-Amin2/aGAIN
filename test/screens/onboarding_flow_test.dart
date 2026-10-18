@@ -327,6 +327,8 @@ void main() {
       expect(app.routines.programs, isEmpty);
       expect(app.goals.goals, isEmpty);
       expect(app.alerts.permissionRequests, 0, reason: 'nothing asked on the way');
+      // Nothing chosen, so no "Your plan is ready." (ProOffers).
+      expect(app.training.planChosenAt, isNull);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -519,6 +521,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Your plan is ready.'), findsNothing);
     expect(app.pro.proOffers.shownAt(ProEntry.onboarding), isNotNull);
+    expect(app.training.planChosenAt, isNotNull);
     // Back to Home from another tab, and from a screen over the tabs: once only.
     await tester.tap(find.text('Routines'));
     await tester.pumpAndSettle();

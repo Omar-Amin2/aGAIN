@@ -97,7 +97,7 @@ class ProOffers {
   }
 
   /// Whether the app may offer Pro at [e] now, from [place]. [onboardedAt]
-  /// matters only to [ProEntry.onboarding].
+  /// (`TrainingProfile.planChosenAt`) matters only to [ProEntry.onboarding].
   bool mayOffer(
     ProEntry e, {
     required UpsellPlace place,

@@ -278,7 +278,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     // Only on the way to Home: nothing stands between "Start" and the
     // workout (roadmap §4.5).
     if (!now) await _offerNutrition();
-    await training.completeOnboarding(level: _level);
+    await training.completeOnboarding(level: _level, planChosen: true);
     nav.popUntil((r) => r.isFirst);
     if (now && navContext.mounted) unawaited(startWorkout(navContext, routine: installed.first));
   }
@@ -301,7 +301,8 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     if (goal && _asked) await _addWeeklyGoal();
     if (!mounted) return;
     await _settleAlerts(ask: false);
-    await training.completeOnboarding(level: _level);
+    // Skip ([goal] off) chose nothing.
+    await training.completeOnboarding(level: _level, planChosen: goal);
     nav.popUntil((r) => r.isFirst);
     if (navContext.mounted) then(navContext);
   }

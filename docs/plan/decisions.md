@@ -13542,8 +13542,10 @@ blurred (`FreePromise`): every moment below says what Pro adds, with the lifter'
   plan's free days when the store gives them, with an obvious Not now. Onboarding's own pages
   still never mention Pro (pro_gate_test), the sheet waits while a workout is open or anything
   covers the tabs (so "Start now" sees it on the next Home after the workout, never on the
-  summary), and it is offered only within 7 days of onboarding, so existing installs never see
-  it. §5.3 item 6 is amended to match.
+  summary), and it follows only the plan page's own finish with a plan or the lifter's own way
+  (`TrainingProfile.planChosenAt`: not Skip, a restore, an account's workouts or a carry-over
+  from before onboarding), within 7 days, so existing installs never see it. §5.3 item 6 is
+  amended to match.
 - **In context** (`ProEntry`, `ProOffers`): an exercise's chart at the free 4 months whose history
   goes back further says "See all N months of your <exercise>" in place of "A year and all time
   come with Pro." (every 14 days), and Pro opens on that lift's chart over all its months; a Pro
