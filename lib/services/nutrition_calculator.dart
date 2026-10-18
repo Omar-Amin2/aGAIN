@@ -85,6 +85,7 @@ class NutritionTargets {
     required this.fatG,
     required this.maintenanceCalories,
     required this.usedBodyFat,
+    this.atMinimum = false,
   });
 
   final int calories;
@@ -98,6 +99,11 @@ class NutritionTargets {
 
   /// Whether resting energy came from lean mass (a body fat reading).
   final bool usedBodyFat;
+
+  /// Whether the goal's deficit fell under [NutritionCalculator.minCalories]
+  /// and [calories] is that floor instead (never for calories set by hand):
+  /// the results screen says so rather than "20% under".
+  final bool atMinimum;
 }
 
 /// Estimated daily calories and macros. An estimate: the screen says so,
@@ -153,8 +159,9 @@ abstract final class NutritionCalculator {
 
   static NutritionTargets targets(NutritionInputs i, {int? customCalories, int? customProteinG}) {
     final maintenance = restingEnergy(i) * i.activity.factor;
-    final calories =
-        customCalories ?? _round(math.max(maintenance * i.goal.calorieFactor, minCalories(i.sex).toDouble()), 10);
+    final floor = minCalories(i.sex).toDouble();
+    final atMinimum = customCalories == null && maintenance * i.goal.calorieFactor < floor;
+    final calories = customCalories ?? _round(math.max(maintenance * i.goal.calorieFactor, floor), 10);
     final protein = customProteinG ?? _round(i.goal.proteinPerKg * referenceWeightKg(i.weightKg, i.heightCm), 5);
     final fat = _round(math.max(calories * fatShare / kcalPerGFat, minFatPerKg * i.weightKg), 5);
     final left = calories - protein * kcalPerGProtein - fat * kcalPerGFat;
@@ -167,6 +174,7 @@ abstract final class NutritionCalculator {
       fatG: fat,
       maintenanceCalories: _round(maintenance, 10),
       usedBodyFat: bf != null && bf > 0 && bf < 75,
+      atMinimum: atMinimum,
     );
   }
 

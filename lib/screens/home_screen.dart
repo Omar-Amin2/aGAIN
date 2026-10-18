@@ -35,6 +35,7 @@ import '../widgets/volume_context.dart';
 import '../widgets/sync_widgets.dart';
 import '../widgets/undo_snack.dart';
 import 'main_shell.dart';
+import 'nutrition_screen.dart' show NutritionHomeCard;
 import 'routine_builder_screen.dart';
 import 'trends_screen.dart' show TrendsSection;
 import 'workout_launcher.dart';
@@ -223,6 +224,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   freeform,
+                  const NutritionHomeCard(top: AppSpacing.md),
                 ] else ...[
                   EmptyState(
                     icon: Icons.fitness_center_rounded,
@@ -241,6 +243,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       onPressed: () => choosePlan(context),
                     ),
                   ),
+                  const NutritionHomeCard(top: AppSpacing.md),
                 ],
               ] else
                 // Tablets: plan on the left, recent activity on the right.
@@ -314,6 +317,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ],
                         ),
+                      // The nutrition targets, once set (owner, 18 Oct).
+                      const NutritionHomeCard(top: AppSpacing.md),
                     ],
                   ),
                   end: Column(
