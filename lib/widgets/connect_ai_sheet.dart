@@ -52,11 +52,11 @@ const kAiFirstAsk = 'Plan me a 3-day full-body routine in {0}.';
 /// Settings › Data; now it is one way in Plan with AI.
 ///
 /// Pro ([ProFeature.aiConnect], owner 18 Oct), with an [EarlyAccessBadge]
-/// while it is free for now. Whether this account may connect is the
-/// server's answer, not this phone's: it knows who connected before Pro went
-/// on sale and keeps it free for them, so the code is asked for either way,
-/// and a refusal ([McpPairingError.proRequired]) shows what Pro adds in
-/// place of the steps. Buying Pro here asks again.
+/// while it is free for now. Without Pro once Pro is on sale
+/// ([ProController.aiConnectUsable] off), or when the server refuses
+/// ([McpPairingError.proRequired]), what Pro adds shows in place of the
+/// steps and no code is asked for. Buying Pro here brings the code. An AI
+/// app connected before Pro went on sale keeps working: it needs no code.
 class ConnectAiPanel extends StatefulWidget {
   const ConnectAiPanel({super.key, this.pairing, this.place = UpsellPlace.settings});
 
@@ -81,11 +81,13 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
   bool _errorOpensBackup = false;
   bool _busy = false;
 
-  /// The server said this account needs Pro to connect.
+  /// The server said this account needs Pro to connect (this phone thought
+  /// it had Pro, but the server hasn't seen it yet).
   bool _proRequired = false;
 
-  /// A code was asked for again once this phone had Pro: once, so a server
-  /// that still says no (the store not caught up) waits for Try again.
+  /// A code was asked for again once this phone had Pro, or Pro was already
+  /// here when the server refused: a server that still says no (the store
+  /// not caught up) then waits for Try again.
   bool _askedWithPro = false;
 
   /// A code was asked for by itself since the steps showed (or since the
@@ -160,6 +162,8 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
         setState(() {
           _code = null;
           _proRequired = e.error == McpPairingError.proRequired;
+          // Refused with Pro already here: asking again waits for Try again.
+          if (_proRequired) _askedWithPro = context.read<ProController>().isPro;
           _error = switch (e.error) {
             // This phone has backup on, so the server's copy has no agreement
             // yet: the first backup hasn't got there (offline), or another
@@ -200,7 +204,7 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
     final p = context.palette;
     final (ready, status) = context.select<AccountController, (bool, AccountStatus)>((a) => (a.backupEnabled, a.status));
     final code = _code;
-    final isPro = context.select<ProController, bool>((p) => p.isPro);
+    final (isPro, usable) = context.select<ProController, (bool, bool)>((p) => (p.isPro, p.aiConnectUsable));
     if (_proRequired && isPro && !_busy && !_askedWithPro) {
       // Bought Pro from the panel below: the code comes now.
       _askedWithPro = true;
@@ -208,7 +212,7 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
         if (mounted && _proRequired && !_busy) _getCode();
       });
     }
-    if (ready && !_asked) {
+    if (ready && usable && !_asked) {
       // Back from turning backup on, or the steps' first showing.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_asked) _getCode();
@@ -259,7 +263,7 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
               onPressed: () => AccountScreen.push(context),
             ),
           ],
-        ] else if (_proRequired) ...[
+        ] else if (!usable || _proRequired) ...[
           ProLockedPanel(feature: ProFeature.aiConnect, place: widget.place),
           if (isPro) ...[
             // Pro here, but the server hasn't seen it yet.

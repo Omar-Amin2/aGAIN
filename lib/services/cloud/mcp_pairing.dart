@@ -8,8 +8,8 @@ import 'package:http/http.dart' as http;
 /// takes MCP connectors reaches the lifter's routines through the app's
 /// MCP server (functions/src/mcp), signing in with a pairing code from this
 /// phone. Pro once Pro is on sale (owner, 18 Oct; `ProFeature.aiConnect`),
-/// which the server decides: it knows who connected before and stays free
-/// ([McpPairingError.proRequired]). Copy & paste stays free.
+/// which the server checks too ([McpPairingError.proRequired]); an AI app
+/// connected before then keeps working. Copy & paste stays free.
 abstract final class McpConnect {
   /// On since the server was deployed (13 Oct, againgym.web.app/mcp answers
   /// 401 with its OAuth metadata). Off leaves only Copy & paste in Plan with AI.
@@ -37,8 +37,7 @@ enum McpPairingError {
   /// Not signed in, or the sign-in needs renewing.
   signedOut,
 
-  /// Pro is on sale and this account has neither Pro nor a connection from
-  /// before it went on sale.
+  /// Pro is on sale and this account has no Pro.
   proRequired,
 
   /// The server couldn't check Pro just now (the store didn't answer).

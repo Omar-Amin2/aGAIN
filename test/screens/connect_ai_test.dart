@@ -3,8 +3,8 @@
 // for the AI app picked, and a pairing code asked for by itself with the
 // lifter's ID token, renewed when it runs out. McpConnect.enabled can hide
 // it, leaving Copy & paste. Connecting is Pro (owner, 18 Oct): free for
-// now until Pro is on sale, then the server's answer decides (it lets in
-// accounts that connected before, functions/test/pro.test.ts).
+// now until Pro is on sale, then with Pro, checked by the server too
+// (functions/test/pro.test.ts).
 import 'dart:convert';
 import 'dart:io';
 
@@ -273,7 +273,7 @@ void main() {
 
     await tester.tap(find.text('Connect an app'));
     await tester.pumpAndSettle();
-    expect(calls, hasLength(1), reason: 'the server decides: it knows who connected before');
+    expect(calls, isEmpty, reason: 'no code without Pro');
     expect(find.text('Free for now'), findsNothing);
     expect(find.byType(ProBadge), findsWidgets);
     expect(find.byType(ProLockedPanel), findsOneWidget);
@@ -281,17 +281,26 @@ void main() {
     expect(find.text(McpConnect.serverUrl), findsNothing);
     expect(find.text('Copy & paste with any AI stays free'), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
-    await tester.pumpAndSettle();
-    expect(calls, hasLength(1), reason: 'no asking again by itself');
   });
 
-  testWidgets('on sale, grandfathered: the server lets an account that connected before in without Pro',
+  testWidgets('on sale with Pro, a server that has not seen the Pro yet: what Pro adds, and Try again',
       (tester) async {
     final app = await signedInWithBackup(tester, proOnSale: true);
-    expect(app.pro.isPro, isFalse);
-    openConnect(tester, answering([200]));
+    app.billing.grantLifetime();
+    await app.pro.refresh();
     await tester.pumpAndSettle();
-    expect(find.byType(ProLockedPanel), findsNothing);
+    final calls = <http.Request>[];
+    openConnect(tester, answering([402, 402, 200], calls: calls));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProLockedPanel), findsOneWidget);
+    expect(calls, hasLength(1), reason: 'no asking again by itself');
+    await tester.ensureVisible(find.text('Try again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProLockedPanel), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
     expect(find.text('K7Q2-MPX4'), findsOneWidget);
     await close(tester);
   });
@@ -299,15 +308,16 @@ void main() {
   testWidgets('on sale: buying Pro from the panel brings the code by itself', (tester) async {
     final app = await signedInWithBackup(tester, proOnSale: true);
     final calls = <http.Request>[];
-    openConnect(tester, answering([402, 200], calls: calls));
+    openConnect(tester, answering([200], calls: calls));
     await tester.pumpAndSettle();
     expect(find.byType(ProLockedPanel), findsOneWidget);
+    expect(calls, isEmpty);
 
     app.billing.grantLifetime();
     await app.pro.refresh();
     await tester.pumpAndSettle();
     expect(app.pro.isPro, isTrue);
-    expect(calls, hasLength(2));
+    expect(calls, hasLength(1));
     expect(find.byType(ProLockedPanel), findsNothing);
     expect(find.text('K7Q2-MPX4'), findsOneWidget);
     expect(find.text('Free for now'), findsNothing);

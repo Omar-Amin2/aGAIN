@@ -4,13 +4,11 @@
 //
 // - Until Pro goes on sale ([ProCheck.opensAt] unset or still ahead) it is
 //   free, like the app's other early-access Pro features.
-// - Grandfathered: an account that connected an AI app before then keeps
-//   connecting and using it without Pro, for good (nothing a lifter set up
-//   is taken away). Each token carries when its connection was made
-//   (`connectedAt`, kept through refreshes; tokens from before this check
-//   have none and count as early), and the account gets an `mcp_early/{uid}`
-//   marker, so reconnecting later (a refresh token runs out after 30 unused
-//   days) works too.
+// - Grandfathered, minimally (owner, 18 Oct): a connection that already
+//   exists when Pro goes on sale keeps working without Pro, nothing more.
+//   Each token carries when its connection was made (`connectedAt`, kept
+//   through refreshes; tokens from before this check have none and count as
+//   early). Connecting again later needs Pro.
 // - Otherwise Pro is RevenueCat's `pro` entitlement for the account: the app
 //   logs in to RevenueCat with the Firebase uid (ProController.setUser), so
 //   the server asks RevenueCat's REST API with its secret key, never trusting
@@ -52,11 +50,6 @@ export function earlyAccess(store: Store, check: ProCheck | undefined): boolean 
   return !check || check.opensAt === null || store.now() < check.opensAt;
 }
 
-/** Marks [uid] as having connected during early access, once. */
-export async function markEarly(store: Store, uid: string): Promise<void> {
-  if (!(await store.get(`mcp_early/${uid}`))) await store.set(`mcp_early/${uid}`, { uid, since: store.now() });
-}
-
 /**
  * Whether [uid] may connect or use a connection. [connectedAt] is the
  * connection in use (a token's), undefined for one from before this check;
@@ -64,26 +57,9 @@ export async function markEarly(store: Store, uid: string): Promise<void> {
  */
 export async function access(store: Store, check: ProCheck | undefined, uid: string, connectedAt: number | undefined | null): Promise<Access> {
   if (earlyAccess(store, check)) return 'ok';
-  const opensAt = check!.opensAt!;
-  if (connectedAt !== null && (connectedAt === undefined || connectedAt < opensAt)) {
-    await markEarly(store, uid);
-    return 'ok';
-  }
-  if (await store.get(`mcp_early/${uid}`)) return 'ok';
-  if (connectedAt === null && (await connectedEarly(store, uid, opensAt))) {
-    await markEarly(store, uid);
-    return 'ok';
-  }
+  if (connectedAt !== null && (connectedAt === undefined || connectedAt < check!.opensAt!)) return 'ok';
   const pro = await cachedPro(store, check!, uid);
   return pro === null ? 'unknown' : pro ? 'ok' : 'pro_required';
-}
-
-/** A token of [uid] from a connection made before [opensAt] (or before this check). */
-async function connectedEarly(store: Store, uid: string, opensAt: number): Promise<boolean> {
-  return (await store.query('mcp_tokens', { where: [['uid', '==', uid]] })).some(([, t]) => {
-    const at = t.connectedAt;
-    return typeof at !== 'number' || at < opensAt;
-  });
 }
 
 async function cachedPro(store: Store, check: ProCheck, uid: string): Promise<boolean | null> {

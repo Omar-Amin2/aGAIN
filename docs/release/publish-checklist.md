@@ -215,7 +215,7 @@ in), then `firebase use workout-tracker-csen1114`.
   the key: in RevenueCat, Project settings › API keys › **+ New secret API key** (v1, read
   only), then paste it at the prompt. And put the founders date (the same `yyyy-mm-dd` as
   `FOUNDERS_OPENS`) in `functions/.env` as `PRO_SALES_OPENS=…` and commit it: from that day a
-  new connection needs Pro, while any account that connected before keeps it free. Left empty,
+  new connection needs Pro, while an AI app connected before keeps working. Left empty,
   connecting stays free for everyone.
 
   ```bash

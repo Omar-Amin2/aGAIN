@@ -1,7 +1,6 @@
 // Connecting an AI app is Pro once Pro is on sale (src/mcp/pro.ts): free
-// before, grandfathered for accounts that connected before, otherwise
-// RevenueCat's `pro` entitlement, over handle() as the app and the AI app
-// call it.
+// before, and a connection made before keeps working; otherwise RevenueCat's
+// `pro` entitlement, over handle() as the app and the AI app call it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -126,12 +125,10 @@ test('once on sale: a free account gets no code and its AI app can\'t use the to
   assert.match(refused.content[0].text, /part of aGAIN Pro/);
 });
 
-test('grandfathered: an account that connected before the sale keeps its app, and can connect again without Pro', async () => {
+test('grandfathered: an AI app connected before the sale keeps working; connecting again needs Pro', async () => {
   const s = server();
   const c = await connect(s, 'u1'); // a day before the sale
   assert.ok('tokens' in c);
-  assert.ok(s.store.docs.has('mcp_early/u1'));
-  assert.ok(!s.store.docs.has('mcp_early/u2'), 'only an account that connected');
 
   s.at(opens + 20 * day);
   // Refreshed (the token keeps when it was connected), still working.
@@ -139,21 +136,19 @@ test('grandfathered: an account that connected before the sale keeps its app, an
     (await s.call('POST', '/oauth/token', form({ grant_type: 'refresh_token', refresh_token: c.tokens.refresh_token }))).body,
   );
   assert.equal((await listRoutines(s, refreshed.access_token)).isError, undefined);
-  // A new phone, or a refresh token that ran out: connects again.
-  assert.ok('tokens' in (await connect(s, 'u1')));
   assert.equal(s.asked(), 0, 'no Pro needed');
+  // Nothing more: a new connection needs Pro.
+  assert.deepEqual(await connect(s, 'u1'), { refused: 402, error: 'pro_required' });
 });
 
-test('grandfathered: a connection from before this check (its token has no date) keeps working, and marks the account', async () => {
+test('grandfathered: a connection from before this check (its token has no date) keeps working', async () => {
   const s = server();
   const legacy = randomBytes(32).toString('base64url');
   const sha = (t: string) => createHash('sha256').update(t).digest('hex');
   s.at(opens + 5 * day);
   s.store.docs.set(`mcp_tokens/${sha(legacy)}`, { kind: 'access', uid: 'u1', clientId: 'c', expiresAt: opens + 6 * day });
-  // Asking for a code finds the old connection.
-  assert.ok('tokens' in (await connect(s, 'u1')));
-  assert.ok(s.store.docs.has('mcp_early/u1'));
   assert.equal((await listRoutines(s, legacy)).isError, undefined);
+  assert.equal(s.asked(), 0);
 });
 
 test('RevenueCat down: a recent cached answer stands in; with none, "try again", never a wrong "no Pro"', async () => {

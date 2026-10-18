@@ -13,12 +13,11 @@
 // - Tokens are random strings; only their SHA-256 is stored (`mcp_tokens`),
 //   as are codes (`mcp_codes`, `mcp_pairings`) and clients (`mcp_clients`),
 //   top-level collections the security rules let no app read.
-// - Connecting is Pro once Pro is on sale, except for accounts that connected
-//   before (pro.ts): each token keeps when its connection was made.
+// - Connecting is Pro once Pro is on sale; a connection made before keeps
+//   working (pro.ts): each token keeps when its connection was made.
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 
-import { type ProCheck, earlyAccess, markEarly } from './pro.ts';
 import type { Data, Store } from './store.ts';
 
 export const scope = 'routines';
@@ -165,10 +164,9 @@ export async function pair(store: Store, uid: string): Promise<{ code: string; e
 
 /**
  * Trades a pairing code for an authorization code for [req], used up either
- * way. Returns where to send the browser. An account connecting while it is
- * free for everyone ([earlyAccess]) is marked so it keeps connecting later.
+ * way. Returns where to send the browser.
  */
-export async function approve(store: Store, req: AuthRequest, pairingCode: unknown, pro?: ProCheck): Promise<string> {
+export async function approve(store: Store, req: AuthRequest, pairingCode: unknown): Promise<string> {
   const key = normalizeCode(pairingCode);
   if (key.length !== 8) throw new OAuthError('access_denied', 'Type the 8-character code from the app.');
   const path = `mcp_pairings/${sha256(key)}`;
@@ -178,7 +176,6 @@ export async function approve(store: Store, req: AuthRequest, pairingCode: unkno
     throw new OAuthError('access_denied', 'That code isn\'t right or has run out. Get a new one in the app.');
   }
   await store.delete(path);
-  if (earlyAccess(store, pro)) await markEarly(store, pairing.uid);
   const code = token();
   await store.set(`mcp_codes/${sha256(code)}`, {
     uid: pairing.uid,
@@ -260,7 +257,7 @@ export async function bearer(
  */
 export async function revokeAll(store: Store, uid: string): Promise<number> {
   let n = 0;
-  for (const collection of ['mcp_tokens', 'mcp_pairings', 'mcp_codes', 'mcp_early', 'mcp_pro']) {
+  for (const collection of ['mcp_tokens', 'mcp_pairings', 'mcp_codes', 'mcp_pro']) {
     for (const [id] of await store.query(collection, { where: [['uid', '==', uid]] })) {
       await store.delete(`${collection}/${id}`);
       n++;

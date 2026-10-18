@@ -141,7 +141,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
         if (e instanceof ToolError) throw new OAuthError('backup_off', e.message, 403);
         throw e;
       }
-      // Pro (or connected before it went on sale). The app shows Pro for 402.
+      // Pro, once Pro is on sale. The app shows Pro for 402.
       const allowed = await access(store, deps.pro, uid, null);
       if (allowed === 'pro_required') throw new OAuthError('pro_required', proRequiredMessage, 402);
       if (allowed === 'unknown') throw new OAuthError('pro_unknown', unknownMessage, 503);
@@ -161,7 +161,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     }
     if (req.method === 'GET') return html(200, authorizePage(auth));
     try {
-      return { status: 302, headers: { location: await approve(store, auth, params.pairing_code, deps.pro), 'cache-control': 'no-store' }, body: '' };
+      return { status: 302, headers: { location: await approve(store, auth, params.pairing_code), 'cache-control': 'no-store' }, body: '' };
     } catch (e) {
       if (e instanceof OAuthError) return html(400, authorizePage(auth, e.message));
       throw e;

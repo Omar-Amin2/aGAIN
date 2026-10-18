@@ -49,8 +49,8 @@ enum ProFeature {
   /// Only the connection is: Copy & paste is a prompt anyone can copy, so
   /// it stays free (gating text would be trivial to get round). Checked on
   /// the server too (functions/src/mcp/pro.ts). Free until Pro goes on
-  /// sale, and for good for an account that connected before then
-  /// (grandfathered: nothing a lifter set up is taken away).
+  /// sale; an AI app connected before then keeps working (owner: that
+  /// much grandfathering, nothing more).
   aiConnect(
     title: 'Connect an AI app',
     summary: 'Claude, ChatGPT or another AI app plans your routines and puts them straight into the app.',
@@ -208,8 +208,7 @@ abstract final class EarlyAccess {
     ('Progress photos', 'And comparing them side by side'),
     ('Long-range charts', 'Every chart over a year or all time'),
     ('Extra looks', 'The Blue plate and Garage themes and three more backgrounds'),
-    // Kept for good once connected ([ProFeature.aiConnect]), so said here.
-    ('Connecting an AI app', 'Connect one before Pro goes on sale and it stays free for you'),
+    ('Connecting an AI app', 'Claude, ChatGPT and others, in Plan with AI'),
   ];
 
   /// Starter programs (`ProgramTemplate.id`) that join Pro.

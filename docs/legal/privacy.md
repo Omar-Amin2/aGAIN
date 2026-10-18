@@ -62,8 +62,7 @@ that AI app's own privacy policy. Deleting your account disconnects every AI app
 
 Connecting an AI app is part of Pro once Pro is on sale. Then, when you connect one or it uses
 your routines, our server asks RevenueCat (see Purchases) whether your account has Pro, with your
-account id, and keeps its latest answer. It also notes that your account connected one before
-Pro went on sale, so that connecting stays free for you. Both go when you delete your account.
+account id, and keeps its latest answer, which goes when you delete your account.
 
 ## Purchases
 
