@@ -251,8 +251,8 @@ void main() {
       await _scrollTo(tester, find.text('Targets updated: Lat Pulldown 30 kg'));
       expect(_target(app.routines, _press), 40, reason: "the old exercise's target isn't moved");
 
-      await _scrollTo(tester, find.text('Update Full Body A'));
-      await tester.tap(find.text('Update Full Body A'));
+      await _scrollTo(tester, find.text('Update routine'));
+      await tester.tap(find.text('Update routine'));
       await tester.pumpAndSettle();
       final items = app.routines.itemsFor(_routine.id);
       expect([for (final i in items) i.exerciseId], [_squat, _pulldown]);
@@ -292,12 +292,12 @@ void main() {
 
     Finder listed(String name) => find.descendant(of: find.byType(NextTimeList), matching: find.text(name));
 
-    testWidgets("the replace not taken (Keep original, or unticked): the press stays, and its target follows",
+    testWidgets("the replace not taken (Keep routine as is, or unticked): the press stays, and its target follows",
         (tester) async {
       final app = await switchedAfterASet(tester);
       expect(listed('Back Squat'), findsOneWidget);
-      await _scrollTo(tester, find.text('Keep original'));
-      await tester.tap(find.text('Keep original'));
+      await _scrollTo(tester, find.text('Keep routine as is'));
+      await tester.tap(find.text('Keep routine as is'));
       await tester.pumpAndSettle();
       expect(listed('Leg Press'), findsOneWidget, reason: 'the routine kept it');
       expect(listed('Back Squat'), findsNothing);
@@ -319,8 +319,8 @@ void main() {
       await _scrollTo(tester, find.textContaining('Replace Leg Press with Back Squat'));
       await tester.tap(find.textContaining('Replace Leg Press with Back Squat'));
       await tester.pumpAndSettle();
-      await _scrollTo(tester, find.text('Update Full Body A'));
-      await tester.tap(find.text('Update Full Body A'));
+      await _scrollTo(tester, find.text('Update routine'));
+      await tester.tap(find.text('Update routine'));
       await tester.pumpAndSettle();
       final items = app.routines.itemsFor(_routine.id);
       expect([for (final i in items) i.exerciseId], [_press, _pulldown]);
@@ -333,8 +333,8 @@ void main() {
         (tester) async {
       final app = await switchedAfterASet(tester);
       await _scrollTo(tester, find.text('Targets updated: Lat Pulldown 30 kg'));
-      await _scrollTo(tester, find.text('Update Full Body A'));
-      await tester.tap(find.text('Update Full Body A'));
+      await _scrollTo(tester, find.text('Update routine'));
+      await tester.tap(find.text('Update routine'));
       await tester.pumpAndSettle();
       expect([for (final i in app.routines.itemsFor(_routine.id)) i.exerciseId], [_squat, _pulldown]);
 
@@ -347,7 +347,7 @@ void main() {
       expect([for (final i in app.routines.itemsFor(_routine.id)) i.exerciseId], [_press, _pulldown]);
       expect(_target(app.routines, _pulldown), 30, reason: "the targets line's, written before the update");
       expect(listed('Leg Press'), findsOneWidget, reason: 'Next time follows the routine as it is again');
-      expect(_target(app.routines, _press), 45, reason: "its target follows Next time, as Keep original's does");
+      expect(_target(app.routines, _press), 45, reason: "its target follows Next time, as Keep routine as is's does");
 
       // The targets line's own Undo still puts its targets back.
       await _scrollTo(tester, find.text('Targets updated: Lat Pulldown 30 kg, Leg Press 45 kg'));
@@ -361,8 +361,8 @@ void main() {
       await app.routines.save(_routine, [_item(_press, 0)]);
       final id = await _workout(app, {_press: _x3(40, 10), _curl: _x3(10, 12)});
       await _open(tester, id);
-      await _scrollTo(tester, find.text('Update Full Body A'));
-      await tester.tap(find.text('Update Full Body A'));
+      await _scrollTo(tester, find.text('Update routine'));
+      await tester.tap(find.text('Update routine'));
       await tester.pumpAndSettle();
       expect([for (final i in app.routines.itemsFor(_routine.id)) i.exerciseId], [_press, _curl]);
       final press = app.routines.itemsFor(_routine.id).first.toMap();

@@ -605,7 +605,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   /// Done, and Back: Home ([_done]). The routine's ticked changes, when
   /// nobody answered them, are asked about first: the card is shown once
   /// and sits far down the summary, so leaving never drops them unseen.
-  /// Update or Keep original, then Home; closing the question stays here.
+  /// Update routine or Keep routine as is, then Home; closing the question stays here.
   /// An update already saving is waited for instead; one that fails stays
   /// here, its card in view with its error.
   Future<void> _leave() async {
@@ -782,8 +782,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
 
 /// Leaving the summary with the routine's ticked changes unanswered
 /// ([_WorkoutSummaryScreenState._leave]): "Update Legs?", what is ticked,
-/// and the card's two answers. Completes with true for Update, false for
-/// Keep original; closing it (its X, a drag, a tap outside) stays on the
+/// and the card's two answers ([_RoutineChoice]). Completes with true for
+/// Update routine, false for Keep routine as is; closing it (its X, a drag, a tap outside) stays on the
 /// summary, changing nothing.
 class _LeaveQuestion extends StatelessWidget {
   const _LeaveQuestion({required this.routine, required this.lines});
@@ -812,27 +812,9 @@ class _LeaveQuestion extends StatelessWidget {
           if (lines.length > _shown)
             Text(tr('+{0} more', [lines.length - _shown]), style: TextStyle(color: p.textSecondary)),
           const SizedBox(height: AppSpacing.lg),
-          OverflowBar(
-            alignment: MainAxisAlignment.end,
-            spacing: AppSpacing.sm,
-            overflowSpacing: AppSpacing.sm,
-            overflowAlignment: OverflowBarAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: Text(tr('Keep original'), style: TextStyle(color: p.textSecondary)),
-              ),
-              FilledButton.tonal(
-                onPressed: () => Navigator.pop(context, true),
-                style: summaryActionStyle(p),
-                child: Text(
-                  tr('Update {0}', [routine]),
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
+          _RoutineChoice(
+            onUpdate: () => Navigator.pop(context, true),
+            onKeep: () => Navigator.pop(context, false),
           ),
         ],
       ),
@@ -1389,12 +1371,19 @@ class _GoalsMet extends StatelessWidget {
 
 enum _ChangeSetState { open, saving, updated, kept, undone }
 
-/// "Update Legs? 3 changes" (roadmap P3 item 8): Hevy's choice, Update or
-/// Keep original, over a collapsed list of the changes as
-/// `CheckboxListTile`s. The lifter's own edits start ticked, derived ones
-/// (today's weight × reps) don't. Shown once: the workout is never offered
-/// again. An update can be undone, as the targets line's can: Undo puts
-/// back only what it wrote.
+/// "Update Legs? 3 changes" (roadmap P3 item 8): Hevy's choice, Update
+/// routine or Keep routine as is ([_RoutineChoice]), over a collapsed list
+/// of the changes as `CheckboxListTile`s, with what is ticked named under
+/// the title ("Bench Press: 4 sets (was 3)"). The lifter's own edits start
+/// ticked, derived ones (today's weight × reps) don't. Shown once: the
+/// workout is never offered again.
+///
+/// Either answer can be changed while the summary is open (owner, testing
+/// on iPhone: once kept there was no way back to updating): "Legs kept as
+/// is · Update it" saves the ticked changes then, and an update can be
+/// undone, as the targets line's can ("Legs updated · Undo"), Undo putting
+/// back only what it wrote, and updated again. Each answer is written to
+/// the routine as it is given; History has no summary to change it from.
 class _ChangeSetCard extends StatefulWidget {
   const _ChangeSetCard({
     super.key,
@@ -1478,11 +1467,12 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     ];
   }
 
-  /// Update: the ticked changes saved. Completes with whether they are
-  /// (an update already saving is the one waited for).
+  /// Update: the ticked changes saved, also after Keep or an Undo (their
+  /// "Update it"). Completes with whether they are (an update already
+  /// saving is the one waited for).
   Future<bool> update() {
     if (_saving case final run?) return run;
-    if (_selected.isEmpty || _state != _ChangeSetState.open) {
+    if (_selected.isEmpty || _state == _ChangeSetState.updated) {
       return Future.value(_state == _ChangeSetState.updated);
     }
     final run = _update();
@@ -1490,9 +1480,24 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     return run.whenComplete(() => _saving = null);
   }
 
-  /// Keep original: the routine stays as it is.
+  /// "Update it" once kept or undone: the ticked changes saved, or with
+  /// none ticked the card open again to tick some.
+  void _updateLater() {
+    if (_selected.isEmpty) {
+      setState(() => _state = _ChangeSetState.open);
+      widget.onPendingChanged?.call();
+    } else {
+      unawaited(update());
+    }
+  }
+
+  /// Keep routine as is: the routine stays as it is.
   void keep() {
-    setState(() => _state = _ChangeSetState.kept);
+    setState(() {
+      _state = _ChangeSetState.kept;
+      // Opened again ("Update it"), Details starts closed.
+      _expanded = false;
+    });
     widget.onSaved?.call();
     widget.onPendingChanged?.call();
   }
@@ -1516,6 +1521,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       setState(() {
         _saved = _selected.length;
         _state = _ChangeSetState.updated;
+        _expanded = false;
       });
       widget.onSaved?.call();
       widget.onPendingChanged?.call();
@@ -1596,6 +1602,23 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     return tr('{0} (was {1})', [now, from.isEmpty ? tr('none') : list(from)]);
   }
 
+  /// The ticked changes in a line ("Bench Press: 4 sets (was 3); Squat:
+  /// 5 × 100 kg (was 5 × 95 kg) · +1 more"); null with none ticked.
+  String? _summaryLine(String Function(String) name, WeightUnit unit) {
+    final lines = [
+      for (final c in widget.changes.changes)
+        if (_selected.contains(c.id)) _describe(c, name, unit),
+    ];
+    if (lines.isEmpty) return null;
+    final more = lines.length - _summaryShown;
+    return lines.take(_summaryShown).join('; ') + (more > 0 ? tr(' · +{0} more', [more]) : '');
+  }
+
+  static const _summaryShown = 2;
+
+  /// Details is open.
+  bool _expanded = false;
+
   /// "Back Squat: 4 sets (was 3)". Words, not an arrow: the app's font
   /// has no arrow glyph, and a screen reader reads it as written.
   String _describe(RoutineChange c, String Function(String) name, WeightUnit unit) {
@@ -1634,21 +1657,20 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
 
     if (_state case _ChangeSetState.updated || _ChangeSetState.kept || _ChangeSetState.undone) {
       final updated = _state == _ChangeSetState.updated;
-      // As the targets line's Undo: beside the words, or under them at
-      // large text.
-      final undo = !updated
-          ? null
-          : Semantics(
-              button: true,
-              label: tr('Undo the routine update'),
-              excludeSemantics: true,
-              onTap: _undoing ? null : _undo,
-              child: TextButton(
-                onPressed: _undoing ? null : _undo,
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: Text(tr('Undo'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w800)),
-              ),
-            );
+      // The other answer, as a button beside the words, or under them at
+      // large text: Undo once updated, "Update it" once kept or undone.
+      final onAction = updated ? (_undoing ? null : _undo) : _updateLater;
+      final undo = Semantics(
+        button: true,
+        label: updated ? tr('Undo the routine update') : tr('Update {0}', [_routine.name]),
+        excludeSemantics: true,
+        onTap: onAction,
+        child: FilledButton.tonal(
+          onPressed: onAction,
+          style: summaryActionStyle(p),
+          child: Text(updated ? tr('Undo') : tr('Update it'), style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      );
       final large = isLargeText(context);
       final line = Row(
         children: [
@@ -1668,18 +1690,18 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                 switch (_state) {
                   _ChangeSetState.updated => tr('{0} updated · {1} saved', [_routine.name, plural(_saved, 'change')]),
                   _ChangeSetState.undone => tr('{0} back as it was', [_routine.name]),
-                  _ => tr('{0} kept as it was', [_routine.name]),
+                  _ => tr('{0} kept as is', [_routine.name]),
                 },
                 style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
               ),
             ),
           ),
-          if (undo != null && !large) undo,
+          if (!large) ...[const SizedBox(width: AppSpacing.sm), undo],
         ],
       );
       return GlassPanel(
         radius: AppRadii.md,
-        child: undo == null || !large
+        child: !large
             ? line
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1711,13 +1733,27 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                 childrenPadding: EdgeInsets.zero,
                 iconColor: p.textPrimary,
                 collapsedIconColor: p.textPrimary,
+                onExpansionChanged: (open) => setState(() => _expanded = open),
                 title: Text(
                   tr('Update {0}?', [_routine.name]),
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17),
                 ),
-                subtitle: Text(
-                  tr('{0} · {1} selected · Details', [plural(changes.length, 'change'), _selected.length]),
-                  style: TextStyle(color: p.textSecondary),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // What Update routine would write, without opening
+                    // Details; open, the list says it.
+                    if (!_expanded)
+                      if (_summaryLine(name, unit) case final summary?)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                          child: Text(summary, style: TextStyle(color: p.textPrimary)),
+                        ),
+                    Text(
+                      tr('{0} · {1} selected · Details', [plural(changes.length, 'change'), _selected.length]),
+                      style: TextStyle(color: p.textSecondary),
+                    ),
+                  ],
                 ),
                 children: [
                   ...changes.map(
@@ -1773,31 +1809,51 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
               ),
             ),
             if (_error != null) ...[InlineError(_error!), const SizedBox(height: AppSpacing.sm)],
-            OverflowBar(
-              alignment: MainAxisAlignment.end,
-              spacing: AppSpacing.sm,
-              overflowSpacing: AppSpacing.sm,
-              overflowAlignment: OverflowBarAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: saving ? null : keep,
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: Text(tr('Keep original'), style: TextStyle(color: p.textSecondary)),
-                ),
-                FilledButton.tonal(
-                  onPressed: saving || _selected.isEmpty ? null : update,
-                  style: summaryActionStyle(p),
-                  child: Text(
-                    tr('Update {0}', [_routine.name]),
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
+            const SizedBox(height: AppSpacing.sm),
+            _RoutineChoice(
+              onUpdate: saving || _selected.isEmpty ? null : update,
+              onKeep: saving ? null : keep,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The change set's two answers, Update routine and Keep routine as is, of
+/// equal weight (owner: Keep was grey text that didn't read as a button):
+/// the same button side by side, or stacked at large text. A null callback
+/// greys its button out.
+class _RoutineChoice extends StatelessWidget {
+  const _RoutineChoice({required this.onUpdate, required this.onKeep});
+
+  final VoidCallback? onUpdate;
+  final VoidCallback? onKeep;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget button(String label, VoidCallback? onPressed) => FilledButton.tonal(
+          onPressed: onPressed,
+          style: summaryActionStyle(p),
+          child: Text(label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+        );
+    final update = button(tr('Update routine'), onUpdate);
+    final keep = button(tr('Keep routine as is'), onKeep);
+    if (isLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [update, const SizedBox(height: AppSpacing.sm), keep],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: keep),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: update),
+      ],
     );
   }
 }

@@ -312,7 +312,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.text('Update Legs?'), findsNWidgets(2), reason: "the card's and the question's");
-      expect(find.textContaining('Add Dumbbell Bicep Curl'), findsOneWidget, reason: 'what is ticked');
+      expect(find.textContaining('Add Dumbbell Bicep Curl'), findsNWidgets(2), reason: "what is ticked, the card's line and the question's");
 
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
@@ -326,19 +326,19 @@ void main() {
 
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Update Legs').last);
+      await tester.tap(find.text('Update routine').last);
       await tester.pumpAndSettle();
       expect(find.byType(WorkoutSummaryScreen), findsNothing);
       expect(find.byType(MainShell), findsOneWidget);
       expect(exercises(app), ['seed-back-squat', 'seed-bicep-curl']);
     });
 
-    testWidgets('Back asks the same; Keep original goes Home with the routine as it was', (tester) async {
+    testWidgets('Back asks the same; Keep routine as is goes Home with the routine as it was', (tester) async {
       final app = await withAddedCurl(tester);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Keep original'), findsNWidgets(2), reason: "the card's and the question's");
-      await tester.tap(find.text('Keep original').last);
+      expect(find.text('Keep routine as is'), findsNWidgets(2), reason: "the card's and the question's");
+      await tester.tap(find.text('Keep routine as is').last);
       await tester.pumpAndSettle();
       expect(find.byType(WorkoutSummaryScreen), findsNothing);
       expect(exercises(app), ['seed-back-squat']);
@@ -358,8 +358,8 @@ void main() {
       expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'nothing ticked: nothing to ask');
 
       await openSummary(tester, 'today');
-      await tester.scrollUntilVisible(find.text('Update Legs'), 200, scrollable: find.byType(Scrollable).last);
-      await tester.tap(find.text('Update Legs'));
+      await tester.scrollUntilVisible(find.text('Update routine'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('Update routine'));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -477,7 +477,7 @@ void main() {
         reason: 'one line a screen reader reads');
   });
 
-  testWidgets("the change set is collapsed; Keep original changes nothing", (tester) async {
+  testWidgets("the change set is collapsed; Keep routine as is changes nothing", (tester) async {
     final app = await pumpApp(tester);
     await app.routines.save(testRoutine, testRoutineItems);
     await finished(app, 'today', [for (var i = 0; i < 4; i++) ('seed-back-squat', 105, 5)]);
@@ -493,11 +493,77 @@ void main() {
     expect(find.text('Back Squat: 4 sets (was 3)'), findsOneWidget);
     expect(find.text('Back Squat: 5 × 105 kg (was 5 × 100 kg)'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Keep original'));
-    await tester.tap(find.text('Keep original'));
+    await tester.ensureVisible(find.text('Keep routine as is'));
+    await tester.tap(find.text('Keep routine as is'));
     await tester.pumpAndSettle();
-    expect(find.text('Legs kept as it was'), findsOneWidget);
+    expect(find.text('Legs kept as is'), findsOneWidget);
     expect(app.routines.itemsFor('routine-legs').single.toMap(), testRoutineItems.single.toMap());
+  });
+
+  group('the answer can be changed (owner: once kept, no way to update)', () {
+    Future<AppHarness> open(WidgetTester tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(testRoutine, testRoutineItems);
+      await finished(app, 'today', [for (var i = 0; i < 4; i++) ('seed-back-squat', 105, 5)]);
+      await openSummary(tester, 'today');
+      await tester.scrollUntilVisible(find.text('Update Legs?'), 200, scrollable: find.byType(Scrollable).last);
+      return app;
+    }
+
+    Future<void> tapButton(WidgetTester tester, String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('two buttons of equal weight, under a line of what Update would change', (tester) async {
+      await open(tester);
+      expect(find.text('Back Squat: 4 sets (was 3)'), findsOneWidget, reason: 'the ticked change, collapsed');
+      final update = find.widgetWithText(FilledButton, 'Update routine');
+      final keep = find.widgetWithText(FilledButton, 'Keep routine as is');
+      expect(update, findsOneWidget);
+      expect(keep, findsOneWidget, reason: 'a button, not grey text');
+      expect(tester.widget<FilledButton>(keep).style, tester.widget<FilledButton>(update).style);
+      expect(tester.getSize(keep).width, tester.getSize(update).width);
+    });
+
+    testWidgets('Keep, then "Update it": the routine gets the ticked changes', (tester) async {
+      final app = await open(tester);
+      await tapButton(tester, 'Keep routine as is');
+      expect(find.text('Legs kept as is'), findsOneWidget);
+      expect(app.routines.itemsFor('routine-legs').single.targetSets, 3);
+
+      await tapButton(tester, 'Update it');
+      expect(find.textContaining('Legs updated'), findsOneWidget);
+      expect(app.routines.itemsFor('routine-legs').single.targetSets, 4, reason: 'saved to the routine');
+    });
+
+    testWidgets('Update, Undo, then "Update it" again', (tester) async {
+      final app = await open(tester);
+      await tapButton(tester, 'Update routine');
+      expect(app.routines.itemsFor('routine-legs').single.targetSets, 4);
+
+      await tapButton(tester, 'Undo');
+      expect(find.text('Legs back as it was'), findsOneWidget);
+      expect(app.routines.itemsFor('routine-legs').single.targetSets, 3);
+
+      await tapButton(tester, 'Update it');
+      expect(app.routines.itemsFor('routine-legs').single.targetSets, 4);
+      expect(find.text('Undo'), findsOneWidget, reason: 'and can be undone again');
+    });
+
+    testWidgets('kept with nothing ticked, "Update it" opens the card again to tick some', (tester) async {
+      final app = await open(tester);
+      await tester.tap(find.text('Update Legs?'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Back Squat: 4 sets (was 3)'));
+      await tester.pumpAndSettle();
+      await tapButton(tester, 'Keep routine as is');
+
+      await tapButton(tester, 'Update it');
+      expect(find.text('Update Legs?'), findsOneWidget);
+      expect(app.routines.itemsFor('routine-legs').single.toMap(), testRoutineItems.single.toMap());
+    });
   });
 
   testWidgets('through the named route, the change set carries the rest plan, and a rest change '
@@ -521,8 +587,8 @@ void main() {
     // Meanwhile the routine was edited: its squat is a new item.
     await s.app.routines.save(testRoutine, [testRoutineItems.single.copyWith(id: 'item-new')]);
 
-    await tester.ensureVisible(find.text('Update Legs'));
-    await tester.tap(find.text('Update Legs'));
+    await tester.ensureVisible(find.text('Update routine'));
+    await tester.tap(find.text('Update routine'));
     await tester.pumpAndSettle();
     expect(find.text(RoutineChangeSet.restNotSaved), findsOneWidget);
     expect(s.app.routines.itemsFor('routine-legs').single.restSeconds, 90);
@@ -560,11 +626,11 @@ void main() {
     await tester.scrollUntilVisible(find.text('Update Legs?'), 200, scrollable: find.byType(Scrollable).last);
     await tester.tap(find.text('Update Legs?'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Keep original'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.text('Keep routine as is'), 200, scrollable: find.byType(Scrollable).last);
     expect(tester.takeException(), isNull);
     expect(find.text('Done'), findsOneWidget);
     // Updated, with its Undo under the words.
-    await tester.tap(find.text('Update Legs'));
+    await tester.tap(find.text('Update routine'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.bySemanticsLabel('Undo the routine update'), 200,
         scrollable: find.byType(Scrollable).last);
