@@ -314,9 +314,6 @@ class _ProScreenState extends State<ProScreen> {
                     text: tr('Pro isn\'t on sale yet. Until it is, the Pro features under "Free for now" are yours to use.'),
                   ),
                 ],
-                // What Pro does with the lifter's own log, while it is theirs
-                // to buy (Insights+ shows only once Pro is on sale).
-                if (free && pro.salesOpen) ...[const SizedBox(height: AppSpacing.md), _FromYourLog(exerciseId: _stringArg('exercise'))],
                 const SizedBox(height: AppSpacing.lg),
                 const _Highlights(),
                 // Every feature, one line each; open by itself on a badge's
@@ -355,7 +352,7 @@ class _ProScreenState extends State<ProScreen> {
                 // What Pro does with the lifter's own log, while it is theirs
                 // to buy (Insights+ shows only once Pro is on sale): after the
                 // ask, for whoever wants proof before buying.
-                if (free && pro.salesOpen) ...[const SizedBox(height: AppSpacing.lg), const _FromYourLog()],
+                if (free && pro.salesOpen) ...[const SizedBox(height: AppSpacing.lg), _FromYourLog(exerciseId: _stringArg('exercise'))],
                 const SizedBox(height: AppSpacing.lg),
                 _Reassurance(store: _store, subscriptions: source != ProSource.lifetime),
                 if (source == ProSource.lifetime) ...[const SizedBox(height: AppSpacing.sm), _restore(pro)],
@@ -651,6 +648,7 @@ class _Highlights extends StatelessWidget {
     ProFeature.insightsPlus => Icons.insights_rounded,
     ProFeature.gymProfiles => Icons.fitness_center_rounded,
     ProFeature.themes => Icons.palette_outlined,
+    ProFeature.aiConnect => Icons.auto_awesome_rounded,
   };
 
   @override
