@@ -270,6 +270,12 @@ in), then `firebase use workout-tracker-csen1114`.
   Free, 1 week, on `pro_yearly` only; **STOP**, it can't be edited) and Play §3.5 (offer
   `free-week` on base plan `yearly`; **STOP** before Activate). The app shows the trial only
   when the store says it applies.
+- [ ] Pro offers per moment (decisions.md, "Pro offers"), optional, *Omar* in RevenueCat: a
+  **placement** for each of `onboarding`, `chart_edge`, `block`, `plateau`, `milestone`, `badge`
+  and `settings`, each on the default offering, so Charts split trial starts by placement (the
+  app falls back to the current offering without them, and tags every purchase with the
+  `pro_source` attribute either way). To switch moments off without a build: the current
+  offering's metadata `{"pro_offers_off": ["plateau"]}` (or `["all"]`), read at the next launch.
 - [ ] Apple's server notifications into RevenueCat, §4.6 (Production and Sandbox URL, Version
   2). Google's are done.
 - [ ] Arabic display names for the three App Store products and Play's two (§1's table), if

@@ -41,8 +41,8 @@ class _Store extends FakeBilling {
   bool get isTestStore => !real;
 
   @override
-  Future<List<PlanOffer>> offerings() async {
-    await super.offerings(); // keeps the offline and failure behaviour
+  Future<List<PlanOffer>> offerings({String? placement}) async {
+    await super.offerings(placement: placement); // keeps the offline and failure behaviour
     return [
       PlanOffer(
         id: r'$rc_annual',

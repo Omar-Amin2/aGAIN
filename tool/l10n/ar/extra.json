@@ -1340,5 +1340,17 @@
   "All-time charts and plateau alerts": "رسوم بيانية لكل الأوقات وتنبيهات الثبات",
   "Every gym's equipment": "معدات كل جيم",
   "Every chart over a year or all time, and a heads-up when you stall.": "كل رسم بياني على مدى سنة أو كل الأوقات، وتنبيه حين يتوقف تقدمك.",
-  "Your workouts and data are always yours. If Pro ends, nothing you logged is deleted or locked. A block keeps the weeks it has written; the weeks after them come with Pro.": "تمارينك وبياناتك ملكك دائمًا. إذا انتهى Pro، لا يُحذف أو يُقفل شيء سجّلته. تحتفظ المرحلة التدريبية بالأسابيع التي كُتبت منها؛ والأسابيع التالية تأتي مع Pro."
+  "Your workouts and data are always yours. If Pro ends, nothing you logged is deleted or locked. A block keeps the weeks it has written; the weeks after them come with Pro.": "تمارينك وبياناتك ملكك دائمًا. إذا انتهى Pro، لا يُحذف أو يُقفل شيء سجّلته. تحتفظ المرحلة التدريبية بالأسابيع التي كُتبت منها؛ والأسابيع التالية تأتي مع Pro.",
+  "See all {0} months of your {1}": "اعرض كل الأشهر الـ{0} من {1}",
+  "{0} plans your next four weeks for you.": "يخطط {0} أسابيعك الأربعة القادمة نيابةً عنك.",
+  "Try {0} days free": "جرّبه {0} أيام مجانًا",
+  "Your plan is ready.": "خطتك جاهزة.",
+  "You're all set.": "كل شيء جاهز.",
+  "Pro plans your next block for you, shows every chart over all time and tells you when a lift stalls.": "يخطط Pro مرحلتك التدريبية القادمة نيابةً عنك، ويعرض كل رسم بياني على مدار كل الوقت، ويخبرك حين يتوقف تقدّم أحد التمارين.",
+  "Everything free stays free, for good.": "كل ما هو مجاني يبقى مجانيًا، للأبد.",
+  "{0} workouts in.": "{0} تمرينًا حتى الآن.",
+  "Ready for a plan that progresses on its own? Pro's blocks do the planning for you.": "مستعد لخطة تتقدم من تلقاء نفسها؟ مراحل Pro التدريبية تتولى التخطيط عنك.",
+  "{0} hasn't moved in {1}.": "لم يتحسن {0} منذ {1}.",
+  "Pro's plateau alerts catch a stall early and say how to get going again.": "تنبيهات الثبات في Pro تلتقط توقف التقدم مبكرًا وتخبرك كيف تعود للتحسن.",
+  "See how": "اعرف كيف"
 }

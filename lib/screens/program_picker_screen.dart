@@ -5,6 +5,7 @@ import '../app_routes.dart';
 import '../config/pro_features.dart';
 import '../data/starter_programs.dart';
 import '../models/experience_level.dart';
+import '../services/pro_offers.dart';
 import '../services/upsell_policy.dart';
 import '../state/library_store.dart';
 import '../state/pro_controller.dart';
@@ -206,7 +207,14 @@ class _PlanTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(
         onTap: () => locked
-            ? ProGate.open(context, from: UpsellPlace.programs, feature: proOnly ? ProFeature.periodizedBlocks : null)
+            ? ProGate.open(
+                context,
+                from: UpsellPlace.programs,
+                feature: proOnly ? ProFeature.periodizedBlocks : null,
+                // Starting a block (ProOffers): the store counts it apart.
+                source: proOnly ? ProEntry.block : null,
+                reason: proOnly ? tr('{0} plans your next four weeks for you.', [tr(template.name)]) : null,
+              )
             : _choose(context),
         child: Semantics(
           button: true,

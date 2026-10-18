@@ -164,7 +164,8 @@ class FakeBilling implements Billing {
   Stream<StoreEntitlement> get changes => _changes.stream;
 
   @override
-  Future<List<PlanOffer>> offerings() async {
+  Future<List<PlanOffer>> offerings({String? placement}) async {
+    placements.add(placement);
     if (!purchasesEnabled) {
       throw const BillingFailure(BillingErrorCode.storeUnavailable, 'no purchases in this build');
     }
@@ -185,6 +186,12 @@ class FakeBilling implements Billing {
           ),
     ];
   }
+
+  @override
+  Future<Set<String>?> offersOff() async => remoteOffersOff;
+
+  @override
+  Future<void> tagSource(String source) async => sources.add(source);
 
   @override
   Future<PurchaseOutcome> purchase(PlanOffer offer) async {
@@ -227,6 +234,13 @@ class FakeBilling implements Billing {
   Future<void> dispose() => _changes.close();
 
   // ---- test helpers -------------------------------------------------------------
+
+  /// What [offersOff] answers.
+  Set<String>? remoteOffersOff = const {};
+
+  /// Every [offerings] call's placement, and every [tagSource], in order.
+  final placements = <String?>[];
+  final sources = <String>[];
 
   /// The store account bought lifetime, attached to the current customer.
   void grantLifetime({DateTime? at}) {

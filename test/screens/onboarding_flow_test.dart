@@ -26,6 +26,7 @@ import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
+import 'package:workout_tracker/services/pro_offers.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/nutrition_profile.dart';
@@ -326,6 +327,8 @@ void main() {
       expect(app.routines.programs, isEmpty);
       expect(app.goals.goals, isEmpty);
       expect(app.alerts.permissionRequests, 0, reason: 'nothing asked on the way');
+      // Nothing chosen, so no "Your plan is ready." (ProOffers).
+      expect(app.training.planChosenAt, isNull);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -497,6 +500,47 @@ void main() {
         ['Upper A', 'Lower A', 'Upper B', 'Lower B']);
     expect(app.goals.goals.single.targetValue, 4);
     expect(app.alerts.permissionRequests, 1, reason: 'the alert switch was on');
+  });
+
+  testWidgets("Pro on sale: Home offers it once, right after onboarding, with Not now (ProOffers)",
+      (tester) async {
+    final app = await pumpApp(tester, onboarded: false, proOnSale: true);
+    app.billing.yearlyTrialDays = 7;
+    final tap = _Taps(tester);
+    await tap(find.text('Start training'));
+    await tap(find.text("I've got the basics"));
+    await tap(find.text('4'));
+    await tap(find.text('Full gym'));
+    expect(find.text('Your plan is ready.'), findsNothing, reason: 'never inside onboarding');
+    await tap(find.text("I'll start at the gym"));
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(find.text('Your plan is ready.'), findsOneWidget);
+    expect(find.text('Try 7 days free'), findsOneWidget, reason: "the yearly plan's trial");
+    expect(find.textContaining('7 days free, then '), findsOneWidget, reason: "the store's own price");
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your plan is ready.'), findsNothing);
+    expect(app.pro.proOffers.shownAt(ProEntry.onboarding), isNotNull);
+    expect(app.training.planChosenAt, isNotNull);
+    // Back to Home from another tab, and from a screen over the tabs: once only.
+    await tester.tap(find.text('Routines'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your plan is ready.'), findsNothing);
+  });
+
+  testWidgets("Start now: the offer waits while the workout is open", (tester) async {
+    final app = await pumpApp(tester, onboarded: false, proOnSale: true);
+    final tap = _Taps(tester);
+    await tap(find.text('Start training'));
+    await tap(find.text("I've got the basics"));
+    await tap(find.text('4'));
+    await tap(find.text('Full gym'));
+    await tap(find.text('Start Upper A'));
+    expect(find.byType(ActiveSessionScreen), findsOneWidget);
+    expect(find.text('Your plan is ready.'), findsNothing);
+    expect(app.pro.proOffers.shownAt(ProEntry.onboarding), isNull);
   });
 
   testWidgets('Alerts off: no OS prompt, rest alerts off; an existing weekly goal stays the only one',

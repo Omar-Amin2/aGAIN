@@ -27,6 +27,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/home_nudges.dart';
+import '../widgets/pro_offer_cards.dart';
 import '../widgets/settings_button.dart';
 import '../widgets/pro_status.dart';
 import '../widgets/program_sheets.dart';
@@ -216,6 +217,8 @@ class _HomeScreenState extends State<HomeScreen> {
               // Pro in one line, not a card (owner, 18 Oct).
               const ProHomeRow(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               const HomeNudges(),
+              // Once per install, right after onboarding (ProOffers).
+              const ProWelcomeOffer(),
               if (noData) ...[
                 if (beginner) ...[
                   const _StarterPlanCard(prominent: true),

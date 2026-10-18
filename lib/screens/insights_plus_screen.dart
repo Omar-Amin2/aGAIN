@@ -31,6 +31,7 @@ import '../widgets/glass.dart';
 import '../widgets/lift_picker.dart';
 import '../widgets/number_entry.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/pro_offer_cards.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import '../services/upsell_policy.dart';
@@ -103,7 +104,7 @@ class InsightsPlusRow extends StatelessWidget {
     if (!pro.salesOpen || (!pro.isPro && pro.upsell.inQuietLaunches)) return const SizedBox.shrink();
     final p = context.palette;
     const feature = ProFeature.insightsPlus;
-    return Padding(
+    final row = Padding(
       padding: margin,
       child: GlassPanel(
       onTap: () => InsightsPlusScreen.open(context),
@@ -126,6 +127,8 @@ class InsightsPlusRow extends StatelessWidget {
       ),
       ),
     );
+    // A stalled lift in a free lifter's log, within the offers' caps.
+    return pro.isPro ? row : Column(children: [const ProPlateauOffer(), row]);
   }
 }
 

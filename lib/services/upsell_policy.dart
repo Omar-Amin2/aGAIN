@@ -65,6 +65,9 @@ class UpsellPolicy {
   final SharedPreferences _prefs;
   final DateTime Function() _now;
 
+  /// For the Pro offers' own caps (`ProOffers`), kept beside these.
+  SharedPreferences get prefs => _prefs;
+
   /// Whether a Pro badge or locked panel ([ProGate]) may appear at [place]
   /// at all.
   static bool allowsProGate(UpsellPlace place) => !neverPlaces.contains(place);

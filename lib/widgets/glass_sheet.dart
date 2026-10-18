@@ -14,14 +14,17 @@ import '../l10n/l10n.dart';
 /// Every bottom sheet in the app opens through here (owner feedback, UX
 /// round 1: "there should be an x to close any bottom sheet"), so each one
 /// gets the same close; [showClose] false is for a sheet that must not be
-/// left without its own answer (none so far).
+/// left without its own answer (none so far). [animationStyle]
+/// `AnimationStyle.noAnimation` opens it without sliding (reduced motion).
 Future<T?> showGlassSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   bool showClose = true,
+  AnimationStyle? animationStyle,
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    sheetAnimationStyle: animationStyle,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,

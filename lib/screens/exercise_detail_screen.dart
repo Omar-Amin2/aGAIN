@@ -385,6 +385,12 @@ class _SummaryTabState extends State<_SummaryTab> {
       range: range,
       unit: unit,
       upsell: widget.upsell,
+      edge: ChartEdge.since(
+        stats.sessions.last.session.date,
+        now: now,
+        exerciseId: stats.exercise.id,
+        exerciseName: stats.exercise.displayName,
+      ),
       onMetric: (m) => setState(() => _metric = m),
       onRange: (r) => setState(() => _range = r),
     );
@@ -733,6 +739,7 @@ class _ChartCard extends StatelessWidget {
     required this.upsell,
     required this.onMetric,
     required this.onRange,
+    this.edge,
   });
 
   final ExerciseTracking tracking;
@@ -748,6 +755,9 @@ class _ChartCard extends StatelessWidget {
 
   /// Whether the range may mention Pro ([ChartRangeControl.place]).
   final bool upsell;
+
+  /// The lift and how far back its history goes ([ChartRangeControl.edge]).
+  final ChartEdge? edge;
 
   /// The chart's numbers in the lifter's unit: what is drawn.
   double _display(double v) => switch (metric.kind) {
@@ -818,7 +828,12 @@ class _ChartCard extends StatelessWidget {
               ),
             ),
           const SizedBox(height: AppSpacing.sm),
-          ChartRangeControl(selected: range, onChanged: onRange, place: upsell ? UpsellPlace.library : null),
+          ChartRangeControl(
+            selected: range,
+            onChanged: onRange,
+            place: upsell ? UpsellPlace.library : null,
+            edge: edge,
+          ),
         ],
       ),
     );

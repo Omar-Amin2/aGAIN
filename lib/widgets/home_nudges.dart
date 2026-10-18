@@ -17,6 +17,7 @@ import '../theme/app_theme.dart';
 import 'backup_nudge.dart';
 import 'buttons.dart';
 import 'glass.dart';
+import 'pro_offer_cards.dart';
 import '../l10n/l10n.dart';
 
 /// Home's one nudge card (P3's caps, [NudgeQueue]): of the cards that apply
@@ -28,6 +29,9 @@ import '../l10n/l10n.dart';
 /// 2. "Back up your workouts" ([Nudge.backup], [BackupNudgeCard]).
 /// 3. "Nutrition targets" ([Nudge.nutrition], [NutritionNudgeCard]) after
 ///    the first workout, when onboarding didn't offer them.
+///
+/// 4. Pro's one-time card after the 10th workout ([ProMilestoneCard]),
+///    within its own caps (`ProOffers`).
 ///
 /// The card shown is recorded as the day's one nudge after its first frame.
 /// Nothing shows otherwise.
@@ -58,7 +62,13 @@ class HomeNudges extends StatelessWidget {
           if (nutrition && workouts >= 1) Nudge.nutrition,
         ];
         final shown = nudges.pick(NudgeScreen.home, candidates).firstOrNull;
-        if (shown == null) return const SizedBox.shrink();
+        // Pro's one-time card after the 10th workout, when none of these
+        // shows (it shares their one a day: ProOffers).
+        if (shown == null) {
+          return ProMilestoneCard.applies(context, workouts: workouts)
+              ? ProMilestoneCard(workouts: workouts)
+              : const SizedBox.shrink();
+        }
         return _RecordShown(
           key: ValueKey(shown),
           nudge: shown,
