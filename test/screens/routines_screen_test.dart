@@ -364,6 +364,44 @@ void main() {
           'legs');
     });
 
+    testWidgets("the ⋯ starts it too, as Home does: with a workout still open it asks first, and "
+        'Start anyway opens the new one', (tester) async {
+      final app = await pumpApp(tester);
+      await savePushPullLegs(app);
+      await app.routines.save(Routine(id: 'e', name: 'Empty', createdAt: DateTime(2026)), const []);
+      await openRoutinesTab(tester);
+      ActiveSessionScreen onScreen() => tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen));
+      final menuStart = find.ancestor(
+          of: find.text('Start workout'), matching: find.byWidgetPredicate((w) => w is PopupMenuItem));
+
+      await tester.tap(inCard('Empty', find.byTooltip('More')));
+      await tester.pumpAndSettle();
+      expect(menuStart, findsNothing, reason: 'nothing to start; the card offers Add exercises');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await tester.tap(inCard('Push', find.byTooltip('More')));
+      await tester.pumpAndSettle();
+      await tester.tap(menuStart);
+      await tester.pumpAndSettle();
+      final push = onScreen().controller;
+      expect(push.session.routineId, 'push');
+
+      await tester.tap(find.byTooltip('Minimise workout'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoutinesScreen), findsOneWidget);
+      await tester.tap(inCard('Pull', find.byTooltip('More')));
+      await tester.pumpAndSettle();
+      await tester.tap(menuStart);
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'it asks first');
+      expect(find.text('Push is still open'), findsOneWidget);
+      await tester.tap(find.text('Start Pull anyway'));
+      await tester.pumpAndSettle();
+      expect(onScreen().controller.session.routineId, 'pull');
+      expect(await app.sessions.getSession(push.session.id), isNotNull, reason: 'Push stays open');
+    });
+
     testWidgets("the card Home's Up next offers says so: the rotation, a Change pick, a program's next day",
         (tester) async {
       final app = await pumpApp(tester);

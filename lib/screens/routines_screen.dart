@@ -1261,11 +1261,13 @@ class _ProgramMenu extends StatelessWidget {
   }
 }
 
-enum _RoutineAction { edit, rename, duplicate, share, move, delete }
+enum _RoutineAction { start, edit, rename, duplicate, share, move, delete }
 
 /// A routine as Hevy lays it out: name, when it was last done, its
 /// exercises, and a full-width Start. Tap to edit; drag to reorder (or into
-/// another folder or program); swipe left to delete; ⋯ for Edit, Rename,
+/// another folder or program); swipe left to delete; ⋯ for Start workout
+/// (owner, 18 Oct: looked for there too; the same [startWorkout] as the
+/// card's and Home's, so a workout still open asks first), Edit, Rename,
 /// Duplicate, Share, Move to… (another program, or a folder, which takes a
 /// program's day out of it; not the one day a running program has left)
 /// and Delete. Delete
@@ -1390,6 +1392,7 @@ class _RoutineCard extends StatelessWidget {
                   side: BorderSide(color: p.glassBorder),
                 ),
                 onSelected: (a) => switch (a) {
+                  _RoutineAction.start => startWorkout(context, routine: routine),
                   _RoutineAction.edit => edit(),
                   _RoutineAction.rename => renameRoutine(context, routine),
                   _RoutineAction.duplicate => _duplicate(context),
@@ -1399,6 +1402,10 @@ class _RoutineCard extends StatelessWidget {
                   _RoutineAction.delete => deleteRoutineWithUndo(context, routine),
                 },
                 itemBuilder: (_) => [
+                  // As the card's button: a routine with no exercises has
+                  // Add exercises instead.
+                  if (items > 0)
+                    PopupMenuItem(value: _RoutineAction.start, child: Text(tr('Start workout'))),
                   PopupMenuItem(value: _RoutineAction.edit, child: Text(tr('Edit'))),
                   PopupMenuItem(value: _RoutineAction.rename, child: Text(tr('Rename'))),
                   PopupMenuItem(value: _RoutineAction.duplicate, child: Text(tr('Duplicate'))),
