@@ -284,8 +284,10 @@ in), then `firebase use workout-tracker-csen1114`.
 - [ ] **STOP, Omar: Apple's Small Business Program** (developer.apple.com/app-store/small-business-program):
   Apple then takes 15% instead of 30%. It's an application Omar signs (it attests to revenue and
   associated accounts). Play already takes 15% on subscriptions and on the first $1M a year.
-- [ ] The 7-day free trial on yearly, not saved on 17 Oct (19 Oct: both filled in and stopped at
-  the last button, App Store on **Confirm**, Play's `free-week` offer on **Save**, which fixes its id): App Store §2.6 (introductory offer
+- [ ] The 7-day free trial on yearly. 19 Oct: App Store's introductory offer confirmed (Free,
+  1 week, 175 countries, from 19 Oct, no end date); Play's `free-week` offer saved as a **draft**
+  (new customers who never had `pro`, 7-day free trial). Left: **Activate** it on Play together
+  with the base plans. The original steps: App Store §2.6 (introductory offer
   Free, 1 week, on `pro_yearly` only; **STOP**, it can't be edited) and Play §3.5 (offer
   `free-week` on base plan `yearly`; **STOP** before Activate). The app shows the trial only
   when the store says it applies.
