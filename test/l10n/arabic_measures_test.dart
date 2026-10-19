@@ -55,8 +55,11 @@ void main() {
       final nav = Navigator.of(tester.element(find.byType(MainShell)));
       unawaited(nav.pushNamed(AppRoutes.body));
       await tester.pumpAndSettle();
-      expect(find.text(tr('{0} history', [MeasurementKind.weight.label])), findsOneWidget);
       look('Measures');
+      // Under the InBody card (owner, 19 Oct).
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -300), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text(tr('{0} history', [MeasurementKind.weight.label])), findsOneWidget);
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -4000), warnIfMissed: false);
       await tester.pumpAndSettle();
       look('Measures (end)');

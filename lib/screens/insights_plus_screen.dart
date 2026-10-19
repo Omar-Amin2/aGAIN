@@ -104,9 +104,7 @@ class InsightsPlusRow extends StatelessWidget {
     if (!pro.salesOpen || (!pro.isPro && pro.upsell.inQuietLaunches)) return const SizedBox.shrink();
     final p = context.palette;
     const feature = ProFeature.insightsPlus;
-    final row = Padding(
-      padding: margin,
-      child: GlassPanel(
+    final row = GlassPanel(
       onTap: () => InsightsPlusScreen.open(context),
       child: Row(
         children: [
@@ -125,10 +123,13 @@ class InsightsPlusRow extends StatelessWidget {
           Icon(Icons.chevron_right_rounded, color: p.textTertiary),
         ],
       ),
-      ),
     );
-    // A stalled lift in a free lifter's log, within the offers' caps.
-    return pro.isPro ? row : Column(children: [const ProPlateauOffer(), row]);
+    // A stalled lift in a free lifter's log, within the offers' caps. The
+    // margin goes round both, so the offer doesn't touch the card above.
+    return Padding(
+      padding: margin,
+      child: pro.isPro ? row : Column(children: [const ProPlateauOffer(), row]),
+    );
   }
 }
 

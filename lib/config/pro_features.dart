@@ -147,11 +147,14 @@ abstract final class ProHighlights {
 /// The free line. It never moves (roadmap §5.1): published in the app, on
 /// the store listing and in the terms.
 abstract final class FreePromise {
-  static const headline = 'Free forever';
+  static const headline = "What's free";
 
+  // Free today, not forever (owner, 19 Oct): what's free may change if it
+  // costs too much to run, but never what the lifter recorded.
   static const intro =
-      'Everything below is free for good, with no limits and no account needed. '
-      'Pro only adds extras on top.';
+      'Everything below is free today, with no limits and no account needed. '
+      'Pro adds extras on top. If something here ever moves to Pro, what you '
+      'recorded with it stays yours to see and export.';
 
   /// (area, what is free).
   static const areas = [

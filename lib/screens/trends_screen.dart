@@ -768,9 +768,9 @@ class _Parts {
         label: SectionLabel(
           tr('Body weight'),
           // Measures and the progress photos live here (owner, 13 Oct: the
-          // side menu that held them is gone). Photos keep the "Free for
-          // now" badge the side menu showed; on a narrow phone it drops to a
-          // second line under them.
+          // side menu that held them is gone). No Pro badge by Photos: on a
+          // phone it dropped to a line of its own under the title (owner,
+          // 19 Oct); the photos screen says where Pro stands.
           trailing: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
             child: Wrap(
@@ -782,7 +782,6 @@ class _Parts {
                   label: tr('Photos'),
                   onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
                 ),
-                const EarlyAccessBadge(),
               ],
             ),
           ),
@@ -1179,6 +1178,7 @@ class _Tabs extends StatelessWidget {
                       : [
                           parts.statTiles,
                           parts.weekly(context).stacked,
+                          _insightsPlus,
                           // The short body card (and its way to Measures and
                           // the photos) before the long muscle card.
                           parts.body(context).stacked,
@@ -1191,7 +1191,6 @@ class _Tabs extends StatelessWidget {
                               padding: EdgeInsets.fromLTRB(
                                   AppSpacing.cardInset, AppSpacing.lg, AppSpacing.cardInset, AppSpacing.md),
                             ),
-                          _insightsPlus,
                         ]),
                   page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
                   page([_goals(compactTitle: true).stacked]),
@@ -1205,8 +1204,11 @@ class _Tabs extends StatelessWidget {
   }
 }
 
-/// Insights+ (Pro), at the end of Overview once Pro is on sale.
-const _insightsPlus = InsightsPlusRow(margin: EdgeInsets.only(bottom: AppSpacing.md));
+/// Insights+ (Pro), under This week once Pro is on sale: at Overview's end,
+/// under the long muscle card, it was out of sight, and it met that card's
+/// edge with no gap (owner, 19 Oct). The next card's title brings its own
+/// space below.
+const _insightsPlus = InsightsPlusRow(margin: EdgeInsets.only(top: AppSpacing.lg));
 
 /// From 840 dp: everything on one page, the cards paired in rows.
 class _Dashboard extends StatelessWidget {
@@ -1243,13 +1245,14 @@ class _Dashboard extends StatelessWidget {
                 ? [
                     parts.statTiles,
                     parts.weekly(context).stacked,
+                    _insightsPlus,
                     at(const [TrendsSection.lifts, TrendsSection.goals], _pair(parts.bestSets(context), goals)),
                     parts.body(context).stacked,
-                    _insightsPlus,
                   ]
                 : [
                     parts.statTiles,
                     _pair(parts.weekly(context), parts.muscles(context)),
+                    _insightsPlus,
                     // Sideways the lift's chart and records read as one;
                     // upright, the chart pairs with the goals and the
                     // records take the full width.
@@ -1261,7 +1264,6 @@ class _Dashboard extends StatelessWidget {
                       parts.records(context).stacked,
                       parts.body(context).stacked,
                     ],
-                    _insightsPlus,
                   ],
             ],
           ),

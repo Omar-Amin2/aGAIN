@@ -88,6 +88,14 @@ Future<void> _pickDay(WidgetTester tester, DateTime day) async {
 /// The history row of measurement [id].
 Finder _row(String id) => find.byKey(ValueKey(id));
 
+/// Swipes a history row away, scrolled into view first: the InBody card
+/// sits above the history (owner, 19 Oct).
+Future<void> _swipeAway(WidgetTester tester, String id) async {
+  await tester.ensureVisible(_row(id));
+  await tester.pumpAndSettle();
+  await tester.drag(_row(id), const Offset(-600, 0));
+}
+
 Future<void> _seedWeights(AppHarness app, List<(double, DateTime)> weights) async {
   for (final (kg, at) in weights) {
     await app.body.add(kind: MeasurementKind.weight, value: kg, measuredAt: at);
@@ -304,7 +312,7 @@ void main() {
       expect(find.descendant(of: _row(newer.id), matching: find.text('−0.8 kg')), findsOneWidget,
           reason: 'the change from the entry before');
 
-      await tester.drag(_row(newer.id), const Offset(-600, 0));
+      await _swipeAway(tester, newer.id);
       await tester.pumpAndSettle();
       expect(_row(newer.id), findsNothing);
       expect(app.body.find(newer.id), isNull);
@@ -336,7 +344,7 @@ void main() {
       // Sync: the delete went up before the Undo, so it can't be forgotten.
       app.body.forgetDelete = (_) async => false;
       await _open(tester);
-      await tester.drag(_row(m.id), const Offset(-600, 0));
+      await _swipeAway(tester, m.id);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
@@ -533,7 +541,7 @@ void main() {
         await _seedWeights(app, [(81, _now.subtract(const Duration(days: 3))), (80, _now)]);
         await _open(tester);
         final latest = app.body.latest(MeasurementKind.weight)!;
-        await tester.drag(_row(latest.id), const Offset(-600, 0));
+        await _swipeAway(tester, latest.id);
         await tester.pumpAndSettle();
         final snack = find.widgetWithText(SnackBar, 'Body weight entry deleted');
         expect(snack, findsOneWidget);
@@ -580,7 +588,7 @@ void main() {
         await _seedWeights(app, [(80, _now)]);
         await _open(tester);
         final m = app.body.latest(MeasurementKind.weight)!;
-        await tester.drag(_row(m.id), const Offset(-600, 0));
+        await _swipeAway(tester, m.id);
         await tester.pumpAndSettle();
         // Put back meanwhile some other way: Undo adds nothing (a second
         // Undo), so a real failure is simulated by closing the table.

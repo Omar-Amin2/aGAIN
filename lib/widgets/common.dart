@@ -35,24 +35,18 @@ class ScreenHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        AppSpacing.gutter + AppSpacing.cardInset,
-        AppSpacing.md,
-        AppSpacing.gutter,
-        AppSpacing.md,
-      ),
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.md,
+          AppSpacing.gutter, AppSpacing.md),
       child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.headlineMedium,
-                ),
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.headlineMedium),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(subtitle!, style: context.secondaryText),
@@ -72,8 +66,7 @@ class ScreenHeader extends StatelessWidget {
 /// that puts an action beside a title or a line then stacks the action
 /// under it: on iOS an [AdaptiveTextButton] is a CupertinoButton, which
 /// doesn't shrink, and at 200% it took the whole row.
-bool isLargeText(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale(1) > 1.3;
+bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.trailing});
@@ -82,17 +75,10 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = Text(
-      text,
-      style: AppType.title(22, color: context.palette.textPrimary),
-    );
+    final title = Text(text, style: AppType.title(22, color: context.palette.textPrimary));
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.cardInset,
-        AppSpacing.xl,
-        AppSpacing.cardInset,
-        AppSpacing.sm,
-      ),
+          AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
       child: trailing != null && isLargeText(context)
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,10 +88,7 @@ class SectionLabel extends StatelessWidget {
               // A text link (48 dp tall, its text centred) reads on the title's line.
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(child: title),
-                ?trailing,
-              ],
+              children: [Expanded(child: title), ?trailing],
             ),
     );
   }
@@ -151,18 +134,11 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(title, style: t.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: AppSpacing.sm),
-          Text(
-            message,
-            style: context.secondaryText,
-            textAlign: TextAlign.center,
-          ),
+          Text(message, style: context.secondaryText, textAlign: TextAlign.center),
           if (actionLabel != null) ...[
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(
-              label: actionLabel!,
-              icon: actionIcon ?? AppIcons.add,
-              onPressed: onAction,
-            ),
+                label: actionLabel!, icon: actionIcon ?? AppIcons.add, onPressed: onAction),
           ],
         ],
       ),
@@ -191,9 +167,12 @@ class GlassChip extends StatelessWidget {
     required this.onTap,
   }) : _kind = _ChipKind.filter;
 
-  const GlassChip.action({super.key, required this.label, required this.onTap})
-    : selected = false,
-      _kind = _ChipKind.action;
+  const GlassChip.action({
+    super.key,
+    required this.label,
+    required this.onTap,
+  })  : selected = false,
+        _kind = _ChipKind.action;
 
   final String label;
   final bool selected;
@@ -205,25 +184,13 @@ class GlassChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The colour comes from the theme, which knows the selected state.
-    final text = Text(
-      label,
-      style: TextStyle(
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-      ),
-    );
+    final text = Text(label,
+        style: TextStyle(fontWeight: selected ? FontWeight.w700 : FontWeight.w500));
     final onTap = this.onTap;
     final onSelected = onTap == null ? null : (bool _) => onTap();
     return switch (_kind) {
-      _ChipKind.choice => ChoiceChip(
-        label: text,
-        selected: selected,
-        onSelected: onSelected,
-      ),
-      _ChipKind.filter => FilterChip(
-        label: text,
-        selected: selected,
-        onSelected: onSelected,
-      ),
+      _ChipKind.choice => ChoiceChip(label: text, selected: selected, onSelected: onSelected),
+      _ChipKind.filter => FilterChip(label: text, selected: selected, onSelected: onSelected),
       _ChipKind.action => ActionChip(label: text, onPressed: onTap),
     };
   }
@@ -269,12 +236,9 @@ class GlassSegmented<T> extends StatelessWidget {
   /// and the icon (18 dp and its 6 dp gap) when there is one.
   bool _fits(BuildContext context, double width, String Function(T) label) {
     if (!width.isFinite) return true;
-    final style =
-        (Theme.of(
-                  context,
-                ).segmentedButtonTheme.style?.textStyle?.resolve(const {}) ??
-                DefaultTextStyle.of(context).style)
-            .merge(const TextStyle(fontWeight: FontWeight.w600));
+    final style = (Theme.of(context).segmentedButtonTheme.style?.textStyle?.resolve(const {}) ??
+            DefaultTextStyle.of(context).style)
+        .merge(const TextStyle(fontWeight: FontWeight.w600));
     final room = (width - 8) / values.length - 10 - (iconOf == null ? 0 : 24);
     for (final v in values) {
       final painter = TextPainter(
@@ -291,79 +255,59 @@ class GlassSegmented<T> extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => _AtWidth(
-    builder: (context, width) {
-      final short = shortLabelOf;
-      final full = _fits(context, width, labelOf);
-      final useShort = !full && short != null && _fits(context, width, short);
-      return _build(
-        context,
-        useShort ? short : labelOf,
-        stacked: !full && !useShort,
-      );
-    },
-  );
+  Widget build(BuildContext context) => _AtWidth(builder: (context, width) {
+        final short = shortLabelOf;
+        final full = _fits(context, width, labelOf);
+        final useShort = !full && short != null && _fits(context, width, short);
+        return _build(context, useShort ? short : labelOf, stacked: !full && !useShort);
+      });
 
-  Widget _build(
-    BuildContext context,
-    String Function(T) labelOf, {
-    required bool stacked,
-  }) {
+  Widget _build(BuildContext context, String Function(T) labelOf, {required bool stacked}) {
     final p = context.palette;
     final onChanged = this.onChanged;
     // SegmentedButton lays its segments out from the last one in
     // right-to-left text, stacked too, which turns a stack upside down in
     // Arabic: there they go in reversed, so the first still reads at the top.
-    final ordered = stacked && Directionality.of(context) == TextDirection.rtl
-        ? values.reversed
-        : values;
+    final ordered = stacked && Directionality.of(context) == TextDirection.rtl ? values.reversed : values;
     final button = SegmentedButton<T>(
-      segments: [
-        for (final v in ordered)
-          ButtonSegment<T>(
-            value: v,
-            label: _SegmentPill(
-              label: labelOf(v),
-              icon: iconOf?.call(v),
-              selected: v == selected,
-              enabled: onChanged != null,
+        segments: [
+          for (final v in ordered)
+            ButtonSegment<T>(
+              value: v,
+              label: _SegmentPill(
+                label: labelOf(v),
+                icon: iconOf?.call(v),
+                selected: v == selected,
+                enabled: onChanged != null,
+              ),
             ),
-          ),
-      ],
-      selected: {selected},
-      onSelectionChanged: onChanged == null ? null : (s) => onChanged(s.single),
-      showSelectedIcon: false,
-      direction: stacked ? Axis.vertical : Axis.horizontal,
-      expandedInsets: EdgeInsets.zero,
-      // The track and pill are drawn here and by [_SegmentPill], so the
-      // segments themselves are bare.
-      style: ButtonStyle(
-        backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-        overlayColor: WidgetStateProperty.resolveWith(
-          (s) =>
-              (s.contains(WidgetState.focused) ||
-                  s.contains(WidgetState.hovered))
-              ? p.glassFill
-              : Colors.transparent,
+        ],
+        selected: {selected},
+        onSelectionChanged: onChanged == null ? null : (s) => onChanged(s.single),
+        showSelectedIcon: false,
+        direction: stacked ? Axis.vertical : Axis.horizontal,
+        expandedInsets: EdgeInsets.zero,
+        // The track and pill are drawn here and by [_SegmentPill], so the
+        // segments themselves are bare.
+        style: ButtonStyle(
+          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+          overlayColor: WidgetStateProperty.resolveWith((s) =>
+              (s.contains(WidgetState.focused) || s.contains(WidgetState.hovered))
+                  ? p.glassFill
+                  : Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          side: const WidgetStatePropertyAll(BorderSide.none),
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm))),
         ),
-        splashFactory: NoSplash.splashFactory,
-        side: const WidgetStatePropertyAll(BorderSide.none),
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-          ),
-        ),
-      ),
-    );
+      );
     return GlassPanel(
       radius: AppRadii.md,
       // The segments' own tap padding makes the 4 dp above and below.
       padding: const EdgeInsets.symmetric(horizontal: 4),
       // Stacked, expanded shares out the height: a 48 dp row each.
-      child: stacked
-          ? SizedBox(height: 48.0 * values.length, child: button)
-          : button,
+      child: stacked ? SizedBox(height: 48.0 * values.length, child: button) : button,
     );
   }
 }
@@ -392,12 +336,8 @@ class _AtWidthState extends State<_AtWidth> {
   @override
   Widget build(BuildContext context) {
     // The page's gutters and the card's padding, 16 dp each a side.
-    final width =
-        _width ?? MediaQuery.sizeOf(context).width - 4 * AppSpacing.lg;
-    return _ReportWidth(
-      onWidth: _laidOut,
-      child: widget.builder(context, width),
-    );
+    final width = _width ?? MediaQuery.sizeOf(context).width - 4 * AppSpacing.lg;
+    return _ReportWidth(onWidth: _laidOut, child: widget.builder(context, width));
   }
 }
 
@@ -407,14 +347,11 @@ class _ReportWidth extends SingleChildRenderObjectWidget {
   final ValueChanged<double> onWidth;
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderReportWidth(onWidth);
+  RenderObject createRenderObject(BuildContext context) => _RenderReportWidth(onWidth);
 
   @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderReportWidth renderObject,
-  ) => renderObject.onWidth = onWidth;
+  void updateRenderObject(BuildContext context, _RenderReportWidth renderObject) =>
+      renderObject.onWidth = onWidth;
 }
 
 /// Says the width it was given once it changes, after the frame (a layout
@@ -436,12 +373,7 @@ class _RenderReportWidth extends RenderProxyBox {
 }
 
 class _SegmentPill extends StatelessWidget {
-  const _SegmentPill({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    this.enabled = true,
-  });
+  const _SegmentPill({required this.label, required this.icon, required this.selected, this.enabled = true});
   final String label;
   final IconData? icon;
   final bool selected;
@@ -453,8 +385,8 @@ class _SegmentPill extends StatelessWidget {
     final color = !enabled
         ? p.textDisabled
         : selected
-        ? p.textPrimary
-        : p.textSecondary;
+            ? p.textPrimary
+            : p.textSecondary;
     final text = Text(
       label,
       maxLines: 1,
@@ -467,35 +399,33 @@ class _SegmentPill extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        width: double.infinity,
-        constraints: const BoxConstraints(minHeight: 40),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        decoration: BoxDecoration(
-          color: selected ? p.glassFillStrong : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadii.sm),
-          // The text colour's own edge, not the glass border (owner, 19 Oct:
-          // on the light palettes the chosen segment barely showed, its fill
-          // and border almost the track's). 1.5 dp either way, so choosing
-          // one doesn't nudge the labels.
-          border: Border.all(
-            width: 1.5,
-            color: selected
-                ? p.textPrimary.withValues(alpha: 0.45)
-                : Colors.transparent,
-          ),
+      duration: const Duration(milliseconds: 200),
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 40),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: selected ? p.glassFillStrong : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        // The text colour's own edge, not the glass border (owner, 19 Oct:
+        // on the light palettes the chosen segment barely showed, its fill
+        // and border almost the track's). 1.5 dp either way, so choosing
+        // one doesn't nudge the labels.
+        border: Border.all(
+          width: 1.5,
+          color: selected ? p.textPrimary.withValues(alpha: 0.45) : Colors.transparent,
         ),
-        child: icon == null
-            ? text
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 18, color: color),
-                  const SizedBox(width: 6),
-                  Flexible(child: text),
-                ],
-              ),
+      ),
+      child: icon == null
+          ? text
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: 6),
+                Flexible(child: text),
+              ],
+            ),
       ),
     );
   }
@@ -527,17 +457,12 @@ class StatTile extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              value,
-              style: AppType.numeral(30, color: p.textPrimary),
-            ),
+            child: Text(value, style: AppType.numeral(30, color: p.textPrimary)),
           ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: p.textSecondary, fontSize: 12),
-          ),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: p.textSecondary, fontSize: 12)),
         ],
       ),
     );
@@ -554,17 +479,17 @@ Future<bool> confirmDialog(
   bool destructive = true,
 }) async {
   List<Widget> actions(BuildContext ctx) => [
-    AdaptiveTextButton.dialogAction(
-      label: tr('Cancel'),
-      onPressed: () => Navigator.pop(ctx, false),
-    ),
-    AdaptiveTextButton.dialogAction(
-      label: confirmLabel ?? tr('Delete'),
-      isDefaultAction: !destructive,
-      isDestructiveAction: destructive,
-      onPressed: () => Navigator.pop(ctx, true),
-    ),
-  ];
+        AdaptiveTextButton.dialogAction(
+          label: tr('Cancel'),
+          onPressed: () => Navigator.pop(ctx, false),
+        ),
+        AdaptiveTextButton.dialogAction(
+          label: confirmLabel ?? tr('Delete'),
+          isDefaultAction: !destructive,
+          isDestructiveAction: destructive,
+          onPressed: () => Navigator.pop(ctx, true),
+        ),
+      ];
 
   final bool? ok;
   if (AppPlatform.isIOS) {
@@ -598,11 +523,7 @@ void scrollListToTop(BuildContext context, ScrollController controller) {
   if (MediaQuery.disableAnimationsOf(context)) {
     controller.jumpTo(0);
   } else {
-    controller.animateTo(
-      0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-    );
+    controller.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
   }
 }
 
@@ -615,11 +536,7 @@ void showSnack(BuildContext context, String message) {
 /// An error shown in place, for sheets: a snackbar would sit behind the
 /// sheet, under its barrier. Screen readers announce it when it appears.
 class InlineError extends StatelessWidget {
-  const InlineError(
-    this.message, {
-    super.key,
-    this.textAlign = TextAlign.start,
-  });
+  const InlineError(this.message, {super.key, this.textAlign = TextAlign.start});
   final String message;
   final TextAlign textAlign;
 
@@ -630,10 +547,7 @@ class InlineError extends StatelessWidget {
       child: Text(
         message,
         textAlign: textAlign,
-        style: TextStyle(
-          color: context.palette.dangerText,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(color: context.palette.dangerText, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -692,27 +606,20 @@ class RestStepper extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        btn(
-          Icons.remove_rounded,
-          -RestLimits.step,
-          _forSubject(tr('Shorter rest')),
-        ),
+        btn(Icons.remove_rounded, -RestLimits.step, _forSubject(tr('Shorter rest'))),
         SizedBox(
           width: size * 2.2,
-          child: Text(
-            off ? tr('Off') : formatDuration(seconds),
-            textAlign: TextAlign.center,
-            style: AppType.numeral(size, color: p.textPrimary),
-          ),
+          child: Text(off ? tr('Off') : formatDuration(seconds),
+              textAlign: TextAlign.center, style: AppType.numeral(size, color: p.textPrimary)),
         ),
         btn(Icons.add_rounded, RestLimits.step, _forSubject(tr('Longer rest'))),
       ],
     );
   }
 
-  String _forSubject(String action) =>
-      subject == null ? action : tr('{0} for {1}', [action, subject]);
+  String _forSubject(String action) => subject == null ? action : tr('{0} for {1}', [action, subject]);
 }
+
 
 /// Compact read-only view of an exercise's single-side setup and notes.
 class ExerciseNotesSummary extends StatelessWidget {
@@ -749,12 +656,8 @@ class ExerciseNotesSummary extends StatelessWidget {
                       side == null
                           ? tr('Single side: do both sides each set')
                           : side == Side.left
-                          ? tr(
-                              'Single side: start with your left (weaker) side',
-                            )
-                          : tr(
-                              'Single side: start with your right (weaker) side',
-                            ),
+                              ? tr('Single side: start with your left (weaker) side')
+                              : tr('Single side: start with your right (weaker) side'),
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -762,10 +665,7 @@ class ExerciseNotesSummary extends StatelessWidget {
               ),
             if (notes != null && notes.isNotEmpty) ...[
               if (exercise.isUnilateral) const SizedBox(height: 6),
-              Text(
-                notes,
-                style: TextStyle(color: p.textSecondary, height: 1.35),
-              ),
+              Text(notes, style: TextStyle(color: p.textSecondary, height: 1.35)),
             ],
           ],
         ),
@@ -773,6 +673,7 @@ class ExerciseNotesSummary extends StatelessWidget {
     );
   }
 }
+
 
 /// Initials in a plate-coloured [CircleAvatar]: the lifter on Home, on the
 /// tablet rail, in the drawer and in Settings.
@@ -804,10 +705,7 @@ class UserAvatar extends StatelessWidget {
         // No name yet (the app needs none): a person instead of initials.
         child: initials.isEmpty
             ? Icon(Icons.person_rounded, size: size * 0.55, color: p.onPrimary)
-            : Text(
-                initials,
-                style: AppType.numeral(size * 0.45, color: p.onPrimary),
-              ),
+            : Text(initials, style: AppType.numeral(size * 0.45, color: p.onPrimary)),
       ),
     );
   }

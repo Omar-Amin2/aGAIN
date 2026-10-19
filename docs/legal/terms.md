@@ -8,10 +8,10 @@ aGAIN from the App Store, Apple's
 is your licence to use it, and these terms add what is particular to aGAIN. If you got it from
 Google Play, the Google Play Terms of Service also apply.
 
-## Free forever
+## What's free
 
-Everything below is free for good, with no limits and no account needed. Pro only adds extras on
-top.
+Everything below is free today, with no limits and no account needed. Pro adds extras on top. If
+something here ever moves to Pro, what you recorded with it stays yours to see and export.
 
 - **Logging:** Unlimited sets, set types, effort, left and right sides, previous values, PRs,
   pause, notes and machine photos.

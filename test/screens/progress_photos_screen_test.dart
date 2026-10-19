@@ -125,29 +125,19 @@ void main() {
     expect(find.byTooltip('Add photos'), findsNothing, reason: 'Android adds from the button');
   });
 
-  group('Trends\' body card: Photos says it is free for now', () {
+  group('Trends\' body card: Measures and Photos on the title\'s line', () {
     for (final width in [320.0, 390.0, 430.0]) {
-      testWidgets('at $width dp: PRO and "Free for now" beside Photos, no overflow', (tester) async {
+      testWidgets('at $width dp: no badge dropping under them, no overflow', (tester) async {
         await tester.binding.setSurfaceSize(Size(width, 800));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await pumpApp(tester);
         await openProgress(tester, ProgressSegment.trends);
         await tester.scrollUntilVisible(find.text('Photos'), 300, scrollable: find.byType(Scrollable).last);
         await tester.pumpAndSettle();
-        expect(find.byType(EarlyAccessBadge), findsOneWidget);
-        expect(find.text('Free for now'), findsOneWidget);
+        expect(find.byType(EarlyAccessBadge), findsNothing);
         expect(tester.takeException(), isNull);
       });
     }
-
-    testWidgets('once Pro is on sale: the PRO badge alone', (tester) async {
-      await pumpApp(tester, proOnSale: true);
-      await openProgress(tester, ProgressSegment.trends);
-      await tester.scrollUntilVisible(find.text('Photos'), 300, scrollable: find.byType(Scrollable).last);
-      await tester.pumpAndSettle();
-      expect(find.byType(EarlyAccessBadge), findsOneWidget);
-      expect(find.text('Free for now'), findsNothing);
-    });
   });
 
   testWidgets('a box that couldn\'t be opened: no way to add, and the page says why',

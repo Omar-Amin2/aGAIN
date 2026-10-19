@@ -13639,3 +13639,11 @@ Schema v8 rebuilds `body_measurements`: the kind CHECK gains the scan kinds, BMR
 9999 kcal (every other kind stays below 1000), and `scan_id` groups a scan's rows (synced, no
 foreign key). An older build skips a pulled measurement of a kind it doesn't know (the sync
 engine's per-document fallback), so v8 pulls the measurements collection again once.
+
+## The free list is "What's free", not "Free forever" (owner, 19 Oct)
+
+- The Pro screen, its "What's free" page and the terms no longer promise the free list forever. It
+  is free today; if something on it costs too much to run, it can move to Pro in a later version.
+  What the lifter recorded with it stays theirs to see and export. This replaces roadmap §5.1's
+  "never moves once launched". Build 6 (1.0.0) still says "Free forever"; only testers have it.
+- The pledges stay: no ads, the data pledge, lifetime means lifetime, and the shutdown unlock.

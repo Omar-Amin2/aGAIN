@@ -51,7 +51,7 @@ void main() {
   // The free promise is published in the app, the terms and the listing,
   // and never moves once launched (roadmap §5.1): the terms say what
   // FreePromise says, word for word (audit B1-B3).
-  test("the terms' Free forever is the app's free promise, word for word", () {
+  test("the terms' What's free is the app's free promise, word for word", () {
     // Lines joined as they read: a list item's indented continuation lines,
     // and a paragraph's.
     final terms = File('docs/legal/terms.md')

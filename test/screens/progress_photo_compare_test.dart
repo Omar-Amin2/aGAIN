@@ -183,6 +183,10 @@ void main() {
     await tester.pumpAndSettle();
     unawaited(Navigator.of(tester.element(find.byType(MainShell))).pushNamed(AppRoutes.body));
     await tester.pumpAndSettle();
+    // The history row's photo button, under the InBody card.
+    await tester.scrollUntilVisible(find.byTooltip('Open the progress photo'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Open the progress photo'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Compare with another photo'));
