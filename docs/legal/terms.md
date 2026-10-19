@@ -18,8 +18,8 @@ something here ever moves to Pro, what you recorded with it stays yours to see a
 - **Routines and programs:** Unlimited routines and custom exercises, and seven starter
   programs: Starter Full Body, Dumbbell Basics, No-Equipment Starter, Barbell Basics 3×5,
   Upper/Lower, Push Pull Legs and Dumbbell Upper/Lower.
-- **Progression:** The Linear, Rep range and RPE rules, deloads, calibration, training maxes you
-  set by hand, and the "Why?" behind each.
+- **Progression:** The Linear and Rep range rules, deloads, calibration, training maxes you set
+  by hand, and the "Why?" behind each.
 - **Body:** Body weight and waist history.
 - **Rest timer:** Per-set rest, rest before the next exercise and the lock-screen countdown.
 - **Charts:** Every chart over the last 4 months, all-time PRs and records, and goals.

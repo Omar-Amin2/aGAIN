@@ -90,8 +90,14 @@ class _ProgressionSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final training = context.watch<TrainingProfile>();
-    final topSet = context.select<ProController, bool>((c) => c.earlyAccessUsable) ||
-        draft.base.progression == ProgressionRule.topSet;
+    // The RPE and Top set rules are Pro (owner, 19 Oct, the money plan):
+    // offered with Pro, or free until it goes on sale, and kept by an item
+    // that already has one. No word of Pro here (roadmap §5.3); the Pro
+    // screen lists them. Rep range stays free: it's a Beginner's
+    // default for anything but a barbell.
+    final proRules = context.select<ProController, bool>((c) => c.earlyAccessUsable);
+    final topSet = proRules || draft.base.progression == ProgressionRule.topSet;
+    final rpeRule = proRules || draft.base.progression == ProgressionRule.rpe;
     return ListenableBuilder(
       listenable: draft,
       builder: (context, _) {
@@ -119,7 +125,7 @@ class _ProgressionSheet extends StatelessWidget {
               for (final rule in [
                 ProgressionRule.linear,
                 ProgressionRule.doubleProgression,
-                ProgressionRule.rpe,
+                if (rpeRule) ProgressionRule.rpe,
                 if (topSet) ProgressionRule.topSet,
                 ProgressionRule.none,
               ])
@@ -152,9 +158,12 @@ class _ProgressionSheet extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                topSet
-                    ? tr('RPE aims for it, and so does Top set\'s first set (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).')
-                    : tr('RPE aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).'),
+                switch ((rpeRule, topSet)) {
+                  (true, true) => tr('RPE aims for it, and so does Top set\'s first set (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).'),
+                  (true, false) => tr('RPE aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).'),
+                  (false, true) => tr('Top set\'s first set aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).'),
+                  (false, false) => tr('Rep range adds weight only when your sets felt this hard or easier (9 with none).'),
+                },
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: AppSpacing.lg),

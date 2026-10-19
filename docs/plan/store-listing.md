@@ -1,6 +1,6 @@
 # Store listing: aGAIN (English, launch 12 Oct)
 
-Same text on both stores where the fields match. Omar edits freely; Arabic comes after launch.
+Same text on both stores where the fields match. Omar edits freely. Arabic: `store-listing-ar.md` (19 Oct).
 
 ## Name (30)
 

@@ -274,6 +274,14 @@ in), then `firebase use workout-tracker-csen1114`.
   Apple 16 days and Play 14 days plus account hold; what was saved on 17 Oct is Apple **3 days**
   and Play **7 days** monthly / 14 yearly. Omar picks; the agent then sets Apple's (Subscriptions
   → Billing Grace Period) and the Play base plans' before activating them.
+- [ ] **Yearly to $23.99 in Tier A** (owner, 19 Oct, the money plan; `Pricing.tierAPrices`).
+  App Store: `pro_yearly` → Subscription Prices → change the US base from $19.99 to $23.99 and
+  let Apple equalise the other Tier A storefronts (the overrides for TR, BR, MX, ZA, MA, JO, IN,
+  PK, NG and Egypt stay). Play: base plan `yearly` → prices → US $23.99, then update the Tier A
+  countries from it. Monthly, lifetime and every other tier stay as they are.
+- [ ] **STOP, Omar: Apple's Small Business Program** (developer.apple.com/app-store/small-business-program):
+  Apple then takes 15% instead of 30%. It's an application Omar signs (it attests to revenue and
+  associated accounts). Play already takes 15% on subscriptions and on the first $1M a year.
 - [ ] The 7-day free trial on yearly, not saved on 17 Oct: App Store §2.6 (introductory offer
   Free, 1 week, on `pro_yearly` only; **STOP**, it can't be edited) and Play §3.5 (offer
   `free-week` on base plan `yearly`; **STOP** before Activate). The app shows the trial only
@@ -388,6 +396,9 @@ done
 
 ### 9. Store paperwork for 1.0.1, then submitting
 
+- [ ] The Arabic store listing (`docs/plan/store-listing-ar.md`, owner 19 Oct: aimed at the
+  Gulf): *Omar* reads it, then it goes in on both stores (Play: Manage translations → Arabic;
+  App Store: the 1.0.1 version page → Add Arabic).
 - [ ] *Claude* drafts, *Omar* publishes (**STOP**, it attests): **Play Data safety** and the
   **App Store App Privacy** answers gain purchase history (RevenueCat; linked to the account
   when signed in), photos (cloud progress-photo backup, optional, App Functionality, linked)

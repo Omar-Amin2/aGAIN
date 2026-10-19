@@ -1214,7 +1214,7 @@
   "Left against right for {0}, by week": "الأيسر مقارنةً بالأيمن في {0}، أسبوعيًا",
   "The left/right balance trend of one-side exercises": "اتجاه التوازن بين اليمين واليسار في تمارين الجانب الواحد",
   "Switching to {0} is Pro. Its equipment stays as you set it.": "التبديل إلى {0} من Pro. وتبقى معداته كما ضبطتها.",
-  "The Linear, Rep range and RPE rules, deloads, calibration, training maxes you set by hand, and the \"Why?\" behind each": "قواعد التقدم «خطي» و«نطاق تكرار» و«RPE»، وأسابيع التخفيف، والمعايرة، والحدود التدريبية التي تضبطها بنفسك، و\"لماذا؟\" وراء كل منها",
+  "The Linear and Rep range rules, deloads, calibration, training maxes you set by hand, and the \"Why?\" behind each": "قاعدتا التقدم «خطي» و«نطاق تكرار»، وأسابيع التخفيف، والمعايرة، والحدود التدريبية التي تضبطها بنفسك، و\"لماذا؟\" وراء كل منها",
   "3 themes and 5 backdrops, in light and dark": "3 سمات و5 خلفيات، فاتحة وداكنة",
   "Unlimited routines and custom exercises, and seven starter programs: Starter Full Body, Dumbbell Basics, No-Equipment Starter, Barbell Basics 3×5, Upper/Lower, Push Pull Legs and Dumbbell Upper/Lower": "روتينات وتمارين مخصصة بلا حدود، وسبعة برامج جاهزة: بداية الجسم كامل، وأساسيات الدمبل، وبداية بلا معدات، وأساسيات البار 3×5، وعلوي/سفلي، ودفع سحب أرجل، وعلوي/سفلي بالدمبل",
   "Multi-week strength and hypertrophy blocks that plan the work for you.": "مراحل قوة وتضخيم لعدة أسابيع تخطط التمرين لك.",
@@ -1420,5 +1420,8 @@
   "Trying on {0}": "تجربة {0}",
   "Get Pro to keep it": "احصل على Pro للاحتفاظ به",
   "Cloud backup": "النسخ الاحتياطي السحابي",
-  "Your name and cloud backup": "اسمك والنسخ الاحتياطي السحابي"
+  "Your name and cloud backup": "اسمك والنسخ الاحتياطي السحابي",
+  "The RPE and Top set rules for your own routines": "قاعدتا «RPE» و«المجموعة القمة» لتمارينك الخاصة",
+  "Top set's first set aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).": "المجموعة الأولى في المجموعة القمة تستهدفه (8 إن لم يُحدد). نطاق التكرار يضيف وزنًا فقط عندما تكون مجموعاتك بهذه الصعوبة أو أسهل (9 إن لم يُحدد).",
+  "Rep range adds weight only when your sets felt this hard or easier (9 with none).": "نطاق التكرار يضيف وزنًا فقط عندما تكون مجموعاتك بهذه الصعوبة أو أسهل (9 إن لم يُحدد)."
 }

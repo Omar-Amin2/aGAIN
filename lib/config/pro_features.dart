@@ -12,6 +12,8 @@ enum ProFeature {
       'Training max adjusted automatically',
       'Volume that ramps across the block',
       'Deload weeks built in',
+      // The RPE rule joins Top set as Pro (owner, 19 Oct, the money plan).
+      'The RPE and Top set rules for your own routines',
     ],
   ),
   insightsPlus(
@@ -175,7 +177,7 @@ abstract final class FreePromise {
     // and the worked-out training-max raise are Pro; a max set by hand isn't.
     (
       'Progression',
-      'The Linear, Rep range and RPE rules, deloads, calibration, training maxes you set by hand, '
+      'The Linear and Rep range rules, deloads, calibration, training maxes you set by hand, '
           'and the "Why?" behind each',
     ),
     ('Body', 'Body weight and waist history'),

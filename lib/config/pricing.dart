@@ -92,10 +92,11 @@ abstract final class Pricing {
   // ---- list prices ------------------------------------------------------------
 
   /// US and Tier A (other Tier A countries get local equivalents set by
-  /// hand, e.g. about AED 10.99 / 74.99 / 184.99 in the Gulf).
+  /// hand, e.g. about AED 10.99 / 89.99 / 184.99 in the Gulf). Yearly is
+  /// Hevy's $23.99 (owner, 19 Oct, the money plan; was $19.99).
   static const tierAPrices = {
     ProPlan.monthly: Money('USD', 299),
-    ProPlan.yearly: Money('USD', 1999),
+    ProPlan.yearly: Money('USD', 2399),
     ProPlan.lifetime: Money('USD', 4999),
   };
 

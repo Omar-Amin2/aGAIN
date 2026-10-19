@@ -10,7 +10,7 @@ void main() {
   group('list prices (roadmap §5.2 with the owner override)', () {
     test('US / Tier A', () {
       expect(Pricing.listPrice(ProPlan.monthly, 'US'), const Money('USD', 299));
-      expect(Pricing.listPrice(ProPlan.yearly, 'US'), const Money('USD', 1999));
+      expect(Pricing.listPrice(ProPlan.yearly, 'US'), const Money('USD', 2399));
       expect(Pricing.listPrice(ProPlan.lifetime, 'US'), const Money('USD', 4999));
       expect(Pricing.listPrice(ProPlan.yearlyPrepaid, 'US'), isNull);
     });
@@ -63,7 +63,7 @@ void main() {
       'E£2,999.99',
     );
     expect(Pricing.display(ProPlan.yearly, storePrice: '  ', countryCode: 'EG'), 'EGP 299.99');
-    expect(Pricing.display(ProPlan.yearly, countryCode: 'US'), r'$19.99');
+    expect(Pricing.display(ProPlan.yearly, countryCode: 'US'), r'$23.99');
     expect(Pricing.display(ProPlan.yearlyPrepaid, countryCode: 'US'), isNull);
   });
 

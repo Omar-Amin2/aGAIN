@@ -13647,3 +13647,18 @@ engine's per-document fallback), so v8 pulls the measurements collection again o
   What the lifter recorded with it stays theirs to see and export. This replaces roadmap §5.1's
   "never moves once launched". Build 6 (1.0.0) still says "Free forever"; only testers have it.
 - The pledges stay: no ads, the data pledge, lifetime means lifetime, and the shutdown unlock.
+
+## The money plan's decisions (owner, 19 Oct)
+
+- **The RPE rule is Pro**, beside Top set: offered in the routine builder with Pro (free until
+  sales open), kept by an item saved with it, never mentioned in the builder (§5.3). The free
+  list's Progression line is now "The Linear and Rep range rules, …". Rep range stays free
+  because it is a Beginner's default for every lift but a barbell or EZ bar
+  (`ProgressionService.resolveRule`); the plan's first draft moved it too, which would have
+  stopped free beginners' dumbbell and machine lifts from moving.
+- **Yearly is $23.99 in Tier A** (was $19.99), Hevy's price. Egypt, Tiers B and C, monthly
+  and lifetime are unchanged. The stores' prices change in the publish checklist's §5.
+- **The 7-day trial on yearly** goes in both stores before 1.0.1 (it was never saved), and the
+  onboarding paywall leads with it.
+- **Apple's Small Business Program**: Omar applies (15% instead of 30%).
+- **An Arabic store listing for the Gulf**: drafted in `docs/plan/store-listing-ar.md`.

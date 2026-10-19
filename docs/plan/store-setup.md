@@ -167,7 +167,7 @@ The Arabic follows the app's own terms (`tool/l10n/ar/extra.json`: Pro، شهر�
 
 | Market | Monthly | Yearly | 12 months prepaid (Play only) | Lifetime |
 |---|---|---|---|---|
-| **US** (base) | $2.99 | $19.99 | not sold | $49.99 |
+| **US** (base) | $2.99 | $23.99 (was $19.99, owner 19 Oct) | not sold | $49.99 |
 | Other Tier A: CA, GB, AU, AE, SA, QA, KW, and the EEA (AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO), and any country not listed below | local equivalent of the US price; in the UAE about AED 10.99 | about AED 74.99 | not sold | about AED 184.99 |
 | **Tier B**: TR, BR, MX, ZA, MA, JO | local price nearest $1.49 | nearest $11.99 | not sold | nearest $29.99 |
 | **Egypt** (EG) | EGP 39.99 | EGP 299.99 | EGP 299.99 | EGP 2,999.99 (founders price) |

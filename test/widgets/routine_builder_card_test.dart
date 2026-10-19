@@ -415,7 +415,7 @@ void main() {
     // C5: Top set is Pro's, and the builder never shows Pro (roadmap §5.3):
     // offered to a lifter who can use Pro's features, kept on an item saved
     // with it whoever opens it, and no word of Pro either way.
-    testWidgets('on sale, Top set: not offered to a free lifter, kept where it was chosen, offered with Pro',
+    testWidgets('on sale, Top set and RPE: not offered to a free lifter, kept where chosen, offered with Pro',
         (tester) async {
       final app = await open(
           tester,
@@ -426,7 +426,9 @@ void main() {
           ],
           proOnSale: true);
       await tapInCard(tester, bench, RegExp(r'^Progression for'));
-      expect(find.text('RPE'), findsOneWidget);
+      // The RPE rule joined Top set as Pro (owner, 19 Oct); Rep range stays.
+      expect(find.text('Rep range'), findsOneWidget);
+      expect(find.text('RPE'), findsNothing, reason: 'free, once Pro is on sale');
       expect(find.text('Top set'), findsNothing, reason: 'free, once Pro is on sale');
       expect(find.byType(ProBadge), findsNothing);
       expect(find.text('PRO'), findsNothing, reason: 'no upsell in the builder');
@@ -437,7 +439,7 @@ void main() {
       expect(find.text('Progression: Top set'), findsOneWidget);
       await tapInCard(tester, 'Back Squat', RegExp(r'^Progression for'));
       expect(find.text('Top set'), findsOneWidget);
-      await tester.tap(find.text('RPE'));
+      await tester.tap(find.text('Rep range'));
       await tester.pump();
       await tester.tap(find.text('Top set'));
       await tester.pump();
@@ -459,6 +461,28 @@ void main() {
       await tester.pumpAndSettle();
       await save(tester);
       expect((await stored(app, 'item-bench'))['progression'], 'top_set');
+    });
+
+    testWidgets('on sale, an item saved with RPE keeps it for a free lifter; Pro offers it on every item',
+        (tester) async {
+      final app = await open(
+          tester,
+          [
+            benchItem(),
+            benchItem().copyWith(id: 'item-rpe', exerciseId: 'seed-back-squat', orderInRoutine: 1,
+                progression: () => ProgressionRule.rpe),
+          ],
+          proOnSale: true);
+      await tapInCard(tester, 'Back Squat', RegExp(r'^Progression for'));
+      expect(find.text('RPE'), findsOneWidget, reason: 'kept where it was chosen');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      app.billing.grantLifetime();
+      await app.pro.refresh();
+      await tester.pumpAndSettle();
+      await tapInCard(tester, bench, RegExp(r'^Progression for'));
+      expect(find.text('RPE'), findsOneWidget, reason: 'with Pro');
     });
 
     testWidgets("Auto says what the level picks: a Beginner's barbell lift is linear", (tester) async {

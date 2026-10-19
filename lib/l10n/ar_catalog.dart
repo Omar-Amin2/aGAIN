@@ -2319,7 +2319,7 @@ const arCatalog = <String, String>{
   'The Blue plate and Garage themes and three more backgrounds': 'سمتا القرص الأزرق والجراج وثلاث خلفيات إضافية',
   'The Competition theme in light and dark, and the Plate face and Plain backgrounds': 'سمة منافسات فاتحة وداكنة، وخلفيتا وجه القرص والسادة',
   'The InBody sheet photo': 'صورة ورقة InBody',
-  'The Linear, Rep range and RPE rules, deloads, calibration, training maxes you set by hand, and the "Why?" behind each': 'قواعد التقدم «خطي» و«نطاق تكرار» و«RPE»، وأسابيع التخفيف، والمعايرة، والحدود التدريبية التي تضبطها بنفسك، و"لماذا؟" وراء كل منها',
+  'The Linear and Rep range rules, deloads, calibration, training maxes you set by hand, and the "Why?" behind each': 'قاعدتا التقدم «خطي» و«نطاق تكرار»، وأسابيع التخفيف، والمعايرة، والحدود التدريبية التي تضبطها بنفسك، و"لماذا؟" وراء كل منها',
   'The alert at the end of a rest came late. Check that notifications for {0} are on in Settings › Notifications, and that a Focus isn\'t holding them back.': 'جاء تنبيه نهاية الراحة متأخرًا. تأكد أن إشعارات {0} مفعّلة في الإعدادات › الإشعارات، وأن وضع التركيز لا يحجبها.',
   'The app couldn\'t read its list of progress photos, so adding is off until it can: a photo added now would be lost. Your photos are still on the phone. Close the app fully and open it again.': 'تعذّر على التطبيق قراءة قائمة صور التقدم، فالإضافة متوقفة حتى يتمكن: صورة تُضاف الآن ستضيع. صورك ما زالت على الهاتف. أغلق التطبيق تمامًا وافتحه مجددًا.',
   'The backup moved to {0}. Everything stays on this phone, and what you change here waits on it until this phone backs up again.': 'انتقل النسخ الاحتياطي إلى {0}. كل شيء يبقى على هذا الهاتف، وما تغيّره هنا ينتظر عليه حتى يعود هذا الهاتف إلى النسخ الاحتياطي.',
@@ -3361,4 +3361,7 @@ const arCatalog = <String, String>{
   '{0} hasn\'t moved in {1}.': 'لم يتحسن {0} منذ {1}.',
   'Pro\'s plateau alerts catch a stall early and say how to get going again.': 'تنبيهات الثبات في Pro تلتقط توقف التقدم مبكرًا وتخبرك كيف تعود للتحسن.',
   'See how': 'اعرف كيف',
+  'The RPE and Top set rules for your own routines': 'قاعدتا «RPE» و«المجموعة القمة» لتمارينك الخاصة',
+  'Top set\'s first set aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).': 'المجموعة الأولى في المجموعة القمة تستهدفه (8 إن لم يُحدد). نطاق التكرار يضيف وزنًا فقط عندما تكون مجموعاتك بهذه الصعوبة أو أسهل (9 إن لم يُحدد).',
+  'Rep range adds weight only when your sets felt this hard or easier (9 with none).': 'نطاق التكرار يضيف وزنًا فقط عندما تكون مجموعاتك بهذه الصعوبة أو أسهل (9 إن لم يُحدد).',
 };
