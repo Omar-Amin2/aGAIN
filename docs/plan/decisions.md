@@ -13662,3 +13662,10 @@ engine's per-document fallback), so v8 pulls the measurements collection again o
   onboarding paywall leads with it.
 - **Apple's Small Business Program**: Omar applies (15% instead of 30%).
 - **An Arabic store listing for the Gulf**: drafted in `docs/plan/store-listing-ar.md`.
+
+## Grace periods: 3 days on both stores (owner, 19 Oct)
+
+- Replaces the plan's 16 days (Apple) and 14 days (Play): the yearly plan already gives a free
+  week, so a failed renewal keeps Pro only 3 days. Play then holds the subscription (automatic,
+  57 days): Pro is off while Google retries the card, and comes back if it goes through. Apple's
+  3-day grace was already saved.

@@ -270,24 +270,16 @@ in), then `firebase use workout-tracker-csen1114`.
 
 ### 5. The store side still open, then device QA
 
-- [ ] **STOP: the grace periods.** decisions.md (17 Oct) and store-setup.md §2.9 / §3.4 say
-  Apple 16 days and Play 14 days plus account hold; what was saved on 17 Oct is Apple **3 days**
-  and Play **7 days** monthly / 14 yearly. Omar picks; the agent then sets Apple's (Subscriptions
-  → Billing Grace Period) and the Play base plans' before activating them.
-- [x] **Yearly to $23.99 in Tier A** (owner, 19 Oct, the money plan; `Pricing.tierAPrices`). Done
-  19 Oct: App Store confirmed (US $23.99, UAE AED 89.99 by hand, the 10 overrides put back);
-  Play base plan `yearly` saved as a draft (167 countries from USD 23.99, Tier B, C and EG kept).
-  App Store: `pro_yearly` → Subscription Prices → change the US base from $19.99 to $23.99 and
-  let Apple equalise the other Tier A storefronts (the overrides for TR, BR, MX, ZA, MA, JO, IN,
-  PK, NG and Egypt stay). Play: base plan `yearly` → prices → US $23.99, then update the Tier A
-  countries from it. Monthly, lifetime and every other tier stay as they are.
+- [x] **The grace periods** (owner, 19 Oct): short, since the yearly plan already has a free
+  week. Apple **3 days** (all renewals, unchanged). Play **3 days** on `monthly` and `yearly`, then
+  Play's automatic account hold (57 days: Pro off, Google keeps retrying the card, Pro back when it
+  goes through).
 - [ ] **STOP, Omar: Apple's Small Business Program** (developer.apple.com/app-store/small-business-program):
   Apple then takes 15% instead of 30%. It's an application Omar signs (it attests to revenue and
   associated accounts). Play already takes 15% on subscriptions and on the first $1M a year.
-- [ ] The 7-day free trial on yearly. 19 Oct: App Store's introductory offer confirmed (Free,
-  1 week, 175 countries, from 19 Oct, no end date); Play's `free-week` offer saved as a **draft**
-  (new customers who never had `pro`, 7-day free trial). Left: **Activate** it on Play together
-  with the base plans. The original steps: App Store §2.6 (introductory offer
+- [x] The 7-day free trial on yearly, 19 Oct: App Store's introductory offer confirmed (Free,
+  1 week, 175 countries, from 19 Oct, no end date); Play's `free-week` offer **active** (new
+  customers who never had `pro`, 7-day free trial). The original steps: App Store §2.6 (introductory offer
   Free, 1 week, on `pro_yearly` only; **STOP**, it can't be edited) and Play §3.5 (offer
   `free-week` on base plan `yearly`; **STOP** before Activate). The app shows the trial only
   when the store says it applies.
@@ -303,7 +295,8 @@ in), then `firebase use workout-tracker-csen1114`.
   Omar wants them now.
 - [ ] Testers: *Omar* adds Play license testers (§3.7; their emails) and App Store sandbox
   testers (§2.11).
-- [ ] **STOP**, then activate the Play base plans `monthly`, `yearly`, `yearly-prepaid` and
+- [ ] 19 Oct: `monthly`, `yearly` and `yearly-prepaid` are **active**; **Omar** activates
+  `pro_lifetime`'s purchase option `lifetime` (the agent's click was blocked). Activate the Play base plans `monthly`, `yearly`, `yearly-prepaid` and
   `pro_lifetime` (§3.4, §3.6; ids are fixed once active; license testers can only buy active
   products). Nothing sells to the public: 1.0.0 has no store key.
 - [ ] Device QA, store-setup.md §7.3, on step 4's builds (§7.2: sandbox account on the iPhone,
