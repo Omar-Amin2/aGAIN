@@ -295,8 +295,8 @@ in), then `firebase use workout-tracker-csen1114`.
   Omar wants them now.
 - [ ] Testers: *Omar* adds Play license testers (§3.7; their emails) and App Store sandbox
   testers (§2.11).
-- [ ] 19 Oct: `monthly`, `yearly` and `yearly-prepaid` are **active**; **Omar** activates
-  `pro_lifetime`'s purchase option `lifetime` (the agent's click was blocked). Activate the Play base plans `monthly`, `yearly`, `yearly-prepaid` and
+- [x] 19 Oct: `monthly`, `yearly`, `yearly-prepaid` and `pro_lifetime`'s purchase option
+  `lifetime` are **active** (Omar activated lifetime). Activate the Play base plans `monthly`, `yearly`, `yearly-prepaid` and
   `pro_lifetime` (§3.4, §3.6; ids are fixed once active; license testers can only buy active
   products). Nothing sells to the public: 1.0.0 has no store key.
 - [ ] Device QA, store-setup.md §7.3, on step 4's builds (§7.2: sandbox account on the iPhone,
