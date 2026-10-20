@@ -7,12 +7,12 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>aGAIN</string>
+	<string>AGAIN</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>aGAIN routine</string>
+			<string>AGAIN routine</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -24,7 +24,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>aGAIN backup</string>
+			<string>AGAIN backup</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -97,7 +97,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Take progress photos of yourself, a photo of a gym machine so you recognise it in a routine, or a photo of an InBody sheet so its values are read on this device. Photos stay in the app, on this device.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>aGAIN doesn't read your Health data. It only saves the workouts you finish to Apple Health, when you switch that on in Settings.</string>
+	<string>AGAIN doesn't read your Health data. It only saves the workouts you finish to Apple Health, when you switch that on in Settings.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Save each workout you finish to Apple Health as strength training, with its start and end time. Only when you switch it on in Settings.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -146,7 +146,7 @@
 				<string>public.json</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>aGAIN routine</string>
+			<string>AGAIN routine</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.againgym.app.routine</string>
 			<key>UTTypeTagSpecification</key>
@@ -163,7 +163,7 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>aGAIN backup</string>
+			<string>AGAIN backup</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.againgym.app.backup</string>
 			<key>UTTypeTagSpecification</key>

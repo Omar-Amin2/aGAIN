@@ -52,7 +52,7 @@ void main() {
     expect(found, isEmpty, reason: 'use AppInfo.name');
   });
 
-  test('the old name is gone from the app, however it is split (renamed aGAIN, 12 Oct)', () {
+  test('the old name is gone from the app, however it is split (renamed AGAIN, 12 Oct)', () {
     final found = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart')) continue;

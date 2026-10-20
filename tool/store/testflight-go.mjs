@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Puts build 4 in front of TestFlight's "Public testers" group (13 Oct 2026):
 // the beta review contact (copied from Motomart's), the public link, and the
-// beta review submission. Run from aGAIN-dev:  node tool/store/testflight-go.mjs
+// beta review submission. Run from AGAIN-dev:  node tool/store/testflight-go.mjs
 // Uses the App Store Connect key in ~/.appstoreconnect/ (motomart.env +
 // private_keys/AuthKey_<id>.p8).
 import { createPrivateKey, sign } from 'node:crypto';

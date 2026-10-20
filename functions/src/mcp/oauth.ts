@@ -6,7 +6,7 @@
 // - Clients register themselves (RFC 7591 dynamic registration, public
 //   clients, no secret).
 // - Sign-in is a pairing code from the app, not a password here: the lifter
-//   opens aGAIN › Plan with AI › Connect an app, which asks
+//   opens AGAIN › Plan with AI › Connect an app, which asks
 //   this server for a code with their Firebase ID token ([pair]), and types it
 //   on the authorization page. So every sign-in method the app has (Apple,
 //   Google, email) works, with no web sign-in to set up.
@@ -46,7 +46,7 @@ export function protectedResourceMetadata(base: string): Data {
     authorization_servers: [base],
     scopes_supported: [scope],
     bearer_methods_supported: ['header'],
-    resource_name: 'aGAIN',
+    resource_name: 'AGAIN',
   };
 }
 
@@ -271,7 +271,7 @@ const escape = (s: string) =>
 
 /**
  * The authorization page: what the app may do, and the box for the code
- * from aGAIN. [error] after a wrong code.
+ * from AGAIN. [error] after a wrong code.
  */
 export function authorizePage(req: AuthRequest, error?: string): string {
   const hidden = Object.entries({
@@ -287,7 +287,7 @@ export function authorizePage(req: AuthRequest, error?: string): string {
     .join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connect to aGAIN</title>
+<title>Connect to AGAIN</title>
 <style>
 :root{color-scheme:light dark;--bg:#f4f2ee;--card:#fff;--text:#1b1b1b;--sub:#5d5a55;--line:#d8d4cc;--accent:#c62f2f;--err:#b3261e}
 @media (prefers-color-scheme:dark){:root{--bg:#16181b;--card:#22252a;--text:#f2f2f2;--sub:#a9adb3;--line:#3a3e45;--accent:#e04848;--err:#ff8a80}}
@@ -300,11 +300,11 @@ input[name=pairing_code]{box-sizing:border-box;width:100%;font:600 24px ui-monos
 button{margin-top:16px;width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:600 17px system-ui,sans-serif;cursor:pointer}
 .err{color:var(--err);font-weight:600;margin:12px 0 0}
 </style></head><body><main><div class="card">
-<h1>Connect ${escape(req.client.clientName)} to aGAIN</h1>
+<h1>Connect ${escape(req.client.clientName)} to AGAIN</h1>
 <p>It will be able to:</p>
 <ul><li>see your routines, exercises and recent workouts</li><li>create routines and change them</li></ul>
 <p>It can't delete anything. Your backup has to be on in the app.</p>
-<ol><li>Open aGAIN on your phone.</li><li>Go to Settings › Plan with AI › Connect an app (or Routines › Create › Plan with AI). The code shows there.</li><li>Type the code here.</li></ol>
+<ol><li>Open AGAIN on your phone.</li><li>Go to Settings › Plan with AI › Connect an app (or Routines › Create › Plan with AI). The code shows there.</li><li>Type the code here.</li></ol>
 <form method="post" action="authorize">${hidden}
 <label for="code">Code from the app</label>
 <input id="code" name="pairing_code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="XXXX-XXXX" required autofocus>
@@ -315,7 +315,7 @@ ${error ? `<p class="err" role="alert">${escape(error)}</p>` : ''}
 
 /** A page for a request that can't go back to the client (bad client or address). */
 export function errorPage(message: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>aGAIN</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AGAIN</title>
 <style>:root{color-scheme:light dark}body{font:16px/1.45 system-ui,sans-serif;max-width:440px;margin:0 auto;padding:32px 16px}</style></head>
 <body><h1>Can't connect</h1><p>${escape(message)}</p></body></html>`;
 }

@@ -14,7 +14,7 @@ void main() {
     final app = await pumpApp(tester, onboarded: false);
 
     expect(find.byType(WelcomeScreen), findsOneWidget);
-    expect(find.text(AppInfo.name), findsOneWidget);
+    expect(find.bySemanticsLabel(AppInfo.name), findsOneWidget);
     // Guest-first: nothing to fill in. The account is only an optional way in,
     // behind Restore from a backup › From your account (F146).
     expect(find.byType(TextField), findsNothing);

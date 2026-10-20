@@ -179,7 +179,7 @@ void main() {
     await _scrollTo(tester, share);
     await tester.tap(share);
     await tester.pumpAndSettle();
-    expect(app.sharer.sharedText.single, contains('Logged with aGAIN'));
+    expect(app.sharer.sharedText.single, contains('Logged with AGAIN'));
   });
 
   testWidgets("a target's menu sets any number and removes it with Undo; the minus stops at 1", (tester) async {

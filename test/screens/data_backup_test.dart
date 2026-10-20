@@ -486,7 +486,7 @@ void main() {
       await tester.tap(find.text('Choose a backup file'));
       await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
       await tester.pumpAndSettle();
-      expect(find.textContaining('This file isn\'t an aGAIN backup.'), findsOneWidget);
+      expect(find.textContaining('This file isn\'t an AGAIN backup.'), findsOneWidget);
       expect(find.text('Back up and restore'), findsOneWidget, reason: 'still the start page');
       expect(app.history.sessions, hasLength(1));
       expect((await tester.runAsync(app.backup.safetyCopies))!, isEmpty);

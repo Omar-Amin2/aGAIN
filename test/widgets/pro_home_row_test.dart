@@ -182,7 +182,7 @@ void main() {
   group('Settings row', () {
     testWidgets('says where Pro stands, as Home does, and opens Pro', (tester) async {
       await pump(tester, onSale: false, row: const ProSettingsRow());
-      expect(find.text('aGAIN Pro'), findsOneWidget);
+      expect(find.text('AGAIN Pro'), findsOneWidget);
       expect(find.text('Early access · free for now'), findsOneWidget);
       await tester.tap(find.byType(ProSettingsRow));
       await tester.pumpAndSettle();

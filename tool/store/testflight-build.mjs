@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Puts a processed build in front of TestFlight's "Public testers": its What
 // to Test (docs/release/testflight-<n>.txt), the group, and beta review.
-// Run from aGAIN-dev once App Store Connect has processed the upload:
+// Run from AGAIN-dev once App Store Connect has processed the upload:
 //
 //   node tool/store/testflight-build.mjs 6
 //

@@ -88,7 +88,7 @@ void main() {
       // and alerted on the card by itself.
       expect(
         (card.savedHeadline, card.savedDetail, card.afterSeconds),
-        ('Set saved', "It's logged when you open aGAIN. Your next set is up when this ends.", 90),
+        ('Set saved', "It's logged when you open AGAIN. Your next set is up when this ends.", 90),
       );
       expect(card.afterAlert, {'title': 'Rest over', 'body': 'Time for your next set.', 'sound': 'default'});
 
@@ -972,7 +972,7 @@ WorkoutCard _leftCard(String session, {required int generation, DateTime? endsAt
       skipTarget: RestActionTarget(sessionId: session, generation: generation + 1),
       canComplete: true,
       savedHeadline: 'Set saved',
-      savedDetail: "It's logged when you open aGAIN, with your next rest.",
+      savedDetail: "It's logged when you open AGAIN, with your next rest.",
     );
 
 RestTimerController _restOf(WidgetTester tester) {

@@ -312,10 +312,10 @@ void main() {
     }
 
     // The file names are the lifter's: made of words kept in Arabic.
-    await choose(PickedDocument(name: 'aGAIN.csv', bytes: Uint8List.fromList([1, 2, 3])),
+    await choose(PickedDocument(name: 'AGAIN.csv', bytes: Uint8List.fromList([1, 2, 3])),
         find.byType(InlineError));
     await look(tester, 'a refused file');
-    await choose(PickedDocument(name: 'aGAIN.wtbackup', bytes: bytes), find.text(tr('Restore this backup?')));
+    await choose(PickedDocument(name: 'AGAIN.wtbackup', bytes: bytes), find.text(tr('Restore this backup?')));
     await look(tester, 'the restore preview');
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });

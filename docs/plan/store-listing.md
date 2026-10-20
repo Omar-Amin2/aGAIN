@@ -1,10 +1,10 @@
-# Store listing: aGAIN (English, launch 12 Oct)
+# Store listing: AGAIN (English, launch 12 Oct)
 
 Same text on both stores where the fields match. Omar edits freely. Arabic: `store-listing-ar.md` (19 Oct).
 
 ## Name (30)
 
-aGAIN: Workout Tracker Gym Log
+AGAIN: Workout Tracker Gym Log
 
 ## Play short description (80) / App Store subtitle (30)
 
@@ -18,7 +18,7 @@ limits on routines, no ads and no account needed.
 
 ## Description (Play full description / App Store description)
 
-aGAIN is a gym log that stays out of your way. Open it, tap the set you just did, and get back to
+AGAIN is a gym log that stays out of your way. Open it, tap the set you just did, and get back to
 lifting.
 
 LOG FAST

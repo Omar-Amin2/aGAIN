@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and later: the system splash, the launcher icon on the
+         app's black in light and dark mode alike, as the launch screens of
+         older Androids and iOS (tool/art/launch_image.py). -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/app_black</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/app_black</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/app_black</item>
+    </style>
+</resources>

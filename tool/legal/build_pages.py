@@ -14,11 +14,11 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PAGES = [
     # The site's home page: without it https://againgym.web.app/ was "Page not found".
-    ('index.md', 'index.html', 'aGAIN'),
-    ('privacy.md', 'privacy.html', 'Privacy policy · aGAIN'),
-    ('delete-account.md', 'delete-account.html', 'Delete your account · aGAIN'),
-    ('support.md', 'support.html', 'Support · aGAIN'),
-    ('terms.md', 'terms.html', 'Terms of use · aGAIN'),
+    ('index.md', 'index.html', 'AGAIN'),
+    ('privacy.md', 'privacy.html', 'Privacy policy · AGAIN'),
+    ('delete-account.md', 'delete-account.html', 'Delete your account · AGAIN'),
+    ('support.md', 'support.html', 'Support · AGAIN'),
+    ('terms.md', 'terms.html', 'Terms of use · AGAIN'),
 ]
 
 TEMPLATE = '''<!doctype html>

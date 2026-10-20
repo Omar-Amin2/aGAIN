@@ -181,7 +181,7 @@ void main() {
     }
 
     await expectSaid(files.at('photo.jpg', [0xff, 0xd8, 0xff, 0xe0]),
-        'aGAIN opens shared routines (.wtroutine), backups (.wtbackup) and Strong or Hevy exports (.csv). '
+        'AGAIN opens shared routines (.wtroutine), backups (.wtbackup) and Strong or Hevy exports (.csv). '
         'photo.jpg is none of these.');
     await expectSaid(const OpenedFile(name: 'huge.wtbackup', error: OpenedFileError.tooLarge),
         'huge.wtbackup is too big to open.');

@@ -1,4 +1,4 @@
-# Store listing: aGAIN (Arabic, for 1.0.1)
+# Store listing: AGAIN (Arabic, for 1.0.1)
 
 Drafted 19 Oct for the money plan: the app is already in Arabic, and the Gulf pays Tier A prices,
 but the stores showed English only. For both stores' Arabic (`ar` on Play, "Arabic" on the App
@@ -9,7 +9,7 @@ Character counts are in brackets; each is under its store's limit (keywords coun
 
 ## Name (30)
 
-aGAIN: سجل تمارين الجيم  [23]
+AGAIN: سجل تمارين الجيم  [23]
 
 ## Play short description (80) / App Store subtitle (30)
 
@@ -23,7 +23,7 @@ aGAIN: سجل تمارين الجيم  [23]
 
 ## Description (Play full description / App Store description)
 
-aGAIN سجل تمارين لا يعطّلك. افتحه، والمس المجموعة التي أنهيتها، وعُد إلى التمرين.
+AGAIN سجل تمارين لا يعطّلك. افتحه، والمس المجموعة التي أنهيتها، وعُد إلى التمرين.
 
 سجّل بسرعة
 • الوزن والتكرارات من المرة السابقة جاهزة؛ لمسة واحدة تسجّل المجموعة
@@ -48,7 +48,7 @@ aGAIN سجل تمارين لا يعطّلك. افتحه، والمس المجم�
 • صدّر بياناتك بصيغة CSV في أي وقت
 • بلا إعلانات
 
-aGAIN PRO
+AGAIN PRO
 • كتل تدريب مُقسّمة على أسابيع للقوة والتضخيم، وبرامج PHUL و5/3/1 وGZCLP
 • كل الرسوم البيانية على مدى سنة أو منذ البداية، وتنبيه حين يتوقف تقدّمك
 • قاعدتا RPE والمجموعة القمة لروتيناتك

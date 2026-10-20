@@ -12,7 +12,7 @@ import 'billing_config.dart';
 import 'entitlements.dart';
 
 /// The one local notification before a store trial turns into a payment
-/// (owner, 17 Oct; Masareefy's trial push, done on the phone since aGAIN
+/// (owner, 17 Oct; Masareefy's trial push, done on the phone since AGAIN
 /// has no server): two days before the trial ends, in the daytime, and only
 /// while the store says it will renew. It follows each store answer, so a
 /// cancellation seen by the app takes it down and a moved end moves it.

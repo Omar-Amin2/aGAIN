@@ -54,7 +54,7 @@ final class WorkoutCardTests: XCTestCase {
       skipTarget: restEnd == nil ? nil : rest(generation + 1),
       canComplete: canComplete,
       savedHeadline: "Set saved",
-      savedDetail: "It's logged when you open aGAIN, with your next rest.")
+      savedDetail: "It's logged when you open AGAIN, with your next rest.")
   }
 
   func tap(_ action: WorkoutCardAction, on state: State, at: Date, id: String = "t1") -> WorkoutCardTap {
@@ -154,7 +154,7 @@ final class WorkoutCardTests: XCTestCase {
       "skipTarget": rest(8),
       "canComplete": true,
       "savedHeadline": "Set saved",
-      "savedDetail": "It's logged when you open aGAIN, with your next rest.",
+      "savedDetail": "It's logged when you open AGAIN, with your next rest.",
       "words": ["resting": "راحة", "complete": "إكمال المجموعة"],
       "rtl": true,
     ]
@@ -331,7 +331,7 @@ final class WorkoutCardTests: XCTestCase {
     let shown = card(restEnd: t0.addingTimeInterval(60), group: "Superset A1")
     let saved = try XCTUnwrap(shown.following(tap(.complete, on: shown, at: t0)))
     XCTAssertEqual(saved.headline, "Set saved")
-    XCTAssertEqual(saved.detail, "It's logged when you open aGAIN, with your next rest.")
+    XCTAssertEqual(saved.detail, "It's logged when you open AGAIN, with your next rest.")
     XCTAssertNil(saved.group)
     XCTAssertNil(saved.restEnd)
     XCTAssertNil(saved.target)
@@ -378,7 +378,7 @@ final class WorkoutCardTests: XCTestCase {
     var s = state
     s.afterSeconds = 120
     s.afterAlert = ["title": "Rest over", "body": "Time for your next set.", "sound": "default"]
-    s.savedDetail = "It's logged when you open aGAIN. Your next set is up when this ends."
+    s.savedDetail = "It's logged when you open AGAIN. Your next set is up when this ends."
     return s
   }
 
@@ -438,7 +438,7 @@ final class WorkoutCardTests: XCTestCase {
     longDetail.headline = "Single-Arm Dumbbell Bulgarian Split Squat"
     var done = card()
     done.headline = "All sets done"
-    done.detail = "Open aGAIN to finish the workout."
+    done.detail = "Open AGAIN to finish the workout."
     done.target = nil
     done.canComplete = false
     done.done = true

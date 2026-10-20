@@ -65,7 +65,7 @@ Already done from the CLI:
 
 Still to do:
 
-- [x] **Release signing keys for Google sign-in** (done 13 Oct for com.againgym.app: the upload key 9E:02:…:2C:D8 and the Play App Signing key 6A:50:3D:…:60:DE are on the "aGAIN Android" Firebase app) (P7, when the upload key and Play App
+- [x] **Release signing keys for Google sign-in** (done 13 Oct for com.againgym.app: the upload key 9E:02:…:2C:D8 and the Play App Signing key 6A:50:3D:…:60:DE are on the "AGAIN Android" Firebase app) (P7, when the upload key and Play App
   Signing exist). Add the SHA-1 and SHA-256 of the upload key **and** of the Play App
   Signing key (Play Console → Test and release → App integrity):
   `firebase apps:android:sha:create 1:564199385688:android:8f873870b6c14ad58af82d <sha> -P workout-tracker-csen1114`.
@@ -167,7 +167,7 @@ exactly, and the prices must match `lib/config/pricing.dart`.
   `--dart-define-from-file`), the device QA list, and the Firebase deploys.
 - [ ] **Google Play Console.** Products saved 17 Oct (Claude), all still **drafts**, nothing
   activated:
-  - [x] subscription `pro` ("aGAIN Pro") with base plans `monthly` (auto-renewing, 1 month,
+  - [x] subscription `pro` ("AGAIN Pro") with base plans `monthly` (auto-renewing, 1 month,
     backwards compatible), `yearly` (auto-renewing, 1 year) and `yearly-prepaid` (prepaid,
     1 year, Egypt and India only);
   - [x] one-time product `pro_lifetime` (purchase option `lifetime`, backwards compatible);
@@ -183,7 +183,7 @@ exactly, and the prices must match `lib/config/pricing.dart`.
   - [x] the 15% service-fee tier (money.md §1.5): enrolled (Omar, confirmed 17 Oct).
 - [ ] **App Store Connect.** Products saved 17 Oct (Claude), all "Prepare for Submission",
   nothing submitted:
-  - [x] subscription group "Pro" (display name "aGAIN Pro") with `again_pro_monthly` and
+  - [x] subscription group "Pro" (display name "AGAIN Pro") with `again_pro_monthly` and
     `pro_yearly`. `pro_monthly` was refused: App Store product IDs are unique across the
     developer account and another app already has it, so `BillingConfig.appStoreMonthly` is
     now `again_pro_monthly`;
@@ -201,16 +201,16 @@ exactly, and the prices must match `lib/config/pricing.dart`.
   - [x] *Omar* (17 Oct): accepted the newer Paid Apps agreement;
   - [ ] the In-App Purchase capability on the Runner target in Xcode;
   - [x] *Omar*: the Small Business Program. It covers the whole developer account, so
-    Masareefy's enrolment already includes aGAIN; Omar also resubmitted on 17 Oct, which
+    Masareefy's enrolment already includes AGAIN; Omar also resubmitted on 17 Oct, which
     does no harm.
-- [ ] **RevenueCat project** "aGAIN" (`a1a48ed9`), set up 17 Oct (Claude):
-  - [x] iOS app "aGAIN (App Store)" (`com.againgym.app`) with the account's existing in-app
+- [ ] **RevenueCat project** "AGAIN" (`a1a48ed9`), set up 17 Oct (Claude):
+  - [x] iOS app "AGAIN (App Store)" (`com.againgym.app`) with the account's existing in-app
     purchase key `W999DQ9DH3` and App Store Connect API key `TRZRHGCQA4` (the same keys
     Masareefy uses; Apple keys are team-wide), products imported from App Store Connect;
-  - [x] Android app "aGAIN (Play Store)" (`com.againgym.app`) with products entered by hand
+  - [x] Android app "AGAIN (Play Store)" (`com.againgym.app`) with products entered by hand
     (`pro:monthly`, `pro:yearly`, `pro:yearly-prepaid`, `pro_lifetime`);
   - [x] Play service account: reuses Masareefy's `revenuecat-service-account@masareefy-499000`
-    (key file in `~/Documents/Recovery`), given the same 4 permissions on aGAIN in Play
+    (key file in `~/Documents/Recovery`), given the same 4 permissions on AGAIN in Play
     Console; RevenueCat shows "Valid credentials" (17 Oct);
   - [x] Google developer notifications connected in RevenueCat to the new topic
     `projects/masareefy-499000/topics/Play-Store-Notifications`;
@@ -2429,11 +2429,11 @@ backstop):
 ## Launch on both stores (owner, 12 Oct)
 
 - [ ] **App Store Connect** (Motomart team): My Apps → + → New App, iOS, name
-  "aGAIN: Workout Tracker Gym Log", bundle id `com.againgym.app` (register it first under
+  "AGAIN: Workout Tracker Gym Log", bundle id `com.againgym.app` (register it first under
   Certificates, IDs & Profiles with App Groups `group.com.againgym.app`, HealthKit, Push not
   needed; and `com.againgym.app.RestTimerLive` for the Live Activity). Primary language English,
   Arabic added later. Then the API key in ~/.appstoreconnect can fill the rest.
-- [ ] **Google Play Console**: Create app "aGAIN: Workout Tracker Gym Log", package
+- [ ] **Google Play Console**: Create app "AGAIN: Workout Tracker Gym Log", package
   `com.againgym.app`, free. Play App Signing on. The first AAB is uploaded by hand (internal or closed
   testing). A personal account created after Nov 2023 needs 12 testers opted in for 14 days before
   production.
@@ -2442,7 +2442,7 @@ backstop):
   (`firebase apps:android:sha:create 1:564199385688:android:ec87b8a89c9446578af82d <sha>`) and
   re-download google-services.json, or Google sign-in fails in store builds.
 - [ ] **Your own phone**: the new id installs as a new app next to the old one. Move your workouts
-  with Settings › Data › Back up to a file in the old app, then restore it in aGAIN.
+  with Settings › Data › Back up to a file in the old app, then restore it in AGAIN.
 - [x] **Store records created (12 Oct):** App Store Connect app id `6822027386` (Motomart/Masareefy
   team, SKU againgym-ios, bundle `com.againgym.app`; bundle ids registered through the API key:
   `26N4GWA245` app, `T5MRA75R8D` RestTimerLive). Google Play app `4972517986851638927` on the personal
@@ -2456,7 +2456,7 @@ backstop):
   Publishes againgym.web.app and the old workout-tracker-csen1114.web.app (same pages), the AI
   connector (`mcp`) and `deleteUserData`. Then `curl -i -X POST https://againgym.web.app/mcp` → 401.
 - [x] Firebase console → Authentication → Sign-in method → Apple → Enable (13 Oct) (iOS only, no Services ID).
-- [x] Firebase → Project settings → General: display name and public-facing name "aGAIN" (13 Oct).
+- [x] Firebase → Project settings → General: display name and public-facing name "AGAIN" (13 Oct).
 - [ ] **Shorebird (over-the-air updates), postponed by Omar on 13 Oct.** Installed at ~/.shorebird.
   To turn on: `~/.shorebird/bin/shorebird login`, then `shorebird init`, then build store releases
   with `shorebird release android -- --dart-define=PRO_SALES=off` or

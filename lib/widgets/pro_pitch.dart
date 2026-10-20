@@ -8,6 +8,7 @@ import '../config/pro_features.dart';
 import '../models/exercise.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import 'app_wordmark.dart';
 import 'common.dart';
 import 'muscle_grid.dart';
 import '../l10n/l10n.dart';
@@ -25,7 +26,7 @@ IconData proFeatureIcon(ProFeature f) => switch (f) {
   ProFeature.aiConnect => Icons.auto_awesome_rounded,
 };
 
-/// "aGAIN" and a large PRO tag, centred: the screen's name, as Hevy's
+/// The app's wordmark ([AppWordmark]) and a large PRO tag, centred: the screen's name, as Hevy's
 /// "HEVY PRO".
 class ProWordmark extends StatelessWidget {
   const ProWordmark({super.key});
@@ -40,7 +41,7 @@ class ProWordmark extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(AppInfo.name, style: AppType.title(30, color: p.textPrimary)),
+          const AppWordmark(size: 30),
           const SizedBox(width: AppSpacing.sm),
           DecoratedBox(
             decoration: BoxDecoration(

@@ -147,7 +147,7 @@ void main() {
 
 /// Words that stay English in Arabic: names, units, the stores'.
 const _keptWords = {
-  'aGAIN', 'Pro', 'RPE', 'RIR', 'PR', 'PRs', 'kg', 'lb', 'lbs', 'km', 'mi', 'CSV', 'Strong', 'Hevy', 'Apple',
+  'AGAIN', 'Pro', 'RPE', 'RIR', 'PR', 'PRs', 'kg', 'lb', 'lbs', 'km', 'mi', 'CSV', 'Strong', 'Hevy', 'Apple',
   'Google', 'Play', 'Store', 'App', 'iCloud', 'Drive', 'Health', 'Connect',
 };
 

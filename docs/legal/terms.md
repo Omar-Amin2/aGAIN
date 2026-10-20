@@ -1,11 +1,11 @@
-# Terms of use: aGAIN
+# Terms of use: AGAIN
 
 _Last updated: 18 October 2026._
 
-These terms cover the aGAIN app and aGAIN Pro. By using the app you agree to them. If you got
-aGAIN from the App Store, Apple's
+These terms cover the AGAIN app and AGAIN Pro. By using the app you agree to them. If you got
+AGAIN from the App Store, Apple's
 [Licensed Application End User License Agreement](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/)
-is your licence to use it, and these terms add what is particular to aGAIN. If you got it from
+is your licence to use it, and these terms add what is particular to AGAIN. If you got it from
 Google Play, the Google Play Terms of Service also apply.
 
 ## What's free
@@ -36,7 +36,7 @@ And these promises:
 - Lifetime means lifetime: every Pro feature that runs on your phone, now and later.
 - If we ever shut down, a final update unlocks every Pro feature offline for everyone.
 
-## aGAIN Pro
+## AGAIN Pro
 
 Pro is optional. The app's Pro screen lists what it adds, and marks anything that isn't in the
 app yet. You can buy it as:
@@ -64,7 +64,7 @@ A subscription renews at the end of each period, and your Apple ID or Google acc
 for the next period, unless you cancel it first. On the App Store, cancel at least 24 hours
 before the end of the period. You can cancel any time in your App Store account settings or in
 Google Play › Payments & subscriptions, or from the app's Pro screen (Manage subscription).
-Deleting the app or your aGAIN account doesn't cancel a subscription.
+Deleting the app or your AGAIN account doesn't cancel a subscription.
 
 When you cancel, Pro stays until the end of the period you paid for. Apple and Google handle
 refunds under their own rules; a refunded purchase ends Pro, and nothing you made is touched.
@@ -86,7 +86,7 @@ Lifetime means lifetime: every Pro feature that runs on your phone, now and late
 that costs us money each time you use it (for example, an AI coach that runs on a server) may
 come with an allowance; lifetime includes the same allowance as a subscription, and anything
 beyond it may cost extra. Lifetime belongs to the Apple ID or Google account you bought it with:
-use Restore purchases on any phone signed in to that store account. It lasts as long as aGAIN
+use Restore purchases on any phone signed in to that store account. It lasts as long as AGAIN
 does, and if we ever shut down, the final update below keeps it working.
 
 ## If Pro ends
@@ -104,7 +104,7 @@ keeps working on your phone without us.
 ## Your data and your health
 
 Your workouts are yours. The [privacy policy](privacy.md) says what the app stores and where.
-aGAIN is a training log, not medical advice: check with a doctor before you start a new
+AGAIN is a training log, not medical advice: check with a doctor before you start a new
 programme, and stop if something hurts.
 
 ## Changes and contact

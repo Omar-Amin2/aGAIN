@@ -218,7 +218,7 @@ Recommended starting point (owner decides; section 4):
 - **The coach** (a personal trainer, many in Egyptian gyms running clients over WhatsApp and PDFs
   today) works mostly on a laptop: a **web dashboard** at `againgym.web.app/coach`. The same
   account also works in the phone app for quick checks.
-- **The client** uses the free aGAIN app as it is, with a "Coach" section once linked. Clients
+- **The client** uses the free AGAIN app as it is, with a "Coach" section once linked. Clients
   never pay anything to be coached.
 
 ### 2.2 The flows
@@ -346,7 +346,7 @@ the pricing page), so a busy coach is cents a month. FCM is free. The real costs
 
 - Sync's "zero confirmed set loss" bar (roadmap §5.3) is already a precondition for selling Pro;
   P10 adds writes from a second person, so its beta repeats that bar for coach-written routines.
-- Terms: a coach section (the coach is responsible for their advice; aGAIN is the tool), and the
+- Terms: a coach section (the coach is responsible for their advice; AGAIN is the tool), and the
   privacy policy says what a coach can see and that the client controls it.
 - Ten real trainers in a closed beta before charging.
 

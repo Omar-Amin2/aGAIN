@@ -1,4 +1,4 @@
-# Publishing aGAIN: what's left for 1.0.0 and 1.0.1 (updated 17 Oct)
+# Publishing AGAIN: what's left for 1.0.0 and 1.0.1 (updated 17 Oct)
 
 **Status:** 1.0.0 (build 6) **submitted to App Review on 15 Oct**, waiting for review.
 It releases automatically once approved. Google Play still needs its closed test.
@@ -46,11 +46,11 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       aGAIN-main first, as for build 5):
 
   ```bash
-  cd ~/Developer/aGAIN-main/ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/aGAIN-6.xcarchive archive -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
+  cd ~/Developer/aGAIN-main/ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/AGAIN-6.xcarchive archive -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
   ```
 
   ```bash
-  cd ~/Developer/aGAIN-main/ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -exportArchive -archivePath /tmp/aGAIN-6.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/aGAIN-export-6 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
+  cd ~/Developer/aGAIN-main/ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -exportArchive -archivePath /tmp/AGAIN-6.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/AGAIN-export-6 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
   ```
 
 - [x] Build 6 in Public testers with its What to Test (15 Oct). Build 4 passed beta review on
@@ -169,7 +169,7 @@ Done for 1.0.1 already:
 
 ### 2. The keys file and the founders date
 
-- [ ] RevenueCat → project "aGAIN" (`a1a48ed9`) → **Project settings → API keys** → the
+- [ ] RevenueCat → project "AGAIN" (`a1a48ed9`) → **Project settings → API keys** → the
   **public** app-specific keys of the Play app (`goog_…`) and the App Store app (`appl_…`).
   Never a secret key (`sk_…`), never into chat or git (store-setup.md §4.8).
 - [ ] `cp config/billing.example.json config/billing.json`, put the two keys in, and check
@@ -251,8 +251,8 @@ in), then `firebase use workout-tracker-csen1114`.
 
   ```bash
   cd ~/Developer/aGAIN-main && flutter build ios --release --dart-define-from-file=config/billing.json
-  cd ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/aGAIN-7.xcarchive archive -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
-  xcodebuild -exportArchive -archivePath /tmp/aGAIN-7.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/aGAIN-export-7 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
+  cd ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/AGAIN-7.xcarchive archive -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
+  xcodebuild -exportArchive -archivePath /tmp/AGAIN-7.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/AGAIN-export-7 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
   ```
 
   Once App Store Connect has processed it, internal testers get it in TestFlight. After step
@@ -365,7 +365,7 @@ Built here without Xcode or a phone; each needs a device run on the Mac.
   retry at launch writes once), delete, and replace (a date change).
 - [ ] `ios/Runner/Info.plist`'s CSV document type, and Android's CSV intent filters
   (`AndroidManifest.xml`) with `OpenFileActivity.kt`: Share a Strong and a Hevy export to
-  aGAIN from Files / the share sheet on both phones, then import them (real export files, not
+  AGAIN from Files / the share sheet on both phones, then import them (real export files, not
   the test fixtures).
 - [ ] `MainActivity.kt`'s `deviceModel` (the phone's name in "Backup moved to …" and the
   backed-up phone line).
@@ -394,6 +394,11 @@ done
 
 ### 9. Store paperwork for 1.0.1, then submitting
 
+- [ ] **The name is AGAIN** (owner, 20 Oct; it was aGAIN): the app name on the App Store's
+  1.0.1 version page and Play's main store listing, in English and Arabic, as
+  `docs/plan/store-listing.md` and `store-listing-ar.md` now write it. The phone's name under
+  the icon changes with the 1.0.1 build itself. Then `firebase deploy --only hosting` (with
+  §8.4) and `firebase deploy --only functions` so the website and the AI connector say AGAIN too.
 - [ ] The Arabic store listing (`docs/plan/store-listing-ar.md`, owner 19 Oct: aimed at the
   Gulf): *Omar* reads it, then it goes in on both stores (Play: Manage translations → Arabic;
   App Store: the 1.0.1 version page → Add Arabic).
@@ -437,11 +442,11 @@ App Review Information › Notes. Build 6 doesn't have it.
 - [ ] *Omar*: paste this into the review notes when submitting the first build with the tone:
 
   > Background audio (UIBackgroundModes: audio) is used only by the rest timer between
-  > sets. When a rest starts, aGAIN keeps a mixable audio session so it can play the
+  > sets. When a rest starts, AGAIN keeps a mixable audio session so it can play the
   > rest-over tone the user picked (Settings › Workout › Rest timer › Sound) when the rest
   > ends, including with the ring/silent switch on silent. The session mixes with other
   > audio: the user's music keeps playing and is only lowered briefly while the tone plays.
-  > aGAIN sets no Now Playing info and releases the session once the tone has played or the
+  > AGAIN sets no Now Playing info and releases the session once the tone has played or the
   > rest is skipped. Users can turn it off in Settings › Workout › Rest timer › Play on
   > silent mode. To see it: start any workout, log a set, lock the phone and wait for the
   > rest to end.
@@ -449,13 +454,13 @@ App Review Information › Notes. Build 6 doesn't have it.
 ## Ideas for 1.0.1: say what the name means (15 Oct, waiting on Omar's pick)
 
 Nothing in the app or the listings explains the name yet. The idea: progress comes from doing
-the same lifts **again**, and each time you **gain** a little; the red GAIN inside aGAIN shows
+the same lifts **again**, and each time you **gain** a little; the red GAIN inside AGAIN shows
 it. Omar to choose the places and approve the wording; then build with tests and Arabic, and
 record it in `docs/plan/decisions.md`. Drafts, best first:
 
 1. **Welcome screen**, one line under the logo: *"Lift again. Gain every time."*
 2. **New personal record** message: *"Again, and heavier: +2.5 kg on Bench."*
-3. **About & licences**, a short paragraph: *"Why aGAIN? Strength comes from showing up
+3. **About & licences**, a short paragraph: *"Why AGAIN? Strength comes from showing up
    again, and every session is a chance to gain a little. The red GAIN is the point: it's
    inside every again."*
 4. **Store and website**: open the description with it; promotional text such as *"Every rep

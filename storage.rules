@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Cloud Storage rules for aGAIN (project workout-tracker-csen1114, bucket
+// Cloud Storage rules for AGAIN (project workout-tracker-csen1114, bucket
 // workout-tracker-csen1114.firebasestorage.app).
 //
 // * Deny by default: only users/{uid}/photos/{photoId} matches, and only its

@@ -3,7 +3,6 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../config/app_info.dart';
 import '../state/account_controller.dart';
 import '../state/history_store.dart';
 import '../state/routine_store.dart';
@@ -12,6 +11,7 @@ import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/unit_default.dart';
+import '../widgets/app_wordmark.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glass.dart';
@@ -101,9 +101,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   const Spacer(),
                   const BarbellHero(height: 96),
                   const SizedBox(height: AppSpacing.xl),
-                  Text(AppInfo.name,
-                      style: AppType.title(64, color: p.textPrimary)
-                          .copyWith(height: 0.92)),
+                  // The icon's wordmark, coming in once (owner, 20 Oct: "some
+                  // cool animation when the app first opens"): over while the
+                  // lifter reads, and nothing waits on it.
+                  // Smaller only where it wouldn't fit (large text on a
+                  // small phone).
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AppWordmark(size: 64, height: 0.92, animate: true),
+                    ),
+                  ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
                     tr('Plan routines, log every set in a tap, and see your strength climb.'),

@@ -1,4 +1,4 @@
-# aGAIN
+# AGAIN
 
 - **What's left to publish on both stores** lives in `docs/release/publish-checklist.md`: one
   list, in order, with the commands and the owner-only STOPs. Start there for any release work.

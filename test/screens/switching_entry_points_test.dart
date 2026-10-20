@@ -273,7 +273,7 @@ void main() {
       await _tap(tester, find.text(kImportLabel));
       await tester.tap(find.text('Choose CSV file'));
       await tester.pumpAndSettle();
-      expect(find.text('This is an aGAIN backup, not a workout export.'), findsOneWidget);
+      expect(find.text('This is an AGAIN backup, not a workout export.'), findsOneWidget);
       // Checked with real file I/O: its spinner never settles on its own.
       await tester.tap(find.text('Open Back up and restore'));
       await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);

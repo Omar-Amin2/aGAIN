@@ -1,4 +1,4 @@
-# Delete your aGAIN account
+# Delete your AGAIN account
 
 You only have an account if you turned on backup. Without one, everything is on your phone:
 uninstalling the app (or Settings › Erase all data) removes it.

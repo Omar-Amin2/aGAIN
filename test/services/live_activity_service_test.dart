@@ -308,7 +308,7 @@ void main() {
       skipTarget: const RestActionTarget(sessionId: 's', generation: 5, next: 'Bench Press · Set 2 · 8 × 60 kg'),
       canComplete: true,
       savedHeadline: 'Set saved',
-      savedDetail: "It's logged when you open aGAIN, with your next rest.",
+      savedDetail: "It's logged when you open AGAIN, with your next rest.",
       words: const WorkoutCardWords({'resting': 'راحة', 'complete': 'إكمال المجموعة'}),
       rtl: true,
       afterSeconds: 120,
@@ -339,7 +339,7 @@ void main() {
       ).encode(),
       'canComplete': true,
       'savedHeadline': 'Set saved',
-      'savedDetail': "It's logged when you open aGAIN, with your next rest.",
+      'savedDetail': "It's logged when you open AGAIN, with your next rest.",
       // The card's own words, and right to left for Arabic.
       'words': {'resting': 'راحة', 'complete': 'إكمال المجموعة'},
       'rtl': true,

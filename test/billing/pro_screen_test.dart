@@ -612,7 +612,7 @@ void main() {
           'a day before.'),
       findsOneWidget,
     );
-    expect(find.text('A reminder comes 2 days before, if notifications are on for aGAIN.'), findsOneWidget);
+    expect(find.text('A reminder comes 2 days before, if notifications are on for AGAIN.'), findsOneWidget);
     expect(find.text('Manage subscription'), findsOneWidget);
 
     store.cancelRenewal();
@@ -717,7 +717,7 @@ void main() {
     expect(find.textContaining('already'), findsNothing);
   });
 
-  // A guest's "already owned" (the store account bought Pro for an aGAIN
+  // A guest's "already owned" (the store account bought Pro for an AGAIN
   // account): Restore's question first, never a silent move (money.md §2.5).
   testWidgets('"already owned" on Subscribe as a guest asks before restoring', (tester) async {
     await store.identify('uid-1');

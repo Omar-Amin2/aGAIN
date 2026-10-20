@@ -1,8 +1,8 @@
-# Privacy policy: aGAIN
+# Privacy policy: AGAIN
 
 _Last updated: 18 October 2026._
 
-aGAIN is a workout log. It works fully without an account, and everything you log
+AGAIN is a workout log. It works fully without an account, and everything you log
 stays on your phone unless you turn on backup.
 
 ## Without an account

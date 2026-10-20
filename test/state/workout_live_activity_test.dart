@@ -350,7 +350,7 @@ void main() {
       await logNext(tester, s, 'Log set 1');
       final card = s.app.cards!.card!;
       expect(card.headline, 'All sets done');
-      expect(card.detail, 'Open aGAIN to finish the workout.');
+      expect(card.detail, 'Open AGAIN to finish the workout.');
       expect(card.done, isTrue);
       expect(card.restOver, isNull);
     });

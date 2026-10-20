@@ -116,7 +116,7 @@ dev_dependencies:
   # A fake video platform for the video demo's widget test.
   video_player_platform_interface: ^6.9.0
 
-# The app icon: Omar's aGAIN wordmark on black with red light streaks (14 Oct
+# The app icon: Omar's AGAIN wordmark on black with red light streaks (14 Oct
 # 2026), made from assets/icon/source/again_neon.png by
 # tool/art/app_icon_neon.py. `dart run flutter_launcher_icons` writes the
 # Android mipmaps (legacy, adaptive and Android 13 themed) and the iOS AppIcon

@@ -122,7 +122,7 @@ test('once on sale: a free account gets no code and its AI app can\'t use the to
   s.at(opens + day + 11 * 60_000);
   const refused = await listRoutines(s, c.tokens.access_token);
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /part of aGAIN Pro/);
+  assert.match(refused.content[0].text, /part of AGAIN Pro/);
 });
 
 test('grandfathered: an AI app connected before the sale keeps working; connecting again needs Pro', async () => {

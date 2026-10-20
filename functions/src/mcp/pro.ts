@@ -30,7 +30,7 @@ export type Access = 'ok' | 'pro_required' | 'unknown';
 
 /** What a free account is told, in the app's sign-in page and by the AI app. */
 export const proRequiredMessage =
-  'Connecting an AI app is part of aGAIN Pro. Get Pro in the app (Settings › Pro), then try again. ' +
+  'Connecting an AI app is part of AGAIN Pro. Get Pro in the app (Settings › Pro), then try again. ' +
   'Copy & paste in Plan with AI stays free.';
 
 export const unknownMessage = 'Couldn\'t check your Pro just now. Try again in a minute.';

@@ -1,4 +1,4 @@
-# aGAIN
+# AGAIN
 
 A workout log for the gym: routines, programs, sets and progress, on your phone, with or without an account.
 

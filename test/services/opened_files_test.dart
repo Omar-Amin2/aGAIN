@@ -85,7 +85,7 @@ void main() {
       for (final (name, header) in [
         ('strong.csv', 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps\n2024-01-15 07:05:12,'),
         ('workout_data.csv', '"title","start_time","end_time","exercise_title","set_type","weight_kg","reps"\n'),
-        ('aGAIN.csv', '\uFEFFworkout_id,workout_name,start_time,exercise_id,exercise_name\n'),
+        ('AGAIN.csv', '\uFEFFworkout_id,workout_name,start_time,exercise_id,exercise_name\n'),
         ('1234', 'Date;Workout Name;Exercise Name;Set Order;Weight;Reps\r\n'),
       ]) {
         expect(OpenedFileKind.of(name, text(header)), OpenedFileKind.workoutCsv, reason: name);

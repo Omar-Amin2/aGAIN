@@ -4,7 +4,7 @@ screenshots: the icon's red light streaks running across the whole set as one
 panorama, a two-line headline in Big Shoulders with one red word and one
 quiet line under it, and the screen in a drawn iPhone or iPad running off
 the bottom edge. The first three (all App Store search shows) carry the
-reasons to choose aGAIN; the last lists what stays free.
+reasons to choose AGAIN; the last lists what stays free.
 
     flutter test tool/store/screenshots_test.dart
     python3 tool/store/frame_screenshots.py   (needs Pillow and numpy)
@@ -39,7 +39,7 @@ RED = (224, 57, 62)
 
 # (raw screen, headline lines with the [word] in red, the quiet line under
 # it). App Store search shows the first three side by side, so they carry the
-# reasons to choose aGAIN, one message each: free and unlimited, your own
+# reasons to choose AGAIN, one message each: free and unlimited, your own
 # exercises, progress. None = the closing list.
 FRAMES = [
     ('1_workout', ['Unlimited routines.', '[Free.]'], 'No ads. No account. No limits.'),

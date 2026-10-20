@@ -67,7 +67,7 @@ export const tools: Tool[] = [
     name: 'search_exercises',
     title: 'Search exercises',
     description:
-      'Finds exercises in the lifter\'s aGAIN library (the app\'s 870 or so and their own) by words in the name, optionally by muscle group or equipment. Use the ids in create_routine and update_routine.',
+      'Finds exercises in the lifter\'s AGAIN library (the app\'s 870 or so and their own) by words in the name, optionally by muscle group or equipment. Use the ids in create_routine and update_routine.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -136,7 +136,7 @@ export const tools: Tool[] = [
     name: 'create_routine',
     title: 'Create a routine',
     description:
-      'Adds a routine to the lifter\'s aGAIN. It reaches their phone on its next sync. Search for exercise ids first; a name the app lacks becomes a new exercise of their own. For a whole plan, call it once per workout day with the same folder.',
+      'Adds a routine to the lifter\'s AGAIN. It reaches their phone on its next sync. Search for exercise ids first; a name the app lacks becomes a new exercise of their own. For a whole plan, call it once per workout day with the same folder.',
     inputSchema: {
       type: 'object',
       properties: {

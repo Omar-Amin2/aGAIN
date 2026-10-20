@@ -141,7 +141,7 @@ class _ProHomeRowState extends State<ProHomeRow> {
 }
 
 /// Settings' first row, the main way into the Pro screen (owner, 18 Oct:
-/// "stand out and feel premium"): the PRO tag, "aGAIN Pro" and where Pro
+/// "stand out and feel premium"): the PRO tag, "AGAIN Pro" and where Pro
 /// stands, as Home's row says it ([proStatusText], or "See what Pro adds"
 /// without Pro once it is on sale), inside a border of plate reds that
 /// sweeps slowly round the row: [turns] turns each time Settings opens,

@@ -46,7 +46,7 @@ or says it sells nothing (section 5). So:
 
 | What | Value |
 |---|---|
-| App Store Connect app | id `6822027386`, team **Motomart/Masareefy**, SKU `againgym-ios`, bundle id `com.againgym.app`, name "aGAIN: Workout Tracker Gym Log" |
+| App Store Connect app | id `6822027386`, team **Motomart/Masareefy**, SKU `againgym-ios`, bundle id `com.againgym.app`, name "AGAIN: Workout Tracker Gym Log" |
 | Google Play app | id `4972517986851638927`, the owner's **personal** developer account (Omar Ahmed Fawzy), package `com.againgym.app`, free app |
 | Firebase | project `workout-tracker-csen1114` (Blaze since 13 Oct), hosting sites `againgym` and `workout-tracker-csen1114`, Storage bucket `workout-tracker-csen1114.firebasestorage.app` |
 | Web pages | `https://againgym.web.app/terms`, `https://againgym.web.app/privacy`, `https://againgym.web.app/support` |
@@ -156,11 +156,11 @@ The Arabic follows the app's own terms (`tool/l10n/ar/extra.json`: Pro، شهر�
 
 | Product | English name | English description | Arabic name | Arabic description |
 |---|---|---|---|---|
-| group "Pro" | `aGAIN Pro` | (none) | `aGAIN Pro` | (none) |
+| group "Pro" | `AGAIN Pro` | (none) | `AGAIN Pro` | (none) |
 | `again_pro_monthly` | `Pro Monthly` | `Every Pro feature, renews monthly` | `Pro شهري` | `كل ميزات Pro، يتجدد كل شهر` |
 | `pro_yearly` | `Pro Yearly` | `Every Pro feature, renews yearly` | `Pro سنوي` | `كل ميزات Pro، يتجدد كل سنة` |
 | `pro_lifetime` | `Pro Lifetime` | `Every Pro feature, one payment` | `Pro مدى الحياة` | `كل ميزات Pro بدفعة واحدة` |
-| Play `pro` | `aGAIN Pro` | `Periodized blocks, Insights+, gym profiles and extra looks.` | `aGAIN Pro` | `مراحل تدريبية مخططة وInsights+ وملفات الجيم ومظاهر إضافية.` |
+| Play `pro` | `AGAIN Pro` | `Periodized blocks, Insights+, gym profiles and extra looks.` | `AGAIN Pro` | `مراحل تدريبية مخططة وInsights+ وملفات الجيم ومظاهر إضافية.` |
 | Play `pro_lifetime` | `Pro Lifetime` | `Every Pro feature, now and later. One payment, nothing renews.` | `Pro مدى الحياة` | `كل ميزات Pro الآن ولاحقًا. دفعة واحدة، بلا تجديد.` |
 
 ### Prices (set by hand; never accept the stores' converted defaults for tiers B and C or Egypt)
@@ -187,7 +187,7 @@ The Arabic follows the app's own terms (`tool/l10n/ar/extra.json`: Pro، شهر�
 ## 2. App Store Connect
 
 Sign in at `https://appstoreconnect.apple.com` as the owner (**STOP** for 2FA) and open
-**Apps → aGAIN: Workout Tracker Gym Log** (id `6822027386`; the URL contains `/apps/6822027386/`).
+**Apps → AGAIN: Workout Tracker Gym Log** (id `6822027386`; the URL contains `/apps/6822027386/`).
 
 ### 2.1 Paid Apps agreement, tax and banking (**STOP**, owner only)
 
@@ -227,7 +227,7 @@ Sign in at `https://appstoreconnect.apple.com` as the owner (**STOP** for 2FA) a
   • Pro Lifetime is one payment and never renews.
 
   Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-  aGAIN terms: https://againgym.web.app/terms
+  AGAIN terms: https://againgym.web.app/terms
   Privacy policy: https://againgym.web.app/privacy
   ```
 - [ ] **App Privacy**: check that **Purchases → Purchase History** is declared, used for **App
@@ -255,7 +255,7 @@ Sign in at `https://appstoreconnect.apple.com` as the owner (**STOP** for 2FA) a
 - [ ] Group → **Edit Order**: level 1 `Pro Yearly`, level 2 `Pro Monthly` → **Save**. (Monthly
   to yearly is then an upgrade that starts at once; yearly to monthly waits for the renewal.)
 - [ ] Group → **Display Name and Description** → **Add**: English (U.S.) and Arabic, display
-  name `aGAIN Pro`.
+  name `AGAIN Pro`.
 - Check: the group lists both subscriptions with the right ids and levels.
 
 ### 2.5 Prices for the subscriptions
@@ -358,7 +358,7 @@ Section 4.6 comes back to App Store Connect for the server notification URL.
 ## 3. Google Play Console
 
 Sign in at `https://play.google.com/console` as the owner (**STOP** for 2FA) on the personal
-account and open the app `4972517986851638927` (aGAIN: Workout Tracker Gym Log).
+account and open the app `4972517986851638927` (AGAIN: Workout Tracker Gym Log).
 
 ### 3.1 Payments profile (**STOP**, owner only)
 
@@ -403,7 +403,7 @@ app's bundle has it (it comes with `purchases_flutter`).
 ✓ [Subscription lifecycle](https://developer.android.com/google/play/billing/lifecycle/subscriptions)
 
 - [ ] **Monetize with Play → Products → Subscriptions → Create subscription** → product id `pro`
-  → **STOP** (read it back; never reusable) → name `aGAIN Pro` → **Create**. Add the description
+  → **STOP** (read it back; never reusable) → name `AGAIN Pro` → **Create**. Add the description
   and the Arabic translation from section 1 under the subscription's details.
 - [ ] **Add base plan** → id `monthly` → renewal type **Auto-renewing** → billing period
   **1 month** → grace period **14 days** (or the nearest option) → account hold **on**, with
@@ -496,7 +496,7 @@ Sign in at `https://app.revenuecat.com` (the owner creates the account and accep
 
 ### 4.1 Project and the two apps
 
-- [ ] **Create new project** → name `aGAIN`.
+- [ ] **Create new project** → name `AGAIN`.
 - [ ] Add an **App Store** app: bundle id `com.againgym.app`; under **In-app purchase key
   configuration**, upload the `.p8` from 2.10, then enter the **Issuer ID** (and the Key ID if
   asked) → **Save**.
@@ -513,8 +513,8 @@ Sign in at `https://app.revenuecat.com` (the owner creates the account and accep
   off.
 - What it does: when a restore (or a purchase) happens on an App User ID other than the one that
   owns the store purchase, RevenueCat moves the purchase to the new id, and the old one loses it.
-  In aGAIN, a guest who taps Restore on a phone whose Apple ID or Google account bought Pro while
-  signed in to an aGAIN account **moves Pro off that account** onto this phone's guest id; the
+  In AGAIN, a guest who taps Restore on a phone whose Apple ID or Google account bought Pro while
+  signed in to an AGAIN account **moves Pro off that account** onto this phone's guest id; the
   account's other phones lose Pro until someone restores there. That is why the app restores only
   when asked and tells a signed-out user "Subscribed while signed in? Sign in to get Pro back."
   (Masareefy, section 10).
@@ -882,7 +882,7 @@ changes:
   and got a red error on Subscribe. The review notes say to tap Restore purchases, and restore
   with an account that already owns a plan is on the QA list.
 - **4.2:** "Transfer to new App User ID" moves a purchase to whichever id restores it, so a guest
-  restore can take Pro off an aGAIN account. Keep restore user-initiated and explain it to the
+  restore can take Pro off an AGAIN account. Keep restore user-initiated and explain it to the
   owner before choosing the setting.
 - **3.1:** Masareefy couldn't set up Play subscriptions early in its closed test. Create the
   payments profile and the products as soon as Play allows.

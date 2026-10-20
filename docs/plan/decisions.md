@@ -13689,3 +13689,16 @@ engine's per-document fallback), so v8 pulls the measurements collection again o
 - **The Pro sheets share one look**: the onboarding sheet keeps its moment, and the milestone
   card becomes a sheet after the **3rd** workout (was a card after the 10th), never within a week
   of the onboarding sheet, once ever. The rest of `ProOffers`' caps are unchanged.
+
+## The name is AGAIN; the launch screen shows it (owner, 20 Oct)
+
+- **AGAIN, not aGAIN**, everywhere a person reads it: the app's name under the icon, the app's
+  own text, the store drafts, the legal pages and website, and the AI connector. The icon already
+  wrote it that way. Old release notes and this log keep the old spelling.
+- **The wordmark** (`AppWordmark`) is the icon's: A in the text colour, GAIN in the 25 kg plate's
+  red. On the Pro screen beside the PRO tag, and on Welcome, where it rises in once, letter by
+  letter, in under a second (nothing waits on it; none with Reduce Motion).
+- **The launch screen** shows the icon's wordmark centred on the app's black while the app
+  starts (`tool/art/launch_image.py`; Android 12 and later show the launcher icon on black).
+  No timed or animated splash: it would cost the lifter time on every open, at the gym, and
+  Apple's guidelines advise against one. The animation lives on Welcome, the first launch only.

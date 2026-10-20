@@ -36,7 +36,7 @@ enum ProNotice {
   ownedElsewhere,
 
   /// "Already owned" while a guest buys: nothing restored yet. The store
-  /// account's Pro may be an aGAIN account's, and a restore moves it to this
+  /// account's Pro may be an AGAIN account's, and a restore moves it to this
   /// guest (money.md §2.5, store-setup.md 4.2), so the screen asks first, as
   /// its Restore purchases does.
   ownedAsGuest,
