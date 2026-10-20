@@ -222,7 +222,9 @@ in), then `firebase use workout-tracker-csen1114`.
   ```bash
   firebase functions:secrets:set REVENUECAT_SECRET_KEY -P workout-tracker-csen1114
   ```
-- [ ] §8.5 Functions: `deleteUserData` now also deletes `users/{uid}/` in the bucket, and the
+- [x] §8.5 Functions (deployed 20 Oct by Omar: `deleteUserData` and `mcp` updated, nothing
+  deleted; `/mcp` answers 401 signed out; `PRO_SALES_OPENS` left empty in
+  `functions/.env.workout-tracker-csen1114`, so connecting stays free until the founders date): `deleteUserData` now also deletes `users/{uid}/` in the bucket, and the
   earlier changes in `functions/` go out with it (a deleted account's AI apps lose their access
   even when a delete fails; the connector's reworded Settings paths). **STOP** if the deploy
   offers to delete a function that isn't in the source.
@@ -399,8 +401,8 @@ done
 - [ ] **The name is AGAIN** (owner, 20 Oct; it was aGAIN): the app name on the App Store's
   1.0.1 version page and Play's main store listing, in English and Arabic, as
   `docs/plan/store-listing.md` and `store-listing-ar.md` now write it. The phone's name under
-  the icon changes with the 1.0.1 build itself. The website says AGAIN (deployed 20 Oct); then
-  `firebase deploy --only functions` so the AI connector does too.
+  the icon changes with the 1.0.1 build itself. The website and the AI connector say AGAIN (both deployed
+  20 Oct).
 - [ ] The Arabic store listing (`docs/plan/store-listing-ar.md`, owner 19 Oct: aimed at the
   Gulf): *Omar* reads it, then it goes in on both stores (Play: Manage translations → Arabic;
   App Store: the 1.0.1 version page → Add Arabic).
