@@ -76,8 +76,17 @@ void main() {
     test("doesn't count toward the other moments' caps", () async {
       await pastQuietLaunches();
       await offers.recordShown(ProEntry.onboarding, UpsellPlace.home);
-      expect(may(ProEntry.milestone), isTrue);
+      expect(may(ProEntry.chartEdge, place: UpsellPlace.library), isTrue);
       expect(NudgeQueue.shownToday(prefs, now), isFalse);
+    });
+
+    // Two sheets in one week is one too many (owner, 20 Oct).
+    test('the milestone sheet waits a week after it', () async {
+      await pastQuietLaunches();
+      await offers.recordShown(ProEntry.onboarding, UpsellPlace.home);
+      expect(may(ProEntry.milestone), isFalse);
+      now = now.add(ProOffers.globalGap);
+      expect(may(ProEntry.milestone), isTrue);
     });
   });
 
@@ -126,7 +135,7 @@ void main() {
       expect(may(ProEntry.chartEdge, place: UpsellPlace.library), isTrue);
     });
 
-    test('the 10th-workout card is once ever', () async {
+    test('the 3rd-workout sheet is once ever', () async {
       await pastQuietLaunches();
       await offers.recordShown(ProEntry.milestone, UpsellPlace.home);
       now = now.add(const Duration(days: 365));

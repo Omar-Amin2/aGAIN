@@ -16,7 +16,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'assets', 'images', 'muscles')
-SIZE = 64  # logical pixels; the card shows it at 56-64 dp
+SIZE = 128  # logical pixels; the browse card shows it at 56-64 dp, the Pro screen up to 128
 
 
 def mirror(shape):

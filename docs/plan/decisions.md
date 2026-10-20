@@ -13669,3 +13669,23 @@ engine's per-document fallback), so v8 pulls the measurements collection again o
   week, so a failed renewal keeps Pro only 3 days. Play then holds the subscription (automatic,
   57 days): Pro is off while Google retries the card, and comes back if it goes through. Apple's
   3-day grace was already saved.
+
+## History swipes; the Pro screen and sheets after Hevy's paywall (owner, 20 Oct)
+
+- **History's Day, Week, Month and Calendar swipe** like Trends' and Routines' pages. The switch
+  now stays above the pages instead of scrolling away with the list. No other switch swipes:
+  the rest choose a setting, and Progress's own pages hold Trends, whose tabs already swipe.
+- **The Pro screen is laid out like Hevy's paywall**: the "aGAIN PRO" wordmark, the headline, a
+  hero made of the app's own muscle pictograms on a climbing line (`ProHero`; the art is
+  redrawn at 128 dp so it stays sharp), the three highlights one at a time (`ProFeatureCarousel`,
+  moving on by itself until the lifter swipes, never with Reduce Motion), then Monthly, Yearly
+  and Lifetime side by side with Yearly in the middle and chosen, its saving on a band across
+  its top. One button, then "Not now". Above 130% text the plans stack as before, Monthly
+  behind "More plans", and the highlights are rows.
+- **"No ads. No investors. Just Pro."** under the button and in the sheets, with "aGAIN is made
+  by one person, and Pro is what pays for it." It replaces "Everything free stays free. No ads,
+  ever." and the sheets' "Everything free stays free, for good.", promises the 19 Oct decision
+  above stopped making. The terms' "No ads, ever." pledge stands.
+- **The Pro sheets share one look**: the onboarding sheet keeps its moment, and the milestone
+  card becomes a sheet after the **3rd** workout (was a card after the 10th), never within a week
+  of the onboarding sheet, once ever. The rest of `ProOffers`' caps are unchanged.

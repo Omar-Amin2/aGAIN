@@ -20,6 +20,7 @@ import 'buttons.dart';
 import 'glass.dart';
 import 'glass_sheet.dart';
 import 'pro_gate.dart';
+import 'pro_pitch.dart';
 import '../l10n/l10n.dart';
 
 /// The moments the app offers Pro by itself ([ProOffers]; decisions.md,
@@ -111,39 +112,45 @@ class _WelcomeSheet extends StatelessWidget {
   final bool planned;
 
   @override
+  Widget build(BuildContext context) =>
+      _PitchSheet(title: planned ? tr('Your plan is ready.') : tr('You\'re all set.'));
+}
+
+/// What Pro's sheets say (owner, 20 Oct, from Hevy's paywall): the
+/// wordmark and hero, [title], the highlights one at a time, the yearly
+/// plan's trial when the store gives one, an obvious "Not now", and who
+/// pays for the app. Pops true for "see Pro".
+class _PitchSheet extends StatelessWidget {
+  const _PitchSheet({required this.title});
+
+  final String title;
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final pro = context.watch<ProController>();
     final days = _trialDays(pro);
     final yearly = pro.offerFor(ProPlan.yearly);
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.lg),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const ProWordmark(),
+          const SizedBox(height: AppSpacing.md),
+          const ProHero(height: 130),
+          const SizedBox(height: AppSpacing.md),
           Semantics(
             header: true,
-            child: Text(
-              planned ? tr('Your plan is ready.') : tr('You\'re all set.'),
-              style: AppType.title(26, color: p.textPrimary),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            tr('Pro plans your next block for you, shows every chart over all time and tells you when a lift stalls.'),
-            style: TextStyle(color: p.textSecondary, fontSize: 16, height: 1.35),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            tr('Everything free stays free, for good.'),
-            style: TextStyle(color: p.textTertiary, fontSize: 13, height: 1.35),
+            child: Text(title, textAlign: TextAlign.center, style: AppType.title(26, color: p.textPrimary)),
           ),
           const SizedBox(height: AppSpacing.lg),
-          GlassButton(
+          const ProFeatureCarousel(),
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(
             label: _tryLabel(days),
-            icon: Icons.workspace_premium_rounded,
-            expand: true,
+            wrap: true,
             onPressed: () => Navigator.of(context).pop(true),
           ),
           if (days != null && yearly != null) ...[
@@ -154,19 +161,24 @@ class _WelcomeSheet extends StatelessWidget {
               style: TextStyle(color: p.textSecondary, fontSize: 13),
             ),
           ],
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
           Center(
             child: AdaptiveTextButton(label: tr('Not now'), onPressed: () => Navigator.of(context).pop(false)),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          const ProPledge(),
         ],
       ),
     );
   }
 }
 
-/// Home's one-time card after the [ProOffers.milestoneWorkouts]th workout
-/// ([ProEntry.milestone]), when no other nudge has today. `HomeNudges`
-/// shows it in the place of its own cards.
+/// Home's one-time sheet after the [ProOffers.milestoneWorkouts]th workout
+/// ([ProEntry.milestone]; owner, 20 Oct: a popup "that looks cool and
+/// inviting", once the lifter is hooked), when no other nudge has today.
+/// `HomeNudges` puts it in the place of its own cards. Like
+/// [ProWelcomeOffer] it waits while another screen is over the tabs; once
+/// closed, either way, it never comes back. Draws nothing.
 class ProMilestoneCard extends StatefulWidget {
   const ProMilestoneCard({super.key, required this.workouts});
 
@@ -181,7 +193,7 @@ class ProMilestoneCard extends StatefulWidget {
       place: UpsellPlace.home,
       isPro: pro.isPro,
       salesOpen: pro.salesOpen,
-      inWorkout: context.read<HistoryStore>().inProgress.isNotEmpty,
+      inWorkout: context.read<HistoryStore>().inProgress.isNotEmpty || (context.read<LiveWorkout?>()?.keeping ?? false),
     );
   }
 
@@ -190,38 +202,39 @@ class ProMilestoneCard extends StatefulWidget {
 }
 
 class _ProMilestoneCardState extends State<ProMilestoneCard> {
-  var _dismissed = false;
+  var _opened = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadOffersFor(context.read<ProController>(), ProEntry.milestone);
+  bool get _onTop => TickerMode.valuesOf(context).enabled && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  Future<void> _open() async {
+    if (!mounted || !_onTop || !ProMilestoneCard.applies(context, workouts: widget.workouts)) {
+      _opened = false;
+      return;
+    }
+    final pro = context.read<ProController>();
+    await pro.proOffers.recordShown(ProEntry.milestone, UpsellPlace.home);
+    _loadOffersFor(pro, ProEntry.milestone);
+    if (!mounted) return;
+    final see = await showGlassSheet<bool>(
+      context,
+      animationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null,
+      builder: (_) => _PitchSheet(title: tr('{0} workouts in. Ready for more?', ['${widget.workouts}'])),
+    );
+    // Closed: today's "stays on screen" doesn't bring it back.
+    await pro.proOffers.dismiss(ProEntry.milestone);
+    if (see == true && mounted) {
+      await ProGate.open(context, from: UpsellPlace.home, source: ProEntry.milestone);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_dismissed) return const SizedBox.shrink();
-    final pro = context.watch<ProController>();
-    return ProOfferShown(
-      entry: ProEntry.milestone,
-      place: UpsellPlace.home,
-      child: _OfferCard(
-        icon: Icons.emoji_events_outlined,
-        title: tr('{0} workouts in.', ['${widget.workouts}']),
-        body: tr('Ready for a plan that progresses on its own? Pro\'s blocks do the planning for you.'),
-        action: _tryLabel(_trialDays(pro)),
-        onAction: () => ProGate.open(
-          context,
-          from: UpsellPlace.home,
-          feature: ProFeature.periodizedBlocks,
-          source: ProEntry.milestone,
-        ),
-        onDismiss: () async {
-          await pro.proOffers.dismiss(ProEntry.milestone);
-          if (mounted) setState(() => _dismissed = true);
-        },
-      ),
-    );
+    // Rebuilt when the tabs come back on top.
+    if (!_opened && _onTop) {
+      _opened = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+    }
+    return const SizedBox.shrink();
   }
 }
 

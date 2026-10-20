@@ -55,6 +55,31 @@ Finder _day(DateTime day) =>
 void main() {
   setUpAll(loadAppFonts);
 
+  // Owner, 20 Oct: the views swipe like Trends' and Routines' pages.
+  testWidgets('a swipe goes to the next view, and the switch follows', (tester) async {
+    final app = await pumpApp(tester);
+    await _log(app, 1);
+    await app.history.load();
+    MainShell.openProgress(
+        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+        ProgressSegment.history);
+    await tester.pumpAndSettle();
+    final pages = find.descendant(of: find.byType(HistoryScreen), matching: find.byType(PageView));
+    expect(pages, findsOneWidget);
+    // Week to start with; a swipe toward the end goes to Month, then Calendar.
+    expect(find.byType(HistoryCalendar), findsNothing);
+    for (var i = 0; i < 2; i++) {
+      await tester.fling(pages, const Offset(-300, 0), 1000);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(HistoryCalendar), findsOneWidget);
+    // A tap on the switch goes straight there.
+    await tester.tap(find.text('Day'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryCalendar), findsNothing);
+    expect(find.byType(SessionTile), findsOneWidget);
+  });
+
   testWidgets('Calendar is a fourth view: the streak, rest days and this month', (tester) async {
     final semantics = tester.ensureSemantics();
     final app = await pumpApp(tester);

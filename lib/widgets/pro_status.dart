@@ -31,38 +31,6 @@ String? proStatusText(ProController pro) => switch (pro.source) {
   ProSource.none => null,
 };
 
-/// The top of the Pro screen: the PRO tag, and [proStatusText] beside it
-/// when there is one.
-class ProStatusLine extends StatelessWidget {
-  const ProStatusLine({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final pro = context.watch<ProController>();
-    final status = proStatusText(pro);
-    final p = context.palette;
-    return MergeSemantics(
-      child: Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          const ProBadge(alsoForPro: true),
-          if (status != null)
-            Text(
-              status,
-              style: TextStyle(
-                color: pro.billingIssue ? p.accentText : p.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Home's one line about Pro (owner, 18 Oct: it replaced a card that took
 /// the top of Home): the PRO tag, a few words, a chevron to the Pro screen.
 ///

@@ -83,22 +83,35 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen> {
   HistoryView _view = HistoryView.week;
 
+  /// The views side by side: a swipe goes to the next, as Trends' and
+  /// Routines' pages do (owner, 20 Oct).
+  late final _pages = PageController(initialPage: _view.index);
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _show(HistoryView v) {
+    setState(() => _view = v);
+    if (!_pages.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(v.index);
+    } else {
+      _pages.animateToPage(v.index, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final history = context.watch<HistoryStore>();
     final hasRoutines = context.watch<RoutineStore>().routines.isNotEmpty;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final rules = context.watchVolumeRules();
-    final weekStart = context.select<SettingsController, int>((s) => s.weekStart);
-    final period = _view.period;
-    final groups = period == null
-        ? const <SessionGroup>[]
-        : groupSessions(history.sessions, period, firstWeekday: weekStart);
 
-    return ListView(
-      padding: EdgeInsets.only(top: AppSpacing.sm, bottom: navClearance(context)),
-      children: [
-        if (history.sessions.isEmpty) ...[
+    if (history.sessions.isEmpty) {
+      return ListView(
+        padding: EdgeInsets.only(top: AppSpacing.sm, bottom: navClearance(context)),
+        children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: EmptyState(
@@ -121,59 +134,104 @@ class _HistoryScreenState extends State<HistoryScreen> {
             padding: EdgeInsets.only(top: AppSpacing.sm),
             child: Center(child: PastWorkoutButton()),
           ),
-        ] else ...[
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
+          child: GlassSegmented<HistoryView>(
+            values: HistoryView.values,
+            selected: _view,
+            labelOf: (v) => v.label,
+            onChanged: _show,
+          ),
+        ),
+        Expanded(
+          child: PageView(
+            controller: _pages,
+            onPageChanged: (i) => setState(() => _view = HistoryView.values[i]),
+            children: [for (final v in HistoryView.values) _ViewPage(view: v)],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One of History's views, its own list, kept while swiped away so each
+/// keeps its place.
+class _ViewPage extends StatefulWidget {
+  const _ViewPage({required this.view});
+  final HistoryView view;
+
+  @override
+  State<_ViewPage> createState() => _ViewPageState();
+}
+
+class _ViewPageState extends State<_ViewPage> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final history = context.watch<HistoryStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final rules = context.watchVolumeRules();
+    final weekStart = context.select<SettingsController, int>((s) => s.weekStart);
+    final period = widget.view.period;
+    final groups = period == null
+        ? const <SessionGroup>[]
+        : groupSessions(history.sessions, period, firstWeekday: weekStart);
+
+    return ListView(
+      padding: EdgeInsets.only(bottom: navClearance(context)),
+      children: [
+        if (period == null)
+          const TipSlot(
+            candidates: [Tip.pastDay],
+            padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 0),
+          ),
+        if (period == null)
+          LayoutBuilder(
+            // Each day is a 48 dp target: on a 360 dp phone that takes a
+            // narrower margin than the list's.
+            builder: (context, c) => Padding(
+              padding: EdgeInsets.fromLTRB(
+                  _calendarGutter(c.maxWidth), AppSpacing.lg, _calendarGutter(c.maxWidth), 0),
+              child: HistoryCalendar(sessions: history.sessions, firstWeekday: weekStart),
+            ),
+          )
+        else
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: GlassSegmented<HistoryView>(
-              values: HistoryView.values,
-              selected: _view,
-              labelOf: (v) => v.label,
-              onChanged: (v) => setState(() => _view = v),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final g in groups) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
+                    child: _WeekHeading(
+                      label: g.label,
+                      totals: tr('{0} workout{1} · {2} {3}', [g.sessions.length, g.sessions.length == 1 ? '' : 's', formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date)))), unit.label]),
+                    ),
+                  ),
+                  AdaptiveColumns(
+                    minItemWidth: 360,
+                    runSpacing: 0,
+                    children: [
+                      for (final s in g.sessions)
+                        SessionTile(session: s, showDay: period != HistoryPeriod.day),
+                    ],
+                  ),
+                ],
+              ],
             ),
           ),
-          if (period == null)
-            const TipSlot(
-              candidates: [Tip.pastDay],
-              padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 0),
-            ),
-          if (period == null)
-            LayoutBuilder(
-              // Each day is a 48 dp target: on a 360 dp phone that takes a
-              // narrower margin than the list's.
-              builder: (context, c) => Padding(
-                padding: EdgeInsets.fromLTRB(
-                    _calendarGutter(c.maxWidth), AppSpacing.lg, _calendarGutter(c.maxWidth), 0),
-                child: HistoryCalendar(sessions: history.sessions, firstWeekday: weekStart),
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final g in groups) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
-                      child: _WeekHeading(
-                        label: g.label,
-                        totals: tr('{0} workout{1} · {2} {3}', [g.sessions.length, g.sessions.length == 1 ? '' : 's', formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date)))), unit.label]),
-                      ),
-                    ),
-                    AdaptiveColumns(
-                      minItemWidth: 360,
-                      runSpacing: 0,
-                      children: [
-                        for (final s in g.sessions)
-                          SessionTile(session: s, showDay: period != HistoryPeriod.day),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
       ],
     );
   }

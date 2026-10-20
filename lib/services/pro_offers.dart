@@ -19,7 +19,7 @@ enum ProEntry {
   /// A plateau Insights+ found in the lifter's log, on Trends.
   plateau('plateau'),
 
-  /// Once, on Home after the 10th workout.
+  /// Once, on Home after the 3rd workout.
   milestone('milestone'),
 
   /// A Pro badge or locked panel.
@@ -77,8 +77,10 @@ class ProOffers {
   /// How long before a moment may come back. Missing: once ever.
   static const cooldowns = {ProEntry.chartEdge: Duration(days: 14), ProEntry.plateau: Duration(days: 30)};
 
-  /// The 10th workout ([ProEntry.milestone]).
-  static const milestoneWorkouts = 10;
+  /// The 3rd workout ([ProEntry.milestone]; owner, 20 Oct: the sheet comes
+  /// once the lifter is hooked, while a trial still means something. It was
+  /// the 10th, as a card).
+  static const milestoneWorkouts = 3;
 
   // ---- the remote switch ---------------------------------------------------------
 
@@ -124,6 +126,10 @@ class ProOffers {
     if (shown != null && (cooldown == null || now.difference(shown) < cooldown)) return false;
     final last = _last;
     if (last != null && now.difference(last.$2) < globalGap) return false;
+    // Two sheets in one week is one too many: the milestone's waits out
+    // the gap after onboarding's.
+    final welcomed = shownAt(ProEntry.onboarding);
+    if (e == ProEntry.milestone && welcomed != null && now.difference(welcomed) < globalGap) return false;
     return true;
   }
 

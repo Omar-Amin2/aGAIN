@@ -34,6 +34,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/legal_link.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/pro_pitch.dart';
 import '../widgets/pro_status.dart';
 import '../widgets/training_max_raise_sheet.dart' show usesTrainingMax;
 import 'free_promise_screen.dart';
@@ -44,11 +45,13 @@ import '../l10n/l10n.dart';
 /// and manage.
 ///
 /// Outcome first (owner, 18 Oct, from three mockups: the 17 Oct screen
-/// "won't sell to anyone"): a status line that always says what state Pro
-/// is in ([ProStatusLine]), one headline about the outcome, three rows
-/// ([ProHighlights]) with every feature a tap away, then the plans, Yearly
-/// chosen, one button and the pledge. Monthly waits behind "More plans":
-/// Yearly and Lifetime are the two choices most lifters weigh.
+/// "won't sell to anyone"), laid out as Hevy's paywall (owner, 20 Oct):
+/// the wordmark with what state Pro is in ([proStatusText]), one headline
+/// about the outcome, the hero ([ProHero]), the three highlights one at a
+/// time ([ProFeatureCarousel]) with every feature a tap away, then the
+/// plans side by side, Yearly in the middle and chosen, one button, "Not
+/// now" and who pays for the app ([ProPledge]). Above 130% text the plans
+/// stack, with Monthly behind "More plans".
 ///
 /// Honest by construction (roadmap §5): only features that are built,
 /// prices only as the store gives them (offline: "connect to see prices",
@@ -252,7 +255,9 @@ class _ProScreenState extends State<ProScreen> {
     final p = context.palette;
     final reason = _stringArg('reason');
     return GlassScaffold(
-      appBar: AppBar(title: Text(tr('Pro'))),
+      // The wordmark under it names the screen; a screen reader hears it
+      // as the first heading.
+      appBar: AppBar(),
       body: ListView(
         padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
         children: [
@@ -270,20 +275,38 @@ class _ProScreenState extends State<ProScreen> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                const ProStatusLine(),
-                const SizedBox(height: AppSpacing.md),
+                // Hevy's order (owner, 20 Oct): the name, the outcome, the
+                // picture, then one highlight at a time.
+                const ProWordmark(),
+                if (proStatusText(pro) case final status?) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    status,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: pro.billingIssue ? p.accentText : p.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.lg),
                 Semantics(
                   header: true,
                   child: Text(
                     tr('Keep progressing after the easy gains'),
+                    textAlign: TextAlign.center,
                     style: AppType.title(30, color: p.textPrimary),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   tr('Programs that progress on their own, and charts that show what\'s working.'),
+                  textAlign: TextAlign.center,
                   style: TextStyle(color: p.textSecondary, fontSize: 16, height: 1.35),
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                const ProHero(),
                 // Opened from a Pro badge: which feature that was (Masareefy's
                 // paywall lesson 2: the screen names the gate).
                 if (feature != null) ...[const SizedBox(height: AppSpacing.md), _FeatureNote(feature: feature)],
@@ -314,16 +337,15 @@ class _ProScreenState extends State<ProScreen> {
                     text: tr('Pro isn\'t on sale yet. Until it is, the Pro features under "Free for now" are yours to use.'),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.lg),
-                const _Highlights(),
+                const SizedBox(height: AppSpacing.xl),
+                const ProFeatureCarousel(),
                 // Every feature, one line each; open by itself on a badge's
                 // feature, whose points it shows.
                 if (_showAll || feature != null) ...[
                   const SizedBox(height: AppSpacing.sm),
                   _Benefits(highlight: feature),
                 ] else
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
+                  Center(
                     child: TextButton.icon(
                       onPressed: () => setState(() => _showAll = true),
                       style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
@@ -415,15 +437,23 @@ class _ProScreenState extends State<ProScreen> {
     final hasSubscription = pro.hasPurchase && pro.source == ProSource.subscription;
     // Monthly behind "More plans", unless it is the lifter's own plan or the
     // only one left to show.
-    final showMonthly = _showMore ||
+    // Side by side, as Hevy's (owner, 20 Oct): Monthly, Yearly in the
+    // middle, Lifetime, with Monthly there to show what Yearly saves. Stacked
+    // above 130% text, where three prices won't fit across a phone.
+    final side = [?monthly, ?pro.offerFor(ProPlan.yearly), ?pro.offerFor(ProPlan.lifetime)];
+    final inRow = !isLargeText(context) && side.length >= 2;
+    final showMonthly = inRow ||
+        _showMore ||
         (hasSubscription && pro.store?.plan == ProPlan.monthly) ||
         (pro.offerFor(ProPlan.yearly) == null && pro.offerFor(ProPlan.lifetime) == null);
-    final shown = [
-      ?pro.offerFor(ProPlan.yearly),
-      if (_showPrepaid) ?prepaid,
-      ?pro.offerFor(ProPlan.lifetime),
-      if (showMonthly) ?monthly,
-    ];
+    final shown = inRow
+        ? [...side, if (_showPrepaid) ?prepaid]
+        : [
+            ?pro.offerFor(ProPlan.yearly),
+            if (_showPrepaid) ?prepaid,
+            ?pro.offerFor(ProPlan.lifetime),
+            if (showMonthly) ?monthly,
+          ];
     var selected = pro.offerFor(_selected);
     if (selected == null || !shown.contains(selected)) {
       selected = shown.isEmpty ? null : shown.first;
@@ -442,6 +472,59 @@ class _ProScreenState extends State<ProScreen> {
       children: [
         if (offers.isEmpty)
           Text(tr('No plans are for sale right now.'), style: TextStyle(color: p.textSecondary)),
+        if (inRow) ...[
+          _PlanRow(
+            offers: side,
+            selected: selected,
+            current: hasSubscription ? pro.store?.plan : null,
+            saving: saving,
+            onSelect: pro.isBusy ? null : (o) => setState(() => _selected = o.plan),
+          ),
+          // What the chosen plan is, in words: the cards have room only for
+          // the price.
+          if (selected != null && selected.plan != ProPlan.yearlyPrepaid) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _planWords(context, selected).detail,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
+            ),
+            if (selected.plan == ProPlan.yearly && selected.pricePerMonthString != null)
+              Text(
+                tr('About {0} a month', [selected.pricePerMonthString!]),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
+              ),
+          ],
+          if (prepaid != null && !_showPrepaid)
+            Center(
+              child: TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: pro.isBusy
+                    ? null
+                    : () => setState(() {
+                        _showPrepaid = true;
+                        _selected = ProPlan.yearlyPrepaid;
+                      }),
+                child: Text(
+                  tr("Card doesn't work for subscriptions? Pay for a year up front"),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: AppSpacing.sm),
+          if (_showPrepaid && prepaid != null) ...[
+            _PlanCard(
+              offer: prepaid,
+              selected: prepaid == selected,
+              current: false,
+              allPrices: [prepaid.priceString],
+              onTap: pro.isBusy ? null : () => setState(() => _selected = ProPlan.yearlyPrepaid),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ] else
         for (final offer in shown) ...[
           _PlanCard(
             offer: offer,
@@ -494,13 +577,21 @@ class _ProScreenState extends State<ProScreen> {
               pro.busy == null &&
               (error != BillingErrorCode.productUnavailable || pro.errorPlan == selected.plan))
             _ErrorText(_messageFor(error, testStore: pro.isTestStore)),
-          // The pledge, right under the ask (owner, 18 Oct).
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            tr('Everything free stays free. No ads, ever.'),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, height: 1.35),
-          ),
+          // Hevy's "Not now": leaving is as plain as buying.
+          if (pro.source == ProSource.none && Navigator.of(context).canPop())
+            Center(
+              child: TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: Text(tr('Not now')),
+              ),
+            )
+          else
+            const SizedBox(height: AppSpacing.sm),
+          // Who pays for the app, right under the ask (owner, 20 Oct; it
+          // replaced "Everything free stays free", a promise FreePromise no
+          // longer makes).
+          const ProPledge(),
           const SizedBox(height: AppSpacing.sm),
           Text(
             _finePrint(selected),
@@ -635,60 +726,6 @@ class _FeatureNote extends StatelessWidget {
             Text(tr('It isn\'t in the app yet.'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
         ],
       ),
-    );
-  }
-}
-
-/// The three rows under the headline ([ProHighlights]), each with its icon.
-class _Highlights extends StatelessWidget {
-  const _Highlights();
-
-  static IconData _icon(ProFeature f) => switch (f) {
-    ProFeature.periodizedBlocks => Icons.view_week_rounded,
-    ProFeature.insightsPlus => Icons.insights_rounded,
-    ProFeature.gymProfiles => Icons.fitness_center_rounded,
-    ProFeature.themes => Icons.palette_outlined,
-    ProFeature.aiConnect => Icons.auto_awesome_rounded,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, (feature, title, detail)) in ProHighlights.rows.indexed) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.md),
-          MergeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: p.accentLarge.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(AppRadii.md),
-                  ),
-                  child: SizedBox.square(
-                    dimension: 40,
-                    child: Icon(_icon(feature), size: 22, color: p.accentLarge),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(tr(title), style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 2),
-                      Text(tr(detail), style: TextStyle(color: p.textSecondary, fontSize: 13.5, height: 1.3)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
     );
   }
 }
@@ -1318,6 +1355,161 @@ class _Tag extends StatelessWidget {
   }
 }
 
+/// A plan's name, its period ("/ year", "once"), the line on what it is,
+/// and whether it is at the founders price.
+({String name, String per, String detail, bool founders}) _planWords(BuildContext context, PlanOffer offer) {
+  // A store trial says what it costs after it (guideline 3.1.2, Play's
+  // free-trial rules): the price the card shows, from its first charge.
+  final trial = offer.freeTrialDays;
+  // The founders window's real end date (decisions.md); no countdown.
+  // Also in a build that sells before the window's first day: it sells
+  // at the founders price, and the buyer is a Founder.
+  final founders = offer.plan == ProPlan.lifetime && Founders.foundersPriceAt(context.read<ProController>().now);
+  final (String name, String per, String detail) = switch (offer.plan) {
+    ProPlan.yearly => (
+      tr('Yearly'),
+      tr('/ year'),
+      trial != null
+          ? tr('{0} days free, then {1} a year. Cancel anytime.', ['$trial', offer.priceString])
+          : tr('Renews every year. Cancel anytime.'),
+    ),
+    ProPlan.monthly => (
+      tr('Monthly'),
+      tr('/ month'),
+      trial != null
+          ? tr('{0} days free, then {1} a month. Cancel anytime.', ['$trial', offer.priceString])
+          : tr('Renews every month. Cancel anytime.'),
+    ),
+    ProPlan.yearlyPrepaid => (tr('12 months, paid up front'), '', tr('No auto-renew. Top up when it ends.')),
+    ProPlan.lifetime => (
+      tr('Lifetime'),
+      tr('once'),
+      founders
+          ? tr('Founders price until {0}. Pay once, Pro for good.', [DateFormat.yMMMd().format(Founders.endsAt!.subtract(const Duration(days: 1)))])
+          : tr('Pay once. Pro for good, honoured forever.'),
+    ),
+  };
+  return (name: name, per: per, detail: detail, founders: founders);
+}
+
+/// The plans side by side ([ProScreen]'s phones): each card its name, the
+/// store's price as the biggest thing on it, and its period; Yearly's
+/// saving, or the founders price, on a band over its card. The chosen one
+/// is outlined, its band filled.
+class _PlanRow extends StatelessWidget {
+  const _PlanRow({
+    required this.offers,
+    required this.selected,
+    required this.current,
+    required this.saving,
+    required this.onSelect,
+  });
+
+  final List<PlanOffer> offers;
+  final PlanOffer? selected;
+
+  /// The lifter's own subscription's plan.
+  final ProPlan? current;
+  final int? saving;
+  final ValueChanged<PlanOffer>? onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, offer) in offers.indexed) ...[
+            if (i > 0) const SizedBox(width: AppSpacing.sm),
+            Expanded(child: _tile(context, p, offer)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(BuildContext context, AppPalette p, PlanOffer offer) {
+    final words = _planWords(context, offer);
+    final on = offer == selected;
+    final band = switch (offer.plan) {
+      ProPlan.yearly when saving != null => tr('Save {0}%', ['$saving']),
+      ProPlan.lifetime when words.founders => tr('Founders'),
+      _ => null,
+    };
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      selected: on,
+      child: GlassPanel(
+        strong: on,
+        // The selection edge, 2 dp (owner, 18 Oct), as the stacked cards'.
+        borderColor: on ? p.selectionEdge : null,
+        borderWidth: on ? 2 : 1,
+        padding: EdgeInsets.zero,
+        onTap: onSelect == null ? null : () => onSelect!(offer),
+        child: Column(
+          children: [
+            // A band across the card's top, Hevy's "Save 33%": the 15 kg
+            // plate's yellow when chosen (about 8:1 with its dark text on
+            // either theme). Every card keeps its room, so the names line up.
+            Container(
+              height: 26,
+              width: double.infinity,
+              color: band == null ? null : (on ? PlateColors.yellow : p.textPrimary.withValues(alpha: 0.08)),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              child: band == null
+                  ? null
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        band,
+                        style: TextStyle(
+                          color: on ? PlateColors.rubber : p.textSecondary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.md, AppSpacing.sm, AppSpacing.md),
+                child: Column(
+                  children: [
+                    Text(
+                      words.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    // Exactly what the store says, the biggest thing on the
+                    // card (Masareefy row 2), smaller only to fit.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(offer.priceString, style: AppType.numeral(22, color: p.textPrimary)),
+                    ),
+                    if (words.per.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(words.per, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                    ],
+                    if (current == offer.plan) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(tr('Your plan'), style: TextStyle(color: p.accentText, fontSize: 12)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PlanCard extends StatelessWidget {
   const _PlanCard({
     required this.offer,
@@ -1343,37 +1535,7 @@ class _PlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    // A store trial says what it costs after it (guideline 3.1.2, Play's
-    // free-trial rules): the price the card shows, from its first charge.
-    final trial = offer.freeTrialDays;
-    // The founders window's real end date (decisions.md); no countdown.
-    // Also in a build that sells before the window's first day: it sells
-    // at the founders price, and the buyer is a Founder.
-    final founders = offer.plan == ProPlan.lifetime && Founders.foundersPriceAt(context.read<ProController>().now);
-    final (String name, String per, String detail) = switch (offer.plan) {
-      ProPlan.yearly => (
-        tr('Yearly'),
-        tr('/ year'),
-        trial != null
-            ? tr('{0} days free, then {1} a year. Cancel anytime.', ['$trial', offer.priceString])
-            : tr('Renews every year. Cancel anytime.'),
-      ),
-      ProPlan.monthly => (
-        tr('Monthly'),
-        tr('/ month'),
-        trial != null
-            ? tr('{0} days free, then {1} a month. Cancel anytime.', ['$trial', offer.priceString])
-            : tr('Renews every month. Cancel anytime.'),
-      ),
-      ProPlan.yearlyPrepaid => (tr('12 months, paid up front'), '', tr('No auto-renew. Top up when it ends.')),
-      ProPlan.lifetime => (
-        tr('Lifetime'),
-        tr('once'),
-        founders
-            ? tr('Founders price until {0}. Pay once, Pro for good.', [DateFormat.yMMMd().format(Founders.endsAt!.subtract(const Duration(days: 1)))])
-            : tr('Pay once. Pro for good, honoured forever.'),
-      ),
-    };
+    final (:name, :per, :detail, :founders) = _planWords(context, offer);
     // The yearly plan's per-month equivalent, smaller and under it: the
     // billed price stays the biggest number (Masareefy row 2: Apple
     // rejected a card whose per-month figure was).

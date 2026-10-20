@@ -25,6 +25,7 @@ import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
+import 'package:workout_tracker/widgets/pro_pitch.dart';
 import 'package:workout_tracker/widgets/pro_status.dart';
 
 import '../support/contrast.dart';
@@ -148,15 +149,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Monthly, behind "More plans" (owner, 18 Oct).
-  Future<void> morePlans(WidgetTester tester) => tapVisible(tester, find.text('More plans'));
+  /// Monthly: beside the others on a phone (owner, 20 Oct), behind "More
+  /// plans" when the plans stack (large text, owner 18 Oct).
+  Future<void> morePlans(WidgetTester tester) async {
+    if (find.text('More plans').evaluate().isNotEmpty) await tapVisible(tester, find.text('More plans'));
+  }
 
   testWidgets("shows the store's own price strings, verbatim", (tester) async {
     await open(tester);
     expect(find.text('E£299.99'), findsOneWidget);
-    expect(find.text('E£39.99'), findsNothing, reason: 'Monthly waits behind More plans');
-    await morePlans(tester);
-    expect(find.text('E£39.99'), findsOneWidget);
+    expect(find.text('E£39.99'), findsOneWidget, reason: 'Monthly beside Yearly, as Hevy shows it');
     expect(find.text('E£2,999.99'), findsOneWidget);
     expect(find.textContaining('E£25.00'), findsOneWidget);
     // Our list prices never appear when the store gave its own.
@@ -218,24 +220,23 @@ void main() {
   // The owner (18 Oct) tested a build that doesn't sell Pro and couldn't
   // tell Pro was working: the top line always says where Pro stands.
   group('the status line', () {
-    Finder status(String text) =>
-        find.descendant(of: find.byType(ProStatusLine), matching: find.text(text));
+    Finder status(String text) => find.text(text);
 
     testWidgets('before sales: early access, free for now', (tester) async {
       store = _Store(clock: () => now, real: true);
       await open(tester, featuresReady: false);
-      expect(find.descendant(of: find.byType(ProStatusLine), matching: find.byType(ProBadge)), findsOneWidget);
+      expect(find.byType(ProWordmark), findsOneWidget);
       expect(status('Early access · free for now'), findsOneWidget);
-      expect(tester.getTopLeft(find.byType(ProStatusLine)).dy,
+      expect(tester.getTopLeft(status('Early access · free for now')).dy,
           lessThan(tester.getTopLeft(find.text('Keep progressing after the easy gains')).dy),
-          reason: 'first, over the headline');
+          reason: 'under the wordmark, over the headline');
     });
 
-    testWidgets('on sale without Pro: the PRO tag alone', (tester) async {
+    testWidgets('on sale without Pro: the wordmark alone', (tester) async {
       await open(tester);
-      expect(find.descendant(of: find.byType(ProStatusLine), matching: find.byType(ProBadge)), findsOneWidget);
-      expect(find.descendant(of: find.byType(ProStatusLine), matching: find.byType(Text)), findsOneWidget,
-          reason: 'only the tag\'s PRO');
+      expect(find.byType(ProWordmark), findsOneWidget);
+      expect(find.textContaining('Pro ·'), findsNothing);
+      expect(find.textContaining('Early access'), findsNothing);
     });
 
     testWidgets('bought: active, in a trial, a payment problem, for life', (tester) async {
@@ -268,18 +269,27 @@ void main() {
   });
 
   // Outcome first (owner, 18 Oct): the headline, three rows, the plans.
-  testWidgets('the headline, then the three rows, then the plans', (tester) async {
+  // Hevy's order (owner, 20 Oct): the wordmark, the headline, the hero,
+  // the highlights one at a time, then the plans.
+  testWidgets('the wordmark, headline and hero, then the highlights one at a time, then the plans', (tester) async {
     await open(tester, size: const Size(390, 1600));
     double top(Finder f) => tester.getTopLeft(f).dy;
     final headline = top(find.text('Keep progressing after the easy gains'));
-    var last = headline;
-    for (final (_, title, detail) in ProHighlights.rows) {
-      expect(find.text(detail), findsOneWidget, reason: title);
-      expect(top(find.text(title)), greaterThan(last), reason: title);
-      last = top(find.text(title));
-    }
-    expect(top(find.text('Plans')), greaterThan(last));
+    expect(top(find.byType(ProWordmark)), lessThan(headline));
+    expect(top(find.byType(ProHero)), greaterThan(headline));
+    final first = ProHighlights.rows.first;
+    expect(top(find.text(first.$2)), greaterThan(top(find.byType(ProHero))));
+    expect(top(find.text('Plans')), greaterThan(top(find.text(first.$2))));
     expect(top(find.text('Yearly')), lessThan(1600), reason: 'the plans without a long scroll');
+    // A swipe brings each of the others.
+    for (final (_, title, detail) in ProHighlights.rows.skip(1)) {
+      await tester.drag(find.text(ProHighlights.rows.first.$2).hitTestable().evaluate().isEmpty
+          ? find.byType(PageView).first
+          : find.byType(PageView).first, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget, reason: title);
+      expect(find.text(detail), findsOneWidget, reason: title);
+    }
   });
 
   testWidgets('on sale: no "Free for now", no "isn\'t on sale"', (tester) async {
@@ -458,19 +468,22 @@ void main() {
     final largest = sizes.entries.reduce((a, b) => a.value >= b.value ? a : b);
     expect(largest.key, 'E£299.99');
     expect(sizes.values.where((v) => v >= largest.value), hasLength(1), reason: 'nothing else as large: $sizes');
-    expect(sizes.keys, contains('About E£25.00 a month'));
     expect(sizes.keys, contains('Save 37%'));
+    // The per-month figure under the cards, smaller still.
+    final perMonth = tester.renderObject<RenderParagraph>(find.text('About E£25.00 a month'));
+    expect(perMonth.text.style!.fontSize, lessThan(largest.value));
   });
 
   // The owner (17 Oct): Yearly first and highlighted, its real saving
   // against 12 × Monthly from the store's prices (299.99 against 479.88).
-  testWidgets('Yearly first and chosen, with its saving worked out from the store prices', (tester) async {
+  // Side by side (owner, 20 Oct, from Hevy's): Monthly, Yearly in the
+  // middle, Lifetime.
+  testWidgets('Yearly in the middle and chosen, with its saving worked out from the store prices', (tester) async {
     await open(tester);
-    double top(Finder f) => tester.getTopLeft(f).dy;
-    expect(top(find.text('Yearly')), lessThan(top(find.text('Lifetime'))));
-    expect(find.text('Monthly'), findsNothing);
-    await morePlans(tester);
-    expect(top(find.text('Lifetime')), lessThan(top(find.text('Monthly'))));
+    double left(Finder f) => tester.getCenter(f).dx;
+    expect(left(find.text('Monthly')), lessThan(left(find.text('Yearly'))));
+    expect(left(find.text('Yearly')), lessThan(left(find.text('Lifetime'))));
+    expect(tester.getCenter(find.text('Monthly')).dy, tester.getCenter(find.text('Lifetime')).dy);
     expect(find.text('More plans'), findsNothing);
     final yearly = find.ancestor(of: find.text('Yearly'), matching: find.byType(GlassPanel)).first;
     expect(tester.widget<GlassPanel>(yearly).strong, isTrue, reason: 'chosen to start with');
@@ -532,11 +545,12 @@ void main() {
     expect(store.purchases, [ProPlan.yearly]);
   });
 
-  // The owner (18 Oct): the pledge right under the one button.
+  // The owner (18 Oct): the pledge right under the one button; who pays
+  // for the app (20 Oct), with "Not now" between.
   testWidgets('the pledge sits right under the button, above the fine print', (tester) async {
     await open(tester);
     double top(Finder f) => tester.getTopLeft(f).dy;
-    final pledge = find.text('Everything free stays free. No ads, ever.');
+    final pledge = find.text('No ads. No investors. Just Pro.');
     expect(top(pledge), greaterThan(top(find.byType(PrimaryButton))));
     expect(top(pledge), lessThan(top(find.textContaining('It renews automatically until you cancel'))));
   });
@@ -578,10 +592,10 @@ void main() {
           'nothing. After that it renews automatically until you cancel.'),
       findsOneWidget,
     );
-    await morePlans(tester);
-    expect(find.text('Renews every month. Cancel anytime.'), findsOneWidget, reason: 'no trial on Monthly');
     expect(find.widgetWithText(PrimaryButton, 'Start 7-day free trial'), findsOneWidget);
+    await morePlans(tester);
     await tapVisible(tester, find.text('Monthly'));
+    expect(find.text('Renews every month. Cancel anytime.'), findsOneWidget, reason: 'no trial on Monthly');
     expect(find.textContaining('It renews automatically until you cancel, and you can cancel anytime'), findsOneWidget);
   });
 
@@ -823,14 +837,12 @@ void main() {
         await tester.ensureVisible(save);
         await tester.pumpAndSettle();
         await expectLater(tester, meetsGuideline(textContrastGuideline), reason: 'the plans');
-        // The chosen plan is marked by its edge and radio alone: 3:1, as
-        // for any control's state, on the strong glass it sits on.
-        final radio = find.byIcon(Icons.radio_button_checked_rounded);
-        final mark = tester.widget<Icon>(radio).color!;
+        // The chosen plan is marked by its edge (and its filled band): 3:1,
+        // as for any control's state, on the strong glass it sits on.
         final edge = tester
-            .widget<GlassPanel>(find.ancestor(of: radio, matching: find.byType(GlassPanel)).first)
+            .widget<GlassPanel>(find.ancestor(of: find.text('Yearly'), matching: find.byType(GlassPanel)).first)
             .borderColor!;
-        for (final c in [mark, edge]) {
+        for (final c in [edge]) {
           expect(contrast(c, surfaces(palette)['strong']!), greaterThanOrEqualTo(3.0),
               reason: 'the chosen plan in ${palette.name}');
         }

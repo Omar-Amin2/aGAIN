@@ -30,7 +30,7 @@ import '../l10n/l10n.dart';
 /// 3. "Nutrition targets" ([Nudge.nutrition], [NutritionNudgeCard]) after
 ///    the first workout, when onboarding didn't offer them.
 ///
-/// 4. Pro's one-time card after the 10th workout ([ProMilestoneCard]),
+/// 4. Pro's one-time sheet after the 3rd workout ([ProMilestoneCard]),
 ///    within its own caps (`ProOffers`).
 ///
 /// The card shown is recorded as the day's one nudge after its first frame.
@@ -62,7 +62,7 @@ class HomeNudges extends StatelessWidget {
           if (nutrition && workouts >= 1) Nudge.nutrition,
         ];
         final shown = nudges.pick(NudgeScreen.home, candidates).firstOrNull;
-        // Pro's one-time card after the 10th workout, when none of these
+        // Pro's one-time sheet after the 3rd workout, when none of these
         // shows (it shares their one a day: ProOffers).
         if (shown == null) {
           return ProMilestoneCard.applies(context, workouts: workouts)
