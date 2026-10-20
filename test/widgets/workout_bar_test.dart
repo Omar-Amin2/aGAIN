@@ -245,7 +245,11 @@ void main() {
       expect(workoutBar, findsOneWidget);
       expect(workoutBarText(tester), allOf(matches(RegExp(r'^(19|20):\d\d · ')), contains('1 set saved')),
           reason: 'its 20 minutes, within the away limit');
-      expect(workoutBarText(tester), isNot(contains('Started')), reason: 'today');
+      // Started today, unless the test runs in the first 20 minutes after
+      // midnight: then it did start yesterday.
+      final now = DateTime.now();
+      final today = DateUtils.isSameDay(now.subtract(const Duration(minutes: 20)), now);
+      expect(workoutBarText(tester), today ? isNot(contains('Started')) : contains('Started yesterday'));
       await resumeFromBar(tester);
       final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
       expect(c.session.id, 'open');
