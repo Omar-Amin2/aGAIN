@@ -155,6 +155,9 @@ class RemovalCheck {
 /// - back from the background: pull and push; into the background: push;
 /// - when the network comes back (`connectivity_plus`);
 /// - every [foregroundEvery] while the app is in front;
+/// - [remoteSettle] after another device writes to the account while the
+///   app is in front (an AI app through the MCP server, another phone): it
+///   listens to the account's head, `users/{uid}`, one read per change;
 /// - [afterSetDelay] after a set is stored (one push for a burst);
 /// - at once on Finish;
 /// - after a failure, again after the engine's backoff (in front only;
@@ -208,6 +211,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     Future<bool> Function()? bodyDataOnPhone,
     this.foregroundEvery = const Duration(minutes: 10),
     this.afterSetDelay = const Duration(seconds: 2),
+    this.remoteSettle = const Duration(seconds: 3),
     this.troubleAfter = const Duration(hours: 24),
   }) : _sessions = sessions,
        _library = library,
@@ -252,6 +256,10 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// How long after a set is stored the push goes (so a burst is one push).
   final Duration afterSetDelay;
+
+  /// How long after another device's write the pull goes (so an AI app
+  /// writing several routines is one pull).
+  final Duration remoteSettle;
 
   /// How long sync must fail, with changes waiting, or wait for the lifter
   /// ([needsAttention]), before Home shows its cloud-off icon ([showsTrouble],
@@ -387,6 +395,13 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _afterSet;
   Timer? _retry;
   StreamSubscription<bool>? _networkSub;
+
+  /// Listening to the account's head ([SyncEngine.remoteChanges]) for
+  /// [_watchedUid]; the subscription is null once it failed, until the app,
+  /// the network or the account comes back.
+  String? _watchedUid;
+  StreamSubscription<void>? _remoteSub;
+  Timer? _remoteSettled;
   final _notices = StreamController<SyncNotice>.broadcast();
 
   late final WorkoutHooks workoutHooks = SyncWorkoutHooks(this, _sessions);
@@ -536,12 +551,14 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
         if (_background) return;
         _background = true;
         _stopTimers();
+        _followRemote();
         // What was logged goes up before the phone suspends the app.
         _request(SyncDirection.pushOnly);
       case AppLifecycleState.resumed:
         if (!_background) return;
         _background = false;
         _startPeriodic();
+        _followRemote();
         _request(SyncDirection.both);
         // Another phone may have agreed meanwhile.
         if (_consentCheckWanted) unawaited(_checkAccountConsent());
@@ -553,6 +570,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     final was = _online;
     _online = online;
     if (online && was == false) {
+      _followRemote(again: true);
       _request(SyncDirection.both);
       if (_consentCheck == ConsentCheck.failed && _consentCheckWanted) unawaited(_checkAccountConsent());
     }
@@ -583,6 +601,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
         _stopTimers();
         _wanted = null;
       }
+      _followRemote();
     } else if (uid != null) {
       final body = _bodyConsentNow;
       if (body != _bodyConsent) {
@@ -954,8 +973,38 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   void _stopTimers() {
     _periodic?.cancel();
     _periodic = null;
+    _remoteSettled?.cancel();
+    _remoteSettled = null;
     _retry?.cancel();
     _retry = null;
+  }
+
+  /// Listens to the account's head while the app is in front with backup
+  /// on, and stops otherwise. [again]: listen anew after a failure.
+  void _followRemote({bool again = false}) {
+    final uid = _started && !_disposed && !_background ? _activeUid : null;
+    if (uid == _watchedUid && (_remoteSub != null || !again)) return;
+    unawaited(_remoteSub?.cancel());
+    _remoteSub = null;
+    _watchedUid = uid;
+    if (uid == null) return;
+    _remoteSub = engine.remoteChanges(uid).listen(
+      (_) => _remoteChanged(uid),
+      onError: (Object e) {
+        // Offline or refused: the periodic sync still runs, and coming back
+        // (the app, the network) listens again.
+        debugPrint('Sync: stopped listening to the account: $e');
+        unawaited(_remoteSub?.cancel());
+        _remoteSub = null;
+      },
+    );
+  }
+
+  void _remoteChanged(String uid) {
+    // A phone the account doesn't back up has nothing to pull.
+    if (uid != _watchedUid || _background || status == BackupStatus.otherPhone) return;
+    _remoteSettled?.cancel();
+    _remoteSettled = Timer(remoteSettle, () => _request(SyncDirection.both));
   }
 
   void _afterSetSaved() {
@@ -1488,6 +1537,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _pausedTimer?.cancel();
     _afterSet?.cancel();
     _networkSub?.cancel();
+    _remoteSub?.cancel();
     _notices.close();
     super.dispose();
   }

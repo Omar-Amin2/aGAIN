@@ -1298,7 +1298,6 @@
   "Then ask it for a plan, for example:": "ثم اطلب منه خطة، مثلًا:",
   "Works once. A new one shows here when it runs out.": "يعمل مرة واحدة. يظهر رمز جديد هنا عند انتهاء صلاحيته.",
   "Works with any chat AI, such as ChatGPT, Claude or Gemini. Nothing to sign up for.": "يعمل مع أي محادثة ذكاء اصطناعي، مثل ChatGPT أو Claude أو Gemini. بلا أي تسجيل.",
-  "Your routines show here when you come back to the app.": "تظهر روتيناتك هنا عند عودتك إلى التطبيق.",
   "Your sign-in has expired. Sign in again, then try again.": "انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم حاول مرة أخرى.",
   "Your daily targets": "أهدافك اليومية",
   "How these were worked out": "كيف حُسبت",
@@ -1422,5 +1421,6 @@
   "Rep range adds weight only when your sets felt this hard or easier (9 with none).": "نطاق التكرار يضيف وزنًا فقط عندما تكون مجموعاتك بهذه الصعوبة أو أسهل (9 إن لم يُحدد).",
   "No ads. No investors. Just Pro.": "بلا إعلانات. بلا مستثمرين. فقط Pro.",
   "{0} is made by one person, and Pro is what pays for it.": "{0} يصنعه شخص واحد، وPro هو ما يموّله.",
-  "{0} workouts in. Ready for more?": "{0} تمارين حتى الآن. مستعد للمزيد؟"
+  "{0} workouts in. Ready for more?": "{0} تمارين حتى الآن. مستعد للمزيد؟",
+  "Your routines show up here on their own within seconds.": "تظهر روتيناتك هنا تلقائيًا خلال ثوانٍ."
 }

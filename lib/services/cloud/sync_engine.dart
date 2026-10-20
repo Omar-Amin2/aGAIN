@@ -268,6 +268,24 @@ class SyncEngine {
   Future<AccountConsent?> accountConsent(String uid) =>
       _exclusive(() async => (await _timed(remote.head(uid)))?.consent);
 
+  /// Fires when another device writes to [uid]'s account (an AI app through
+  /// the MCP server, another phone): its head moved past the last complete
+  /// pull here, by a write that isn't this phone's. Listens to `users/{uid}`
+  /// until cancelled, one read per change; errors as [SyncRemoteException].
+  Stream<void> remoteChanges(String uid) =>
+      remote.watchHead(uid).asyncMap((head) => _hasNews(uid, head)).where((news) => news);
+
+  /// Checked after any sync under way, so a change that sync already pulled
+  /// isn't news.
+  Future<bool> _hasNews(String uid, RemoteHead? head) => _exclusive(() async {
+    final at = head?.lastWriteMicros;
+    if (at == null) return false;
+    final state = await store.transaction((t) => t.state());
+    if (state.ownerUid != uid || head!.lastWriteDevice == state.deviceId) return false;
+    final pulled = state.lastPulledHeadMicros;
+    return pulled == null || at > pulled;
+  });
+
   /// The account this database is bound to; null for a guest.
   Future<String?> boundAccount() =>
       _exclusive(() => store.transaction((t) async => (await t.state()).ownerUid));

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
@@ -132,6 +133,47 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
   Future<RemoteHead?> head(String uid) async {
     _gate(uid);
     reads++;
+    return _headOf(uid);
+  }
+
+  /// Listeners of [watchHead], per account.
+  final _headWatchers = <String, Set<StreamController<RemoteHead?>>>{};
+
+  /// How many listeners [uid]'s head has now.
+  int headListeners(String uid) => _headWatchers[uid]?.length ?? 0;
+
+  @override
+  Stream<RemoteHead?> watchHead(String uid) {
+    late final StreamController<RemoteHead?> c;
+    c = StreamController<RemoteHead?>(
+      onListen: () {
+        try {
+          _gate(uid);
+        } on SyncRemoteException catch (e) {
+          c.addError(e);
+          c.close();
+          return;
+        }
+        _headWatchers.putIfAbsent(uid, () => {}).add(c);
+        reads++;
+        c.add(_headOf(uid));
+      },
+      onCancel: () => _headWatchers[uid]?.remove(c),
+    );
+    return c.stream;
+  }
+
+  void _headChanged(String uid) {
+    final watchers = _headWatchers[uid];
+    if (watchers == null || watchers.isEmpty) return;
+    final head = _headOf(uid);
+    for (final c in watchers) {
+      reads++;
+      c.add(head);
+    }
+  }
+
+  RemoteHead? _headOf(String uid) {
     final h = _users[uid]?.head;
     if (h == null) return null;
     return RemoteHead(
@@ -446,7 +488,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
 
   static SyncRemoteException _refused() => const SyncRemoteException(SyncErrorKind.permissionDenied, 'denied');
 
-  _User _user(String uid) => _users.putIfAbsent(uid, _User.new);
+  _User _user(String uid) => _users.putIfAbsent(uid, () => _User(() => _headChanged(uid)));
 
   static RemoteDoc _toRemote(String collection, String id, _Doc d) => RemoteDoc(
     collection: collection,
@@ -463,7 +505,16 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
 }
 
 class _User {
-  Map<String, Object?>? head;
+  _User(this._onHead);
+
+  final void Function() _onHead;
+  Map<String, Object?>? _head;
+
+  Map<String, Object?>? get head => _head;
+  set head(Map<String, Object?>? value) {
+    _head = value;
+    _onHead();
+  }
   final cols = <String, Map<String, _Doc>>{};
 
   Map<String, _Doc> docs(String collection) => cols.putIfAbsent(collection, () => {});

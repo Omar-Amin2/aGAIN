@@ -15,6 +15,7 @@ import '../state/library_store.dart';
 import '../state/routine_sections_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../state/sync_controller.dart';
 import '../state/tips.dart';
 import '../state/up_next_pick.dart';
 import '../theme/app_palette.dart';
@@ -471,6 +472,10 @@ class _RoutineListState extends State<_RoutineList> {
     _setTarget(at == null ? null : _dropTarget(at)?.key);
   }
 
+  /// [list] with pull to refresh while backup is on ([sync] not null).
+  static Widget _refreshable(SyncController? sync, Widget list) =>
+      sync == null ? list : RefreshIndicator.adaptive(onRefresh: sync.syncNow, child: list);
+
   /// The list scrolled: once it is laid out again, the finger may be over
   /// another section.
   bool _onScroll(ScrollUpdateNotification n) {
@@ -549,6 +554,11 @@ class _RoutineListState extends State<_RoutineList> {
     final routines = store.routines;
     final sectionsStore = context.read<RoutineSectionsStore>();
     final history = context.watch<HistoryStore>();
+    // Pull to refresh fetches what another device wrote (an AI app, another
+    // phone) at once; it also arrives on its own while the app is open.
+    final sync = context.select<SyncController?, SyncController?>(
+      (s) => s != null && s.account.backupEnabled ? s : null,
+    );
     final lastDone = NextWorkout.lastDoneByRoutine(history.sessions);
     // The card Home's Up next offers, the program's next day or the
     // lifter's own rotation (Home clears a pick that no longer holds).
@@ -710,12 +720,15 @@ class _RoutineListState extends State<_RoutineList> {
             onPointerCancel: _onCancel,
             child: NotificationListener<ScrollUpdateNotification>(
               onNotification: _onScroll,
-              child: CustomScrollView(
-                key: RoutinesScreen.listKey,
-                slivers: [
-                  ...slivers,
-                  SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
-                ],
+              child: _refreshable(
+                sync,
+                CustomScrollView(
+                  key: RoutinesScreen.listKey,
+                  slivers: [
+                    ...slivers,
+                    SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
+                  ],
+                ),
               ),
             ),
           );

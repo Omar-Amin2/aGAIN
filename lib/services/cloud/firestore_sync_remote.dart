@@ -31,6 +31,27 @@ class FirestoreSyncRemote implements SyncRemote {
   });
 
   @override
+  Stream<RemoteHead?> watchHead(String uid) => _head(uid)
+      .snapshots()
+      // This phone's own head write before the server has stamped it (its
+      // `lastWriteAt` isn't known yet); the server's copy follows.
+      .where((snap) => !snap.metadata.hasPendingWrites)
+      .map((snap) {
+        final data = snap.data();
+        return data == null ? null : FirestoreSyncFormat.headFrom(data);
+      })
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleError: (error, stack, sink) => sink.addError(
+            error is FirebaseException
+                ? SyncRemoteException(FirestoreSyncFormat.kindFor(error.code), 'firestore/${error.code}')
+                : error,
+            stack,
+          ),
+        ),
+      );
+
+  @override
   Future<RemotePage> changedSince(
     String uid,
     String collection, {

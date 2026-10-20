@@ -331,7 +331,7 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
           ],
           const SizedBox(height: AppSpacing.md),
           step(4, tr('Then ask it for a plan, for example:'),
-              note: tr('Your routines show here when you come back to the app.')),
+              note: tr('Your routines show up here on their own within seconds.')),
           box(Row(children: [
             Expanded(child: Text(tr(kAiFirstAsk, [AppInfo.name]), style: const TextStyle(fontStyle: FontStyle.italic))),
             _copyButton('ask', tr('Copy the request'), tr(kAiFirstAsk, [AppInfo.name]), tr('Request copied.')),

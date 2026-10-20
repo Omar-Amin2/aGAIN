@@ -14,6 +14,12 @@ abstract class SyncRemote {
   /// `users/{uid}`, or null if it doesn't exist.
   Future<RemoteHead?> head(String uid);
 
+  /// `users/{uid}` as the server has it: now, then after every change, until
+  /// cancelled (null while it doesn't exist). One read per change; the
+  /// phone listens only while the app is in front. Fails with
+  /// [SyncRemoteException] and ends.
+  Stream<RemoteHead?> watchHead(String uid);
+
   /// Documents of [collection] with `serverUpdatedAt` after [sinceMicros],
   /// ordered by `(serverUpdatedAt, id)`, continuing after [after].
   Future<RemotePage> changedSince(

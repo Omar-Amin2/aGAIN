@@ -2826,7 +2826,7 @@ const arCatalog = <String, String>{
   'Your progress photos are copied to your account, kept by Google Firebase in the EU, where only you can see them. New photos follow. Turning this off deletes the copies.': 'تُنسخ صور تقدمك إلى حسابك، وتحفظها Google Firebase في الاتحاد الأوروبي، ولا يراها أحد غيرك. والصور الجديدة تلحق بها. إيقاف هذا يحذف النسخ.',
   'Your right side is {0} behind: {1} against {2}.': 'جانبك الأيمن متأخر بنسبة {0}: {1} مقابل {2}.',
   'Your routines': 'روتيناتك',
-  'Your routines show here when you come back to the app.': 'تظهر روتيناتك هنا عند عودتك إلى التطبيق.',
+  'Your routines show up here on their own within seconds.': 'تظهر روتيناتك هنا تلقائيًا خلال ثوانٍ.',
   'Your set from the lock screen is logged when you resume': 'مجموعتك من شاشة القفل تُسجّل عند الاستئناف',
   'Your sign-in ended, so backup is paused. Your workouts are safe on this phone and will back up once you sign in.': 'انتهى تسجيل دخولك، فتوقف النسخ الاحتياطي مؤقتًا. تمارينك آمنة على هذا الهاتف وستُنسخ بمجرد تسجيل الدخول.',
   'Your sign-in has expired. Sign in again, then get a code.': 'انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم احصل على رمز.',
