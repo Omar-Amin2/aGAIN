@@ -13702,3 +13702,10 @@ engine's per-document fallback), so v8 pulls the measurements collection again o
   starts (`tool/art/launch_image.py`; Android 12 and later show the launcher icon on black).
   No timed or animated splash: it would cost the lifter time on every open, at the gym, and
   Apple's guidelines advise against one. The animation lives on Welcome, the first launch only.
+
+## Connecting an AI app needs Pro for everyone once Pro is on sale (owner, 20 Oct)
+
+- Replaces 18 Oct's grandfathering: an AI app connected while it was free no longer keeps working
+  without Pro. From `PRO_SALES_OPENS`, the server asks for Pro on every use of every connection
+  (`functions/src/mcp/pro.ts`); without it the AI app's tools refuse and say why, and the same
+  connection works again once Pro is back. The routines it made stay. The terms say so (20 Oct).

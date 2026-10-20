@@ -191,7 +191,8 @@ export async function approve(store: Store, req: AuthRequest, pairingCode: unkno
 }
 
 /**
- * A token pair. [connectedAt]: when the lifter connected this app (now, for a
+ * A token pair. [connectedAt]: when the lifter connected this app, kept for
+ * the record (Pro is checked on every use, whenever it connected: pro.ts; now, for a
  * code; the refreshed token's, kept through refreshes). Undefined for a
  * refresh token from before it was kept, which then carries none either.
  */

@@ -142,7 +142,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
         throw e;
       }
       // Pro, once Pro is on sale. The app shows Pro for 402.
-      const allowed = await access(store, deps.pro, uid, null);
+      const allowed = await access(store, deps.pro, uid);
       if (allowed === 'pro_required') throw new OAuthError('pro_required', proRequiredMessage, 402);
       if (allowed === 'unknown') throw new OAuthError('pro_unknown', unknownMessage, 503);
       return json(200, await pair(store, uid));
@@ -189,7 +189,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const account = new Account(store, who.uid);
     // Asked once per request, by the first tool call.
     let allowed: Promise<Access> | undefined;
-    const gate = () => (allowed ??= access(store, deps.pro, who.uid, who.connectedAt));
+    const gate = () => (allowed ??= access(store, deps.pro, who.uid));
     if (Array.isArray(message)) {
       const answers = (await Promise.all(message.map((m) => rpc(m, account, deps, gate)))).filter((a) => a !== null);
       return answers.length ? json(200, answers, cors) : { status: 202, headers: cors, body: '' };

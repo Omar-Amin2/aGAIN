@@ -1,6 +1,6 @@
 # Terms of use: AGAIN
 
-_Last updated: 18 October 2026._
+_Last updated: 20 October 2026._
 
 These terms cover the AGAIN app and AGAIN Pro. By using the app you agree to them. If you got
 AGAIN from the App Store, Apple's
@@ -53,10 +53,11 @@ tax. Payment is charged to your Apple ID or Google account when you confirm the 
 ## Connecting an AI app
 
 Connecting an AI app (such as Claude or ChatGPT) to your routines, in Plan with AI › Connect an
-app, is part of Pro, and Lifetime includes it. Until Pro goes on sale it is free for everyone,
-and an AI app connected before then keeps working. Copy & paste in Plan
-with AI, which gives any AI a prompt to plan with, is free. If Pro ends, a connected AI app can
-no longer use your routines, and the routines it made stay yours.
+app, is part of Pro, and Lifetime includes it. Until Pro goes on sale it is free for everyone.
+Once it is, a connected AI app can use your routines only while you have Pro, including one you
+connected while it was free. Copy & paste in Plan with AI, which gives any AI a prompt to plan
+with, is free. If Pro ends, a connected AI app can no longer use your routines until Pro is
+back, and the routines it made stay yours.
 
 ## Renewing and cancelling
 

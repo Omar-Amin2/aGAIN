@@ -56,7 +56,8 @@ const kAiFirstAsk = 'Plan me a 3-day full-body routine in {0}.';
 /// ([ProController.aiConnectUsable] off), or when the server refuses
 /// ([McpPairingError.proRequired]), what Pro adds shows in place of the
 /// steps and no code is asked for. Buying Pro here brings the code. An AI
-/// app connected before Pro went on sale keeps working: it needs no code.
+/// app connected while it was free stops working without Pro too (the
+/// server's check), and works again once Pro is back.
 class ConnectAiPanel extends StatefulWidget {
   const ConnectAiPanel({super.key, this.pairing, this.place = UpsellPlace.settings});
 

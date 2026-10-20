@@ -4,11 +4,11 @@
 //
 // - Until Pro goes on sale ([ProCheck.opensAt] unset or still ahead) it is
 //   free, like the app's other early-access Pro features.
-// - Grandfathered, minimally (owner, 18 Oct): a connection that already
-//   exists when Pro goes on sale keeps working without Pro, nothing more.
-//   Each token carries when its connection was made (`connectedAt`, kept
-//   through refreshes; tokens from before this check have none and count as
-//   early). Connecting again later needs Pro.
+// - Once it is, every connection needs Pro, old ones too (owner, 20 Oct:
+//   "if pro is not active they should lose this feature"; it replaced 18
+//   Oct's grandfathering of connections made before the sale). Nothing in
+//   the account is touched: the AI app's tools refuse, saying why, and work
+//   again once Pro is back.
 // - Otherwise Pro is RevenueCat's `pro` entitlement for the account: the app
 //   logs in to RevenueCat with the Firebase uid (ProController.setUser), so
 //   the server asks RevenueCat's REST API with its secret key, never trusting
@@ -50,14 +50,9 @@ export function earlyAccess(store: Store, check: ProCheck | undefined): boolean 
   return !check || check.opensAt === null || store.now() < check.opensAt;
 }
 
-/**
- * Whether [uid] may connect or use a connection. [connectedAt] is the
- * connection in use (a token's), undefined for one from before this check;
- * null when there is none yet (asking for a pairing code).
- */
-export async function access(store: Store, check: ProCheck | undefined, uid: string, connectedAt: number | undefined | null): Promise<Access> {
+/** Whether [uid] may connect, or use a connection it has. */
+export async function access(store: Store, check: ProCheck | undefined, uid: string): Promise<Access> {
   if (earlyAccess(store, check)) return 'ok';
-  if (connectedAt !== null && (connectedAt === undefined || connectedAt < check!.opensAt!)) return 'ok';
   const pro = await cachedPro(store, check!, uid);
   return pro === null ? 'unknown' : pro ? 'ok' : 'pro_required';
 }

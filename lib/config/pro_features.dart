@@ -51,8 +51,8 @@ enum ProFeature {
   /// Only the connection is: Copy & paste is a prompt anyone can copy, so
   /// it stays free (gating text would be trivial to get round). Checked on
   /// the server too (functions/src/mcp/pro.ts). Free until Pro goes on
-  /// sale; an AI app connected before then keeps working (owner: that
-  /// much grandfathering, nothing more).
+  /// sale; after that every connection needs Pro, one made while it was
+  /// free too (owner, 20 Oct).
   aiConnect(
     title: 'Connect an AI app',
     summary: 'Claude, ChatGPT or another AI app plans your routines and puts them straight into the app.',

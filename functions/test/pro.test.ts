@@ -125,30 +125,32 @@ test('once on sale: a free account gets no code and its AI app can\'t use the to
   assert.match(refused.content[0].text, /part of AGAIN Pro/);
 });
 
-test('grandfathered: an AI app connected before the sale keeps working; connecting again needs Pro', async () => {
+// Owner, 20 Oct: without Pro, no AI app, however long ago it connected.
+test('an AI app connected before the sale stops working without Pro, and works again with it', async () => {
   const s = server();
   const c = await connect(s, 'u1'); // a day before the sale
   assert.ok('tokens' in c);
 
   s.at(opens + 20 * day);
-  // Refreshed (the token keeps when it was connected), still working.
   const refreshed = JSON.parse(
     (await s.call('POST', '/oauth/token', form({ grant_type: 'refresh_token', refresh_token: c.tokens.refresh_token }))).body,
   );
-  assert.equal((await listRoutines(s, refreshed.access_token)).isError, undefined);
-  assert.equal(s.asked(), 0, 'no Pro needed');
-  // Nothing more: a new connection needs Pro.
+  const refused = await listRoutines(s, refreshed.access_token);
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /part of AGAIN Pro/);
   assert.deepEqual(await connect(s, 'u1'), { refused: 402, error: 'pro_required' });
+
+  s.pro.set('u1', true);
+  assert.equal((await listRoutines(s, refreshed.access_token)).isError, undefined, 'the same connection, with Pro');
 });
 
-test('grandfathered: a connection from before this check (its token has no date) keeps working', async () => {
+test('a connection from before the Pro check (its token has no date) needs Pro too', async () => {
   const s = server();
   const legacy = randomBytes(32).toString('base64url');
   const sha = (t: string) => createHash('sha256').update(t).digest('hex');
   s.at(opens + 5 * day);
   s.store.docs.set(`mcp_tokens/${sha(legacy)}`, { kind: 'access', uid: 'u1', clientId: 'c', expiresAt: opens + 6 * day });
-  assert.equal((await listRoutines(s, legacy)).isError, undefined);
-  assert.equal(s.asked(), 0);
+  assert.equal((await listRoutines(s, legacy)).isError, true);
 });
 
 test('RevenueCat down: a recent cached answer stands in; with none, "try again", never a wrong "no Pro"', async () => {

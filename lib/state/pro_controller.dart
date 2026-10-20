@@ -224,7 +224,7 @@ class ProController extends ChangeNotifier {
 
   /// Whether Plan with AI's Connect an app ([ProFeature.aiConnect]) can
   /// connect a new AI app: until sales open, then with Pro. The server
-  /// checks it too, and keeps an app connected before sales opened working.
+  /// checks it too, on every use of a connection.
   /// Copy & paste is always free.
   bool get aiConnectUsable => !salesOpen || isPro;
 
