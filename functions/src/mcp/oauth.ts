@@ -253,12 +253,13 @@ export async function bearer(
 }
 
 /**
- * Every token and pairing code for [uid] (the account was deleted), and what
- * pro.ts keeps about it.
+ * Every token and pairing code for [uid] (the account was deleted), what
+ * pro.ts keeps about it, and the copies of routines deleted with the AI app
+ * (routines.ts's mcp_deleted).
  */
 export async function revokeAll(store: Store, uid: string): Promise<number> {
   let n = 0;
-  for (const collection of ['mcp_tokens', 'mcp_pairings', 'mcp_codes', 'mcp_pro']) {
+  for (const collection of ['mcp_tokens', 'mcp_pairings', 'mcp_codes', 'mcp_pro', 'mcp_deleted']) {
     for (const [id] of await store.query(collection, { where: [['uid', '==', uid]] })) {
       await store.delete(`${collection}/${id}`);
       n++;
@@ -303,8 +304,8 @@ button{margin-top:16px;width:100%;padding:14px;border:0;border-radius:12px;backg
 </style></head><body><main><div class="card">
 <h1>Connect ${escape(req.client.clientName)} to AGAIN</h1>
 <p>It will be able to:</p>
-<ul><li>see your routines, exercises and recent workouts</li><li>create routines and change them</li></ul>
-<p>It can't delete anything. Your backup has to be on in the app.</p>
+<ul><li>see your routines, programs, exercises and recent workouts</li><li>create routines, change them and move them into or out of programs, and rename programs</li><li>delete a routine, only after asking you, and put it back within 30 days</li></ul>
+<p>It can't delete your workouts, programs or account. Your backup has to be on in the app.</p>
 <ol><li>Open AGAIN on your phone.</li><li>Go to Settings › Plan with AI › Connect an app (or Routines › Create › Plan with AI). The code shows there.</li><li>Type the code here.</li></ol>
 <form method="post" action="authorize">${hidden}
 <label for="code">Code from the app</label>

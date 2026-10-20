@@ -15,8 +15,8 @@ export interface Deleter {
   deleteFiles?(prefix: string): Promise<void>;
   /**
    * Revokes every AI app's access of [uid] (mcp_tokens, mcp_pairings,
-   * mcp_codes, and pro.ts's mcp_pro: outside users/{uid}, so no delete above
-   * reaches them).
+   * mcp_codes, pro.ts's mcp_pro, and the routines an AI app deleted,
+   * mcp_deleted: outside users/{uid}, so no delete above reaches them).
    */
   revokeAccess?(uid: string): Promise<void>;
 }

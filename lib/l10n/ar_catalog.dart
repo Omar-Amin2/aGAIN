@@ -476,7 +476,7 @@ const arCatalog = <String, String>{
   'Choose the routine to start from Home.': 'اختر الروتين الذي تبدأ به من الرئيسية.',
   'Choose this plan': 'اختر هذه الخطة',
   'Circuit': 'دائرة',
-  'Claude, ChatGPT and other AI apps that take connectors see your routines and recent workouts, and make or change routines right in the app. They can\'t delete anything.': 'يرى Claude وChatGPT وتطبيقات الذكاء الاصطناعي الأخرى التي تدعم الموصّلات روتيناتك وتمارينك الأخيرة، وتنشئ الروتينات أو تعدّلها في التطبيق مباشرة. لا يمكنها حذف أي شيء.',
+  'Claude, ChatGPT and other AI apps that take connectors see your routines and recent workouts, make or change routines and file them into programs right in the app. They delete a routine only once you say yes.': 'يرى Claude وChatGPT وتطبيقات الذكاء الاصطناعي الأخرى التي تدعم الموصّلات روتيناتك وتمارينك الأخيرة، وتنشئ الروتينات أو تعدّلها وترتّبها في البرامج في التطبيق مباشرة. ولا تحذف روتينًا إلا بعد موافقتك.',
   'Claude, ChatGPT and others plan routines straight into the app': 'Claude وChatGPT وغيرهما يخططون الروتينات مباشرة في التطبيق',
   'Claude, ChatGPT or another AI plans your routines': 'يخطط Claude أو ChatGPT أو ذكاء اصطناعي آخر روتيناتك',
   'Clear': 'مسح',

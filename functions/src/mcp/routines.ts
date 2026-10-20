@@ -7,9 +7,13 @@
 //
 // Values are brought into the ranges the phone's database CHECKs allow (as
 // Add a shared routine does, lib/services/routine_share.dart), so a routine
-// made here is never refused on a phone. Nothing is ever deleted here.
+// made here is never refused on a phone. A routine is deleted only as the
+// sync engine deletes one, with a tombstone (`deleted: true`); no synced
+// document is ever removed here. Tombstones are final, so the routine as it
+// was is kept for [deletedRetentionMs] in mcp_deleted (outside users/{uid},
+// the server's own), for restore_routine to put back as a new routine.
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   type Exercise,
@@ -80,6 +84,11 @@ export class Account {
   /** Live routines (not tombstones), as stored. */
   async routineDocs(): Promise<[string, Data][]> {
     return (await this.store.query(this.path('routines'))).filter(([, d]) => d.deleted !== true);
+  }
+
+  /** Live programs (not tombstones), as stored. */
+  async programDocs(): Promise<[string, Data][]> {
+    return (await this.store.query(this.path('programs'))).filter(([, d]) => d.deleted !== true);
   }
 }
 
@@ -428,6 +437,295 @@ export async function updateRoutine(
         ? items.map((it) => ({ name: it.exercise.name, isNew: it.isNew }))
         : ((after.items as Data[] | undefined) ?? []).map((i) => ({ name: String(i.exerciseName ?? i.exerciseId), isNew: false })),
     };
+  });
+}
+
+/** A routine or program id from a tool, or a ToolError naming [what]. */
+function docId(v: unknown, what: string): string {
+  if (typeof v !== 'string' || !v || v.includes('/')) throw new ToolError(`Give the ${what}.`);
+  return v;
+}
+
+/**
+ * The days of program [programId] among [routines], in day order: by
+ * `programDay`, then place, newest first, id (routine_repository.dart's
+ * `program_day, position, created_at, id`).
+ */
+function daysOf(routines: [string, Data][], programId: string): string[] {
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  return routines
+    .filter(([, d]) => d.programId === programId)
+    .sort(
+      ([a, x], [b, y]) =>
+        n(x.programDay) - n(y.programDay) || n(x.position) - n(y.position) || n(x.createdAt) - n(y.createdAt) || (a < b ? -1 : a > b ? 1 : 0),
+    )
+    .map(([id]) => id);
+}
+
+/** Whether a program document is running (no `archivedAt`, Program.isActive). */
+const running = (p: Data | undefined | null) => p != null && p.archivedAt == null;
+
+/** The lifter's programs, each with its days in order. */
+export async function listPrograms(account: Account): Promise<Data[]> {
+  await account.requireBackup();
+  const routines = await account.routineDocs();
+  const names = new Map(routines.map(([id, d]) => [id, d.name]));
+  return (await account.programDocs())
+    .sort(([, a], [, b]) => Number(b.startedAt ?? 0) - Number(a.startedAt ?? 0))
+    .map(([id, p]) => ({
+      id,
+      name: p.name,
+      active: running(p),
+      days: daysOf(routines, id).map((r, i) => ({ day: i + 1, routine_id: r, name: names.get(r) })),
+    }));
+}
+
+/** Renames program [id]; its days and everything else stay. */
+export async function renameProgram(account: Account, id: unknown, name: unknown): Promise<Data> {
+  await account.requireBackup();
+  const programId = docId(id, 'program\'s "id" (from list_programs)');
+  const newName = text(name, maxNameLength);
+  if (!newName) throw new ToolError('Give the program a name.');
+  const path = account.path('programs', programId);
+  const now = account.store.now();
+  return account.store.transact(async (t) => {
+    const current = await t.get(path);
+    if (current === null || current.deleted === true) throw new ToolError(`No program has the id "${programId}".`);
+    put(t, path, { name: newName }, current, now);
+    touchHead(t, account);
+    return { id: programId, name: newName };
+  });
+}
+
+/**
+ * Moves routine [id] (RoutineStore.moveToProgram and moveToFolder, as a
+ * phone does them): with a [programId], into that program as day [day]
+ * (1 for the first; past the end, or none, its last), the days renumbered
+ * 0, 1, 2…; a day of the same program just changes places. With
+ * [programId] null, out of its program into [folder] (null: My routines).
+ * A program it leaves closes up its days. Its exercises, workouts and
+ * place in the list stay. Never the one day a running program has left
+ * (RoutineStore.canMove): the program would run with no day.
+ */
+export async function moveRoutine(
+  account: Account,
+  id: unknown,
+  to: { programId: unknown; day?: unknown; folder?: unknown },
+): Promise<Data> {
+  await account.requireBackup();
+  const routineId = docId(id, 'routine\'s "id" (from list_routines)');
+  const target = to.programId === null ? null : docId(to.programId, '"program_id" (from list_programs), or null to take the routine out of its program');
+  const routines = await account.routineDocs();
+  const programs = new Map(await account.programDocs());
+  const routine = routines.find(([r]) => r === routineId)?.[1];
+  if (!routine) throw new ToolError(`No routine has the id "${routineId}".`);
+  if (target !== null && !programs.has(target)) throw new ToolError(`No program has the id "${target}".`);
+  // A day of a program that is gone is the lifter's own (RoutineStore.isOwn).
+  const from = typeof routine.programId === 'string' && programs.has(routine.programId) ? routine.programId : null;
+  const leftDays = from === null || from === target ? [] : daysOf(routines, from).filter((r) => r !== routineId);
+  if (from !== null && from !== target && running(programs.get(from)) && leftDays.length === 0) {
+    throw new ToolError(
+      `"${String(routine.name)}" is the only day "${String(programs.get(from)!.name)}" has left, so it stays: a running program needs a day. ` +
+        'Move another routine into that program first, or the lifter can end the program in the app.',
+    );
+  }
+
+  const change = new Map<string, Data>();
+  if (target === null) {
+    const others = foldersOf(routines.filter(([r, d]) => r !== routineId && d.programId == null));
+    change.set(routineId, { programId: null, programDay: null, folder: folderName(to.folder, others) });
+  } else {
+    const days = daysOf(routines, target).filter((r) => r !== routineId);
+    const at = int(to.day);
+    days.splice(at === null ? days.length : clamp(at - 1, 0, days.length), 0, routineId);
+    days.forEach((r, day) => change.set(r, { programId: target, programDay: day }));
+  }
+  leftDays.forEach((r, day) => change.set(r, { programDay: day }));
+  // Only what differs is written.
+  const byId = new Map(routines);
+  for (const [r, c] of [...change]) {
+    if (r !== routineId && Object.entries(c).every(([k, v]) => byId.get(r)?.[k] === v)) change.delete(r);
+  }
+
+  const now = account.store.now();
+  await account.store.transact(async (t) => {
+    const current = new Map<string, Data | null>();
+    for (const r of change.keys()) current.set(r, await t.get(account.path('routines', r)));
+    const self = current.get(routineId);
+    if (!self || self.deleted === true) throw new ToolError(`No routine has the id "${routineId}".`);
+    for (const [r, c] of change) {
+      const before = current.get(r);
+      if (before == null || before.deleted === true) continue;
+      put(t, account.path('routines', r), c, before, now);
+    }
+    touchHead(t, account);
+  });
+  const after = { ...routine, ...change.get(routineId) };
+  return {
+    id: routineId,
+    name: routine.name,
+    program: target === null ? null : { id: target, name: programs.get(target)!.name, day: Number(after.programDay) + 1 },
+    folder: target === null ? (after.folder ?? null) : undefined,
+  };
+}
+
+/** How long a routine deleted here can be restored: Recently deleted's 30 days (RoutineStore.deletedRetention). */
+export const deletedRetentionMs = 30 * 86_400_000;
+
+/** The sync bookkeeping fields, which a restored copy gets anew. */
+const bookkeeping = ['updatedAt', 'serverUpdatedAt', 'deviceId', 'deleted'];
+
+/** Where the copy of routine [routineId] of [uid] deleted here is kept. */
+export function deletedPath(uid: string, routineId: string): string {
+  return `mcp_deleted/${createHash('sha256').update(`${uid}/${routineId}`).digest('hex')}`;
+}
+
+/** The copies of [account]'s routines deleted here, past [deletedRetentionMs] removed. */
+async function deletedCopies(account: Account): Promise<[string, Data][]> {
+  const now = account.store.now();
+  const out: [string, Data][] = [];
+  for (const [id, d] of await account.store.query('mcp_deleted', { where: [['uid', '==', account.uid]] })) {
+    if (Number(d.deletedAt) + deletedRetentionMs <= now || d.restoredAs != null) await account.store.delete(`mcp_deleted/${id}`);
+    else out.push([id, d]);
+  }
+  return out;
+}
+
+/**
+ * Deletes routine [id] as a phone's sync does: a tombstone (only the
+ * bookkeeping fields, `deleted: true`; firestore.rules' `stamped`), which
+ * each phone applies on its next sync, its workouts staying with no
+ * routine. Deletes are final in the sync contract (`tombstoneFinal`), so
+ * the routine as it was goes to mcp_deleted for [restoreRoutine], for
+ * [deletedRetentionMs]. A running program left with no day ends
+ * (RoutineRepository.removeIn's `endEmptyIn`).
+ */
+export async function deleteRoutine(account: Account, id: unknown): Promise<Data> {
+  await account.requireBackup();
+  const routineId = docId(id, 'routine\'s "id" (from list_routines)');
+  const routines = await account.routineDocs();
+  const routine = routines.find(([r]) => r === routineId)?.[1];
+  if (!routine) throw new ToolError(`No routine has the id "${routineId}".`);
+  await deletedCopies(account);
+  const programId = typeof routine.programId === 'string' ? routine.programId : null;
+  const lastDay = programId !== null && daysOf(routines, programId).every((r) => r === routineId);
+  const day = programId === null ? null : daysOf(routines, programId).indexOf(routineId);
+  const path = account.path('routines', routineId);
+  const now = account.store.now();
+  return account.store.transact(async (t) => {
+    const current = await t.get(path);
+    if (current === null || current.deleted === true) throw new ToolError(`No routine has the id "${routineId}".`);
+    const programPath = programId === null ? null : account.path('programs', programId);
+    const program = programPath ? await t.get(programPath) : null;
+    const ends = lastDay && program !== null && program.deleted !== true && running(program);
+    const kept = Object.fromEntries(Object.entries(current).filter(([k]) => !bookkeeping.includes(k)));
+    t.set(deletedPath(account.uid, routineId), {
+      uid: account.uid,
+      routineId,
+      routine: kept,
+      programName: program?.deleted === true ? null : (program?.name ?? null),
+      programDay: day,
+      endedProgram: ends,
+      deletedAt: now,
+      // Firestore's TTL policy on mcp_deleted.expireAt removes it after this.
+      expireAt: new Date(now + deletedRetentionMs),
+    });
+    t.set(path, { updatedAt: stamp(now, current.updatedAt), serverUpdatedAt: serverTime, deviceId, deleted: true });
+    if (ends) put(t, programPath!, { archivedAt: Math.max(now, Number(program!.startedAt ?? 0)) }, program, now);
+    touchHead(t, account);
+    return {
+      id: routineId,
+      name: current.name,
+      deleted: true,
+      ...(ends ? { ended_program: String(program!.name) } : {}),
+      restorable_until: new Date(now + deletedRetentionMs).toISOString().slice(0, 10),
+    };
+  });
+}
+
+/** The routines deleted here that can still be restored, the newest first. */
+export async function listDeleted(account: Account): Promise<Data[]> {
+  await account.requireBackup();
+  return (await deletedCopies(account))
+    .sort(([, a], [, b]) => Number(b.deletedAt) - Number(a.deletedAt))
+    .map(([, d]) => ({
+      id: d.routineId,
+      name: (d.routine as Data).name,
+      exercises: Array.isArray((d.routine as Data).items) ? ((d.routine as Data).items as Data[]).length : 0,
+      ...(d.programName != null ? { program: d.programName } : {}),
+      deleted_on: new Date(Number(d.deletedAt)).toISOString().slice(0, 10),
+      restorable_until: new Date(Number(d.deletedAt) + deletedRetentionMs).toISOString().slice(0, 10),
+    }));
+}
+
+/**
+ * Puts back routine [id] deleted here, as RoutineStore.restoreDeleted does
+ * (RoutineRepository.restoreCopy): a new routine (the old id's tombstone is
+ * final) with new item ids, at the end of the list, in its folder; in its
+ * program at its day if that program is still here. A program its delete
+ * ended runs again if none other runs now. Past workouts stay as they are.
+ * One the lifter restored in the app already is not made twice.
+ */
+export async function restoreRoutine(account: Account, id: unknown): Promise<Data> {
+  await account.requireBackup();
+  const routineId = docId(id, 'deleted routine\'s "id" (from list_deleted_routines)');
+  const copyPath = deletedPath(account.uid, routineId);
+  const copy = (await deletedCopies(account)).find(([, d]) => d.routineId === routineId)?.[1];
+  if (!copy) throw new ToolError(`No routine deleted in the last 30 days has the id "${routineId}". See list_deleted_routines.`);
+  const was = copy.routine as Data;
+  const routines = await account.routineDocs();
+  // Put back already: a phone's Recently deleted restores a copy with the
+  // same name and creation date (RoutineRepository.restoreCopy).
+  const back = routines.find(([, d]) => d.name === was.name && d.createdAt === was.createdAt);
+  if (back) {
+    await account.store.delete(copyPath);
+    throw new ToolError(`"${String(was.name)}" is back already (restored in the app), with the id "${back[0]}".`);
+  }
+  const programs = new Map(await account.programDocs());
+  const programId = typeof was.programId === 'string' && programs.has(was.programId) ? was.programId : null;
+  const program = programId === null ? null : programs.get(programId)!;
+  const otherRunning = [...programs].some(([p, d]) => p !== programId && running(d));
+  const reopen = program !== null && copy.endedProgram === true && !running(program) && !otherRunning;
+  const newId = randomUUID();
+  const days = programId === null ? [] : daysOf(routines, programId);
+  if (programId !== null) days.splice(clamp(Number(copy.programDay ?? days.length), 0, days.length), 0, newId);
+  const last = Math.max(-1, ...routines.map(([, d]) => (typeof d.position === 'number' ? d.position : -1)));
+  const byId = new Map(routines);
+  const now = account.store.now();
+  return account.store.transact(async (t) => {
+    const fresh = await t.get(copyPath);
+    if (!fresh || fresh.restoredAs != null) throw new ToolError(`"${String(was.name)}" was restored already.`);
+    const current = new Map<string, Data | null>();
+    for (const r of days) if (r !== newId && byId.get(r)?.programDay !== days.indexOf(r)) current.set(r, await t.get(account.path('routines', r)));
+    const programDoc = reopen ? await t.get(account.path('programs', programId!)) : null;
+    put(
+      t,
+      account.path('routines', newId),
+      {
+        ...was,
+        position: last + 1,
+        programId,
+        programDay: programId === null ? null : days.indexOf(newId),
+        items: (Array.isArray(was.items) ? (was.items as Data[]) : []).map((i) => ({ ...i, id: randomUUID() })),
+      },
+      null,
+      now,
+    );
+    for (const [r, before] of current) {
+      if (before && before.deleted !== true) put(t, account.path('routines', r), { programDay: days.indexOf(r) }, before, now);
+    }
+    if (programDoc && programDoc.deleted !== true) put(t, account.path('programs', programId!), { archivedAt: null }, programDoc, now);
+    t.set(copyPath, { restoredAs: newId }, ['restoredAs']);
+    touchHead(t, account);
+    return {
+      id: newId,
+      name: was.name,
+      folder: was.folder ?? null,
+      program: program === null ? null : { id: programId, name: program.name, day: days.indexOf(newId) + 1, ...(reopen ? { running_again: true } : {}) },
+    };
+  }).then(async (out) => {
+    await account.store.delete(copyPath);
+    return out;
   });
 }
 

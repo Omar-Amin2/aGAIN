@@ -248,7 +248,7 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
       children: [
         const Align(alignment: AlignmentDirectional.centerStart, child: EarlyAccessBadge()),
         const SizedBox(height: AppSpacing.sm),
-        Text(tr('Claude, ChatGPT and other AI apps that take connectors see your routines and recent workouts, and make or change routines right in the app. They can\'t delete anything.'),
+        Text(tr('Claude, ChatGPT and other AI apps that take connectors see your routines and recent workouts, make or change routines and file them into programs right in the app. They delete a routine only once you say yes.'),
             style: context.secondaryText),
         const SizedBox(height: AppSpacing.lg),
         if (!ready) ...[
