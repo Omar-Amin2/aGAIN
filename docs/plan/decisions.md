@@ -13709,3 +13709,30 @@ engine's per-document fallback), so v8 pulls the measurements collection again o
   without Pro. From `PRO_SALES_OPENS`, the server asks for Pro on every use of every connection
   (`functions/src/mcp/pro.ts`); without it the AI app's tools refuse and say why, and the same
   connection works again once Pro is back. The routines it made stay. The terms say so (20 Oct).
+
+## Recently deleted keeps routines deleted on another device or by an AI app (owner, 21 Oct)
+
+- With the AI connector's delete_routine (owner, 21 Oct), a routine can go from this phone without
+  the lifter touching it. When sync applies a pulled routine tombstone, it first reads what goes in
+  the form a delete here keeps (`RoutineRepository.readIn`: the row, its items, the workouts that
+  named it, the list's order; `SyncTxn.removedRoutine`), and the controller adds it to Recently
+  deleted (`RoutineStore.keepDeletedElsewhere`) for the rest of its 30 days, counted from the
+  delete's stamp, not the pull. Restore is unchanged: a copy under a new id
+  (`RoutineRepository.restoreCopy`), since the tombstone stays final. The sync rules don't move:
+  the delete still wins, and keeping it writes only to SharedPreferences, so nothing goes back up
+  (its workouts' cleared link goes up as before, the delete's own rule). `MemorySyncStore` keeps
+  no such form and notes none.
+- **Labelled by where it went**: "Deleted by an AI app" for device `mcp` (`nonPhoneWriters`),
+  "Deleted on another device" for any other device id, nothing for a delete made here
+  (`DeletedRoutine.deletedBy`). The lifter should know they didn't do it themselves.
+- **Restored in two places.** A routine an AI app deleted can be restored through the app or
+  through the connector's restore_routine (server copy in `mcp_deleted`). Both make a copy that
+  keeps the routine's name and `created_at` under a new id, so on every load Recently deleted drops
+  an entry whose routine is back that way (`RoutineStore._dropRestoredElsewhere`): restored by
+  the AI app, or by another phone's Recently deleted, it leaves this phone's list at the next
+  pull. The other way round is not covered: restored in the app first, the server's
+  `mcp_deleted` copy still exists, and restore_routine would make a second copy, which the lifter
+  then sees and can delete. Closing that needs the server to look for a live routine with the
+  same name and `createdAt` before restoring. An exact duplicate kept by "Remove duplicate
+  routines" (same name and `created_at`) also takes its deleted twin out of Recently deleted;
+  the twin is still there, so nothing is lost.

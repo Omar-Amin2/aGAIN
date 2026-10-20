@@ -128,7 +128,7 @@ class SyncPhone {
     final sessions = SessionRepository(db);
     final routineRepo = RoutineRepository(db);
     final libraryStore = LibraryStore(ExerciseRepository(db), PhotoService.forTesting(photosDir));
-    final routines = RoutineStore(routineRepo);
+    final routines = RoutineStore(routineRepo, prefs: prefs);
     final history = HistoryStore(sessions);
     final goals = GoalStore(GoalRepository(db));
     await Future.wait([libraryStore.load(), routines.load(), history.load(), goals.load()]);

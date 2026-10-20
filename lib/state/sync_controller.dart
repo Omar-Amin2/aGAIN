@@ -900,6 +900,14 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       _retry?.cancel();
       _retry = Timer(retry, () => _request(SyncDirection.both));
     }
+    if (report.routinesDeletedElsewhere.isNotEmpty) {
+      try {
+        await _routines.keepDeletedElsewhere(report.routinesDeletedElsewhere);
+      } catch (e) {
+        // Gone here as everywhere; only Recently deleted misses them.
+        debugPrint('Sync: routines deleted elsewhere not kept: $e');
+      }
+    }
     if (report.changed.isNotEmpty) await _reload(report.changed);
     _announce(report);
     if (_checkDuplicatesFor != null &&

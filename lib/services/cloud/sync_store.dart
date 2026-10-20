@@ -80,6 +80,13 @@ abstract class SyncTxn {
   /// only the tombstone is recorded. Safe to call when the row is gone.
   Future<DeleteResult> delete(SyncEntity entity, String id, {required int deletedAt});
 
+  /// What deleting routine [id] takes, read before a pulled delete removes
+  /// it, as `RemovedRoutines.toJson` writes it (its row, its items, the
+  /// workouts that name it, the list's order), for Recently deleted. Null
+  /// when there is no such row, or the store keeps no such form
+  /// (`MemorySyncStore`). Reads only.
+  Future<Map<String, Object?>?> removedRoutine(String id);
+
   /// Inserts a stand-in row (`updatedAt` 0, never uploaded) so a pulled
   /// record can point at it. A real document replaces it later.
   Future<void> insertPlaceholder(SyncEntity entity, String id, Map<String, Object?> fields);

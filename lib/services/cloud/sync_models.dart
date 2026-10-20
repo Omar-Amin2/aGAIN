@@ -445,6 +445,23 @@ class SyncProgress {
   double? get fraction => total == null || total == 0 ? null : (done / total!).clamp(0, 1).toDouble();
 }
 
+/// A routine another device deleted, as this phone had it just before the
+/// pulled delete removed it (`SyncTxn.removedRoutine`).
+@immutable
+class RoutineDeletedElsewhere {
+  const RoutineDeletedElsewhere({required this.removed, required this.deviceId, required this.deletedAtMs});
+
+  /// What went, as `RemovedRoutines.toJson` writes it.
+  final Map<String, Object?> removed;
+
+  /// The device that deleted it: another phone's install id, or `mcp`
+  /// ([nonPhoneWriters]) for an AI app.
+  final String deviceId;
+
+  /// When it was deleted (the tombstone's stamp, never later than the pull).
+  final int deletedAtMs;
+}
+
 /// What one `SyncEngine.syncOnce` did.
 @immutable
 class SyncReport {
@@ -462,6 +479,7 @@ class SyncReport {
     this.sessionsTakenOver = const {},
     this.openSessionsDeleted = const {},
     this.routinesOverwritten = const {},
+    this.routinesDeletedElsewhere = const [],
     this.retryAfter,
     this.deviceIdChanged = false,
     this.adoptedConsent,
@@ -511,6 +529,11 @@ class SyncReport {
   /// Routines whose unsent edit here lost to a newer one ("'Push Day' was
   /// updated from your other device").
   final Set<String> routinesOverwritten;
+
+  /// Routines here that another device deleted (another phone, or an AI
+  /// app through the MCP server), as they were just before the delete, for
+  /// Recently deleted (`RoutineStore.keepDeletedElsewhere`).
+  final List<RoutineDeletedElsewhere> routinesDeletedElsewhere;
 
   /// When to try again after a failure.
   final Duration? retryAfter;

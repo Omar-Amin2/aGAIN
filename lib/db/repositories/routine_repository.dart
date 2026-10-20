@@ -297,6 +297,39 @@ class RoutineRepository {
     return _db.transaction((txn) => removeIn(txn, list, at: at));
   }
 
+  /// What deleting routines [ids] would take, read in [db] without
+  /// deleting anything: their rows, their exercises, the workouts that name
+  /// them and the list's order, as [RemovedRoutines.each] has a routine for
+  /// Recently deleted. For [removeIn], and for a routine another device
+  /// deleted, just before sync applies the delete (`SqliteSyncStore`).
+  static Future<RemovedRoutines> readIn(DatabaseExecutor db, List<String> ids) async {
+    final order = [
+      for (final r in await db.query(routines, columns: ['id'], orderBy: _order))
+        r['id'] as String,
+    ];
+    final known = order.toSet();
+    final gone = [for (final id in ids.toSet()) if (known.contains(id)) id];
+    if (gone.isEmpty) return RemovedRoutines._(order: order);
+    final marks = _marks(gone.length);
+    return RemovedRoutines._(
+      routines: [
+        for (final r in await db.query(routines, where: 'id IN ($marks)', whereArgs: gone, orderBy: _order))
+          Map<String, Object?>.of(r),
+      ],
+      items: [
+        for (final r in await db.query(items,
+            where: 'routine_id IN ($marks)', whereArgs: gone, orderBy: 'routine_id, order_in_routine'))
+          Map<String, Object?>.of(r),
+      ],
+      sessions: {
+        for (final r in await db.query('workout_sessions',
+            columns: ['id', 'routine_id'], where: 'routine_id IN ($marks)', whereArgs: gone))
+          r['id'] as String: r['routine_id'] as String,
+      },
+      order: order,
+    );
+  }
+
   /// Deletes routines [ids] in [txn], and with [program] (its row) that
   /// program too, after reading what goes ([RemovedRoutines]): the rows, the
   /// workouts that were of them, the list's order, and the days of
@@ -305,37 +338,12 @@ class RoutineRepository {
   /// [deleteForUndo] and `ProgramRepository.deleteForUndo`.
   static Future<RemovedRoutines> removeIn(Transaction txn, List<String> ids,
       {Map<String, Object?>? program, DateTime? at}) async {
-    final order = [
-      for (final r in await txn.query(routines, columns: ['id'], orderBy: _order))
-        r['id'] as String,
-    ];
-    final known = order.toSet();
-    final gone = [for (final id in ids.toSet()) if (known.contains(id)) id];
-    final routineRows = gone.isEmpty
-        ? const <Map<String, Object?>>[]
-        : [
-            for (final r in await txn.query(routines,
-                where: 'id IN (${_marks(gone.length)})', whereArgs: gone, orderBy: _order))
-              Map<String, Object?>.of(r),
-          ];
-    final itemRows = gone.isEmpty
-        ? const <Map<String, Object?>>[]
-        : [
-            for (final r in await txn.query(items,
-                where: 'routine_id IN (${_marks(gone.length)})',
-                whereArgs: gone,
-                orderBy: 'routine_id, order_in_routine'))
-              Map<String, Object?>.of(r),
-          ];
-    final sessions = gone.isEmpty
-        ? const <String, String>{}
-        : {
-            for (final r in await txn.query('workout_sessions',
-                columns: ['id', 'routine_id'],
-                where: 'routine_id IN (${_marks(gone.length)})',
-                whereArgs: gone))
-              r['id'] as String: r['routine_id'] as String,
-          };
+    final read = await readIn(txn, ids);
+    final order = read.order;
+    final gone = [for (final r in read.routines) r['id'] as String];
+    final routineRows = read.routines;
+    final itemRows = read.items;
+    final sessions = read.sessions;
     final programId = program?['id'] as String?;
     final keptDays = programId == null
         ? const <String, int?>{}

@@ -11,6 +11,8 @@ import '../db/repositories/session_repository.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
+import '../services/cloud/backup_phone.dart' show nonPhoneWriters;
+import '../services/cloud/sync_models.dart' show RoutineDeletedElsewhere;
 import '../l10n/l10n.dart';
 
 /// The lifter's routines with their items, and the programs whose days some
@@ -105,6 +107,7 @@ class RoutineStore extends ChangeNotifier {
     _items = await _repo.getAllItemsByRoutine();
     _programs = await _programRepo.getAll();
     await _readDeleted();
+    await _dropRestoredElsewhere();
     _loaded = true;
     notifyListeners();
   }
@@ -127,24 +130,58 @@ class RoutineStore extends ChangeNotifier {
     }
   }
 
+  /// Drops from [recentlyDeleted] each routine back in the list as a copy
+  /// restored elsewhere: by another phone's Recently deleted, or by an AI
+  /// app's restore_routine (functions/src/mcp/routines.ts). A copy keeps
+  /// the routine's name and `created_at` under a new id
+  /// ([RoutineRepository.restoreCopy] and the server alike), so a second
+  /// Restore here would bring it back twice.
+  Future<void> _dropRestoredElsewhere() async {
+    if (_deleted.isEmpty) return;
+    final here = {for (final r in _routines) (r.name, r.createdAt.millisecondsSinceEpoch): r.id};
+    await _dropDeleted({
+      for (final d in _deleted)
+        if (here[(d.name, d._row['created_at'])] case final id? when id != d.id) d.id,
+    });
+  }
+
   Future<void> _writeDeleted() async =>
       _prefs?.setString(deletedKey, jsonEncode([for (final d in _deleted) d._toJson()]));
 
-  /// Keeps each routine [removed] took in [recentlyDeleted].
-  Future<void> _keepDeleted(RemovedRoutines removed) async {
+  /// Keeps each routine [removed] took in [recentlyDeleted], deleted at
+  /// [at] (now) by device [by] (null: this phone).
+  Future<void> _keepDeleted(RemovedRoutines removed, {DateTime? at, String? by}) async {
     if (_prefs == null || removed.routines.isEmpty) return;
-    final now = clock.now();
+    final when = at ?? clock.now();
     final gone = {for (final r in removed.routines) r['id']};
     _deleted = [
-      for (final r in removed.each) DeletedRoutine._(r, now),
+      for (final r in removed.each) DeletedRoutine._(r, when, by),
       for (final d in _deleted) if (!gone.contains(d.id)) d,
-    ];
+    ]..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     try {
       await _writeDeleted();
     } catch (e) {
       // Undo still has it; only the 30 days are lost.
       debugPrint('Deleted routine not kept: $e');
     }
+  }
+
+  /// Keeps routines another device deleted ([deletes], from a sync's pull)
+  /// in [recentlyDeleted], as this phone had them just before, so Restore
+  /// brings them back here as it does one deleted here: as a copy under a
+  /// new id ([restoreDeleted]), since the delete is final in the account.
+  /// Each says where it went ([DeletedRoutine.deletedBy]). Keeping them
+  /// writes nothing to the database, so nothing goes back up.
+  Future<void> keepDeletedElsewhere(Iterable<RoutineDeletedElsewhere> deletes) async {
+    if (_prefs == null) return;
+    final now = clock.now();
+    for (final d in deletes) {
+      final at = DateTime.fromMillisecondsSinceEpoch(d.deletedAtMs);
+      // Past its 30 days already (a phone that was off for a month).
+      if (now.difference(at) >= deletedRetention) continue;
+      await _keepDeleted(RemovedRoutines.fromJson(d.removed), at: at, by: d.deviceId);
+    }
+    notifyListeners();
   }
 
   /// Drops routines [ids] from [recentlyDeleted]: they are back.
@@ -591,14 +628,23 @@ class RoutineStore extends ChangeNotifier {
 /// A routine in Recently deleted ([RoutineStore.recentlyDeleted]): what its
 /// delete took ([RemovedRoutines.each]) and when.
 class DeletedRoutine {
-  const DeletedRoutine._(this.removed, this.deletedAt);
+  const DeletedRoutine._(this.removed, this.deletedAt, [this.deletedBy]);
 
   factory DeletedRoutine._fromJson(Map<String, Object?> json) => DeletedRoutine._(
       RemovedRoutines.fromJson(json['removed'] as Map<String, Object?>),
-      DateTime.fromMillisecondsSinceEpoch(json['deleted_at'] as int));
+      DateTime.fromMillisecondsSinceEpoch(json['deleted_at'] as int),
+      json['deleted_by'] as String?);
 
   final RemovedRoutines removed;
   final DateTime deletedAt;
+
+  /// The device that deleted it, when not this phone: another phone's
+  /// install id, or `mcp` for an AI app ([deletedByAiApp]). Kept by sync
+  /// ([RoutineStore.keepDeletedElsewhere]).
+  final String? deletedBy;
+
+  /// Deleted by an AI app (Claude, ChatGPT) through the MCP server.
+  bool get deletedByAiApp => nonPhoneWriters.contains(deletedBy);
 
   Map<String, Object?> get _row => removed.routines.single;
 
@@ -609,5 +655,9 @@ class DeletedRoutine {
   String? get programId => _row['program_id'] as String?;
   int get exerciseCount => removed.items.length;
 
-  Map<String, Object?> _toJson() => {'removed': removed.toJson(), 'deleted_at': deletedAt.millisecondsSinceEpoch};
+  Map<String, Object?> _toJson() => {
+        'removed': removed.toJson(),
+        'deleted_at': deletedAt.millisecondsSinceEpoch,
+        if (deletedBy != null) 'deleted_by': deletedBy,
+      };
 }
