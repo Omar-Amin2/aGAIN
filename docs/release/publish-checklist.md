@@ -210,7 +210,8 @@ in), then `firebase use workout-tracker-csen1114`.
   firebase deploy --only firestore:rules -P workout-tracker-csen1114
   firebase deploy --only storage -P workout-tracker-csen1114
   ```
-- [ ] **STOP, Omar: the AI connection's Pro check** (owner, 18 Oct: Plan with AI's Connect an app
+- [x] **STOP, Omar: the AI connection's Pro check** (the key: set 20 Oct, version 1; the
+  `PRO_SALES_OPENS` date waits for the real founders date) (owner, 18 Oct: Plan with AI's Connect an app
   is Pro; `functions/src/mcp/pro.ts`). Before the functions deploy below, which fails without
   the key: in RevenueCat, Project settings › API keys › **+ New secret API key** (v1, read
   only), then paste it at the prompt. And put the founders date (the same `yyyy-mm-dd` as
