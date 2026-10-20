@@ -33,6 +33,7 @@ test('the library: 870-odd exercises, the seeds first; search ranks names; a nam
   assert.equal(search(library, 'back squat')[0].id, 'seed-back-squat');
   assert.equal(search(library, 'lateral raise')[0].name, 'Side Lateral Raise', 'the plain one before "- With Bands"');
   assert.ok(search(library, '', { muscleGroup: 'Core', limit: 50 }).every((e) => e.muscleGroup === 'Core'));
+  assert.equal(search(library, 'push up', { limit: 3 })[0].name, 'Pushups', 'words run together still match the plain one');
   assert.equal(findByName(library, 'barbell bench-press')?.id, 'seed-bench-press');
   const pullups = findByName(library, 'Pull-ups');
   assert.ok(pullups && /pull/i.test(pullups.name));
@@ -335,9 +336,12 @@ test('OAuth: discovery, registration, the page, a pairing code from the app, PKC
   store.docs.set('users/u1/sessions/s2', { date: t0, deleted: false, updatedAt: 1, deviceId: 'phone-a' }); // in progress
   store.docs.set('users/u1/sets/a', { sessionId: 's1', exerciseId: 'seed-back-squat', reps: 5, weightKg: 100, rpe: 8, setNumber: 1, loggedAt: 1, deleted: false });
   store.docs.set('users/u1/sets/b', { sessionId: 's1', exerciseId: 'seed-back-squat', reps: 5, weightKg: 102.5, setNumber: 2, loggedAt: 2, deleted: false });
+  // Logged in lb (110 lb), stored in kg: shown to two decimals.
+  store.docs.set('users/u1/sets/c', { sessionId: 's1', exerciseId: 'seed-back-squat', reps: 12, weightKg: 49.8951607011039, setNumber: 3, loggedAt: 3, deleted: false });
+  store.docs.set('users/u1/sets/d', { sessionId: 's1', exerciseId: 'seed-back-squat', reps: 15, weightKg: null, setNumber: 4, loggedAt: 4, deleted: false });
   const recent = await tool('list_recent_workouts', {});
   assert.deepEqual(recent.structuredContent.workouts, [
-    { date: '2026-10-11', name: 'Legs', duration_minutes: 60, exercises: [{ name: 'Back Squat', sets: ['100 kg × 5 @8', '102.5 kg × 5'] }] },
+    { date: '2026-10-11', name: 'Legs', duration_minutes: 60, exercises: [{ name: 'Back Squat', sets: ['100 kg × 5 @8', '102.5 kg × 5', '49.9 kg × 12', 'bodyweight × 15'] }] },
   ]);
 
   // Account deleted: every grant goes.

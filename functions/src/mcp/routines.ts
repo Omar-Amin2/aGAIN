@@ -494,7 +494,7 @@ export async function recentWorkouts(account: Account, limit: unknown, names: Ma
             ]
               .filter(Boolean)
               .join(' in ')
-          : `${set.weightKg} kg × ${set.reps}${typeof set.rpe === 'number' ? ` @${set.rpe}` : ''}${set.setType && set.setType !== 'normal' ? ` (${set.setType})` : ''}`;
+          : `${typeof set.weightKg === 'number' ? `${Math.round(set.weightKg * 100) / 100} kg` : 'bodyweight'} × ${set.reps}${typeof set.rpe === 'number' ? ` @${set.rpe}` : ''}${set.setType && set.setType !== 'normal' ? ` (${set.setType})` : ''}`;
       byExercise.set(name, [...(byExercise.get(name) ?? []), line]);
     }
     out.push({

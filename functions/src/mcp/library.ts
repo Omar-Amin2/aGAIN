@@ -118,6 +118,9 @@ export interface SearchOptions {
  * variants ("Lateral Raise - With Bands") after the plain ones. An empty
  * query lists by the filters alone.
  */
+/** A name with its spaces and a plural's s dropped: "push up" and "Pushups" meet. */
+const joined = (s: string) => s.replace(/ /g, '').replace(/s$/, '');
+
 export function search(exercises: Exercise[], query: string, options: SearchOptions = {}): Exercise[] {
   const words = normalize(query).split(' ').filter(Boolean);
   const q = normalize(query);
@@ -131,7 +134,8 @@ export function search(exercises: Exercise[], query: string, options: SearchOpti
     if (!words.every((w) => haystack.includes(w))) continue;
     let score = 0;
     if (e.custom) score += 40;
-    if (q && name === q) score += 100;
+    // "push up" is "Pushups" too: the words run together, plural or not.
+    if (q && (name === q || joined(name) === joined(q))) score += 100;
     else if (q && ` ${name} `.includes(` ${q}`)) score += name.startsWith(q) ? 40 : 30;
     if (words.every((w) => name.split(' ').some((n) => n.startsWith(w)))) score += 20;
     if (e.name.includes(' - ')) score -= 25;
