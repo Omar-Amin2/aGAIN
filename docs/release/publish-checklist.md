@@ -232,8 +232,9 @@ in), then `firebase use workout-tracker-csen1114`.
   firebase functions:list -P workout-tracker-csen1114     # deleteUserData and mcp
   curl -i -X POST https://againgym.web.app/mcp            # 401
   ```
-- [ ] §8.4 Hosting: the privacy policy (photo backup in the EU, RevenueCat, the trial
-  reminder), the delete-account page and the terms.
+- [x] §8.4 Hosting: the privacy policy (photo backup in the EU, RevenueCat, the trial
+  reminder), the delete-account page and the terms. Deployed 20 Oct by Omar, with the AGAIN
+  name; /terms and /privacy answer 200.
 
   ```bash
   python3 tool/legal/build_pages.py && git status --short docs/site   # nothing changes
@@ -397,8 +398,8 @@ done
 - [ ] **The name is AGAIN** (owner, 20 Oct; it was aGAIN): the app name on the App Store's
   1.0.1 version page and Play's main store listing, in English and Arabic, as
   `docs/plan/store-listing.md` and `store-listing-ar.md` now write it. The phone's name under
-  the icon changes with the 1.0.1 build itself. Then `firebase deploy --only hosting` (with
-  §8.4) and `firebase deploy --only functions` so the website and the AI connector say AGAIN too.
+  the icon changes with the 1.0.1 build itself. The website says AGAIN (deployed 20 Oct); then
+  `firebase deploy --only functions` so the AI connector does too.
 - [ ] The Arabic store listing (`docs/plan/store-listing-ar.md`, owner 19 Oct: aimed at the
   Gulf): *Omar* reads it, then it goes in on both stores (Play: Manage translations → Arabic;
   App Store: the 1.0.1 version page → Add Arabic).
