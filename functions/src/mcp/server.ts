@@ -226,7 +226,11 @@ async function rpc(message: unknown, account: Account, deps: Deps, gate: () => P
         instructions:
           'Plans and edits the lifter\'s AGAIN routines. Search exercises first and use their ids. ' +
           'Leave weights out unless asked: the app fills them from the lifter\'s history. A whole plan is one ' +
-          'create_routine per workout day, in one folder. Changes reach the phone on its next sync.',
+          'create_routine per workout day, in one folder. To tidy a plan, move_routine puts routines into a ' +
+          'program (list_programs) at a day or takes them out, and rename_program renames one. delete_routine ' +
+          'deletes from every phone: name the routines to the lifter and call it only after they confirm; ' +
+          'restore_routine puts one back for 30 days. ' +
+          'Changes reach the phone on its next sync.',
       });
     }
     case 'ping':

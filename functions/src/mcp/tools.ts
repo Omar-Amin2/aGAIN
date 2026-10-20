@@ -1,14 +1,22 @@
 // The MCP tools an AI app gets once the lifter connects it: find
-// exercises, read routines and recent workouts, create and change
-// routines. Nothing deletes.
+// exercises, read routines, programs and recent workouts, create, change,
+// move, delete and restore routines, rename programs. A delete is the sync
+// engine's tombstone, made only once the lifter has said yes, and can be
+// put back for 30 days.
 
 import { type Exercise, equipmentTypes, muscleGroups, search, trackings } from './library.ts';
 import {
   Account,
   ToolError,
   createRoutine,
+  deleteRoutine,
   describeRoutine,
+  listDeleted,
+  listPrograms,
+  moveRoutine,
   recentWorkouts,
+  renameProgram,
+  restoreRoutine,
   updateRoutine,
 } from './routines.ts';
 import type { Data } from './store.ts';
@@ -101,7 +109,8 @@ export const tools: Tool[] = [
   {
     name: 'list_routines',
     title: 'List routines',
-    description: 'The lifter\'s routines: id, name, folder and how many exercises, in no particular order.',
+    description:
+      'The lifter\'s routines: id, name, folder, how many exercises and the program it is a day of (see list_programs), in no particular order.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true, openWorldHint: false },
     async run(account) {
@@ -114,6 +123,7 @@ export const tools: Tool[] = [
           folder: d.folder ?? null,
           exercises: Array.isArray(d.items) ? d.items.length : 0,
           in_program: typeof d.programId === 'string',
+          ...(typeof d.programId === 'string' ? { program_id: d.programId } : {}),
         })),
       };
     },
@@ -172,6 +182,111 @@ export const tools: Tool[] = [
         ...(await updateRoutine(account, args.id, args, library)),
         note: 'Changed. It shows on the phone after its next sync.',
       };
+    },
+  },
+  {
+    name: 'list_programs',
+    title: 'List programs',
+    description:
+      'The lifter\'s programs, the newest first: id, name, whether it is the one running (active) and its days in order (each a routine). A day of a program shows with the program in the app, whatever its folder.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(account) {
+      return { programs: await listPrograms(account) };
+    },
+  },
+  {
+    name: 'rename_program',
+    title: 'Rename a program',
+    description: 'Renames one of the lifter\'s programs. Its days and everything else about it stay.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'From list_programs.' },
+        name: { type: 'string', maxLength: 80 },
+      },
+      required: ['id', 'name'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async run(account, args) {
+      return { ...(await renameProgram(account, args.id, args.name)), note: 'Renamed. It shows on the phone after its next sync.' };
+    },
+  },
+  {
+    name: 'move_routine',
+    title: 'Move a routine into or out of a program',
+    description:
+      'Makes a routine a day of a program, at a day position (1 is the first; leave "day" out for the last), or with program_id null takes it out of its program into a folder. A day of another program leaves that one, whose days close up; a day of the same program changes places. Its exercises and past workouts stay. The one day a running program has left can\'t leave it. Use list_programs for ids and the days as they are.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The routine, from list_routines.' },
+        program_id: { type: ['string', 'null'], description: 'From list_programs; null takes the routine out of its program.' },
+        day: { type: 'integer', minimum: 1, description: 'With program_id: the day it becomes. Default: after the last day.' },
+        folder: { type: ['string', 'null'], maxLength: 40, description: 'With program_id null: the folder it goes to (made if new); null or none for My routines.' },
+      },
+      required: ['id', 'program_id'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async run(account, args) {
+      if (!('program_id' in args)) throw new ToolError('Give "program_id" (from list_programs), or null to take the routine out of its program.');
+      return {
+        ...(await moveRoutine(account, args.id, { programId: args.program_id, day: args.day, folder: args.folder })),
+        note: 'Moved. It shows on the phone after its next sync.',
+      };
+    },
+  },
+  {
+    name: 'delete_routine',
+    title: 'Delete a routine',
+    description:
+      'Deletes one of the lifter\'s routines from every phone on their account. Before calling it, name the routine to the lifter and ask them to confirm they want it deleted; call it only after they say yes in this conversation, never on your own judgement, and never to tidy up without asking. Their past workouts with it stay. A running program left with no day ends. It can be put back with restore_routine for 30 days. Prefer update_routine or move_routine when the lifter wants a routine changed or filed elsewhere.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'From list_routines.' },
+        lifter_confirmed: {
+          type: 'boolean',
+          const: true,
+          description: 'true only once the lifter has said yes to deleting this routine in this conversation.',
+        },
+      },
+      required: ['id', 'lifter_confirmed'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async run(account, args) {
+      if (args.lifter_confirmed !== true) {
+        throw new ToolError('Nothing was deleted. Ask the lifter to confirm deleting this routine, then call again with "lifter_confirmed": true.');
+      }
+      return {
+        ...(await deleteRoutine(account, args.id)),
+        note: 'Deleted. It goes from the phone after its next sync. restore_routine puts it back until restorable_until.',
+      };
+    },
+  },
+  {
+    name: 'list_deleted_routines',
+    title: 'Deleted routines',
+    description: 'Routines deleted with delete_routine in the last 30 days, the newest first, which restore_routine can put back.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(account) {
+      return { routines: await listDeleted(account) };
+    },
+  },
+  {
+    name: 'restore_routine',
+    title: 'Restore a deleted routine',
+    description:
+      'Puts back a routine deleted with delete_routine in the last 30 days, as a new routine (a new id) with its exercises and folder, in its program at its day if that program is still there. A program its delete ended runs again if no other program runs.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The deleted routine\'s id, from delete_routine or list_deleted_routines.' } },
+      required: ['id'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    async run(account, args) {
+      return { ...(await restoreRoutine(account, args.id)), note: 'Restored. It shows on the phone after its next sync.' };
     },
   },
   {

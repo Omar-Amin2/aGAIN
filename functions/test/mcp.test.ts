@@ -10,7 +10,20 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 import { bundledLibrary, findByName, search } from '../src/mcp/library.ts';
 import { revokeAll } from '../src/mcp/oauth.ts';
-import { Account, ToolError, createRoutine, resolveItems, updateRoutine } from '../src/mcp/routines.ts';
+import {
+  Account,
+  ToolError,
+  createRoutine,
+  deleteRoutine,
+  deletedPath,
+  listDeleted,
+  listPrograms,
+  moveRoutine,
+  renameProgram,
+  restoreRoutine,
+  resolveItems,
+  updateRoutine,
+} from '../src/mcp/routines.ts';
 import { type Request, handle } from '../src/mcp/server.ts';
 import { type Data, MemoryStore } from '../src/mcp/store.ts';
 
@@ -200,6 +213,179 @@ test('update_routine: items keep their ids by exercise, the stamp passes the ver
   await assert.rejects(updateRoutine(acc, 'r1', {}, library), /Nothing to change/);
 });
 
+/** A synced routine as a phone wrote it. */
+function routineDoc(name: string, extra: Data = {}): Data {
+  return { name, createdAt: 1, position: 0, folder: null, programId: null, programDay: null, items: [], updatedAt: t0 - day, deviceId: 'phone-a', deleted: false, ...extra };
+}
+
+/** Upper Lower: four days, running; an ended program with one day; two of the lifter's own. */
+function programs(store: MemoryStore) {
+  store.docs.set('users/u1/programs/ul', { templateId: 'custom', name: 'UL', startedAt: t0 - 9 * day, archivedAt: null, updatedAt: t0 - day, deviceId: 'phone-a', deleted: false });
+  store.docs.set('users/u1/programs/old', { templateId: 'ppl', name: 'PPL', startedAt: t0 - 99 * day, archivedAt: t0 - 50 * day, updatedAt: t0 - day, deviceId: 'phone-a', deleted: false });
+  store.docs.set('users/u1/programs/gone', { updatedAt: 1, deviceId: 'phone-a', deleted: true });
+  ['Upper A', 'Lower A', 'Upper B', 'Lower B'].forEach((n, i) => store.docs.set(`users/u1/routines/ul${i}`, routineDoc(n, { programId: 'ul', programDay: i, position: i })));
+  store.docs.set('users/u1/routines/push', routineDoc('Push', { programId: 'old', programDay: 0 }));
+  store.docs.set('users/u1/routines/arms', routineDoc('Arms', { folder: 'Extras', position: 5 }));
+  store.docs.set('users/u1/routines/core', routineDoc('Core', { position: 6 }));
+}
+
+const days = (store: MemoryStore, program: string) =>
+  [...store.docs].filter(([, d]) => d.programId === program && d.deleted === false).sort(([, a], [, b]) => Number(a.programDay) - Number(b.programDay)).map(([p, d]) => [p.split('/').pop(), d.programDay]);
+
+test('list_programs: each live program, the running one marked, its days in order; rename_program renames only', async () => {
+  const { store, account: acc } = account();
+  programs(store);
+  const listed = await listPrograms(acc);
+  assert.deepEqual(listed.map((p) => [p.id, p.name, p.active]), [['ul', 'UL', true], ['old', 'PPL', false]]);
+  assert.deepEqual(listed[0].days, [
+    { day: 1, routine_id: 'ul0', name: 'Upper A' },
+    { day: 2, routine_id: 'ul1', name: 'Lower A' },
+    { day: 3, routine_id: 'ul2', name: 'Upper B' },
+    { day: 4, routine_id: 'ul3', name: 'Lower B' },
+  ]);
+
+  await renameProgram(acc, 'ul', '  Upper   Lower ');
+  const p = store.docs.get('users/u1/programs/ul')!;
+  assert.deepEqual([p.name, p.templateId, p.startedAt, p.archivedAt, p.updatedAt, p.deviceId, p.deleted], ['Upper Lower', 'custom', t0 - 9 * day, null, t0, 'mcp', false]);
+  assert.deepEqual(store.docs.get('users/u1')!.lastWriteAt, { millis: t0 });
+  await assert.rejects(renameProgram(acc, 'gone', 'X'), /No program has the id/);
+  await assert.rejects(renameProgram(acc, 'ul', ' '), /Give the program a name/);
+});
+
+test('move_routine: into a program at a day, the days renumbered; out to a folder; the program it leaves closes up', async () => {
+  const { store, account: acc } = account();
+  programs(store);
+  const out = await moveRoutine(acc, 'arms', { programId: 'ul', day: 2 });
+  assert.deepEqual(out.program, { id: 'ul', name: 'UL', day: 2 });
+  assert.deepEqual(days(store, 'ul'), [['ul0', 0], ['arms', 1], ['ul1', 2], ['ul2', 3], ['ul3', 4]]);
+  const arms = store.docs.get('users/u1/routines/arms')!;
+  assert.deepEqual([arms.folder, arms.position, arms.deviceId, arms.updatedAt], ['Extras', 5, 'mcp', t0], 'its folder and place stay');
+  assert.equal(store.docs.get('users/u1/routines/ul0')!.deviceId, 'phone-a', 'a day whose number is the same is not written');
+
+  // Within the program: to the end; then out, into a folder spelled as the lifter has it.
+  await moveRoutine(acc, 'arms', { programId: 'ul' });
+  assert.deepEqual(days(store, 'ul').map(([id]) => id), ['ul0', 'ul1', 'ul2', 'ul3', 'arms']);
+  const left = await moveRoutine(acc, 'ul1', { programId: null, folder: 'extras' });
+  assert.equal(left.folder, 'extras', 'spelled as given: only a program day names Extras now');
+  await moveRoutine(acc, 'ul1', { programId: null, folder: 'Legs' });
+  const lower = store.docs.get('users/u1/routines/ul1')!;
+  assert.deepEqual([lower.programId, lower.programDay, lower.folder], [null, null, 'Legs']);
+  assert.deepEqual(days(store, 'ul'), [['ul0', 0], ['ul2', 1], ['ul3', 2], ['arms', 3]]);
+
+  // From the ended program into the running one: the ended one is left with none, which is fine.
+  await moveRoutine(acc, 'push', { programId: 'ul', day: 99 });
+  assert.deepEqual(days(store, 'ul').at(-1), ['push', 4]);
+  assert.deepEqual(days(store, 'old'), []);
+
+  await assert.rejects(moveRoutine(acc, 'core', { programId: 'gone' }), /No program has the id/);
+  await assert.rejects(moveRoutine(acc, 'nope', { programId: 'ul' }), /No routine has the id/);
+});
+
+test('move_routine keeps the one day a running program has left', async () => {
+  const { store, account: acc } = account();
+  store.docs.set('users/u1/programs/p', { templateId: 'x', name: 'Solo', startedAt: 1, archivedAt: null, updatedAt: 1, deviceId: 'phone-a', deleted: false });
+  store.docs.set('users/u1/routines/only', routineDoc('Only', { programId: 'p', programDay: 0 }));
+  await assert.rejects(moveRoutine(acc, 'only', { programId: null }), /only day "Solo" has left/);
+  assert.equal(store.docs.get('users/u1/routines/only')!.programId, 'p');
+});
+
+test('delete_routine writes the sync engine\'s tombstone; a running program left with no day ends', async () => {
+  const { store, account: acc } = account();
+  programs(store);
+  const out = await deleteRoutine(acc, 'core');
+  assert.deepEqual(out, { id: 'core', name: 'Core', deleted: true, restorable_until: '2026-11-11' });
+  // firestore.rules' `stamped`: a tombstone keeps only the bookkeeping fields.
+  assert.deepEqual(store.docs.get('users/u1/routines/core'), { updatedAt: t0, serverUpdatedAt: { millis: t0 }, deviceId: 'mcp', deleted: true });
+  assert.deepEqual(store.docs.get('users/u1')!.lastWriteDevice, 'mcp');
+  await assert.rejects(deleteRoutine(acc, 'core'), /No routine has the id/);
+
+  // A day of a running program: the others stay as they are.
+  await deleteRoutine(acc, 'ul1');
+  assert.deepEqual(days(store, 'ul'), [['ul0', 0], ['ul2', 2], ['ul3', 3]]);
+  assert.equal(store.docs.get('users/u1/programs/ul')!.archivedAt, null);
+  for (const id of ['ul0', 'ul2']) await deleteRoutine(acc, id);
+  const last = await deleteRoutine(acc, 'ul3');
+  assert.equal(last.ended_program, 'UL');
+  const ul = store.docs.get('users/u1/programs/ul')!;
+  assert.deepEqual([ul.archivedAt, ul.name, ul.deleted], [t0, 'UL', false], 'ended, not deleted');
+  // The ended program's last day: nothing more to end.
+  assert.equal((await deleteRoutine(acc, 'push')).ended_program, undefined);
+  assert.equal(store.docs.get('users/u1/programs/old')!.archivedAt, t0 - 50 * day);
+  assert.equal([...store.docs.keys()].filter((k) => k.startsWith('users/u1/routines/')).length, 7, 'no document is removed');
+});
+
+test('a deleted routine is kept 30 days off the synced copy, and restore_routine puts it back as a new routine', async () => {
+  let now = t0;
+  const { store, account: acc } = account();
+  store.clock = () => now;
+  programs(store);
+  store.docs.set('users/u1/routines/ul1', routineDoc('Lower A', {
+    programId: 'ul', programDay: 1, position: 1, folder: 'Legs',
+    items: [{ id: 'i1', exerciseId: 'seed-back-squat', targetSets: 3, targetReps: 5, targetWeightKg: 100, order: 0, setPlan: { sets: [] } }],
+  }));
+  await deleteRoutine(acc, 'ul1');
+  const copy = store.docs.get(deletedPath('u1', 'ul1'))!;
+  assert.deepEqual([copy.uid, copy.routineId, copy.programName, copy.programDay, copy.endedProgram, copy.deletedAt], ['u1', 'ul1', 'UL', 1, false, t0]);
+  assert.ok(copy.expireAt instanceof Date && copy.expireAt.getTime() === t0 + 30 * day, 'the TTL policy\'s field');
+  assert.equal((copy.routine as Data).updatedAt, undefined, 'no bookkeeping in the copy');
+  assert.deepEqual(await listDeleted(acc), [
+    { id: 'ul1', name: 'Lower A', exercises: 1, program: 'UL', deleted_on: '2026-10-12', restorable_until: '2026-11-11' },
+  ]);
+
+  now = t0 + day;
+  const back = await restoreRoutine(acc, 'ul1');
+  assert.notEqual(back.id, 'ul1', 'the tombstone is final: a new id');
+  assert.deepEqual(back.program, { id: 'ul', name: 'UL', day: 2 });
+  const r = store.docs.get(`users/u1/routines/${back.id}`)!;
+  assert.deepEqual([r.name, r.folder, r.programId, r.programDay, r.position, r.createdAt, r.deviceId, r.deleted], ['Lower A', 'Legs', 'ul', 1, 7, 1, 'mcp', false]);
+  const [item] = r.items as Data[];
+  assert.notEqual(item.id, 'i1');
+  assert.deepEqual([item.exerciseId, item.targetWeightKg, item.setPlan], ['seed-back-squat', 100, { sets: [] }]);
+  assert.deepEqual(days(store, 'ul').map(([id]) => id), ['ul0', back.id, 'ul2', 'ul3']);
+  assert.deepEqual(store.docs.get('users/u1/routines/ul1'), { updatedAt: t0, serverUpdatedAt: { millis: t0 }, deviceId: 'mcp', deleted: true }, 'the tombstone stays');
+  assert.equal(store.docs.has(deletedPath('u1', 'ul1')), false, 'the copy goes once restored');
+  await assert.rejects(restoreRoutine(acc, 'ul1'), /No routine deleted in the last 30 days/);
+
+  // The last day of the running program: it ends, and runs again with its day back.
+  for (const id of ['ul0', back.id, 'ul2']) await deleteRoutine(acc, id as string);
+  assert.equal((await deleteRoutine(acc, 'ul3')).ended_program, 'UL');
+  const again = await restoreRoutine(acc, 'ul3');
+  assert.deepEqual(again.program, { id: 'ul', name: 'UL', day: 1, running_again: true });
+  assert.equal(store.docs.get('users/u1/programs/ul')!.archivedAt, null);
+
+  // A routine whose program is gone comes back as the lifter's own; past 30 days nothing comes back.
+  await deleteRoutine(acc, 'push');
+  store.docs.set('users/u1/programs/old', { updatedAt: t0 + 2 * day, deviceId: 'phone-a', deleted: true });
+  const own = await restoreRoutine(acc, 'push');
+  assert.equal(own.program, null);
+  assert.equal(store.docs.get(`users/u1/routines/${own.id}`)!.programId, null);
+  await deleteRoutine(acc, 'arms');
+  now = t0 + day + 30 * day;
+  await assert.rejects(restoreRoutine(acc, 'arms'), /No routine deleted in the last 30 days/);
+  assert.deepEqual(await listDeleted(acc), []);
+  assert.equal([...store.docs.keys()].some((k) => k.startsWith('mcp_deleted/')), false, 'past 30 days the copies go');
+});
+
+test('restore_routine makes no second copy of a routine the app restored already', async () => {
+  const { store, account: acc } = account();
+  store.docs.set('users/u1/routines/r', routineDoc('Arms', { createdAt: 42 }));
+  await deleteRoutine(acc, 'r');
+  // The phone's Recently deleted put it back: a new id, its name and creation date.
+  store.docs.set('users/u1/routines/r2', routineDoc('Arms', { createdAt: 42 }));
+  await assert.rejects(restoreRoutine(acc, 'r'), /back already \(restored in the app\), with the id "r2"/);
+  assert.equal(store.docs.has(deletedPath('u1', 'r')), false, 'its copy goes');
+  assert.equal([...store.docs.values()].filter((d) => d.name === 'Arms').length, 1);
+});
+
+test('deleting the account erases the copies of deleted routines too', async () => {
+  const { store, account: acc } = account();
+  store.docs.set('users/u1/routines/r', routineDoc('R'));
+  await deleteRoutine(acc, 'r');
+  assert.equal(store.docs.has(deletedPath('u1', 'r')), true);
+  await revokeAll(store, 'u1');
+  assert.equal(store.docs.has(deletedPath('u1', 'r')), false);
+});
+
 // ---- over HTTP ---------------------------------------------------------------
 
 function server(backup = true) {
@@ -310,7 +496,24 @@ test('OAuth: discovery, registration, the page, a pairing code from the app, PKC
   assert.equal((await rpc('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion, '2025-06-18');
   assert.equal((await call('POST', '/mcp', { headers: auth, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status, 202);
   const names = (await rpc('tools/list')).result.tools.map((t: { name: string }) => t.name);
-  assert.deepEqual(names, ['search_exercises', 'list_routines', 'get_routine', 'create_routine', 'update_routine', 'list_recent_workouts']);
+  assert.deepEqual(names, [
+    'search_exercises',
+    'list_routines',
+    'get_routine',
+    'create_routine',
+    'update_routine',
+    'list_programs',
+    'rename_program',
+    'move_routine',
+    'delete_routine',
+    'list_deleted_routines',
+    'restore_routine',
+    'list_recent_workouts',
+  ]);
+  const listedTools = (await rpc('tools/list')).result.tools as Data[];
+  const del = listedTools.find((t) => t.name === 'delete_routine')!;
+  assert.equal((del.annotations as Data).destructiveHint, true);
+  assert.match(String(del.description), /confirm/);
   assert.equal((await rpc('nope')).error.code, -32601);
   assert.equal((await call('GET', '/mcp', { headers: auth })).status, 405);
 
@@ -327,6 +530,10 @@ test('OAuth: discovery, registration, the page, a pairing code from the app, PKC
   assert.deepEqual(listed.structuredContent.routines.map((r: Data) => [r.id, r.name, r.exercises]), [[routineId, 'Pull', 2]]);
   const got = await tool('get_routine', { id: routineId });
   assert.deepEqual(got.structuredContent.exercises[0], { exercise_id: 'seed-lat-pulldown', name: 'Lat Pulldown', sets: 3, reps: 8, reps_max: 12, rest_seconds: 90 });
+  const unconfirmed = await tool('delete_routine', { id: routineId });
+  assert.equal(unconfirmed.isError, true);
+  assert.match(unconfirmed.content[0].text, /Nothing was deleted/);
+  assert.equal(store.docs.get(`users/u1/routines/${routineId}`)!.deleted, false);
   const refused = await tool('create_routine', { name: 'X', exercises: [] });
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /at least one exercise/);

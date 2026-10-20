@@ -65,8 +65,12 @@ for ads.
 ## AI apps (optional)
 
 If you connect an AI app (such as Claude or ChatGPT) in Settings › Plan with AI › Connect an app, that
-app can read the routines and recent workouts in your backed-up account and create or change
-routines. It can't delete anything. What you ask it, and what it reads, are also handled under
+app can read the routines, programs and recent workouts in your backed-up account, create or
+change routines, move them into or out of programs and rename programs. It can delete a routine,
+which it is told to do only after you confirm in that app; your past workouts stay. Our server
+keeps a copy of a routine it deleted for 30 days, so the AI app can put it back, then erases it;
+deleting your account erases it at once. It can't
+delete your workouts, programs or account. What you ask it, and what it reads, are also handled under
 that AI app's own privacy policy. Deleting your account disconnects every AI app.
 
 Connecting an AI app is part of Pro once Pro is on sale. Then, when you connect one or it uses
