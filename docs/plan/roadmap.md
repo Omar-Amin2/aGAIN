@@ -1143,6 +1143,7 @@ The installer always writes explicit rules. **Intermediate and Advanced users ge
 | Data | CSV export, Strong/Hevy import, backup file, Recently deleted, account, **automatic cloud backup of one phone and restore onto a new one**, account deletion | **Live sync between several devices**; progress-photo backup |
 | Look | Competition with the Plate face and Plain backgrounds, light and dark | Blue plate, Garage, Green plate and Black iron; Rubber floor, Tread plate and Concrete backgrounds; alternative app icons |
 | Later, server-backed | — | An AI chat coach with a monthly allowance (lifetime owners included) |
+| Later, on the phone | — | **Form check** (owner, 21 Oct): film a set and get back what the camera can measure, worked out on the phone (see Deferred) |
 
 **When Pro ends:** nothing is deleted or blurred. Blocks and installed advanced programs continue as ordinary routines. Recorded measurements and photos stay visible and exportable; only adding new Pro-only measurements and photos stops. Sync falls back to backing up the one phone the lifter keeps. Insights+ shows a list of what it can do, never a blurred copy of your own data. Charts go back to the last 4 months; records and the history itself still cover everything. The theme and background fall back to the defaults, and the chosen ones are kept.
 
@@ -1315,6 +1316,7 @@ Status is from lectures.json. The demo step is what to show in the viva.
 | Interactive Live Activity; Android `shortService` foreground rest | Unscheduled | High risk; revisit after reliability measurements |
 | Firebase Auth, Firestore sync (all E7–E10 fixes), privacy consent, Pro features, RevenueCat, referrals, AI chat, photo sync | P9 | After the course; sync is the largest data-loss risk |
 | Watch app | After 3 months of production sync with zero set loss | Second live writer; Flutter can't build the watch UI |
+| **Form check** (owner, 21 Oct; Pro): prop the phone up, film one set of a supported lift, and see afterwards what the camera measured: reps, depth or range of motion on each rep, bar path, tempo, and left/right differences, with the video's frames to scrub. Starts with squat, deadlift, bench and overhead press. Pose detection runs on the phone (Apple Vision, ML Kit or MediaPipe), so it works offline, costs nothing per use, and the video never leaves the phone unless the lifter saves it. It reports measurements, never a "good form" verdict or an injury promise | After Pro is on sale and the exercise demo videos | Each lift needs its own rules and real gym videos to test against (angles, other people in frame, loose clothes); about L per first four lifts. A cloud vision model would cost per check and send video to a server, so it is only a later option for written feedback |
 | "Something hurt?" sheet; progress-photo compare; History heatmap; landscape session panel; tablet two-pane builder; high-contrast "Gym mode" | Unscheduled | Low value for the cost |
 
 ---
