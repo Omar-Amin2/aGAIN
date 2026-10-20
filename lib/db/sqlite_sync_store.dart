@@ -9,6 +9,7 @@ import '../services/cloud/sync_schema.dart';
 import '../services/cloud/sync_store.dart';
 import 'database_helper.dart';
 import 'library_seed.dart';
+import 'repositories/routine_repository.dart';
 import 'schema.dart';
 import 'sync_triggers.dart';
 
@@ -454,6 +455,12 @@ class _SqliteTxn implements SyncTxn {
     }
     await _t.insert(spec.table, {...row, 'id': SqliteSyncStore._rowId(spec, id), Schema.syncedColumn: 0});
     _written.add(spec.table);
+  }
+
+  @override
+  Future<Map<String, Object?>?> removedRoutine(String id) async {
+    final removed = await RoutineRepository.readIn(_t, [id]);
+    return removed.routines.isEmpty ? null : removed.toJson();
   }
 
   @override

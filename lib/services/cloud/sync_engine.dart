@@ -545,6 +545,15 @@ class SyncEngine {
         await t.addTombstone(entity, id, doc.updatedAt);
       } else {
         _noteRemoteDelete(spec, local, ctx, notes);
+        if (entity == SyncEntity.routine) {
+          // Read before it goes, for Recently deleted. Nothing is queued:
+          // the delete is the cloud's already.
+          final removed = await t.removedRoutine(id);
+          if (removed != null) {
+            notes.routinesDeletedElsewhere[id] = RoutineDeletedElsewhere(
+                removed: removed, deviceId: doc.deviceId, deletedAtMs: math.min(doc.updatedAt, now));
+          }
+        }
         await _removeLocal(t, spec, id, doc.updatedAt, now, notes);
         notes.pulled++;
       }
@@ -1341,6 +1350,7 @@ class _Notes {
   final sessionsTakenOver = <String>{};
   final openSessionsDeleted = <String>{};
   final routinesOverwritten = <String>{};
+  final routinesDeletedElsewhere = <String, RoutineDeletedElsewhere>{};
 }
 
 class _Report {
@@ -1363,6 +1373,9 @@ class _Report {
   final openSessionsDeleted = <String>{};
   final routinesOverwritten = <String>{};
 
+  /// By routine id: a page applied again one by one notes its deletes twice.
+  final routinesDeletedElsewhere = <String, RoutineDeletedElsewhere>{};
+
   void add(_Notes n) {
     pulled += n.pulled;
     malformed += n.malformed;
@@ -1370,6 +1383,7 @@ class _Report {
     sessionsTakenOver.addAll(n.sessionsTakenOver);
     openSessionsDeleted.addAll(n.openSessionsDeleted);
     routinesOverwritten.addAll(n.routinesOverwritten);
+    routinesDeletedElsewhere.addAll(n.routinesDeletedElsewhere);
   }
 
   SyncReport build(SyncOutcome outcome, {Object? error, Duration? retryAfter}) => SyncReport(
@@ -1386,6 +1400,7 @@ class _Report {
     sessionsTakenOver: Set.unmodifiable(sessionsTakenOver),
     openSessionsDeleted: Set.unmodifiable(openSessionsDeleted),
     routinesOverwritten: Set.unmodifiable(routinesOverwritten),
+    routinesDeletedElsewhere: List.unmodifiable(routinesDeletedElsewhere.values),
     retryAfter: retryAfter,
     deviceIdChanged: deviceIdChanged,
     adoptedConsent: adoptedConsent,

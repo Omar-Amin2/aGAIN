@@ -1886,6 +1886,8 @@ const arCatalog = <String, String>{
   'Removed in {0} days': 'يُحذف خلال {0} يوم',
   'Removed the target for {0}': 'حُذف هدف {0}',
   'Removed within a day': 'يُحذف خلال يوم',
+  'Deleted by an AI app': 'حذفه تطبيق ذكاء اصطناعي',
+  'Deleted on another device': 'حُذف على جهاز آخر',
   'Removed {0}': 'أُزيل {0}',
   'Removed {0} and its {1}': 'أُزيل {0} و{1} الخاصة به',
   'Removed {0}. Their workouts are kept.': 'حُذف {0}. تمارينها محفوظة.',

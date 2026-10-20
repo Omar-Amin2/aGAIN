@@ -387,6 +387,10 @@ class _MemTxn implements SyncTxn {
     _db.rows[entity]![id] = _Row(_freeze(fields), 0);
   }
 
+  /// The app's row form is SQLite's: none here.
+  @override
+  Future<Map<String, Object?>?> removedRoutine(String id) async => null;
+
   @override
   Future<bool> isReferenced(SyncEntity child, String field, String parentId) async =>
       _db.rows[child]!.values.any((r) => r.fields[field] == parentId);
