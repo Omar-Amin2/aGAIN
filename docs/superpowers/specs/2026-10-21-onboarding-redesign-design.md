@@ -51,14 +51,20 @@ The aim is that a new lifter understands what AGAIN is and what to tap in a few 
      - Suspect two: `AccountScreen` stays pushed over the tabs.
      - Write a failing test for the reinstall case first.
 
-### Erase all data (Omar, 21 Oct)
+### Erase all data (Omar, 21 Oct, revised the same day)
 
-After **Settings › Erase all data** while signed in, the app keeps showing Welcome, as the erase's confirmation. The account's data still downloads underneath, as the erase dialog promises, but it doesn't take the lifter to Home.
+Today's erase is a loop: it clears the phone, and if the lifter is still signed in the backup downloads straight back ("To keep it empty, sign out first"). Wiping the backup too lives elsewhere, under Delete account. Signed in, the erase dialog now offers two choices:
 
-The erase is remembered on purpose: a persisted flag set by the erase and cleared when onboarding ends. Only an install that is already signed in without that flag, which is a reinstall, goes through Welcome back to Home.
+1. **Erase this phone:** deletes everything on the phone, as today, **and signs out**, so nothing downloads back. The account and its backup stay, and signing in again later restores them. The app lands on a fresh Welcome.
+2. **Erase everything, backup too:** opens the existing Delete account flow (the `deleteUserData` function), which deletes the account's backup as well.
+
+Signed out, the dialog is as today, with no second choice.
+
+Because an erase always signs out, nothing has to remember that it was on purpose. The rule is: an account that is signed in when Welcome opens is a reinstall, and goes through Welcome back to Home. Signed out means a fresh Welcome.
 
 Tests:
-- Erase while signed in leaves the app on Welcome.
+- Erase while signed in signs out and lands on Welcome, with nothing downloading.
+- The second choice opens Delete account.
 - A reinstall that is already signed in goes to Home.
 
 ### The account path in detail (from the builder check; Claude's calls)
@@ -121,7 +127,7 @@ Tests:
 - Both ways in are visible on Welcome.
 - The question screens and the plan page get the lighter look shown in the 21 Oct mockup: progress bar, no big picture, days in one row, short plan with one main button.
 - Signing in with an account goes to Home.
-- After Erase all data, Welcome stays; only a reinstall goes back to Home.
+- Erase all data signs out (no loop), with a second choice that also deletes the backup through Delete account; signed in at Welcome means a reinstall and goes Home.
 
 ## Left to the builder (Claude's calls, flagged for Omar's review)
 
