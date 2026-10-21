@@ -146,7 +146,7 @@ class OnboardingFrame extends StatelessWidget {
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.gutter,
-          AppSpacing.lg,
+          AppSpacing.sm,
           AppSpacing.gutter,
           AppSpacing.lg,
         ),

@@ -120,8 +120,8 @@ void main() {
       expect(find.byType(PlanPreviewPage), findsOneWidget);
       expect(find.text('Your routines'), findsOneWidget);
       expect(find.text('Upper/Lower'), findsNothing, reason: 'the plan waits behind Browse starter plans');
-      expect(find.text("I'll start at the gym"), findsOneWidget);
-      await _tap(tester, find.text('Start Push Day'));
+      expect(find.text(kGoHomeLabel), findsOneWidget);
+      await _tap(tester, find.text('Start Push Day now'));
 
       final pushDay = app.routines.routines.single;
       expect(pushDay.name, 'Push Day');
@@ -143,10 +143,10 @@ void main() {
       await _tap(tester, find.text('Full gym'));
       await _tap(tester, find.text('Browse starter plans'));
       await _tap(tester, find.text('Starter Full Body'));
-      expect(find.text('Start Full Body A'), findsOneWidget);
+      expect(find.text('Start Full Body A now'), findsOneWidget);
       await _tap(tester, find.text('Back to my routines'));
-      expect(find.text('Start Push Day'), findsOneWidget);
-      await _tap(tester, find.text("I'll start at the gym"));
+      expect(find.text('Start Push Day now'), findsOneWidget);
+      await _tap(tester, find.text(kGoHomeLabel));
       expect(find.byType(MainShell), findsOneWidget);
       expect(app.routines.programs, isEmpty);
     });
@@ -161,9 +161,9 @@ void main() {
       await _importPicked(tester);
       expect(find.byType(PlanPreviewPage), findsOneWidget);
       expect(find.text('Your routines'), findsOneWidget);
-      expect(find.text('Start Push Day'), findsOneWidget);
+      expect(find.text('Start Push Day now'), findsOneWidget);
       expect(find.text('Start freeform workout'), findsOneWidget, reason: 'still there, as a link');
-      await _tap(tester, find.text('Start Push Day'));
+      await _tap(tester, find.text('Start Push Day now'));
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
       expect(app.goals.goals, isEmpty, reason: 'no weekly goal for Advanced');
     });
@@ -311,21 +311,17 @@ void main() {
       expect(app.routines.routines.single.name, 'Push');
     });
 
-    testWidgets("on a Beginner's plan page too; going back from it changes nothing", (tester) async {
-      final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
+    // Owner, 21 Oct: a plan's page stays one screen, and Restore lives on
+    // Welcome's I already have an account.
+    testWidgets("not on a Beginner's plan page: Welcome has it", (tester) async {
+      await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
       await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm new"));
       await _tap(tester, find.text('3'));
       await _tap(tester, find.text('Full gym'));
       expect(find.byType(PlanPreviewPage), findsOneWidget);
       expect(find.text(kImportLabel), findsNothing, reason: "a Beginner's page offers the plan");
-      await _fromFile(tester);
-      expect(find.byType(BackupScreen), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.byType(PlanPreviewPage), findsOneWidget);
-      expect(app.training.isOnboarded, isFalse);
-      expect(app.routines.routines, isEmpty);
+      expect(find.text(kRestorePrompt), findsNothing);
     });
 
     testWidgets("Restore from a backup's two ways fit 360 × 640 at 200% text", (tester) async {

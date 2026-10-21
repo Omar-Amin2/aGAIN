@@ -382,69 +382,61 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
           header: true,
           child: Text(
             program != null
-                ? tr('Your plan')
+                ? tr('Your plan is ready')
                 : next != null
                 ? tr('Your routines')
                 : tr('Your log, your way'),
-            style: AppType.title(30, color: p.textPrimary),
+            style: AppType.title(28, color: p.textPrimary),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
           program != null
-              ? tr('Picked for your answers. Every workout is ready to log: tap a set when it\'s done.')
+              ? _summary(program, days)
               : next != null
               ? tr('Up next follows your own routines. Start the next one now, or at the gym.')
               : tr('You run your own program. Log a workout now, build your routine, or pick one of ours to follow.'),
           style: context.secondaryText,
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.sm),
         if (program == null && next != null) ...[
           _RoutinesPanel(routines: own),
           const SizedBox(height: AppSpacing.md),
         ],
         if (program != null)
-          _ProgramCard(
-            program: program,
-            days: days,
-            daysPerWeek: _days,
-            unit: _unit,
-            asked: _asked,
-          ),
-        SectionLabel(tr('Weight units')),
-        GlassSegmented<WeightUnit>(
-          values: WeightUnit.values,
-          selected: _unit,
-          labelOf: (u) => u.label,
-          onChanged: (u) => setState(() {
-            _unit = u;
-            _unitPicked = true;
-          }),
+          _ProgramCard(program: program, days: days, unit: _unit),
+        const SizedBox(height: AppSpacing.sm),
+        // The units and the alert switch, one compact row each (owner, 21
+        // Oct: a short plan page).
+        Row(
+          children: [
+            Expanded(child: Text(tr('Weight units'), style: const TextStyle(fontWeight: FontWeight.w600))),
+            SizedBox(
+              width: 150,
+              child: GlassSegmented<WeightUnit>(
+                values: WeightUnit.values,
+                selected: _unit,
+                labelOf: (u) => u.label,
+                onChanged: (u) => setState(() {
+                  _unit = u;
+                  _unitPicked = true;
+                }),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.md),
-        GlassPanel(
-          padding: EdgeInsets.zero,
-          child: Material(
-            type: MaterialType.transparency,
-            child: SwitchListTile.adaptive(
-              value: _alerts,
-              onChanged: (on) => setState(() => _alerts = on),
-              title: Text(
-                tr(kRestAlertsTitle),
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                tr('A notification when your rest ends, even with the phone locked.'),
-                style: context.secondaryText,
-              ),
+        MergeSemantics(
+          child: InkWell(
+            onTap: () => setState(() => _alerts = !_alerts),
+            child: Row(
+              children: [
+                Expanded(child: Text(tr(kRestAlertsTitle), style: const TextStyle(fontWeight: FontWeight.w600))),
+                Switch.adaptive(value: _alerts, onChanged: (on) => setState(() => _alerts = on)),
+              ],
             ),
           ),
         ),
-        if (_downloading != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          _DownloadingLine(frames: _downloadFrames),
-        ],
-        const SizedBox(height: AppSpacing.xl),
+        const SizedBox(height: AppSpacing.md),
         if (program != null)
           ..._programActions(program, days, ownRoutines: own.isNotEmpty, pinned: pin)
         else if (next != null)
@@ -467,22 +459,34 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      GlassButton(label: start, icon: Icons.play_arrow_rounded, expand: true, height: 54, onPressed: onStart),
+      // One main button (owner, 21 Oct): starting now is the next step,
+      // and Home is the plain way to leave it for later.
+      PrimaryButton(label: start, icon: Icons.play_arrow_rounded, onPressed: onStart),
       SizedBox(height: gap),
-      GlassButton(
-        label: tr('I\'ll start at the gym'),
-        icon: Icons.event_available_rounded,
-        expand: true,
-        height: 54,
-        onPressed: onLater,
-      ),
+      GlassButton(label: tr(kGoHomeLabel), expand: true, height: 54, onPressed: onLater),
+      if (_downloading != null) ...[
+        SizedBox(height: gap),
+        _DownloadingLine(frames: _downloadFrames),
+      ],
     ],
   );
+
+  /// The plan in one line: its name, the days a week answered and about how
+  /// long a workout takes.
+  String _summary(ProgramTemplate program, List<PlannedDay> days) {
+    final first = days.isEmpty ? null : days.first;
+    final minutes = first == null ? 0 : (first.estimate.inSeconds / 300).round() * 5;
+    return [
+      tr(program.name),
+      if (_asked) tr('{0} days a week', [_days]) else plural(days.length, 'workout'),
+      if (minutes > 0) tr('about {0} min', [minutes]),
+    ].join(' · ');
+  }
 
   Widget _programPair(ProgramTemplate program, List<PlannedDay> days, {required double gap}) {
     final first = days.isEmpty ? null : tr(days.first.name);
     return _startPair(
-      start: first == null ? tr('Start') : tr('Start {0}', [first]),
+      start: first == null ? tr('Start') : tr('Start {0} now', [first]),
       onStart: first == null || _busy ? null : () => _startProgram(program, now: true),
       onLater: first == null || _busy ? null : () => _startProgram(program, now: false),
       gap: gap,
@@ -492,7 +496,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
   /// [next] of the lifter's own routines now or at the gym (no program, so
   /// Up next stays theirs).
   Widget _routinePair(Routine next, {required double gap}) => _startPair(
-    start: tr('Start {0}', [next.name]),
+    start: tr('Start {0} now', [next.name]),
     onStart: _busy ? null : () => _ownWay((nav) => unawaited(startWorkout(nav, routine: next))),
     onLater: _busy ? null : () => _ownWay((_) {}),
     gap: gap,
@@ -525,7 +529,10 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
                 ? () => restartOnboarding(context)
                 : () => setState(() => _program = null),
           ),
-          AdaptiveTextButton(label: tr(kRestorePrompt), onPressed: _busy ? null : _restore),
+          // Restore lives on Welcome's "I already have an account" (owner,
+          // 21 Oct), so a plan's page stays one screen. A plan shown
+          // after an import keeps it, as the own-routines page does.
+          if (ownRoutines) AdaptiveTextButton(label: tr(kRestorePrompt), onPressed: _busy ? null : _restore),
         ],
       ),
     ];
@@ -634,95 +641,156 @@ class _RoutinesPanel extends StatelessWidget {
   }
 }
 
-/// The program at a glance: name, workouts and time, its first workout
-/// with start weights, how it progresses, and that it is free.
-class _ProgramCard extends StatelessWidget {
-  const _ProgramCard({
-    required this.program,
-    required this.days,
-    required this.daysPerWeek,
-    required this.unit,
-    required this.asked,
-  });
+/// The plan's days, each opening to its exercises, the weights line and
+/// how it progresses (owner, 21 Oct: short, with no weight on every row).
+class _ProgramCard extends StatefulWidget {
+  const _ProgramCard({required this.program, required this.days, required this.unit});
 
   final ProgramTemplate program;
   final List<PlannedDay> days;
-  final int daysPerWeek;
   final WeightUnit unit;
 
-  /// Whether days a week was answered (it isn't for Advanced).
-  final bool asked;
+  @override
+  State<_ProgramCard> createState() => _ProgramCardState();
+}
+
+class _ProgramCardState extends State<_ProgramCard> {
+  int? _open;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final first = days.isEmpty ? null : days.first;
-    final minutes = first == null ? 0 : (first.estimate.inSeconds / 300).round() * 5;
-    final facts = [
-      plural(days.length, 'workout'),
-      if (asked) tr('{0} days a week', [daysPerWeek]),
-      if (minutes > 0) tr('about {0} min', [minutes]),
-    ].join(' · ');
-    return GlassPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(tr(program.name), style: AppType.title(26, color: p.textPrimary)),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            facts,
-            style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(tr(program.blurb), style: context.secondaryText),
-          if (first != null) ...[
-            const SizedBox(height: AppSpacing.lg),
-            Text(tr(first.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-            const SizedBox(height: AppSpacing.xs),
-            for (final item in first.items)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: Text(item.exercise.displayName)),
-                    const SizedBox(width: AppSpacing.sm),
-                    Flexible(
-                      child: Text(
-                        '${item.targetLabel} · ${item.weightLabel(unit)}',
-                        textAlign: TextAlign.end,
-                        style: context.secondaryText,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ] else ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              tr('This plan\'s exercises aren\'t in your library.'),
-              style: TextStyle(color: p.dangerText),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: AppSpacing.xs),
-          Text(TrainingMaxRaise.progressIn(program.howItProgresses, unit), style: context.secondaryText),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
+    final program = widget.program;
+    if (widget.days.isEmpty) {
+      return Text(tr('This plan\'s exercises aren\'t in your library.'), style: TextStyle(color: p.dangerText));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GlassPanel(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: Column(
             children: [
-              ExcludeSemantics(child: Icon(Icons.favorite_rounded, size: 18, color: p.accentText)),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(tr('Free, always'), style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
+              for (final (i, day) in widget.days.indexed) ...[
+                if (i > 0) Divider(height: 1, color: p.glassBorder),
+                _DayRow(
+                  day: day,
+                  unit: widget.unit,
+                  open: _open == i,
+                  onTap: () => setState(() => _open = _open == i ? null : i),
+                ),
+              ],
             ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.xs,
+          children: [
+            Text(
+              program.trainingMaxLifts.isNotEmpty
+                  ? tr('It asks your best lifts before the first workout.')
+                  : widget.days.any((d) => d.items.any((i) => i.weightKg > 0))
+                  ? tr('Start weights are set for you. Change them on the first set.')
+                  : tr('You\'ll pick your weights on the first set.'),
+              style: context.secondaryText,
+            ),
+            AdaptiveTextButton(
+            label: tr('How it progresses'),
+            onPressed: () => showGlassSheet<void>(
+              context,
+              builder: (sheet) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(tr('How it progresses'), style: Theme.of(sheet).textTheme.titleLarge),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(TrainingMaxRaise.progressIn(program.howItProgresses, widget.unit)),
+                ],
+              ),
+            ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
+
+/// A day of the plan: its name and how many exercises, opening to them.
+class _DayRow extends StatelessWidget {
+  const _DayRow({required this.day, required this.open, required this.onTap, required this.unit});
+
+  final PlannedDay day;
+  final WeightUnit unit;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          expanded: open,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Expanded(child: Text(tr(day.name), style: const TextStyle(fontWeight: FontWeight.w600))),
+                  Flexible(child: Text(plural(day.items.length, 'exercise'), style: context.secondaryText)),
+                  ExcludeSemantics(
+                    child: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: p.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (open)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final item in day.items)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(item.exercise.displayName)),
+                        const SizedBox(width: AppSpacing.sm),
+                        Flexible(
+                          child: Text(
+                            // The start weight where the plan sets one (a
+                            // Beginner's), not "Your working weight" on
+                            // every row (owner, 21 Oct).
+                            item.weightKg > 0 || (item.setPlan?.usesTrainingMax ?? false)
+                                ? '${item.targetLabel} · ${item.weightLabel(unit)}'
+                                : item.targetLabel,
+                            textAlign: TextAlign.end,
+                            style: context.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The plan page's way to leave the plan for later, on Home (it was "I'll
+/// start at the gym").
+const kGoHomeLabel = 'Go to my home';
 
 /// "Downloading how-to pictures (~2 MB)" while the plan's frames download.
 class _DownloadingLine extends StatelessWidget {

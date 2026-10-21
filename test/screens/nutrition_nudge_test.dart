@@ -1,10 +1,11 @@
 // The nutrition targets after onboarding (owner, 13 Oct): onboarding offers
-// them only on "I'll start at the gym", so nothing stands between a Start
+// them only on kGoHomeLabel, so nothing stands between a Start
 // and the workout (roadmap §4.5). A lifter it went straight past gets Home's
 // one-time card after the first workout, through P3's NudgeQueue: "Set up"
 // opens them, × is "Not now", and either answers it for good. Onboarding's
 // step says it is optional and has a big "Skip for now".
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart' show kGoHomeLabel;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/nutrition_screen.dart';
@@ -98,7 +99,7 @@ void main() {
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
-    await tap(find.text("I'll start at the gym"));
+    await tap(find.text(kGoHomeLabel));
     expect(find.byType(NutritionScreen), findsOneWidget);
     expect(find.text('Last step, optional'), findsOneWidget);
     await tap(find.text('Skip for now'));

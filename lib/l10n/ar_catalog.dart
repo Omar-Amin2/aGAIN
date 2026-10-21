@@ -3383,4 +3383,10 @@ const arCatalog = <String, String>{
   'Just you and the floor': 'أنت والأرض فقط',
   '3 days is a great start. Your plan rotates its workouts across them.': '3 أيام بداية رائعة. تتناوب خطتك على تمارينها خلالها.',
   'You can change this later in Settings.': 'يمكنك تغيير هذا لاحقًا من الإعدادات.',
+  'Your plan is ready': 'خطتك جاهزة',
+  'Start {0} now': 'ابدأ {0} الآن',
+  'Go to my home': 'اذهب إلى الرئيسية',
+  'You\'ll pick your weights on the first set.': 'ستختار أوزانك في أول مجموعة.',
+  'It asks your best lifts before the first workout.': 'ستسألك عن أفضل رفعاتك قبل أول تمرين.',
+  'Start weights are set for you. Change them on the first set.': 'أوزان البداية محددة لك. غيّرها في أول مجموعة.',
 };

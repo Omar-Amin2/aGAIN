@@ -31,6 +31,7 @@ import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/nutrition_profile.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart' show TrainingMaxSheet;
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 
@@ -151,10 +152,9 @@ void main() {
     expect(find.text('Where do you train?'), findsOneWidget);
     await tap(find.text('Full gym'));
     expect(find.byType(PlanPreviewPage), findsOneWidget);
-    expect(find.text('Starter Full Body'), findsOneWidget);
-    expect(find.text('Free, always'), findsOneWidget);
+    expect(find.textContaining('Starter Full Body'), findsOneWidget);
 
-    await tap(find.text('Start Full Body A'));
+    await tap(find.text('Start Full Body A now'));
     // The OS notification prompt, answered Allow by the fake.
     expect(app.alerts.permissionRequests, 1);
     tap.count++;
@@ -256,7 +256,7 @@ void main() {
     expect(find.text('Push Pull Legs'), findsOneWidget, reason: 'the 3-day default offers I2 first');
     await tap(find.text('PHUL'));
     expect(find.byType(PlanPreviewPage), findsOneWidget);
-    expect(find.text('Start Power Upper'), findsOneWidget);
+    expect(find.text('Start Power Upper now'), findsOneWidget);
     await tap(find.text('Back to my own log'));
     expect(find.text('Create a routine'), findsOneWidget);
     await tap(find.text('Create a routine'), toBuilder: true);
@@ -274,8 +274,8 @@ void main() {
     await tap(find.text('Browse starter plans'));
     await tap(find.text('Show all ${StarterPrograms.all.length} plans'));
     await tap(find.text('5/3/1'));
-    expect(find.text('Start 5/3/1 W1 Squat'), findsOneWidget);
-    await tap(find.text('Start 5/3/1 W1 Squat'));
+    expect(find.text('Start 5/3/1 W1 Squat now'), findsOneWidget);
+    await tap(find.text('Start 5/3/1 W1 Squat now'));
     expect(find.byType(TrainingMaxSheet), findsOneWidget);
     Navigator.of(tester.element(find.byType(TrainingMaxSheet))).pop();
     await tester.pumpAndSettle();
@@ -283,7 +283,7 @@ void main() {
     expect(app.routines.routines, isEmpty);
     expect(app.training.isOnboarded, isFalse);
 
-    await tap(find.text('Start 5/3/1 W1 Squat'));
+    await tap(find.text('Start 5/3/1 W1 Squat now'));
     for (var i = 0; i < StarterPrograms.fiveThreeOne.trainingMaxLifts.length; i++) {
       await tester.tap(find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Add')).first);
       await tester.pumpAndSettle();
@@ -400,7 +400,7 @@ void main() {
     await tap(find.text("I'm new"));
     await tap(find.text('3'));
     await tap(find.text('Dumbbells at home'));
-    expect(find.text('Dumbbell Basics'), findsOneWidget);
+    expect(find.textContaining('Dumbbell Basics'), findsOneWidget);
     await tap(find.text('Change answers'));
     expect(find.text('How much have you lifted before?'), findsOneWidget);
     expect(_checked("I'm new"), findsNothing, reason: 'cleared');
@@ -457,6 +457,9 @@ void main() {
       _locale(tester, locale);
       final app = await fresh(tester);
       await toPlan();
+      // The start weights show in the day's exercises.
+      await tester.tap(find.text('Full Body A'));
+      await tester.pumpAndSettle();
       expect(shown(), unit, reason: '$zone $locale');
       expect(find.text(press), findsOneWidget, reason: 'the leg press in $unit');
       expect(app.settings.unitChosen, isFalse, reason: 'nothing stored before Start');
@@ -473,10 +476,11 @@ void main() {
     await tap(find.text("I'm new"));
     await tap(find.text('3'));
     await tap(find.text('Full gym'));
+    await tap(find.text('Full Body A'));
     expect(find.text('3 × 8–12 · 80 lb'), findsOneWidget);
     await tap(find.text('kg'));
     expect(find.text('3 × 8–12 · 40 kg'), findsOneWidget);
-    await tap(find.text("I'll start at the gym"));
+    await tap(find.text(kGoHomeLabel));
     expect(app.settings.unit, WeightUnit.kg);
     final day0 = app.routines.routinesIn(app.routines.activeProgram!.id).first;
     expect(app.routines.itemsFor(day0.id).first.targetWeight, 40);
@@ -490,9 +494,9 @@ void main() {
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
-    expect(find.text('Upper/Lower'), findsOneWidget, reason: 'I1 for 4 days');
-    expect(find.textContaining('Your working weight'), findsWidgets);
-    await tap(find.text("I'll start at the gym"));
+    expect(find.textContaining('Upper/Lower'), findsOneWidget, reason: 'I1 for 4 days');
+    expect(find.textContaining('Your working weight'), findsNothing, reason: 'not on every row (owner, 21 Oct)');
+    await tap(find.text(kGoHomeLabel));
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.byType(ActiveSessionScreen), findsNothing);
     expect(app.training.level, ExperienceLevel.intermediate);
@@ -512,7 +516,7 @@ void main() {
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
     expect(find.text('Your plan is ready.'), findsNothing, reason: 'never inside onboarding');
-    await tap(find.text("I'll start at the gym"));
+    await tap(find.text(kGoHomeLabel));
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.text('Your plan is ready.'), findsOneWidget);
     expect(find.text('Try 7 days free'), findsOneWidget, reason: "the yearly plan's trial");
@@ -537,7 +541,7 @@ void main() {
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
-    await tap(find.text('Start Upper A'));
+    await tap(find.text('Start Upper A now'));
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
     expect(find.text('Your plan is ready.'), findsNothing);
     expect(app.pro.proOffers.shownAt(ProEntry.onboarding), isNull);
@@ -552,9 +556,9 @@ void main() {
     await tap(find.text("I'm new"));
     await tap(find.text('2'));
     await tap(find.text('No equipment'));
-    expect(find.text('No-Equipment Starter'), findsOneWidget);
+    expect(find.textContaining('No-Equipment Starter'), findsOneWidget);
     await tap(find.text('Alert when rest ends'));
-    await tap(find.text("I'll start at the gym"));
+    await tap(find.text(kGoHomeLabel));
     expect(app.alerts.permissionRequests, 0);
     expect(app.settings.restAlerts, isFalse);
     expect(app.goals.goals.map((g) => g.targetValue), [5], reason: 'not a second weekly goal');
@@ -573,8 +577,8 @@ void main() {
     await tap(find.text('Show all ${StarterPrograms.all.length} plans'));
     await tap(find.text('Dumbbell Basics'));
     expect(find.byType(PlanPreviewPage), findsOneWidget);
-    expect(find.text('Start Dumbbell A'), findsOneWidget);
-    await tap(find.text("I'll start at the gym"));
+    expect(find.text('Start Dumbbell A now'), findsOneWidget);
+    await tap(find.text(kGoHomeLabel));
     expect(app.routines.activeProgram?.templateId, 'beg_dumbbell');
   });
 
@@ -613,8 +617,7 @@ void main() {
       'How much have you lifted before?',
       'How many days a week can you train?',
       'Where do you train?',
-      'Starter Full Body',
-      'Free, always',
+      'Your plan is ready',
       'Alert when rest ends',
       'PHUL',
       'Start freeform workout',
@@ -675,7 +678,7 @@ void main() {
     await tap(find.text("I'm new"));
     await tap(find.text('3'));
     await tap(find.text('Full gym'));
-    await tap(find.text("I'll start at the gym"));
+    await tap(find.text(kGoHomeLabel));
     expect(app.routines.programs.map((p) => p.id), [earlier.program.id]);
     expect(app.routines.routines, hasLength(2), reason: 'not installed twice');
     expect(app.training.isOnboarded, isTrue);
@@ -688,7 +691,7 @@ void main() {
     await tap(find.text("I'm new"));
     await tap(find.text('3'));
     await tap(find.text('Full gym'));
-    await tap(find.text('Start Full Body A'));
+    await tap(find.text('Start Full Body A now'));
     expect(find.text("Couldn't set up your plan. Try again."), findsOneWidget);
     expect(find.byType(PlanPreviewPage), findsOneWidget);
     expect(find.byType(ActiveSessionScreen), findsNothing);
@@ -697,7 +700,7 @@ void main() {
     expect(app.goals.goals, isEmpty);
     expect(app.alerts.permissionRequests, 0);
     // And the page still works.
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Start Full Body A')).onPressed,
+    expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Start Full Body A now')).onPressed,
         isNotNull);
   });
 
@@ -713,12 +716,12 @@ void main() {
       final scroll =
           find.descendant(of: find.byType(PlanPreviewPage), matching: find.byType(SingleChildScrollView));
       bool scrolls(String text) => find.descendant(of: scroll, matching: find.text(text)).evaluate().isNotEmpty;
-      expect(scrolls('Start Full Body A'), !pinned, reason: '$size');
-      expect(scrolls("I'll start at the gym"), !pinned, reason: 'never one without the other');
+      expect(scrolls('Start Full Body A now'), !pinned, reason: '$size');
+      expect(scrolls(kGoHomeLabel), !pinned, reason: 'never one without the other');
       expect(scrolls('Change answers'), isTrue, reason: 'the links stay in the page');
       if (pinned) {
-        expect(find.text('Start Full Body A').hitTestable(), findsOneWidget, reason: 'no scroll to reach it');
-        expect(find.text("I'll start at the gym").hitTestable(), findsOneWidget);
+        expect(find.text('Start Full Body A now').hitTestable(), findsOneWidget, reason: 'no scroll to reach it');
+        expect(find.text(kGoHomeLabel).hitTestable(), findsOneWidget);
       }
       await tester.pumpWidget(const SizedBox());
     }

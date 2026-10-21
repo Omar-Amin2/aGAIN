@@ -8,10 +8,14 @@ import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart';
 import 'package:workout_tracker/data/onboarding_questions.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/barbell.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 
+import '../support/fonts.dart';
 import '../support/harness.dart';
 
 /// The smallest phone the redesign must fit: an iPhone SE.
@@ -48,6 +52,10 @@ Future<AppHarness> welcome(WidgetTester tester, {bool arabic = false, Size size 
     );
 
 void main() {
+  // The app's own fonts: the test font is about twice as wide, so a fit
+  // measured in it is no fit at all.
+  setUpAll(loadAppFonts);
+
   for (final arabic in [false, true]) {
     final lang = arabic ? 'Arabic' : 'English';
 
@@ -140,5 +148,64 @@ void main() {
     await tester.tap(find.text('5'));
     await tester.pumpAndSettle();
     expect(find.text(kBeginnerRotationNote), findsOneWidget);
+  });
+
+  /// Welcome to the plan page with [level] and, below Experienced, 3 days
+  /// at a full gym.
+  Future<void> toPlan(WidgetTester tester, String level, {bool arabic = false}) async {
+    await tester.tap(find.text(tr(kGetStartedLabel)));
+    await tester.pumpAndSettle();
+    await answer(tester, level);
+    await answer(tester, '3');
+    await answer(tester, 'Full gym');
+    expect(find.byType(PlanPreviewPage), findsOneWidget);
+  }
+
+  for (final arabic in [false, true]) {
+    for (final level in ["I'm new", "I've got the basics"]) {
+      testWidgets('${arabic ? 'Arabic' : 'English'}: the plan for "$level" fits a small phone', (tester) async {
+        await welcome(tester, arabic: arabic);
+        await toPlan(tester, level, arabic: arabic);
+        expectNoScroll(tester, 'the plan');
+      });
+    }
+  }
+
+  testWidgets('the plan is a short summary with one main button', (tester) async {
+    await welcome(tester, size: phoneSize);
+    await toPlan(tester, "I'm new");
+    expect(find.text('Your plan is ready'), findsOneWidget);
+    expect(find.text('Starter Full Body · 3 days a week · about 25 min'), findsOneWidget);
+    expect(find.text('Full Body A'), findsOneWidget);
+    expect(find.text('Full Body B'), findsOneWidget);
+    expect(find.textContaining('Your working weight'), findsNothing);
+    expect(find.text('Free, always'), findsNothing);
+    expect(find.text('Start weights are set for you. Change them on the first set.'), findsOneWidget);
+    expect(find.byType(PrimaryButton), findsOneWidget);
+    expect(find.widgetWithText(PrimaryButton, 'Start Full Body A now'), findsOneWidget);
+    expect(find.widgetWithText(GlassButton, kGoHomeLabel), findsOneWidget);
+  });
+
+  testWidgets("a day of the plan opens its exercises", (tester) async {
+    await welcome(tester, size: phoneSize);
+    await toPlan(tester, "I'm new");
+    expect(find.text('Leg Press'), findsNothing);
+    await tester.tap(find.text('Full Body A'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leg Press'), findsOneWidget);
+  });
+
+  testWidgets('Go to my home saves the plan and ends on Home', (tester) async {
+    final app = await welcome(tester, size: phoneSize);
+    await toPlan(tester, "I'm new");
+    await tester.tap(find.text(kGoHomeLabel));
+    await tester.pumpAndSettle();
+    // The one-time nutrition offer may come first; Skip goes on.
+    if (find.text('Skip').evaluate().isNotEmpty && find.byType(MainShell).evaluate().isEmpty) {
+      await tester.tap(find.text('Skip').last);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(app.routines.activeProgram, isNotNull);
   });
 }

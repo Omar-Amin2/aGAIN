@@ -55,7 +55,7 @@ void main() {
       '3',
       'Full gym',
       if (!buzz) 'Alert when rest ends',
-      'Start Full Body A',
+      'Start Full Body A now',
     ]) {
       final target = find.text(label);
       await tester.ensureVisible(target);

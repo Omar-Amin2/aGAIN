@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart' show kGoHomeLabel;
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
@@ -247,7 +248,7 @@ void main() {
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
-    await tap(find.text("I'll start at the gym"));
+    await tap(find.text(kGoHomeLabel));
     expect(find.byType(NutritionScreen), findsOneWidget);
     expect(app.training.isOnboarded, isFalse);
     await tester.ensureVisible(find.text('Continue'));
@@ -279,7 +280,7 @@ void main() {
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
-    await tap(find.text("I'll start at the gym"));
+    await tap(find.text(kGoHomeLabel));
     expect(find.byType(NutritionScreen), findsOneWidget);
     expect(find.text('Turn off targets'), findsNothing);
     await tester.ensureVisible(find.text('Skip for now'));
