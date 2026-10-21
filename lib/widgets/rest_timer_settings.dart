@@ -84,8 +84,12 @@ const liveActivityDetail = 'Your exercise, the next set and the rest countdown o
 ///    where the phone has the switch: the one place besides the cards that
 ///    opens Alarms & reminders ([RestPermissionFlow.requestExact]).
 /// 9. **The lock screen** (`settings.restLockScreen`). Android: the
-///    "Lock-screen countdown", an ongoing notification with Complete set,
-///    +15 and Skip, for a rest started by hand with the timer off too.
+///    "Workout on the lock screen", an ongoing notification for the whole
+///    workout as iOS's card shows it: the next set and the rest counting
+///    down with Complete set, +15 and Skip, or the workout's time with
+///    Complete set; never greyed out either. With notifications off for the
+///    app (blocked, or never asked), its status line says nothing shows,
+///    with a way to the app's notification page.
 ///    iOS: the workout's "Live Activity" (P8), the card on the
 ///    lock screen and in the Dynamic Island with the exercise, the next set
 ///    and the rest countdown or the workout's time, and from iOS 17 Complete
@@ -456,11 +460,12 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
           if (android) ...[
             gap(AppSpacing.sm),
             _Switch(
-              title: tr('Lock-screen countdown'),
-              subtitle: tr('The time left, with Complete set, +15 and Skip'),
+              title: tr('Workout on the lock screen'),
+              subtitle: tr('The next set and your rest or the workout\'s time, with Complete set, +15 and Skip'),
               value: settings.restLockScreen,
               onChanged: settings.setRestLockScreen,
             ),
+            if (settings.restLockScreen && _status?.notifications == false) _lockScreenBlockedLine(),
           ] else if (ios) ...[
             gap(AppSpacing.sm),
             _Switch(
@@ -505,6 +510,18 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
       ),
     };
   }
+
+  /// Android's lock-screen row with notifications off for the app (blocked,
+  /// or never asked: the workout's card put away with Not now), where the
+  /// phone shows nothing: the app's notification page turns them on either
+  /// way.
+  Widget _lockScreenBlockedLine() => _StatusLine(
+        icon: Icons.notifications_off_outlined,
+        iconColor: context.palette.warningText,
+        text: tr('Notifications are off for this app, so the lock screen shows nothing.'),
+        action: tr('Open settings'),
+        onAction: _busy ? null : _openNotificationSettings,
+      );
 
   Widget _alertLine(SettingsController settings) {
     final p = context.palette;

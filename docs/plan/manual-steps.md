@@ -2102,6 +2102,23 @@ Covered by widget tests (`decisions.md`, "P7 (rest, part 3), review fixes"). On 
   Logging its sets starts no rest timer (and nothing on the lock screen); Finish asks "How long did
   it take?" with a value from the sets, change it, Finish: the summary's Duration is that.
 
+## Android's lock screen for the whole workout (21 Oct)
+
+- [ ] **Lock the phone mid-set and mid-rest on Android: the card shows both.** Release build on an
+  Android 13+ phone, notifications allowed, Settings › Rest timer › Workout on the lock screen on.
+  Start a routine workout, lock the phone before logging a set: the lock screen shows the exercise,
+  "Set 1 of 3 · 8 × 60 kg" (in lb with lb picked) and the workout's time counting up, with Complete
+  set. Unlock, log a set, lock again: the rest counts down with Complete set, +15 and Skip, and the
+  notification made no sound, no buzz and didn't peek. Let it run out: "Rest over" counting up, then
+  after five minutes the workout's time again. Pause the workout and lock: "Workout paused", no
+  clock, no buttons. Finish: it's gone. Also on a phone with "Hide silent notifications" on the
+  lock screen (Samsung, Pixel): it still shows.
+- [ ] **Updating from a build with the old countdown:** Settings › Apps › AGAIN › Notifications
+  lists "Workout in progress" and no "Rest countdown".
+- [ ] **Notifications off:** deny the Android 13 prompt (or put the permission card away), open
+  Settings › Rest timer: the lock-screen row says the lock screen shows nothing, and Open settings
+  opens the app's notification page; allowing there and coming back clears the line.
+
 ## P8 (part 4, chunk la-a-card): the iOS Live Activity card
 
 Built and covered by Dart tests (`decisions.md`, "P8 (part 4…), chunk la-a-card"); the native half

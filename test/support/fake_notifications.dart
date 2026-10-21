@@ -37,6 +37,9 @@ class FakeNotificationsGateway implements NotificationsGateway {
   /// zero), by id.
   final ongoingCountsUp = <int, bool>{};
 
+  /// Whether a clock runs on it at all (not for a paused workout), by id.
+  final ongoingChronometer = <int, bool>{};
+
   /// Notes shown in the countdown's place, by id.
   final notes = <int, ({String title, String body, Duration timeout})>{};
 
@@ -44,7 +47,8 @@ class FakeNotificationsGateway implements NotificationsGateway {
   final previews = <RestAlertSound>[];
 
   /// The Android channels the app has (ids), as the OS keeps them: P4's
-  /// pair by default, as on a phone upgrading from it.
+  /// pair and the old silent countdown's by default, as on a phone
+  /// upgrading from them.
   final androidChannels = <String>{'rest_timer', 'rest_timer_inapp', 'rest_countdown'};
 
   /// Each [useChannels], apart from [log] (the alerts' own calls):
@@ -109,7 +113,9 @@ class FakeNotificationsGateway implements NotificationsGateway {
     final wanted = {for (final c in RestChannels.forSound(sound)) c.id};
     channelLog.add('${sound.sound.id}${sound.vibrate ? '' : ' still'}');
     androidChannels
-      ..removeWhere((id) => RestChannels.isOurs(id) && !wanted.contains(id))
+      ..removeWhere((id) =>
+          (RestChannels.isOurs(id) && !wanted.contains(id)) || id == PluginNotificationsGateway.legacyCountdownId)
+      ..add(PluginNotificationsGateway.ongoingChannel.id)
       ..addAll(wanted);
   }
 
@@ -177,12 +183,14 @@ class FakeNotificationsGateway implements NotificationsGateway {
     String? payload,
     List<(RestActionKind, String)> actions = const [],
     bool countsUp = false,
+    bool chronometer = true,
   }) async {
     log.add('ongoing ${_time(endsAt)}');
     ongoing[id] = (endsAt: endsAt, title: title, body: body, timeout: timeout);
     ongoingPayloads[id] = payload;
     ongoingActions[id] = actions;
     ongoingCountsUp[id] = countsUp;
+    ongoingChronometer[id] = chronometer;
     notes.remove(id);
   }
 
@@ -216,6 +224,7 @@ class FakeNotificationsGateway implements NotificationsGateway {
     ongoingPayloads.remove(id);
     ongoingActions.remove(id);
     ongoingCountsUp.remove(id);
+    ongoingChronometer.remove(id);
     notes.remove(id);
   }
 

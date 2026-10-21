@@ -22,6 +22,7 @@ import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
 import '../state/log_with_rest.dart' show restAfterComplete;
+import '../state/workout_live_activity.dart' show ongoingWorkoutFor;
 import '../state/rest_timer_controller.dart';
 import '../state/settings_controller.dart';
 import '../state/tips.dart';
@@ -205,6 +206,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           onBlockedAlert: context.read<RestPermissionFlow?>()?.noteBlockedAlert,
           // The next rest, for a Complete set the app isn't there for.
           afterComplete: () => restAfterComplete(_c),
+          // Android's lock screen between rests, as the iOS card shows it.
+          workout: () => ongoingWorkoutFor(_c, unit: _settings.unit),
         )
           // A rest the app was closed on, if it was this workout's.
           ..restore(rests.loadSnapshot()));

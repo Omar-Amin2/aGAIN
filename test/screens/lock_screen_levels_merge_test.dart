@@ -305,7 +305,7 @@ void main() {
       expect(settings.restAlertSound, sound);
       expect(await flow.run(), RestPermissionOutcome.granted);
       expect(os.channelsAtPrompt, [
-        {RestChannels.alarmId(sound), RestChannels.inAppId(sound.sound), 'rest_countdown'},
+        {RestChannels.alarmId(sound), RestChannels.inAppId(sound.sound), 'workout_ongoing'},
       ]);
       expect(await flow.run(), RestPermissionOutcome.alreadyAsked);
       expect(os.log.where((l) => l == 'requestPermission'), hasLength(1));
@@ -317,12 +317,12 @@ void main() {
           await launch({'settings.restSound': 'bell', 'settings.restVibrate': false});
       const bell = RestAlertSound(RestSound.bell, vibrate: false);
       expect(await flow.run(), RestPermissionOutcome.granted);
-      expect(os.channelsAtPrompt.single, {RestChannels.alarmId(bell), RestChannels.inAppId(RestSound.bell), 'rest_countdown'});
+      expect(os.channelsAtPrompt.single, {RestChannels.alarmId(bell), RestChannels.inAppId(RestSound.bell), 'workout_ongoing'});
 
       await settings.setRestSound(RestSound.plates);
       await service.settled;
       const plates = RestAlertSound(RestSound.plates, vibrate: false);
-      expect(os.androidChannels, {RestChannels.alarmId(plates), RestChannels.inAppId(RestSound.plates), 'rest_countdown'});
+      expect(os.androidChannels, {RestChannels.alarmId(plates), RestChannels.inAppId(RestSound.plates), 'workout_ongoing'});
       expect(os.log.where((l) => l == 'requestPermission'), hasLength(1), reason: 'a new sound asks nothing');
     });
 

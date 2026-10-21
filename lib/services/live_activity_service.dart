@@ -19,8 +19,9 @@ import 'rest_action_bridge.dart';
 /// so they tick while the app is suspended; at the end of a rest the card
 /// goes stale (`staleDate`) and says "Rest over" with [restOver].
 ///
-/// Android has no card: its ongoing countdown notification
-/// (`RestAlerts.setOngoing`) is the lock screen there and stays as it is.
+/// Android has no card: its ongoing notification (`RestAlerts.setOngoing`)
+/// is the lock screen there, for the whole workout and worded from this
+/// card (`ongoingWorkoutFor`, `RestOngoing.between`).
 ///
 /// Everything here is what the card says, in words, so the card, the
 /// Android notification and the app read alike; the extension only lays it

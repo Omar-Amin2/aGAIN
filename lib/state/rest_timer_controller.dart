@@ -26,6 +26,20 @@ enum RestPhase { idle, running, overtime }
 /// which has the workout, and kept with the rest.
 typedef RestAfter = ({int? seconds, bool workoutDone});
 
+/// The workout around the rest, as Android's lock screen shows it between
+/// rests ([RestOngoing.between], worded as the iOS card is): the set that is
+/// next ([headline], [detail]), the workout's clock ([clockStart], standing
+/// still from [pausedAt]), and the label of the set Complete set logs
+/// ([next]; null when it can't log one: no set next, or one it can't log as
+/// it shows). From the workout (`ongoingWorkoutFor`).
+typedef OngoingWorkout = ({
+  String headline,
+  String? detail,
+  DateTime clockStart,
+  DateTime? pausedAt,
+  String? next,
+});
+
 /// A rest as it stands, kept in prefs (`rest.active`) so a workout reopened
 /// after the app was killed finds its rest (roadmap §3.4, §3.10).
 @immutable
@@ -243,6 +257,12 @@ void _announce(String message) {
 /// runs, whether the app is in front or not; leaving the app only moves it
 /// to the heads-up channel and posts the lock-screen countdown. So a
 /// missed `paused` callback (iOS UIScene) can never lose an alert.
+///
+/// With [workout] (the workout screen's), the lock screen shows the workout
+/// all the time the app is away, as iOS's card does: the rest while one
+/// runs, and between rests the set that is next and the workout's clock
+/// ([RestOngoing.between]), which `LiveWorkout` keeps up with the workout
+/// ([updateNext]).
 class RestTimerController extends ChangeNotifier {
   RestTimerController({
     this.sessionId,
@@ -257,7 +277,9 @@ class RestTimerController extends ChangeNotifier {
     this.onLateAlert,
     this.onBlockedAlert,
     RestAfter? Function()? afterComplete,
+    OngoingWorkout? Function()? workout,
   })  : _afterComplete = afterComplete,
+        _workout = workout,
         _alertsEnabled = alertsEnabled ?? _always,
         _lockScreenEnabled = lockScreenEnabled ?? _always,
         _vibrateEnabled = vibrateEnabled ?? _always,
@@ -297,6 +319,10 @@ class RestTimerController extends ChangeNotifier {
   /// from the workout: kept with the rest at each sync, for the lock screen
   /// to follow by itself with the app away ([RestSnapshot.after]).
   final RestAfter? Function()? _afterComplete;
+
+  /// The workout around the rest, for the lock screen between rests
+  /// ([OngoingWorkout]); null shows nothing then.
+  final OngoingWorkout? Function()? _workout;
 
   /// [_afterComplete]'s answer when the rest was last kept: [updateNext]
   /// keeps it again when it changed.
@@ -498,8 +524,9 @@ class RestTimerController extends ChangeNotifier {
     _skipped = null;
     _nextGeneration();
     if (_phase == RestPhase.idle) {
-      // Nothing on screen changes, but the iOS card's buttons act on the
+      // Nothing on screen changes, but the lock screen's buttons act on the
       // new generation from now on.
+      alerts?.setOngoing(_ongoing());
       notifyListeners();
       return;
     }
@@ -728,10 +755,16 @@ class RestTimerController extends ChangeNotifier {
   /// countdown and the alert say [next] from now on, so their Complete set
   /// logs the set they show (`LiveWorkout` follows the workout), offered
   /// only while [completable]. An alert already due (overtime) is left as
-  /// it is: posting it again would cancel one that is running late. Nothing
-  /// while idle: the next rest says it.
+  /// it is: posting it again would cancel one that is running late. While
+  /// idle the next rest says it; the lock screen's workout between rests
+  /// ([workout]) follows the workout from here too (paused, another set
+  /// next, all sets done).
   void updateNext(String? next, {bool completable = true}) {
-    if (_disposed || _phase == RestPhase.idle) return;
+    if (_disposed) return;
+    if (_phase == RestPhase.idle || _pausedLeft != null) {
+      alerts?.setOngoing(_ongoing());
+      if (_phase == RestPhase.idle) return;
+    }
     // What its Complete set starts can change with no new label (the rest
     // sheet, Settings' rests): kept again then too.
     if (next == _next && completable == _completable && _afterComplete?.call() == _afterKept) return;
@@ -748,7 +781,8 @@ class RestTimerController extends ChangeNotifier {
   /// would.
   void showWorkoutDone() {
     if (_disposed || _visible || _phase != RestPhase.idle || !_lockScreenEnabled()) return;
-    alerts?.setOngoing(RestOngoing.workoutDone());
+    // The workout's own says it, and stays up until it is finished.
+    alerts?.setOngoing(_workout == null ? RestOngoing.workoutDone() : _ongoing());
   }
 
   /// The workout is paused (P3's Pause), and the rest with it: the time
@@ -918,13 +952,20 @@ class RestTimerController extends ChangeNotifier {
     );
   }
 
-  /// The lock-screen countdown, with its buttons: Complete set while there
-  /// is a next set that can be logged ([completable]), +15 while counting
-  /// down, and Skip (Done in overtime).
+  /// The lock screen with the app away: the rest's countdown, with its
+  /// buttons (Complete set while there is a next set that can be logged,
+  /// [completable]; +15 while counting down; Skip, Done in overtime). Else,
+  /// with a [workout] to show, the workout between rests: its clock and the
+  /// set that is next, with Complete set, or paused with none. An overtime
+  /// that has run its course with the app away is between rests too.
   RestOngoing? _ongoing() {
+    if (_visible || !_lockScreenEnabled()) return null;
     final end = _endsAt;
-    if (_visible || end == null || _phase == RestPhase.idle || _pausedLeft != null) return null;
-    if (!_lockScreenEnabled()) return null;
+    final resting = end != null &&
+        _pausedLeft == null &&
+        (_phase == RestPhase.running ||
+            (_phase == RestPhase.overtime && clock.now().isBefore(end.add(RestLimits.overtimeCap))));
+    if (!resting) return _between();
     return RestOngoing.resting(
       endsAt: end,
       exercise: _title,
@@ -932,6 +973,24 @@ class RestTimerController extends ChangeNotifier {
       completable: _completable,
       target: _target(),
       overtime: _phase == RestPhase.overtime,
+    );
+  }
+
+  /// The workout between rests, or paused ([RestOngoing.between]); null
+  /// without a [workout] to show.
+  RestOngoing? _between() {
+    final w = _workout?.call();
+    if (w == null) return null;
+    final id = sessionId;
+    final next = w.next;
+    return RestOngoing.between(
+      headline: w.headline,
+      detail: w.detail,
+      clockStart: w.clockStart,
+      // A rest paused is the workout paused.
+      pausedAt: w.pausedAt ?? (_pausedLeft != null ? clock.now() : null),
+      target: id == null || next == null ? null : RestActionTarget(sessionId: id, generation: _generation, next: next),
+      canComplete: next != null,
     );
   }
 
@@ -977,8 +1036,10 @@ class RestTimerController extends ChangeNotifier {
     if (_phase == RestPhase.overtime && !now.isBefore(end.add(RestLimits.overtimeCap))) {
       if (_visible) return _toIdle();
       // Away: the alert may still be on its way, and coming back checks
-      // whether it was late before the rest goes idle ([_catchUp]).
+      // whether it was late before the rest goes idle ([_catchUp]). The
+      // lock screen goes back to the workout ([_ongoing]).
       _stopTicker();
+      alerts?.setOngoing(_ongoing());
       return;
     }
     _notifyIfShownChanged();

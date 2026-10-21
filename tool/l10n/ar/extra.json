@@ -1422,5 +1422,9 @@
   "No ads. No investors. Just Pro.": "بلا إعلانات. بلا مستثمرين. فقط Pro.",
   "{0} is made by one person, and Pro is what pays for it.": "{0} يصنعه شخص واحد، وPro هو ما يموّله.",
   "{0} workouts in. Ready for more?": "{0} تمارين حتى الآن. مستعد للمزيد؟",
-  "Your routines show up here on their own within seconds.": "تظهر روتيناتك هنا تلقائيًا خلال ثوانٍ."
+  "Your routines show up here on their own within seconds.": "تظهر روتيناتك هنا تلقائيًا خلال ثوانٍ.",
+  "The next set and your rest or the workout's time, on the lock screen.": "المجموعة التالية وراحتك أو وقت التمرين، على شاشة القفل.",
+  "Workout on the lock screen": "التمرين على شاشة القفل",
+  "The next set and your rest or the workout's time, with Complete set, +15 and Skip": "المجموعة التالية وراحتك أو وقت التمرين، مع إكمال المجموعة و+15 وتخطَّ",
+  "Notifications are off for this app, so the lock screen shows nothing.": "الإشعارات متوقفة لهذا التطبيق، لذا لا يظهر شيء على شاشة القفل."
 }

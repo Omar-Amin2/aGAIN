@@ -16,7 +16,8 @@ import 'rest_alert_service.dart';
 import '../l10n/l10n.dart';
 
 /// The lock screen's rest buttons (hevy-reference §2.12; roadmap P7): on the
-/// Android countdown (1115) Complete set, +15 and Skip, and on iOS's
+/// Android workout notification (1115) Complete set, +15 and Skip during a
+/// rest and Complete set between rests, and on iOS's
 /// rest-over alert Complete set. The iOS card (the Live Activity, iOS 17+,
 /// P8) has −15 as well, as Hevy's lock screen does (±15); only its taps
 /// carry [minus15], and they reach the app through `LiveActivityService`.
@@ -35,8 +36,8 @@ enum RestActionKind {
   plus15('plus15', '+15'),
   skip('skip', 'Skip'),
 
-  /// The iOS card's only (Android's countdown has no room for a fourth
-  /// action, and the rest-over alert fires once the rest is over).
+  /// The iOS card's only (an Android notification shows at most three
+  /// actions, and the rest-over alert fires once the rest is over).
   minus15('minus15', '−15');
 
   const RestActionKind(this.id, this.label);
@@ -275,8 +276,10 @@ Future<RestDelivery> deliverRestAction(
 /// What the lock screen does by itself for an action kept for later, so the
 /// phone is right even if the app is never opened. Only for a tap on the
 /// rest under way (`rest.active` is its workout's and `rest.generation` its
-/// generation): a tap on an older rest's notification (iOS keeps a
-/// delivered alert, Complete set and all) is dropped by the replay too.
+/// generation), or between rests on the newest generation with no rest
+/// kept (a Complete set from the workout's notification: "Set saved"): a
+/// tap on an older rest's notification (iOS keeps a delivered alert,
+/// Complete set and all) is dropped by the replay too.
 ///
 /// - Skip takes the alarm down (the plugin already took the countdown).
 /// - +15 moves the alarm, the countdown and the stored rest 15 s on, as the
@@ -315,12 +318,19 @@ Future<void> restActionFallback(
   RestAlertService? alerts,
 }) async {
   if (defaultTargetPlatform == TargetPlatform.iOS) return;
+  if (store.restGeneration != action.generation) return;
   final snapshot = store.loadSnapshot();
-  if (snapshot == null ||
-      snapshot.sessionId != action.sessionId ||
-      store.restGeneration != action.generation) {
+  if (snapshot == null) {
+    // Between rests the workout's notification offers Complete set alone:
+    // the replay logs the set (and starts its rest) once the app opens.
+    if (action.kind != RestActionKind.complete || action.target.endsAt != null) return;
+    final service = alerts ?? RestAlertService(PluginNotificationsGateway());
+    await service.init(sound: store.alertSound);
+    service.setOngoing(store.lockScreenOn ? RestOngoing.setSaved() : null);
+    await service.settled;
     return;
   }
+  if (snapshot.sessionId != action.sessionId) return;
   final service = alerts ?? RestAlertService(PluginNotificationsGateway());
   await service.init(sound: store.alertSound);
   switch (action.kind) {

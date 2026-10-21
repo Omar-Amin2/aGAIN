@@ -418,6 +418,32 @@ void main() {
       });
     });
 
+    test("Complete set between rests (the workout's notification, no rest kept) says the set is kept; "
+        'a tap on an older posting, or +15 and Skip, leave the phone alone', () async {
+      await FakeClock(at).run(() async {
+        const between = RestActionTarget(sessionId: 's1', generation: 4, next: 'Back Squat · Set 2 · 5 × 100 kg');
+        Future<void> noRest({int generation = 4}) async {
+          SharedPreferences.setMockInitialValues({RestStore.generationKey: generation});
+          store = RestStore(await SharedPreferences.getInstance());
+          os = FakeNotificationsGateway();
+        }
+
+        await noRest();
+        await fallback(RestAction(kind: RestActionKind.complete, target: between, at: at));
+        expect(os.notes[RestAlertService.ongoingId]!.title, 'Set saved');
+        expect(os.pending, isEmpty, reason: 'no rest is known here, so no alarm');
+
+        for (final kind in [RestActionKind.plus15, RestActionKind.skip]) {
+          await noRest();
+          await fallback(RestAction(kind: kind, target: between, at: at));
+          expect(os.log, isEmpty, reason: kind.id);
+        }
+        await noRest(generation: 5);
+        await fallback(RestAction(kind: RestActionKind.complete, target: between, at: at));
+        expect(os.log, isEmpty, reason: 'a set was logged in the app since');
+      });
+    });
+
     test('iOS: nothing to follow (no countdown; the alert was delivered), the plugin not started again', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);

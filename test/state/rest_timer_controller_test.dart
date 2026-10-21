@@ -1031,4 +1031,114 @@ void main() {
       });
     });
   });
+
+  group('the lock screen for the whole workout (Android, as the iOS card)', () {
+    /// A workout whose next set is Bench Press's set 2, its clock from
+    /// 17:40; [paused] and [next] as a test sets them.
+    ({RestTimerController rest, FakeRestAlerts alerts}) withWorkout({
+      DateTime? Function()? pausedAt,
+      String? Function()? next,
+      bool Function()? lockScreenEnabled,
+    }) {
+      final alerts = FakeRestAlerts();
+      final rest = RestTimerController(
+        sessionId: 's1',
+        alerts: alerts,
+        lockScreenEnabled: lockScreenEnabled,
+        haptics: FakeHaptics(),
+        store: store,
+        announce: (_) {},
+        workout: () => (
+          headline: 'Bench Press',
+          detail: 'Set 2 of 3 · 8 × 60 kg',
+          clockStart: start.subtract(const Duration(minutes: 20)),
+          pausedAt: pausedAt?.call(),
+          next: next == null ? 'Bench Press · Set 2 · 8 × 60 kg' : next(),
+        ),
+      );
+      return (rest: rest, alerts: alerts);
+    }
+
+    test('between rests with the app away: the set that is next and the workout clock, with Complete set', () {
+      inFakeTime((async) {
+        final t = withWorkout();
+        expect(t.alerts.ongoing, isNull);
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        final shown = t.alerts.ongoing!;
+        expect((shown.isWorkout, shown.title, shown.body), (true, 'Bench Press', 'Set 2 of 3 · 8 × 60 kg'));
+        expect(shown.clockStart, start.subtract(const Duration(minutes: 20)));
+        expect([for (final (k, _) in shown.actions) k], [RestActionKind.complete]);
+        expect(shown.target!.generation, t.rest.generation);
+        expect(shown.target!.next, 'Bench Press · Set 2 · 8 × 60 kg');
+        expect(shown.target!.endsAt, isNull, reason: 'no rest counting down');
+        t.rest.onLifecycle(AppLifecycleState.resumed);
+        expect(t.alerts.ongoing, isNull, reason: 'none with the app in front');
+        t.rest.dispose();
+      });
+    });
+
+    test('a rest takes its place, and the workout comes back after it; finishing takes it down', () {
+      inFakeTime((async) {
+        final t = withWorkout();
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        t.rest.start(90, title: 'Bench Press', next: 'Bench Press · Set 2 · 8 × 60 kg');
+        expect(t.alerts.ongoing!.title, 'Resting · Bench Press');
+        async.elapse(const Duration(seconds: 91));
+        expect(t.alerts.ongoing!.title, 'Rest over · Bench Press', reason: 'counting up past zero');
+        async.elapse(RestLimits.overtimeCap);
+        expect(t.alerts.ongoing!.isWorkout, isTrue, reason: 'the overtime over: the workout again');
+        expect(t.alerts.ongoingCalls,
+            ['workout Bench Press', 'show 90s Resting · Bench Press', 'show 0s Rest over · Bench Press', 'workout Bench Press']);
+        t.rest.dispose();
+        expect(t.alerts.ongoing, isNull);
+      });
+    });
+
+    test('Skip between rests moves the buttons on to the new generation', () {
+      inFakeTime((async) {
+        final t = withWorkout();
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        final before = t.alerts.ongoing!.target!.generation;
+        t.rest.skip();
+        expect(t.alerts.ongoing!.target!.generation, before + 1);
+        t.rest.dispose();
+      });
+    });
+
+    test('paused: says so, with no clock and no buttons; a paused rest is the workout paused', () {
+      inFakeTime((async) {
+        DateTime? paused;
+        final t = withWorkout(pausedAt: () => paused);
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        paused = clock.now();
+        t.rest.updateNext(null);
+        final shown = t.alerts.ongoing!;
+        expect((shown.paused, shown.title, shown.body),
+            (true, 'Workout paused', 'Bench Press · Set 2 of 3 · 8 × 60 kg'));
+        expect(shown.actions, isEmpty);
+
+        paused = null;
+        t.rest.start(90, title: 'Bench Press', next: 'Bench Press · Set 2 · 8 × 60 kg');
+        expect(t.alerts.ongoing!.paused, isFalse);
+        t.rest.pause();
+        expect(t.alerts.ongoing!.paused, isTrue, reason: 'the rest paused with the workout');
+        t.rest.resume();
+        expect(t.alerts.ongoing!.title, 'Resting · Bench Press');
+        t.rest.dispose();
+      });
+    });
+
+    test('a set that can\'t be logged as it shows, or none: no Complete set; the switch off: nothing', () {
+      inFakeTime((async) {
+        var on = true;
+        final t = withWorkout(next: () => null, lockScreenEnabled: () => on);
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        expect(t.alerts.ongoing!.actions, isEmpty);
+        on = false;
+        t.rest.resync();
+        expect(t.alerts.ongoing, isNull);
+        t.rest.dispose();
+      });
+    });
+  });
 }
