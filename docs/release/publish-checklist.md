@@ -56,7 +56,7 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
 - [x] Build 6 in Public testers with its What to Test (15 Oct). Build 4 passed beta review on
       15 Oct (external testers can install it); build 6 sent for beta review the same day.
       Testers get build 6 automatically once it passes.
-- [ ] *Omar*: Play AAB, `cd ~/Developer/aGAIN-main && flutter build appbundle --release`,
+- [x] *Omar*: Play AAB, `cd ~/Developer/aGAIN-main && flutter build appbundle --release`,
       then drag `build/app/outputs/bundle/release/app-release.aab` into the internal-testing
       release in Play Console. *Claude* fills the release notes; *Omar* clicks Save and publish.
 
@@ -110,18 +110,23 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       1. joins the group: https://groups.google.com/g/againgym-testers
       2. opts in once the release is live: https://play.google.com/apps/testing/com.againgym.app
       3. installs from the Play Store and keeps it for 14 days.
-- [ ] *Omar*: **Submit 1 change for review** (the testers change) in Publishing overview.
+- [x] *Omar*: **Submit 1 change for review** (the testers change) in Publishing overview.
 - [x] *Claude*, at Omar's word (18 Oct): Play's quick checks said the privacy, account-deletion
       and data-deletion pages (againgym.web.app) returned "page not found". They don't: the live
       Hosting release has all three and they load from outside. All three marked fixed. (They
       don't load from Omar's network in Egypt, a connection reset on `*.web.app`; if Egyptian
       users can't open them either, move the pages to a custom domain.)
-- [ ] *Omar*: **Submit 15 changes for review** in Publishing overview (the closed release and
-      the 17 Oct listing changes), once the quick checks finish.
+- [x] *Omar*: **Submit 15 changes for review** in Publishing overview (the closed release and
+      the 17 Oct listing changes), once the quick checks finish. Checked 21 Oct: submission 2
+      (18 Oct, Closed testing - Alpha, store listing, app content, store settings) is
+      **Published**; nothing waits in Publishing overview; Alpha's release 6 (1.0.0) is active in
+      178 countries.
 - [ ] *Omar*: **closed test**: once Play approves it, get **12 testers opted in for 14 days**
       (a personal developer account's rule) through the join link, then apply for production and
-      answer Play's questions about the test.
-- [ ] *Omar*: content rating questionnaire, if Play still lists it (accepts IARC's terms).
+      answer Play's questions about the test. 21 Oct: the dashboard says **5 testers opted in**,
+      and the group has 5 members; **7 more** are needed, and the 14 days count from 12.
+- [x] *Omar*: content rating questionnaire, if Play still lists it (accepts IARC's terms). Done:
+      App content › Actioned lists Content ratings and Data safety; nothing needs attention (21 Oct).
 
 ## Not needed for 1.0.0
 
@@ -302,7 +307,9 @@ in), then `firebase use workout-tracker-csen1114`.
 - [ ] Arabic display names for the three App Store products and Play's two (§1's table), if
   Omar wants them now.
 - [ ] Testers: *Omar* adds Play license testers (§3.7; their emails) and App Store sandbox
-  testers (§2.11).
+  testers (§2.11). 21 Oct: Play's Licence testing has two email lists ("aGAIN internal", 1;
+  "R6 Group", 16) but **neither is ticked**, so no one is a license tester yet; tick "aGAIN
+  internal" (add the testers' emails) and Save. App Store sandbox not checked (sign-in).
 - [x] 19 Oct: `monthly`, `yearly`, `yearly-prepaid` and `pro_lifetime`'s purchase option
   `lifetime` are **active** (Omar activated lifetime). Activate the Play base plans `monthly`, `yearly`, `yearly-prepaid` and
   `pro_lifetime` (§3.4, §3.6; ids are fixed once active; license testers can only buy active
