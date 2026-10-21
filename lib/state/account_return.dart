@@ -29,8 +29,12 @@ class AccountReturn extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Onboarding ended, one way or the other.
+  /// Nothing is held: no sign-in under way, nothing gone on without.
+  bool get isClear => _routines == null && _workouts == null && !_continuedWithout;
+
+  /// Onboarding ended, one way or the other, or the phone was erased.
   void clear() {
+    if (isClear) return;
     _routines = null;
     _workouts = null;
     _continuedWithout = false;

@@ -3404,4 +3404,5 @@ const arCatalog = <String, String>{
   'You\'ll be signed out, so nothing downloads back. Your account keeps its backup; sign in again to restore it.': 'سيتم تسجيل خروجك فلا يُنزَّل شيء من جديد. يحتفظ حسابك بنسخته الاحتياطية؛ سجّل الدخول مرة أخرى لاستعادتها.',
   'Erase my account\'s backup too': 'امسح النسخة الاحتياطية لحسابي أيضًا',
   'Erase this phone': 'امسح هذا الهاتف',
+  'Couldn\'t sign out, so nothing was erased. Try again.': 'تعذّر تسجيل الخروج، فلم يُمسح شيء. حاول مرة أخرى.',
 };

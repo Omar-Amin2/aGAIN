@@ -9,6 +9,7 @@ import '../services/backup/backup_service.dart';
 import '../services/routine_share.dart';
 import '../services/data_eraser.dart';
 import 'account_screen.dart';
+import '../state/account_return.dart';
 import '../services/export/csv_export_service.dart';
 import '../services/export/workout_csv.dart';
 import '../services/file_sharer.dart';
@@ -301,6 +302,7 @@ Future<void> eraseAllData(BuildContext context) async {
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final account = context.read<AccountController>();
+  final back = context.read<AccountReturn>();
 
   unawaited(showDialog<void>(
     context: context,
@@ -317,7 +319,11 @@ Future<void> eraseAllData(BuildContext context) async {
   try {
     // Signed in, the erase signs out first (owner, 21 Oct): otherwise the
     // backup came straight back down. The account keeps it.
-    if (account.accountUid != null && account.status == AccountStatus.signedIn) await account.signOut();
+    if (account.accountUid != null && !await account.signOut()) {
+      nav.pop(); // the progress indicator
+      messenger.showSnackBar(SnackBar(content: Text(tr('Couldn\'t sign out, so nothing was erased. Try again.'))));
+      return;
+    }
     await eraser.eraseAll();
   } on EraseIncompleteException catch (e) {
     incomplete = tr('Your workouts and settings were erased, but some files couldn\'t be removed ({0}). Erase again from Settings to finish.', [e.failedSteps.map(tr).join(listComma)]);
@@ -330,6 +336,7 @@ Future<void> eraseAllData(BuildContext context) async {
   }
   settings.reload();
   training.reload();
+  back.clear();
   await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load()]);
   // Back to the root, which now shows Welcome.
   nav.popUntil((route) => route.isFirst);

@@ -11,6 +11,7 @@ import 'screens/onboarding/onboarding_frame.dart';
 import 'screens/welcome_screen.dart';
 import 'state/pro_controller.dart';
 import 'state/settings_controller.dart';
+import 'state/account_return.dart';
 import 'state/training_profile.dart';
 import 'theme/app_palette.dart';
 import 'theme/app_theme.dart';
@@ -148,6 +149,13 @@ class _AppGateState extends State<AppGate> {
   @override
   Widget build(BuildContext context) {
     final onboarded = context.select<TrainingProfile, bool>((t) => t.isOnboarded);
+    // However onboarding ended (a plan, Skip, an account), Welcome back's
+    // state goes with it.
+    if (onboarded && !context.read<AccountReturn>().isClear) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.read<AccountReturn>().clear();
+      });
+    }
     return LiveActivityLinks(
       child: OpenedFileHandler(
         child: AnimatedSwitcher(

@@ -15,7 +15,9 @@ import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart
 import 'package:workout_tracker/screens/onboarding/welcome_back_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
+import 'package:provider/provider.dart';
 import 'package:workout_tracker/state/account_controller.dart';
+import 'package:workout_tracker/state/account_return.dart';
 
 import '../support/harness.dart';
 
@@ -161,5 +163,85 @@ void main() {
     for (final w in words) {
       expect(RegExp(r'Pro\b|Live sync|\$|EGP|price', caseSensitive: false).hasMatch(w), isFalse, reason: w);
     }
+  });
+
+  // Review fixes.
+
+  testWidgets('back out of sign-in, import, then an empty account: still question 1', (tester) async {
+    final app = await pumpApp(tester, onboarded: false);
+    app.auth.addAccount(email: _email, password: 'secret123');
+    await tester.tap(find.text(kHaveAccountLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('From your account'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await app.routines.save(Routine(id: 'imported', name: 'Imported', createdAt: DateTime(2026)), const []);
+    await tester.tap(find.text(kHaveAccountLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('From your account'));
+    await tester.pumpAndSettle();
+    await app.account.recordConsent(bodyData: false);
+    app.auth.signInAs(_email);
+    await _settle(tester);
+    expect(find.text("Your account is empty, so let's set you up."), findsOneWidget);
+    expect(app.training.isOnboarded, isFalse);
+  });
+
+  testWidgets('relaunched signed in after the download landed: Home, not "empty"', (tester) async {
+    // A relaunch: the install was checked for legacy data on its first run,
+    // and onboarding had started.
+    final app = await pumpApp(tester, onboarded: false, prefs: {
+      'training.legacyChecked': true,
+      'training.onboardingStarted': true,
+    }, seed: (db) async {
+      // The account's routine, already down before the app was closed.
+      await db.insert('routines', {'id': '173bbf4d-649b-462e-8794-a42fa97ddcf1', 'name': 'Push Day', 'created_at': DateTime(2026).millisecondsSinceEpoch});
+    }, beforeLaunch: (auth, remote) {
+      final account = auth.addAccount(email: _email, password: 'secret123');
+      _seedRoutine(remote, account.uid);
+      auth.signInAs(_email);
+    });
+    await app.account.recordConsent(bodyData: false);
+    await _settle(tester);
+    expect(find.text("Your account is empty, so let's set you up."), findsNothing);
+    expect(find.byType(MainShell), findsOneWidget);
+  });
+
+  testWidgets('back from Welcome back mid-way counts as going on without it', (tester) async {
+    final app = await pumpApp(tester, onboarded: false);
+    app.auth.addAccount(email: _email, password: 'secret123');
+    app.network.online = false;
+    await tester.tap(find.text(kHaveAccountLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('From your account'));
+    await tester.pumpAndSettle();
+    await app.account.recordConsent(bodyData: false);
+    app.auth.signInAs(_email);
+    await _settle(tester);
+    expect(find.byType(WelcomeBackScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(tester.element(find.byType(WelcomeScreen)).read<AccountReturn>().continuedWithout, isTrue);
+  });
+
+  testWidgets('going on without it, then finishing onboarding, leaves nothing behind', (tester) async {
+    final app = await pumpApp(tester, onboarded: false);
+    app.auth.addAccount(email: _email, password: 'secret123');
+    app.network.online = false;
+    await tester.tap(find.text(kHaveAccountLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('From your account'));
+    await tester.pumpAndSettle();
+    await app.account.recordConsent(bodyData: false);
+    app.auth.signInAs(_email);
+    await _settle(tester);
+    await tester.tap(find.text('Continue without it'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await _settle(tester);
+    expect(app.training.isOnboarded, isTrue);
+    expect(tester.element(find.byType(MainShell)).read<AccountReturn>().continuedWithout, isFalse);
   });
 }

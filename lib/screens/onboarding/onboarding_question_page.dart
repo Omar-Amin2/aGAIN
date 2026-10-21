@@ -243,7 +243,13 @@ class _DayChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Row(
+    return LayoutBuilder(builder: (context, c) {
+      // Five across whatever the width: from the text's size, but never
+      // wider than a fifth of the row (a 320 phone at large text), nor
+      // under 48.
+      final fits = (c.maxWidth - 4 * AppSpacing.xs) / options.length;
+      final size = MediaQuery.textScalerOf(context).scale(56).clamp(56.0, 64.0).clamp(48.0, fits < 48 ? 48.0 : fits);
+      return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         for (final o in options)
@@ -256,15 +262,29 @@ class _DayChips extends StatelessWidget {
             enabled: true,
             button: true,
             onTap: () => onPick(o['value']!),
-            child: _DayButton(label: o['label'] as String, picked: picked == o['value'], onTap: () => onPick(o['value']!), palette: p),
+            child: _DayButton(
+              label: o['label'] as String,
+              picked: picked == o['value'],
+              onTap: () => onPick(o['value']!),
+              palette: p,
+              size: size,
+            ),
           ),
       ],
     );
+    });
   }
 }
 
 class _DayButton extends StatelessWidget {
-  const _DayButton({required this.label, required this.picked, required this.onTap, required this.palette});
+  const _DayButton({
+    required this.label,
+    required this.picked,
+    required this.onTap,
+    required this.palette,
+    required this.size,
+  });
+  final double size;
   final String label;
   final bool picked;
   final VoidCallback onTap;
@@ -272,8 +292,6 @@ class _DayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Grows with the text, so 200% still fits its number.
-    final size = MediaQuery.textScalerOf(context).scale(56).clamp(56.0, 64.0);
     return Material(
       color: picked ? PlateColors.yellow : palette.glassFill,
       shape: CircleBorder(side: BorderSide(color: picked ? PlateColors.yellow : palette.controlBorder, width: 1.5)),
@@ -285,6 +303,7 @@ class _DayButton extends StatelessWidget {
           child: Center(
             child: Text(
               label,
+              textScaler: TextScaler.noScaling,
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,

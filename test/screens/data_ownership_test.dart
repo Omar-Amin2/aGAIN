@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/services/cloud/auth_service.dart' show AuthErrorCode;
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -451,6 +452,42 @@ void main() {
       expect(app.history.sessions, isEmpty, reason: 'nothing came back down');
       expect(app.remote.docs(uid, 'sessions').keys.toSet(), backedUp, reason: 'the backup is untouched');
       expect(app.remote.docs(uid, 'sessions').values.where((d) => d['deleted'] == true), isEmpty);
+    });
+
+    testWidgets('signed in: a sign-out that fails erases nothing and says so', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await app.account.recordConsent(bodyData: false);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      await _openSettings(tester);
+      await _tapRow(tester, 'Erase all data on this phone');
+      await tester.enterText(find.byType(TextField).last, 'ERASE');
+      await tester.pump();
+      app.auth.failNext(AuthErrorCode.network);
+      await tester.tap(find.text('Erase this phone'));
+      await tester.pumpAndSettle();
+      expect(app.history.sessions, hasLength(1), reason: 'nothing erased');
+      expect(find.text("Couldn't sign out, so nothing was erased. Try again."), findsOneWidget);
+    });
+
+    testWidgets('an expired sign-in: the erase still signs out', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await app.account.recordConsent(bodyData: false);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      app.auth.expireSession();
+      await tester.pumpAndSettle();
+      await _openSettings(tester);
+      await _tapRow(tester, 'Erase all data on this phone');
+      await tester.enterText(find.byType(TextField).last, 'ERASE');
+      await tester.pump();
+      await tester.tap(find.text('Erase this phone'));
+      await _pumpUntil(tester, () => find.byType(SettingsGroupScreen, skipOffstage: false).evaluate().isEmpty);
+      await tester.pumpAndSettle();
+      expect(app.account.accountUid, isNull);
+      expect(app.auth.calls, contains('signOut'));
     });
 
     testWidgets("signed in: Erase my account's backup too opens the account, where Delete account is",

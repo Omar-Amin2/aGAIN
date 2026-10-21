@@ -59,8 +59,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (signedIn) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          final counts = phoneCounts(context);
-          context.read<AccountReturn>().begin(routines: counts.routines, workouts: counts.workouts);
+          // A relaunch or a reinstall: whatever is here besides an import
+          // came from the account (nothing else is made before onboarding).
+          final imported = context.read<HistoryStore>().sessions.where((s) => s.isImported && !s.isDeleted).length;
+          context.read<AccountReturn>().begin(routines: 0, workouts: imported);
           Navigator.of(context).push(WelcomeBackScreen.route());
         });
       }

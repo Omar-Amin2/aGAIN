@@ -208,4 +208,20 @@ void main() {
     expect(find.byType(MainShell), findsOneWidget);
     expect(app.routines.activeProgram, isNotNull);
   });
+
+  testWidgets('the day row fits a 320-wide phone at large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await welcome(tester, size: const Size(320, 568));
+    await tester.scrollUntilVisible(find.text(kGetStartedLabel), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text(kGetStartedLabel));
+    await tester.pumpAndSettle();
+    await answer(tester, "I'm new");
+    expect(tester.takeException(), isNull);
+    for (final d in ['2', '6']) {
+      final r = tester.getRect(find.bySemanticsLabel('$d days a week'));
+      expect(r.left >= 0 && r.right <= 320, isTrue, reason: '$d at $r');
+      expect(r.width >= 48, isTrue);
+    }
+  });
 }

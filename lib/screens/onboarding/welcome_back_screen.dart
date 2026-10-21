@@ -40,11 +40,15 @@ Future<void> openAccountReturn(BuildContext context) async {
     nav.pushReplacement(WelcomeBackScreen.route());
   }
 
+  final back = context.read<AccountReturn>();
   account.addListener(onAccount);
   try {
     await AccountScreen.push(context, signIn: true);
   } finally {
     account.removeListener(onAccount);
+    // Backed out without signing in: what the phone holds next (an
+    // import, say) is counted afresh at the next sign-in.
+    if (!moved) back.clear();
   }
 }
 
@@ -72,6 +76,18 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Back to Welcome mid-way is going on without it: if the workouts come
+    // down during the questions, they offer Home instead of a plan going
+    // on top of them.
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && !_finishing) context.read<AccountReturn>().continueWithout();
+      },
+      child: _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final account = context.watch<AccountController>();
     final sync = maybeSync(context);
@@ -113,8 +129,7 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen> {
               expand: true,
               height: 54,
               onPressed: () {
-                back.continueWithout();
-                _toQuestions(context);
+                _toQuestions(context, continuing: true);
               },
             ),
           ],
@@ -146,10 +161,13 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen> {
     );
   }
 
-  /// To question 1, over Welcome.
-  void _toQuestions(BuildContext context) {
+  /// To question 1, over Welcome; [continuing] without the download.
+  void _toQuestions(BuildContext context, {bool continuing = false}) {
     final nav = Navigator.of(context);
+    final back = context.read<AccountReturn>();
+    _finishing = !continuing;
     nav.popUntil((r) => r.isFirst);
+    if (continuing) back.continueWithout();
     startOnboarding(nav.context);
   }
 }

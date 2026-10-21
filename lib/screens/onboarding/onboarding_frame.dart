@@ -14,6 +14,7 @@ import '../../utils/unit_default.dart';
 import '../training_settings_screen.dart' show openTrainingSettings;
 import '../../widgets/adaptive.dart';
 import '../../widgets/glass.dart';
+import '../../state/account_controller.dart';
 import '../../state/account_return.dart';
 import '../../state/history_store.dart';
 import '../../state/routine_store.dart';
@@ -209,7 +210,8 @@ class _WorkoutsBackBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final back = context.watch<AccountReturn>();
-    if (!back.continuedWithout) return const SizedBox.shrink();
+    final signedIn = context.select<AccountController?, bool>((a) => a?.status == AccountStatus.signedIn);
+    if (!back.continuedWithout || !signedIn) return const SizedBox.shrink();
     final sync = maybeSync(context);
     context.watch<RoutineStore>();
     context.watch<HistoryStore>();
