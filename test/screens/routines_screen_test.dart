@@ -61,7 +61,7 @@ void main() {
     final menu = createSheet;
     expect(find.descendant(of: menu, matching: find.text('Create')), findsOneWidget);
     for (final (label, detail) in [
-      ('Routine', 'One workout you can start any time'),
+      ('Routine', 'Exercises and sets to start any time'),
       ('Program', 'Routines that take turns on Home, in order'),
       ('Starter plan', 'A ready-made program to begin with'),
       ('Plan with AI', 'Claude, ChatGPT or another AI plans your routines'),

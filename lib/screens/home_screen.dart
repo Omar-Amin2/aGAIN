@@ -414,7 +414,7 @@ class _UpNextCard extends StatelessWidget {
         children: [
           if (program != null && day >= 0 && days.isNotEmpty) ...[
             Text(
-              tr('{0} · workout {1} of {2}', [program.name, day + 1, days.length]),
+              tr('{0} · routine {1} of {2}', [program.name, day + 1, days.length]),
               style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: AppSpacing.xs),

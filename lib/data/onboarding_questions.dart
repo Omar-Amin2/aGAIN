@@ -47,7 +47,7 @@ const onboardingQuestions = <Map<String, Object>>[
   {
     'id': OnboardingKeys.days,
     'title': 'How many days a week can you train?',
-    'detail': 'Your plan rotates through its workouts on these days. It becomes your '
+    'detail': 'Your plan rotates through its routines on these days. It becomes your '
         'weekly goal.',
     'kind': 'chips',
     'answers': <Map<String, Object>>[
@@ -85,4 +85,4 @@ const onboardingQuestions = <Map<String, Object>>[
 
 /// What a Beginner who picks 5 or 6 days sees under the chips.
 const kBeginnerRotationNote = '3 days gives the best results in your first 2 months. '
-    'Extra days just rotate your workouts.';
+    'Extra days just repeat your routines.';

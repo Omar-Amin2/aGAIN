@@ -149,11 +149,11 @@ void main() {
     // clock moving between two logs (the merge's review).
     await openTab(tester, 'Home');
     expect(upNext('Legs B'), findsOneWidget);
-    expect(find.text('PPL · workout 1 of 3'), findsOneWidget);
+    expect(find.text('PPL · routine 1 of 3'), findsOneWidget);
     await logFinished(app, days[0], ago: -const Duration(minutes: 1));
     await tester.pumpAndSettle();
     expect(upNext('Push'), findsOneWidget);
-    expect(find.text('PPL · workout 2 of 3'), findsOneWidget);
+    expect(find.text('PPL · routine 2 of 3'), findsOneWidget);
     await logFinished(app, days[1], ago: -const Duration(minutes: 2));
     await logFinished(app, days[2], ago: -const Duration(minutes: 3));
     await tester.pumpAndSettle();
@@ -187,7 +187,7 @@ void main() {
 
     await openTab(tester, 'Home');
     expect(upNext('Pull'), findsOneWidget, reason: 'day 1, though Pull was done yesterday');
-    expect(find.text('PPL · workout 1 of 3'), findsOneWidget);
+    expect(find.text('PPL · routine 1 of 3'), findsOneWidget);
 
     // A workout of a day after the start moves it on.
     await logFinished(app, app.routines.find('pull'), ago: Duration.zero);

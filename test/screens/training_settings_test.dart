@@ -277,7 +277,7 @@ void main() {
       expect(offer('Dumbbell Basics'), findsOneWidget, reason: 'B2 for dumbbells');
       expect(tester.widget<CheckboxListTile>(offer('Dumbbell Basics')).value, isFalse,
           reason: 'offered, never assumed');
-      expect(find.text('Its 2 workouts join your routines; yours stay.'), findsOneWidget);
+      expect(find.text('Its 2 routines are added; yours stay.'), findsOneWidget);
       await tester.ensureVisible(offer('Dumbbell Basics'));
       await tester.tap(offer('Dumbbell Basics'));
       await tester.pumpAndSettle();

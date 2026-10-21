@@ -244,6 +244,34 @@ void main() {
     expect(find.text('Nothing here'), findsOneWidget);
   });
 
+  // Owner, 21 Oct: "Your workouts stay" read as workouts inside the
+  // routine. A routine holds none; the ones logged with it stay in History,
+  // said only when there are some.
+  testWidgets("Delete for good names the workouts logged with a routine, and only when it has some",
+      (tester) async {
+    final app = await pumpApp(tester);
+    await fill(app);
+    await logFinished(app, app.routines.find('push'), ago: const Duration(days: 1));
+    await app.routines.delete('push');
+    await app.routines.delete('pull');
+    await openRoutinesTab(tester);
+    await tester.tap(find.byTooltip('Recently deleted'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Delete Push for good'));
+    await tester.pumpAndSettle();
+    expect(find.text('This routine is gone for good. Workouts you logged with it stay in History.'), findsOneWidget);
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Push'), findsNothing);
+    expect(app.history.sessions, hasLength(1), reason: 'its workout stays');
+
+    await tester.tap(find.byTooltip('Delete Pull for good'));
+    await tester.pumpAndSettle();
+    expect(find.text('This routine is gone for good.'), findsOneWidget, reason: 'Pull was never logged');
+    expect(find.textContaining('Workouts you logged'), findsNothing);
+  });
+
   testWidgets('Recently deleted with a workout and a routine fits a 360 dp phone at 200% text', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

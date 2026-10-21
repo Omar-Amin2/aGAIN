@@ -84,7 +84,7 @@ Future<void> showCreateMenu(BuildContext context) async {
       ChooserOption(
         value: _Create.routine,
         label: tr('Routine'),
-        detail: tr('One workout you can start any time'),
+        detail: tr('Exercises and sets to start any time'),
         icon: AppIcons.newRoutine,
       ),
       ChooserOption(

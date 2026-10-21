@@ -1422,5 +1422,18 @@
   "No ads. No investors. Just Pro.": "بلا إعلانات. بلا مستثمرين. فقط Pro.",
   "{0} is made by one person, and Pro is what pays for it.": "{0} يصنعه شخص واحد، وPro هو ما يموّله.",
   "{0} workouts in. Ready for more?": "{0} تمارين حتى الآن. مستعد للمزيد؟",
-  "Your routines show up here on their own within seconds.": "تظهر روتيناتك هنا تلقائيًا خلال ثوانٍ."
+  "Your routines show up here on their own within seconds.": "تظهر روتيناتك هنا تلقائيًا خلال ثوانٍ.",
+  "This routine is gone for good. Workouts you logged with it stay in History.": "يُحذف هذا الروتين نهائيًا. التمارين التي سجلتها به تبقى في السجل.",
+  "This routine is gone for good.": "يُحذف هذا الروتين نهائيًا.",
+  "{0} ends; you keep its routines.": "ينتهي {0}؛ وتبقى روتيناته لك.",
+  "{0} ends; you keep its routines. Up next follows {1}.": "ينتهي {0}؛ وتبقى روتيناته لك. \"التالي\" يتبع {1}.",
+  "Its routine stays in Routines, and Up next goes back to your own. Your history doesn't change.": "يبقى روتينه في الروتينات، و\"التالي\" يعود إلى روتيناتك أنت. سجلك لا يتغير.",
+  "Its {0} stay in Routines, and Up next goes back to your own. Your history doesn't change.": "يبقى منه {0} في الروتينات، و\"التالي\" يعود إلى روتيناتك أنت. سجلك لا يتغير.",
+  "Its routines are added to yours and Up next follows them.": "تُضاف روتيناتها إلى روتيناتك و\"التالي\" يتبعها.",
+  "Its {0} are added; yours stay.": "تُضاف {0}؛ وروتيناتك تبقى.",
+  "{0} · routine {1} of {2}": "{0} · الروتين {1} من {2}",
+  "Exercises and sets to start any time": "تمارين ومجموعات تبدؤها في أي وقت",
+  "Picked for your answers. Every routine is ready to start: tap a set when it's done.": "اختيرت حسب إجاباتك. كل روتين جاهز للبدء: اضغط على المجموعة عند إنهائها.",
+  "Your plan rotates through its routines on these days. It becomes your weekly goal.": "تتناوب خطتك على روتيناتها في هذه الأيام، وتصبح هدفك الأسبوعي.",
+  "3 days gives the best results in your first 2 months. Extra days just repeat your routines.": "3 أيام تعطي أفضل النتائج في أول شهرين. الأيام الإضافية تكرر روتيناتك فقط."
 }

@@ -392,7 +392,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
         const SizedBox(height: AppSpacing.sm),
         Text(
           program != null
-              ? tr('Picked for your answers. Every workout is ready to log: tap a set when it\'s done.')
+              ? tr('Picked for your answers. Every routine is ready to start: tap a set when it\'s done.')
               : next != null
               ? tr('Up next follows your own routines. Start the next one now, or at the gym.')
               : tr('You run your own program. Log a workout now, build your routine, or pick one of ours to follow.'),
@@ -659,7 +659,7 @@ class _ProgramCard extends StatelessWidget {
     final first = days.isEmpty ? null : days.first;
     final minutes = first == null ? 0 : (first.estimate.inSeconds / 300).round() * 5;
     final facts = [
-      plural(days.length, 'workout'),
+      plural(days.length, 'routine'),
       if (asked) tr('{0} days a week', [daysPerWeek]),
       if (minutes > 0) tr('about {0} min', [minutes]),
     ].join(' · ');
