@@ -1,0 +1,16 @@
+<en-US>
+- A new first screen, lighter setup and a short plan you can open day by day.
+- Have an account? Sign in and you go straight to your Home with your routines.
+- Every routine shows about how long it takes.
+- Routines from another phone or an AI app show within seconds.
+- The lock screen shows your workout the whole time.
+- Erase all data signs you out, so nothing downloads back.
+</en-US>
+<ar>
+- شاشة أولى جديدة، وإعداد أخف، وخطة قصيرة تفتح كل يوم منها.
+- لديك حساب؟ سجّل الدخول لتصل مباشرة إلى الرئيسية مع روتيناتك.
+- كل روتين يعرض مدته التقريبية.
+- الروتينات من هاتف آخر أو من تطبيق ذكاء اصطناعي تظهر خلال ثوانٍ.
+- شاشة القفل تعرض تمرينك طوال الوقت.
+- مسح كل البيانات يسجّل خروجك فلا يُنزَّل شيء من جديد.
+</ar>
