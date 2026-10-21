@@ -178,9 +178,11 @@ Done for 1.0.1 already:
 - [ ] RevenueCat → project "AGAIN" (`a1a48ed9`) → **Project settings → API keys** → the
   **public** app-specific keys of the Play app (`goog_…`) and the App Store app (`appl_…`).
   Never a secret key (`sk_…`), never into chat or git (store-setup.md §4.8).
-- [ ] `cp config/billing.example.json config/billing.json`, put the two keys in, and check
+- [ ] `cp config/billing.example.json config/billing.json` (done 21 Oct, with the founders date;
+  the two keys are still empty, for Omar to paste), put the two keys in, and check
   `git check-ignore config/billing.json` prints the path.
-- [ ] **STOP: Omar picks the founders date**, the day Pro goes on sale on both stores, a day from
+- [x] **STOP: Omar picks the founders date** (21 Oct: **2026-11-01**, in `config/billing.json` on
+  the Mac and as `PRO_SALES_OPENS` in the functions, deployed 21 Oct), the day Pro goes on sale on both stores, a day from
   1 to 28 (`yyyy-mm-dd`), into `"FOUNDERS_OPENS"` (store-setup.md §5 says why: it is baked into
   every build that sells and can't move without new builds; a lifetime bought before it gets no
   Founder label, which founders were promised; the window is three calendar months, and day 29
@@ -202,11 +204,12 @@ Done for 1.0.1 already:
 From the checkout, on main, with a clean `git status`: `firebase login` (**STOP**: Omar signs
 in), then `firebase use workout-tracker-csen1114`.
 
-- [ ] §8.1 Cloud Storage: console → **Build → Storage → Get started**. **STOP**: Omar picks the
+- [x] §8.1 Cloud Storage (21 Oct, at Omar's word: `gs://workout-tracker-csen1114.firebasestorage.app`,
+  EUROPE-WEST1, Standard, production mode): console → **Build → Storage → Get started**. **STOP**: Omar picks the
   location, `europe-west1` (the privacy policy and the app say photos are kept in the EU; the
   location is permanent and billed from the first byte outside the US no-cost regions).
   Production-mode rules.
-- [ ] §8.2 and §8.3, right after the bucket: the rules tests, then both rule sets. Until the
+- [x] §8.2 and §8.3 (21 Oct: rules tests 34/34, Firestore and Storage rules released), right after the bucket: the rules tests, then both rule sets. Until the
   Storage rules are live, Delete account fails for every signed-in user of a 1.0.1 build (the
   erase lists the account's photos first) and App Review checks account deletion.
 
@@ -290,7 +293,7 @@ in), then `firebase use workout-tracker-csen1114`.
   week. Apple **3 days** (all renewals, unchanged). Play **3 days** on `monthly` and `yearly`, then
   Play's automatic account hold (57 days: Pro off, Google keeps retrying the card, Pro back when it
   goes through).
-- [ ] **STOP, Omar: Apple's Small Business Program** (developer.apple.com/app-store/small-business-program):
+- [x] **STOP, Omar: Apple's Small Business Program** (Omar, 21 Oct: done) (developer.apple.com/app-store/small-business-program):
   Apple then takes 15% instead of 30%. It's an application Omar signs (it attests to revenue and
   associated accounts). Play already takes 15% on subscriptions and on the first $1M a year.
   21 Oct: not verifiable from App Store Connect (Business shows the Free and Paid Apps
@@ -307,7 +310,8 @@ in), then `firebase use workout-tracker-csen1114`.
   app falls back to the current offering without them, and tags every purchase with the
   `pro_source` attribute either way). To switch moments off without a build: the current
   offering's metadata `{"pro_offers_off": ["plateau"]}` (or `["all"]`), read at the next launch.
-- [ ] Apple's server notifications into RevenueCat, §4.6 (Production and Sandbox URL, Version
+- [x] Apple's server notifications into RevenueCat (21 Oct: RevenueCat's "Apply in App Store
+  Connect"; App Information shows RevenueCat's URL for Production and Sandbox), §4.6 (Production and Sandbox URL, Version
   2). Google's are done. 21 Oct: **not set**: App Information › App Store Server Notifications
   shows "Set Up URL" for both; RevenueCat's App Store app says "No notifications received".
 - [ ] Arabic display names for the three App Store products and Play's two (§1's table), if
@@ -416,7 +420,11 @@ done
 
 ### 9. Store paperwork for 1.0.1, then submitting
 
-- [ ] **The name is AGAIN** (owner, 20 Oct; it was aGAIN): the app name on the App Store's
+- [ ] **The name is AGAIN** (owner, 20 Oct; it was aGAIN). 21 Oct: App Store App Information
+  name saved as "AGAIN: Workout Tracker Gym Log" (goes out with 1.0.1); Play's default listing
+  changed and **saved, not sent**: sending it would restart build 7's closed-test review, so
+  send it from Publishing overview once build 7 is approved. Arabic names wait for the Arabic
+  listing. The app name on the App Store's
   1.0.1 version page and Play's main store listing, in English and Arabic, as
   `docs/plan/store-listing.md` and `store-listing-ar.md` now write it. The phone's name under
   the icon changes with the 1.0.1 build itself. The website and the AI connector say AGAIN (both deployed
