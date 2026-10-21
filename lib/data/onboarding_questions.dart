@@ -23,23 +23,22 @@ const onboardingQuestions = <Map<String, Object>>[
   {
     'id': OnboardingKeys.level,
     'title': 'How much have you lifted before?',
-    'detail': 'This sets what the app shows you. You can change it any time in '
-        'Settings › Workout › Training.',
+    'detail': 'So the app shows you the right amount.',
     'kind': 'cards',
     'answers': <Map<String, Object>>[
       {
         'label': "I'm new",
-        'detail': 'Under 6 months, or no fixed plan. Show me what to do.',
+        'detail': 'Under 6 months, or no fixed plan',
         'value': 'beginner',
       },
       {
         'label': "I've got the basics",
-        'detail': 'I follow a routine and know the main lifts.',
+        'detail': 'I follow a routine and know the main lifts',
         'value': 'intermediate',
       },
       {
         'label': "I'm experienced",
-        'detail': '2+ years. I run programs and track effort.',
+        'detail': '2+ years, I run my own programs',
         'value': 'advanced',
       },
     ],
@@ -47,8 +46,7 @@ const onboardingQuestions = <Map<String, Object>>[
   {
     'id': OnboardingKeys.days,
     'title': 'How many days a week can you train?',
-    'detail': 'Your plan rotates through its workouts on these days. It becomes your '
-        'weekly goal.',
+    'detail': 'This becomes your weekly goal.',
     'kind': 'chips',
     'answers': <Map<String, Object>>[
       {'label': '2', 'value': 2},
@@ -66,23 +64,30 @@ const onboardingQuestions = <Map<String, Object>>[
     'answers': <Map<String, Object>>[
       {
         'label': 'Full gym',
-        'detail': 'Machines, cables, barbells and dumbbells.',
+        'detail': 'Machines, cables, barbells and dumbbells',
         'value': 'gym',
       },
       {
         'label': 'Dumbbells at home',
-        'detail': 'A pair of dumbbells, and a bench or a step if you have one.',
+        'detail': 'Dumbbells, and a bench if you have one',
         'value': 'dumbbells',
       },
       {
         'label': 'No equipment',
-        'detail': 'Just you and the floor, anywhere.',
+        'detail': 'Just you and the floor',
         'value': 'none',
       },
     ],
   },
 ];
 
-/// What a Beginner who picks 5 or 6 days sees under the chips.
+/// Under the day row, until a Beginner picks 5 or 6 days.
+const kDaysNote = '3 days is a great start. Your plan rotates its workouts across them.';
+
+/// Under question 1's answers (owner, 21 Oct: the Settings path went from
+/// its detail line).
+const kLevelChangeLater = 'You can change this later in Settings.';
+
+/// What a Beginner who picks 5 or 6 days sees under the day row.
 const kBeginnerRotationNote = '3 days gives the best results in your first 2 months. '
     'Extra days just rotate your workouts.';

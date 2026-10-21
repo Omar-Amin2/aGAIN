@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart';
+import 'package:workout_tracker/data/onboarding_questions.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
+import 'package:workout_tracker/widgets/barbell.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 
 import '../support/harness.dart';
@@ -84,5 +86,59 @@ void main() {
     await tester.tap(find.text('Coming from Strong or Hevy? Bring your history'));
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutImportScreen), findsOneWidget);
+  });
+
+  /// Taps [answer] on a question page and waits for the next page.
+  Future<void> answer(WidgetTester tester, String answer) async {
+    await tester.tap(find.text(tr(answer)));
+    await tester.pump(OnboardingQuestionPage.advanceDelay);
+    await tester.pumpAndSettle();
+  }
+
+  for (final arabic in [false, true]) {
+    final lang = arabic ? 'Arabic' : 'English';
+
+    testWidgets('$lang: the three questions fit a small phone without scrolling', (tester) async {
+      await welcome(tester, arabic: arabic);
+      await tester.tap(find.text(tr(kGetStartedLabel)));
+      await tester.pumpAndSettle();
+      expectNoScroll(tester, 'Q1');
+      await answer(tester, "I've got the basics");
+      expectNoScroll(tester, 'Q2');
+      await answer(tester, '3');
+      expectNoScroll(tester, 'Q3');
+    });
+  }
+
+  testWidgets('the step is read out, not shown as a title; no picture above the question', (tester) async {
+    await welcome(tester);
+    await tester.tap(find.text(kGetStartedLabel));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Step 1 of 4'), findsOneWidget);
+    expect(find.text('Step 1 of 4'), findsNothing);
+    expect(find.byType(BarbellHero), findsNothing);
+    expect(find.text('You can change this later in Settings.'), findsOneWidget);
+    await answer(tester, "I've got the basics");
+    expect(find.byIcon(Icons.event_repeat_rounded), findsNothing);
+    await answer(tester, '3');
+    expect(find.byIcon(Icons.place_outlined), findsNothing);
+  });
+
+  testWidgets('days are one row of round buttons, at least 48 dp', (tester) async {
+    await welcome(tester);
+    await tester.tap(find.text(kGetStartedLabel));
+    await tester.pumpAndSettle();
+    await answer(tester, "I'm new");
+    final rows = {for (final d in ['2', '3', '4', '5', '6']) tester.getCenter(find.text(d)).dy};
+    expect(rows, hasLength(1), reason: 'one row');
+    for (final d in ['2', '6']) {
+      final size = tester.getSize(find.bySemanticsLabel('$d days a week'));
+      expect(size.width >= 48 && size.height >= 48, isTrue, reason: '$d is $size');
+    }
+    expect(find.text('days a week'), findsNothing);
+    expect(find.text('3 days is a great start. Your plan rotates its workouts across them.'), findsOneWidget);
+    await tester.tap(find.text('5'));
+    await tester.pumpAndSettle();
+    expect(find.text(kBeginnerRotationNote), findsOneWidget);
   });
 }

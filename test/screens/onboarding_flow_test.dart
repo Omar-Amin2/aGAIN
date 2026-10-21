@@ -385,7 +385,7 @@ void main() {
     expect(_checked("I'm new"), findsOneWidget, reason: 'Q1 still shows New');
     expect(tester.getSemantics(find.text("I'm new")),
         matchesSemantics(
-          label: "I'm new. Under 6 months, or no fixed plan. Show me what to do.",
+          label: "I'm new. Under 6 months, or no fixed plan",
           hasEnabledState: true,
           isEnabled: true,
           hasCheckedState: true,

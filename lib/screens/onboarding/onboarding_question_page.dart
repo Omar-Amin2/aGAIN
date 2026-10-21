@@ -7,7 +7,6 @@ import '../../app_routes.dart';
 import '../../data/onboarding_questions.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/barbell.dart';
 import '../../widgets/buttons.dart';
 import 'onboarding_frame.dart';
 import '../../l10n/l10n.dart';
@@ -93,7 +92,6 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final hero = MediaQuery.sizeOf(context).height * 0.18;
     final kind = _question['kind'];
     return OnboardingFrame(
       step: _index,
@@ -115,15 +113,13 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
             )
           : null,
       children: [
-        _Hero(height: hero, index: _index),
-        const SizedBox(height: AppSpacing.lg),
         Semantics(
           header: true,
-          child: Text(tr(_question['title'] as String), style: AppType.title(30, color: p.textPrimary)),
+          child: Text(tr(_question['title'] as String), style: AppType.title(28, color: p.textPrimary)),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(tr(_question['detail'] as String), style: context.secondaryText),
-        const SizedBox(height: AppSpacing.xl),
+        const SizedBox(height: AppSpacing.lg),
         if (kind == 'chips')
           _DayChips(options: _options, picked: _picked, onPick: _pick)
         else if (kind == 'grid')
@@ -131,7 +127,7 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
         else
           ..._options.map(
             (o) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: OptionCard(
                 label: tr(o['label'] as String),
                 detail: switch (o['detail']) { final String d => tr(d), _ => null },
@@ -140,40 +136,15 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
               ),
             ),
           ),
-        if (_holdsForNote) ...[const SizedBox(height: AppSpacing.lg), _Note(tr(kBeginnerRotationNote))],
+        if (kind == 'chips') ...[
+          const SizedBox(height: AppSpacing.lg),
+          _Note(tr(_holdsForNote ? kBeginnerRotationNote : kDaysNote)),
+        ],
+        if (_id == OnboardingKeys.level) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(tr(kLevelChangeLater), textAlign: TextAlign.center, style: context.secondaryText),
+        ],
       ],
-    );
-  }
-}
-
-/// The picture at the top: the loaded bar for question 1, then a symbol of
-/// the question.
-class _Hero extends StatelessWidget {
-  const _Hero({required this.height, required this.index});
-  final double height;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    if (index == 0) return ExcludeSemantics(child: BarbellHero(height: height));
-    final icon = index == 1 ? Icons.event_repeat_rounded : Icons.place_outlined;
-    return ExcludeSemantics(
-      child: SizedBox(
-        height: height,
-        child: Center(
-          child: Container(
-            width: height,
-            height: height,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: p.glassFill,
-              border: Border.all(color: p.glassBorder),
-            ),
-            child: Icon(icon, size: height * 0.45, color: p.accentText),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -261,7 +232,8 @@ class OptionCard extends StatelessWidget {
   }
 }
 
-/// Days a week as choice chips, 48 dp and up.
+/// Days a week as one row of round buttons, 48 dp and up (owner, 21 Oct:
+/// not five tall ones): the one picked filled in plate yellow.
 class _DayChips extends StatelessWidget {
   const _DayChips({required this.options, required this.picked, required this.onPick});
   final List<Map<String, Object>> options;
@@ -270,43 +242,58 @@ class _DayChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final p = context.palette;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.md,
-          children: [
-            ...options.map(
-              (o) => Semantics(
-                inMutuallyExclusiveGroup: true,
-                label: tr('{0} days a week', [o['label']]),
-                excludeSemantics: true,
-                checked: picked == o['value'],
-                selected: picked == o['value'],
-                enabled: true,
-                onTap: () => onPick(o['value']!),
-                child: ChoiceChip(
-                  label: ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 28, minHeight: 40),
-                    child: Center(
-                      child: Text(
-                        o['label'] as String,
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                  selected: picked == o['value'],
-                  onSelected: (_) => onPick(o['value']!),
-                ),
+        for (final o in options)
+          Semantics(
+            inMutuallyExclusiveGroup: true,
+            label: tr('{0} days a week', [o['label']]),
+            excludeSemantics: true,
+            checked: picked == o['value'],
+            selected: picked == o['value'],
+            enabled: true,
+            button: true,
+            onTap: () => onPick(o['value']!),
+            child: _DayButton(label: o['label'] as String, picked: picked == o['value'], onTap: () => onPick(o['value']!), palette: p),
+          ),
+      ],
+    );
+  }
+}
+
+class _DayButton extends StatelessWidget {
+  const _DayButton({required this.label, required this.picked, required this.onTap, required this.palette});
+  final String label;
+  final bool picked;
+  final VoidCallback onTap;
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    // Grows with the text, so 200% still fits its number.
+    final size = MediaQuery.textScalerOf(context).scale(56).clamp(56.0, 64.0);
+    return Material(
+      color: picked ? PlateColors.yellow : palette.glassFill,
+      shape: CircleBorder(side: BorderSide(color: picked ? PlateColors.yellow : palette.controlBorder, width: 1.5)),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: size,
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: picked ? PlateColors.rubber : palette.textPrimary,
               ),
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(tr('days a week'), textAlign: TextAlign.center, style: context.secondaryText),
-      ],
+      ),
     );
   }
 }
@@ -352,7 +339,7 @@ class _OptionGrid extends StatelessWidget {
     final columns = MediaQuery.sizeOf(context).width >= 600 ? 3 : 1;
     return LayoutBuilder(
       builder: (context, c) {
-        const gap = AppSpacing.md;
+        const gap = AppSpacing.sm;
         final width = (c.maxWidth - gap * (columns - 1)) / columns;
         final height = _cardHeight(context, width);
         return GridView.count(

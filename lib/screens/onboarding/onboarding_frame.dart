@@ -8,6 +8,7 @@ import '../../data/onboarding_questions.dart';
 import '../../models/experience_level.dart';
 import '../../state/settings_controller.dart';
 import '../../state/training_profile.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/unit_default.dart';
 import '../training_settings_screen.dart' show openTrainingSettings;
@@ -124,11 +125,12 @@ class OnboardingFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = tr('Step {0} of {1}', [step + 1, kOnboardingSteps]);
     return GlassScaffold(
       maxWidth: maxWidth,
       appBar: AppBar(
-        title: Text(label),
+        // A thin bar for where the lifter is (owner, 21 Oct: lighter than a
+        // "Step 1 of 4" title); a screen reader still hears the step.
+        title: OnboardingProgress(step: step),
         actions: [
           Padding(
             padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
@@ -138,13 +140,6 @@ class OnboardingFrame extends StatelessWidget {
             ),
           ),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(
-            value: (step + 1) / kOnboardingSteps,
-            semanticsLabel: label,
-          ),
-        ),
       ),
       // A short page: built whole, so every answer and button is there for
       // a screen reader from the start.
@@ -153,11 +148,45 @@ class OnboardingFrame extends StatelessWidget {
           AppSpacing.gutter,
           AppSpacing.lg,
           AppSpacing.gutter,
-          AppSpacing.xxl,
+          AppSpacing.lg,
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       ),
       bottom: bottom,
+    );
+  }
+}
+
+/// Onboarding's progress: one segment per page, those reached in plate
+/// yellow, read out as "Step 2 of 4".
+class OnboardingProgress extends StatelessWidget {
+  const OnboardingProgress({super.key, required this.step});
+
+  /// 0 for question 1.
+  final int step;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      label: tr('Step {0} of {1}', [step + 1, kOnboardingSteps]),
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          for (var i = 0; i < kOnboardingSteps; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(
+              child: Container(
+                height: 4,
+                decoration: BoxDecoration(
+                  color: i <= step ? PlateColors.yellow : p.controlBorder,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
