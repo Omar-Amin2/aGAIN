@@ -86,7 +86,8 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       for Health & Fitness apps in the EU/EEA, UK and US; Add for Review is blocked without it.
 - [x] *Omar*: Add for Review, then Submit (15 Oct). Release: automatic after approval.
 - [ ] Apple's review. If rejected, read the message in App Store Connect › App Review and fix
-      in a new build or reply there.
+      in a new build or reply there. 21 Oct: 1.0.0 (build 6) is still **Waiting for Review**.
+      TestFlight: build 6 is Testing in Public testers (2 testers, 51 sessions).
 
 ## Google Play, before production
 
@@ -271,7 +272,8 @@ in), then `firebase use workout-tracker-csen1114`.
 
   Once App Store Connect has processed it, internal testers get it in TestFlight. After step
   5 passes, `node tool/store/testflight-build.mjs 7` gives it `docs/release/testflight-7.txt`,
-  puts it in Public testers and sends it to beta review.
+  puts it in Public testers and sends it to beta review. 21 Oct: **done** for build 7: processed,
+  in Public testers with its What to Test, **Waiting for Review** (beta).
 - [ ] Android, *Omar*: `flutter build appbundle --release --dart-define-from-file=config/billing.json`,
   then `build/app/outputs/bundle/release/app-release.aab` into a new **internal testing**
   release; *Claude* writes the notes, *Omar* saves and publishes.
@@ -291,6 +293,8 @@ in), then `firebase use workout-tracker-csen1114`.
 - [ ] **STOP, Omar: Apple's Small Business Program** (developer.apple.com/app-store/small-business-program):
   Apple then takes 15% instead of 30%. It's an application Omar signs (it attests to revenue and
   associated accounts). Play already takes 15% on subscriptions and on the first $1M a year.
+  21 Oct: not verifiable from App Store Connect (Business shows the Free and Paid Apps
+  agreements, bank account and tax forms all **Active**, but no programme status).
 - [x] The 7-day free trial on yearly, 19 Oct: App Store's introductory offer confirmed (Free,
   1 week, 175 countries, from 19 Oct, no end date); Play's `free-week` offer **active** (new
   customers who never had `pro`, 7-day free trial). The original steps: App Store §2.6 (introductory offer
@@ -304,13 +308,15 @@ in), then `firebase use workout-tracker-csen1114`.
   `pro_source` attribute either way). To switch moments off without a build: the current
   offering's metadata `{"pro_offers_off": ["plateau"]}` (or `["all"]`), read at the next launch.
 - [ ] Apple's server notifications into RevenueCat, §4.6 (Production and Sandbox URL, Version
-  2). Google's are done.
+  2). Google's are done. 21 Oct: **not set**: App Information › App Store Server Notifications
+  shows "Set Up URL" for both; RevenueCat's App Store app says "No notifications received".
 - [ ] Arabic display names for the three App Store products and Play's two (§1's table), if
   Omar wants them now.
 - [ ] Testers: *Omar* adds Play license testers (§3.7; their emails) and App Store sandbox
   testers (§2.11). 21 Oct: Play's Licence testing has two email lists ("aGAIN internal", 1;
   "R6 Group", 16) but **neither is ticked**, so no one is a license tester yet; tick "aGAIN
-  internal" (add the testers' emails) and Save. App Store sandbox not checked (sign-in).
+  internal" (add the testers' emails) and Save. App Store sandbox: **done**, two sandbox
+  accounts (Egypt) under Users and Access › Sandbox (21 Oct).
 - [x] 19 Oct: `monthly`, `yearly`, `yearly-prepaid` and `pro_lifetime`'s purchase option
   `lifetime` are **active** (Omar activated lifetime). Activate the Play base plans `monthly`, `yearly`, `yearly-prepaid` and
   `pro_lifetime` (§3.4, §3.6; ids are fixed once active; license testers can only buy active
