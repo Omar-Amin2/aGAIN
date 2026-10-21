@@ -63,3 +63,6 @@ ui-debug.log
 
 # Screenshots the flow tests and capture scripts write (old rounds removed 15 Oct; see git history)
 docs/devices/
+
+# Brainstorm mockups
+.superpowers/
