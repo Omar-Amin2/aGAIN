@@ -235,6 +235,37 @@ void main() {
     });
   });
 
+  test('between rests the workout: its clock counting up, Complete set, up for hours; paused, no clock or buttons',
+      () async {
+    await FakeClock().run(() async {
+      final service = await ready();
+      final since = inSeconds(-1200);
+      const target = RestActionTarget(sessionId: 's1', generation: 4, next: 'Bench Press · Set 2 · 8 × 60 kg');
+      service.setOngoing(RestOngoing.between(
+          headline: 'Bench Press', detail: 'Set 2 of 3 · 8 × 60 kg', clockStart: since, target: target, canComplete: true));
+      await pumpEventQueue();
+      final shown = os.ongoing[RestAlertService.ongoingId]!;
+      expect((shown.endsAt, shown.title, shown.body), (since, 'Bench Press', 'Set 2 of 3 · 8 × 60 kg'));
+      expect(shown.timeout, RestAlertService.workoutFor);
+      expect(os.ongoingCountsUp[RestAlertService.ongoingId], isTrue);
+      expect(os.ongoingChronometer[RestAlertService.ongoingId], isTrue);
+      expect([for (final (k, _) in os.ongoingActions[RestAlertService.ongoingId]!) k], [RestActionKind.complete]);
+      expect(RestActionTarget.decode(os.ongoingPayloads[RestAlertService.ongoingId]), target);
+
+      service.setOngoing(RestOngoing.between(
+          headline: 'Bench Press',
+          detail: 'Set 2 of 3 · 8 × 60 kg',
+          clockStart: since,
+          pausedAt: clock.now(),
+          target: target,
+          canComplete: true));
+      await pumpEventQueue();
+      expect(os.ongoing[RestAlertService.ongoingId]!.title, 'Workout paused');
+      expect(os.ongoingChronometer[RestAlertService.ongoingId], isFalse);
+      expect(os.ongoingActions[RestAlertService.ongoingId], isEmpty);
+    });
+  });
+
   test("a fresh process leaves the OS alone until asked: a killed run's alarm still fires", () async {
     await FakeClock().run(() async {
       os.pending[RestAlertService.endId] = inSeconds(30);

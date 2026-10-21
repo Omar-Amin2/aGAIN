@@ -122,7 +122,8 @@ class RestAlertSound {
 ///   (`USAGE_ALARM`), which silent and vibrate modes don't mute; its ids end
 ///   in `_alarm`. A sound that doesn't loop only ducks other audio while it
 ///   plays, so the lifter's music carries on.
-/// - The countdown (1115) stays the silent `rest_countdown`.
+/// - The lock screen's workout (1115) has its own quiet channel,
+///   `PluginNotificationsGateway.ongoingChannel`.
 class RestChannels {
   RestChannels._();
 

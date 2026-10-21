@@ -1474,5 +1474,9 @@
   "You'll be signed out, so nothing downloads back. Your account keeps its backup; sign in again to restore it.": "سيتم تسجيل خروجك فلا يُنزَّل شيء من جديد. يحتفظ حسابك بنسخته الاحتياطية؛ سجّل الدخول مرة أخرى لاستعادتها.",
   "Erase my account's backup too": "امسح النسخة الاحتياطية لحسابي أيضًا",
   "Erase this phone": "امسح هذا الهاتف",
-  "Couldn't sign out, so nothing was erased. Try again.": "تعذّر تسجيل الخروج، فلم يُمسح شيء. حاول مرة أخرى."
+  "Couldn't sign out, so nothing was erased. Try again.": "تعذّر تسجيل الخروج، فلم يُمسح شيء. حاول مرة أخرى.",
+  "The next set and your rest or the workout's time, on the lock screen.": "المجموعة التالية وراحتك أو وقت التمرين، على شاشة القفل.",
+  "Workout on the lock screen": "التمرين على شاشة القفل",
+  "The next set and your rest or the workout's time, with Complete set, +15 and Skip": "المجموعة التالية وراحتك أو وقت التمرين، مع إكمال المجموعة و+15 وتخطَّ",
+  "Notifications are off for this app, so the lock screen shows nothing.": "الإشعارات متوقفة لهذا التطبيق، لذا لا يظهر شيء على شاشة القفل."
 }

@@ -230,7 +230,12 @@ void main() {
     expect(written.where((e) => e.exerciseId == 'seed-back-squat').map((e) => e.supersetGroup),
         everyElement(squat.supersetGroup), reason: 'logged in its superset');
     expect(s.rest.isActive, isFalse, reason: 'no rest before the leg press: the countdown it ended is gone');
-    expect(s.alerts.ongoing, isNull);
+    // The workout takes its place, as the iOS card shows it between rests.
+    final between = s.alerts.ongoing!;
+    expect((between.isWorkout, between.title), (true, 'Leg Press'));
+    expect(between.body, contains('10 × 160 kg'), reason: 'the set that is next, as the iOS card says it');
+    expect([for (final (kind, _) in between.actions) kind], [RestActionKind.complete]);
+    expect(between.target!.generation, s.rest.generation, reason: 'for the set logged since');
     expect(s.app.settings.rest.loadSnapshot(), isNull, reason: 'the stored rest ended with it');
     expect(identical(c.focusedExercise, press), isTrue);
 
@@ -338,7 +343,7 @@ void main() {
     await tester.pump();
     expect(s.rest.isActive, isFalse);
     expect(s.alerts.end, isNull);
-    expect(s.alerts.ongoing, isNull);
+    expect(s.alerts.ongoing!.isWorkout, isTrue, reason: 'the workout between rests, with its clock');
     expect(s.controller.exercises.single.sets, hasLength(1), reason: 'Skip logs nothing');
     lifecycle(tester, comeBack);
   });
@@ -843,7 +848,8 @@ void main() {
     s.rest.skip();
   });
 
-  testWidgets('Complete set on the last set, with the app away: "All sets done" takes the countdown\'s place',
+  testWidgets('Complete set on the last set, with the app away: "All sets done" takes the countdown\'s place, '
+      'with the workout\'s clock, until the app is back',
       (tester) async {
     final s = await pumpSession(tester);
     for (var set = 1; set <= 2; set++) {
@@ -856,10 +862,11 @@ void main() {
     await tester.pump();
     expect(s.controller.exercises.single.sets, hasLength(3));
     expect(s.rest.isActive, isFalse, reason: 'no rest after the last set');
-    final note = s.alerts.ongoing!;
-    expect((note.isNote, note.title), (true, 'All sets done'));
-    expect(note.actions, isEmpty, reason: 'no buttons');
-    expect(s.alerts.ongoingCalls.last, 'note All sets done');
+    final done = s.alerts.ongoing!;
+    expect((done.isWorkout, done.title, done.body), (true, 'All sets done', 'Open AGAIN to finish the workout.'));
+    expect(done.clockStart, s.controller.activeSince, reason: 'the workout\'s clock, as the iOS card shows it');
+    expect(done.actions, isEmpty, reason: 'no set left to complete');
+    expect(s.alerts.ongoingCalls.last, 'workout All sets done');
     expect(s.alerts.end, isNull);
     lifecycle(tester, comeBack);
     await tester.pump();

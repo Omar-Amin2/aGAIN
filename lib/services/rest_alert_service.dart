@@ -84,12 +84,16 @@ class RestEndAlert {
   String toString() => 'RestEndAlert($endsAt, ${inApp ? 'in-app' : 'heads-up'})';
 }
 
-/// The Android lock-screen countdown: a silent ongoing notification whose
-/// chronometer counts down to [endsAt] (and up from it once the rest is
-/// over, [overtime]), with the rest's buttons (roadmap P7): Complete set
-/// while there is a set to do, +15 while it counts down, and Skip (Done
-/// once it is over). Or, in its place, a silent note without a chronometer
-/// or buttons ([RestOngoing.note]).
+/// Android's lock screen during a workout, as iOS's card shows it
+/// (`WorkoutCard`): one silent ongoing notification, up for the whole
+/// workout while the app is away. While a rest runs its chronometer counts
+/// down to [endsAt] (and up from it once the rest is over, [overtime]),
+/// with the rest's buttons (roadmap P7): Complete set while there is a set
+/// to do, +15 while it counts down, and Skip (Done once it is over).
+/// Between rests ([RestOngoing.workout]) it names the set that is next and
+/// counts the workout's clock up from [clockStart], with Complete set; a
+/// paused workout says so, with no clock running and no buttons. Or, in its
+/// place, a silent note without a chronometer or buttons ([RestOngoing.note]).
 @immutable
 class RestOngoing {
   const RestOngoing({
@@ -99,15 +103,55 @@ class RestOngoing {
     this.target,
     this.overtime = false,
     this.canComplete = false,
-  });
+  })  : clockStart = null,
+        paused = false;
 
   /// A note in the countdown's place ([isNote]), gone by itself after
   /// [RestAlertService.noteFor].
   const RestOngoing.note({required this.title, required this.body})
       : endsAt = null,
+        clockStart = null,
+        paused = false,
         target = null,
         overtime = false,
         canComplete = false;
+
+  /// The workout between rests ([isWorkout]): its clock counting up from
+  /// [clockStart], or standing still while [paused].
+  const RestOngoing.workout({
+    required DateTime this.clockStart,
+    required this.title,
+    required this.body,
+    this.paused = false,
+    this.target,
+    this.canComplete = false,
+  })  : endsAt = null,
+        overtime = false;
+
+  /// The workout between rests, worded as the iOS card words it: the set
+  /// that is next ([headline] "Bench Press", [detail] "Set 3 of 4 · 8 ×
+  /// 60 kg"; "All sets done" and how to finish, once they are), its clock
+  /// reading zero at [clockStart]. Paused ([pausedAt]), "Workout paused"
+  /// over the set, with no buttons, as the card has none then. Complete set
+  /// while there is a set that can be logged as it shows ([canComplete]).
+  factory RestOngoing.between({
+    required String headline,
+    String? detail,
+    required DateTime clockStart,
+    DateTime? pausedAt,
+    RestActionTarget? target,
+    bool canComplete = false,
+  }) {
+    final paused = pausedAt != null;
+    return RestOngoing.workout(
+      clockStart: clockStart,
+      title: paused ? tr('Workout paused') : headline,
+      body: paused ? (detail == null || detail.isEmpty ? headline : '$headline · $detail') : detail ?? '',
+      paused: paused,
+      target: target,
+      canComplete: canComplete,
+    );
+  }
 
   /// The lock screen's Complete set logged the workout's last set while the
   /// app was away (design/rest.md §11.1's "Workout done").
@@ -164,10 +208,20 @@ class RestOngoing {
         canComplete: next != null && completable,
       );
 
-  /// When the rest ends; null for a note.
+  /// When the rest ends; null between rests and for a note.
   final DateTime? endsAt;
 
-  bool get isNote => endsAt == null;
+  /// Where the workout's clock reads zero, between rests ([isWorkout]);
+  /// null otherwise.
+  final DateTime? clockStart;
+
+  /// The workout is paused: no clock running, no buttons.
+  final bool paused;
+
+  bool get isNote => endsAt == null && clockStart == null;
+
+  /// The workout between rests ([RestOngoing.workout]).
+  bool get isWorkout => clockStart != null;
 
   /// "Resting · Bench Press".
   final String title;
@@ -186,8 +240,10 @@ class RestOngoing {
   final bool canComplete;
 
   /// The buttons, in order, with their labels.
-  List<(RestActionKind, String)> get actions => target == null
+  List<(RestActionKind, String)> get actions => target == null || paused
       ? const []
+      : isWorkout
+      ? [if (canComplete) (RestActionKind.complete, RestActionKind.complete.shown)]
       : [
           if (canComplete) (RestActionKind.complete, RestActionKind.complete.shown),
           if (!overtime) (RestActionKind.plus15, RestActionKind.plus15.shown),
@@ -198,6 +254,8 @@ class RestOngoing {
   bool operator ==(Object other) =>
       other is RestOngoing &&
       other.endsAt == endsAt &&
+      other.clockStart == clockStart &&
+      other.paused == paused &&
       other.title == title &&
       other.body == body &&
       other.target == target &&
@@ -205,7 +263,7 @@ class RestOngoing {
       other.canComplete == canComplete;
 
   @override
-  int get hashCode => Object.hash(endsAt, title, body, target, overtime, canComplete);
+  int get hashCode => Object.hash(endsAt, clockStart, paused, title, body, target, overtime, canComplete);
 }
 
 /// What the OS allows rest alerts to do, for the Settings status line and
@@ -298,10 +356,10 @@ abstract class NotificationsGateway {
   /// [restNotificationBackgroundHandler] in an isolate of their own.
   Future<void> initialize({void Function(NotificationResponse response)? onResponse});
 
-  /// Android: creates the countdown's channel and the end alert's two for
-  /// [sound], named in the app's language, and deletes any other end-alert
-  /// channel ([RestChannels]). Nothing on iOS, where each notification
-  /// names its sound.
+  /// Android: creates the lock screen's channel ([PluginNotificationsGateway.ongoingChannel])
+  /// and the end alert's two for [sound], named in the app's language, and
+  /// deletes any other end-alert channel ([RestChannels]) and the old silent
+  /// countdown's. Nothing on iOS, where each notification names its sound.
   Future<void> useChannels(RestAlertSound sound);
 
   /// Whether this is Android, where exact alarms and the ongoing countdown
@@ -350,9 +408,9 @@ abstract class NotificationsGateway {
   });
 
   /// Shows (or updates) the ongoing countdown [id] to [endsAt] (with
-  /// [countsUp], the time since it), which the OS removes after [timeout],
-  /// with [actions] (an id and its label) that answer with [payload].
-  /// Android only.
+  /// [countsUp], the time since it; without [chronometer], no time at all),
+  /// which the OS removes after [timeout], with [actions] (an id and its
+  /// label) that answer with [payload]. Android only.
   Future<void> showOngoing({
     required int id,
     required DateTime endsAt,
@@ -362,6 +420,7 @@ abstract class NotificationsGateway {
     String? payload,
     List<(RestActionKind, String)> actions = const [],
     bool countsUp = false,
+    bool chronometer = true,
   });
 
   /// Shows a silent note [id] in place of the countdown, gone after
@@ -395,17 +454,25 @@ class PluginNotificationsGateway implements NotificationsGateway {
 
   final FlutterLocalNotificationsPlugin _plugin;
 
-  /// The countdown on the lock screen: silent. Named in the app's language
-  /// ([useChannels] names it again after a change).
-  static AndroidNotificationChannel get countdownChannel => AndroidNotificationChannel(
-        'rest_countdown',
-        tr('Rest countdown'),
-        description: tr('The time left in your rest, on the lock screen.'),
-        importance: Importance.low,
+  /// The workout on the lock screen (its rest, or its clock between rests):
+  /// default importance, so phones that hide silent notifications from the
+  /// lock screen show it, yet without a sound or a buzz, and posted again
+  /// only quietly ([showOngoing]'s `onlyAlertOnce`). Named in the app's
+  /// language ([useChannels] names it again after a change). A channel's
+  /// importance can't be raised once it exists, so this is a new id, and
+  /// the old low-importance [legacyCountdownId] is deleted.
+  static AndroidNotificationChannel get ongoingChannel => AndroidNotificationChannel(
+        'workout_ongoing',
+        tr('Workout in progress'),
+        description: tr('The next set and your rest or the workout\'s time, on the lock screen.'),
+        importance: Importance.defaultImportance,
         playSound: false,
         enableVibration: false,
         showBadge: false,
       );
+
+  /// The silent rest countdown's channel, before [ongoingChannel].
+  static const legacyCountdownId = 'rest_countdown';
 
   IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
       .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
@@ -459,16 +526,16 @@ class PluginNotificationsGateway implements NotificationsGateway {
   Future<void> useChannels(RestAlertSound sound) async {
     final android = _android;
     if (android == null) return;
-    // The countdown's, named again in the app's language: Android renames
+    // The lock screen's, named again in the app's language: Android renames
     // a channel in place, and its importance (set the first time) stays.
-    await android.createNotificationChannel(countdownChannel);
+    await android.createNotificationChannel(ongoingChannel);
     final wanted = RestChannels.forSound(sound);
     for (final channel in wanted) {
       await android.createNotificationChannel(channel);
     }
     final keep = {for (final c in wanted) c.id};
     for (final channel in await android.getNotificationChannels() ?? const <AndroidNotificationChannel>[]) {
-      if (RestChannels.isOurs(channel.id) && !keep.contains(channel.id)) {
+      if ((RestChannels.isOurs(channel.id) && !keep.contains(channel.id)) || channel.id == legacyCountdownId) {
         await android.deleteNotificationChannel(channelId: channel.id);
       }
     }
@@ -606,8 +673,10 @@ class PluginNotificationsGateway implements NotificationsGateway {
     String? payload,
     List<(RestActionKind, String)> actions = const [],
     bool countsUp = false,
+    bool chronometer = true,
   }) async {
     if (_android == null) return;
+    final channel = ongoingChannel;
     await _plugin.show(
       id: id,
       title: title,
@@ -615,22 +684,25 @@ class PluginNotificationsGateway implements NotificationsGateway {
       payload: payload,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          countdownChannel.id,
-          countdownChannel.name,
-          channelDescription: countdownChannel.description,
-          importance: Importance.low,
-          priority: Priority.low,
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: channel.importance,
+          priority: Priority.defaultPriority,
           playSound: false,
           enableVibration: false,
           ongoing: true,
           autoCancel: false,
+          // Every second's update and every change is posted again without
+          // a sound, a buzz or a peek.
           onlyAlertOnce: true,
-          showWhen: true,
+          showWhen: chronometer,
           when: endsAt.millisecondsSinceEpoch,
           // Counts down to `when` (every Android this build supports, API
-          // 24+); past it, up from it ("00:30", not "−00:30").
-          usesChronometer: true,
-          chronometerCountDown: !countsUp,
+          // 24+); past it, up from it ("00:30", not "−00:30"); between rests
+          // up from the workout's zero.
+          usesChronometer: chronometer,
+          chronometerCountDown: chronometer && !countsUp,
           timeoutAfter: timeout.inMilliseconds,
           category: AndroidNotificationCategory.stopwatch,
           visibility: NotificationVisibility.public,
@@ -668,13 +740,14 @@ class PluginNotificationsGateway implements NotificationsGateway {
       body: body,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          countdownChannel.id,
-          countdownChannel.name,
-          channelDescription: countdownChannel.description,
-          importance: Importance.low,
-          priority: Priority.low,
+          ongoingChannel.id,
+          ongoingChannel.name,
+          channelDescription: ongoingChannel.description,
+          importance: ongoingChannel.importance,
+          priority: Priority.defaultPriority,
           playSound: false,
           enableVibration: false,
+          onlyAlertOnce: true,
           timeoutAfter: timeout.inMilliseconds,
           visibility: NotificationVisibility.public,
           channelShowBadge: false,
@@ -753,6 +826,12 @@ class RestAlertService implements RestAlerts {
   /// How long a note ("Set saved", "All sets done") stays in place of the
   /// countdown ([RestOngoing.note]).
   static const noteFor = Duration(minutes: 10);
+
+  /// How long the workout between rests ([RestOngoing.workout]) stays up
+  /// after it was last posted: the app posts it again with every change, so
+  /// only one the app was closed on (swiped away, killed) runs out, rather
+  /// than count a workout's clock on the lock screen for ever.
+  static const workoutFor = Duration(hours: 4);
 
   /// The plugin rejects times that aren't in the future, and an alert this
   /// close would arrive with the in-app one anyway.
@@ -1021,6 +1100,21 @@ class RestAlertService implements RestAlerts {
     try {
       if (ongoing == null) {
         await _gateway.cancel(ongoingId);
+        return;
+      }
+      final clockStart = ongoing.clockStart;
+      if (clockStart != null) {
+        await _gateway.showOngoing(
+          id: ongoingId,
+          endsAt: clockStart,
+          title: ongoing.title,
+          body: ongoing.body,
+          timeout: workoutFor,
+          payload: ongoing.target?.encode(),
+          actions: ongoing.actions,
+          countsUp: true,
+          chronometer: !ongoing.paused,
+        );
         return;
       }
       final endsAt = ongoing.endsAt;

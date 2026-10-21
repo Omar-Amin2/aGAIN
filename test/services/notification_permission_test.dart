@@ -85,7 +85,7 @@ void main() {
     expect(calls.map((c) => c.method), isNot(contains('requestExactAlarmsPermission')));
 
     // Every channel at init, since a channel's importance can't change
-    // later: the countdown's, and the end alert's pair for the sound chosen
+    // later: the lock screen's, and the end alert's pair for the sound chosen
     // (P7: one pair per sound, RestChannels).
     final channels = {
       for (final c in calls.where((c) => c.method == 'createNotificationChannel'))
@@ -95,7 +95,7 @@ void main() {
     expect(channels, {
       RestChannels.alarmId(sound): Importance.high.value,
       RestChannels.inAppId(sound.sound): Importance.defaultImportance.value,
-      'rest_countdown': Importance.low.value,
+      'workout_ongoing': Importance.defaultImportance.value,
     });
     final inApp = calls.singleWhere((c) =>
         c.method == 'createNotificationChannel' &&

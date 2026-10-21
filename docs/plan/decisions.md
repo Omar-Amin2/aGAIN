@@ -13772,3 +13772,40 @@ Design: `docs/superpowers/specs/2026-10-21-onboarding-redesign-design.md`; plan:
   account is. Signed out, the dialog is as before.
 - The fit tests (`test/screens/welcome_screen_test.dart`) load the app's fonts and check 375×667 in
   English and Arabic.
+
+## Android's lock screen shows the whole workout, as iOS's card does (21 Oct)
+
+Two testers on Android saw nothing on the lock screen: the notification was up only during a
+rest, and on a low-importance ("silent") channel that many phones hide there.
+
+- **One ongoing notification (1115) for the whole workout while the app is away**, worded as the
+  iOS card (`workoutCardFor`, through `ongoingWorkoutFor`): during a rest, the rest's countdown as
+  before ("Resting · Bench Press", "Next: Bench Press · Set 3 · 8 × 60 kg", Complete set, +15,
+  Skip); between rests, the set that is next ("Bench Press", "Set 3 of 4 · 8 × 60 kg" in the
+  lifter's unit) with the workout's clock counting up from where it reads zero, and Complete set
+  while that set can be logged as it shows; "All sets done" and how to finish once every set is
+  logged. Paused: "Workout paused" over the set, no clock running and no buttons (the card has none
+  then either). An overtime that runs its five minutes with the app away hands back to the
+  workout. Finishing, discarding or ending the workout takes it down, as before.
+- **The rest timer stays its only writer** (`RestTimerController._ongoing`), handed the workout by
+  the workout screen (`workout:`); `LiveWorkout`'s `updateNext` keeps it up with the workout
+  between rests too, and Skip with no rest posts the new generation for Complete set. No second
+  writer to race the first on the same id.
+- **No −15 on Android.** An Android notification shows at most three actions; Complete set, +15
+  and Skip stay as they were. iOS's card keeps ±15.
+- **A new channel, `workout_ongoing`** ("Workout in progress"): default importance, so it shows on
+  the lock screen, but no sound, no vibration, no badge, public visibility, and every post
+  `onlyAlertOnce`. A channel's importance can't be raised once it exists, so this is a new id; the
+  old `rest_countdown` is deleted at launch. Default importance doesn't peek (that's high), so the
+  notification never comes down over another app. The notes ("Set saved", "All sets done") use
+  it too.
+- **Up for four hours after its last post between rests** (`RestAlertService.workoutFor`). The
+  app posts it again with every change, so only one the app was killed on runs out, rather than
+  count a workout's clock on the lock screen for ever.
+- **Complete set from the workout's notification with the app gone** (no rest kept): the
+  background isolate says "Set saved"; the replay logs the set when the workout opens, as for a
+  tap during a rest. A tap on an older posting (another generation) does nothing.
+- **Settings' row is "Workout on the lock screen"**, and on Android it says so when notifications
+  are off for the app (blocked, or never asked because the permission card was put away), with
+  Open settings to the app's notification page. Alerts off or on, since the lock screen needs the
+  permission either way.

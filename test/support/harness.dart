@@ -123,7 +123,8 @@ class FakeRestAlerts implements RestAlerts {
   String? pendingExercise;
 
   /// The lock-screen countdown wanted now, and every change to it
-  /// (`show 90s Resting · Back Squat`, `note All sets done`, `hide`).
+  /// (`show 90s Resting · Back Squat`, `note All sets done`, between rests
+  /// `workout Back Squat` or `paused`, `hide`).
   RestOngoing? ongoing;
   final ongoingCalls = <String>[];
 
@@ -191,6 +192,8 @@ class FakeRestAlerts implements RestAlerts {
     final endsAt = ongoing?.endsAt;
     ongoingCalls.add(switch (ongoing) {
       null => 'hide',
+      _ when ongoing.paused => 'paused',
+      _ when ongoing.isWorkout => 'workout ${ongoing.title}',
       _ when endsAt == null => 'note ${ongoing.title}',
       _ => 'show ${_ahead(endsAt).inSeconds}s ${ongoing.title}',
     });

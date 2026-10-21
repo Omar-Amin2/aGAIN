@@ -118,12 +118,12 @@ void main() {
     late FakeNotificationsGateway os;
     setUp(() => os = FakeNotificationsGateway());
 
-    test("init makes the chosen sound's pair and deletes P4's", () async {
+    test("init makes the chosen sound's pair and the lock screen's, and deletes P4's and the old countdown's", () async {
       final service = RestAlertService(os);
       await service.init(sound: const RestAlertSound(RestSound.chime, vibrate: false));
       expect(os.channelLog, ['chime still']);
       expect(os.androidChannels, {
-        'rest_countdown',
+        'workout_ongoing',
         RestChannels.alarmId(const RestAlertSound(RestSound.chime, vibrate: false)),
         RestChannels.inAppId(RestSound.chime),
       });
@@ -165,7 +165,7 @@ void main() {
         L10n.apply(AppLanguage.arabic);
         addTearDown(L10n.reset);
         expect(RestChannels.alarm(RestAlertSound.fallback).name, 'مؤقت الراحة');
-        expect(PluginNotificationsGateway.countdownChannel.name, 'العد التنازلي للراحة');
+        expect(PluginNotificationsGateway.ongoingChannel.name, 'تمرين جارٍ');
         // Settings changed (the language): the sound is handed over again.
         service.setSound(RestAlertSound.fallback);
         await service.settled;
@@ -277,7 +277,8 @@ void main() {
 
     Map<dynamic, dynamic> last(String method) => calls.lastWhere((c) => c.method == method).arguments as Map;
 
-    test('Android: the pair is made, the other end-alert channels deleted, the countdown kept', () async {
+    test("Android: the pair and the lock screen's are made, the other end-alert channels and the old countdown's deleted",
+        () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       FlutterLocalNotificationsPlatform.instance = AndroidFlutterLocalNotificationsPlugin();
       const bell = RestAlertSound(RestSound.bell, vibrate: false);
@@ -293,13 +294,20 @@ void main() {
       final created = [
         for (final c in calls.where((c) => c.method == 'createNotificationChannel')) (c.arguments as Map)['id'],
       ];
-      expect(created, ['rest_countdown', RestChannels.alarmId(bell), RestChannels.inAppId(RestSound.bell)]);
+      expect(created, ['workout_ongoing', RestChannels.alarmId(bell), RestChannels.inAppId(RestSound.bell)]);
+      // Shown on the lock screen (phones hide silent notifications there),
+      // yet without a sound or a buzz.
+      final ongoing = calls
+          .firstWhere((c) => c.method == 'createNotificationChannel' && (c.arguments as Map)['id'] == 'workout_ongoing')
+          .arguments as Map;
+      expect((ongoing['importance'], ongoing['playSound'], ongoing['enableVibration']),
+          (Importance.defaultImportance.value, false, false));
       final alarm = calls.firstWhere(
           (c) => c.method == 'createNotificationChannel' && (c.arguments as Map)['id'] == RestChannels.alarmId(bell));
       expect((alarm.arguments as Map)['sound'], 'rest_bell');
       expect((alarm.arguments as Map)['enableVibration'], isFalse);
       final deleted = [for (final c in calls.where((c) => c.method == 'deleteNotificationChannel')) c.arguments];
-      expect(deleted, ['rest_timer', 'rest_timer_inapp', RestChannels.alarmId(RestAlertSound.fallback)]);
+      expect(deleted, ['rest_timer', 'rest_timer_inapp', 'rest_countdown', RestChannels.alarmId(RestAlertSound.fallback)]);
     });
 
     test('Android: the alert names its channel and sound; the countdown its buttons, handled in the background',
@@ -347,7 +355,11 @@ void main() {
         ('skip', false, true),
       ]);
       expect(countdown['payload'], 'q');
-      expect((countdown['platformSpecifics'] as Map)['chronometerCountDown'], isTrue);
+      final details = countdown['platformSpecifics'] as Map;
+      expect(details['chronometerCountDown'], isTrue);
+      expect((details['channelId'], details['onlyAlertOnce'], details['playSound'], details['enableVibration']),
+          ('workout_ongoing', true, false, false));
+      expect(details['visibility'], NotificationVisibility.public.index);
 
       // Past zero: the time since the end, counting up.
       await gateway.showOngoing(
@@ -360,6 +372,19 @@ void main() {
       );
       final over = last('show')['platformSpecifics'] as Map;
       expect((over['usesChronometer'], over['chronometerCountDown']), (true, false));
+
+      // A paused workout: no clock running.
+      await gateway.showOngoing(
+        id: 1115,
+        endsAt: DateTime.now().subtract(const Duration(minutes: 20)),
+        title: 'Workout paused',
+        body: 'Bench Press · Set 3 of 4 · 8 × 60 kg',
+        timeout: const Duration(hours: 4),
+        countsUp: true,
+        chronometer: false,
+      );
+      final paused = last('show')['platformSpecifics'] as Map;
+      expect((paused['usesChronometer'], paused['showWhen']), (false, false));
     });
 
     test('iOS: the rest_end category with Complete set; the alert names the bundled file', () async {

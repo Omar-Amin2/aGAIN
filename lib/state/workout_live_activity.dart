@@ -147,6 +147,24 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
   );
 }
 
+/// What Android's lock screen shows of workout [c] between rests
+/// ([OngoingWorkout], `RestTimerController.workout`): the iOS card's words
+/// for the set that is next, in the lifter's [unit], and its clock; null
+/// where the card shows none (a workout typed in after the fact). Complete
+/// set names the set as the dock does, while it can be logged as it shows.
+OngoingWorkout? ongoingWorkoutFor(ActiveSessionController c, {required WeightUnit unit}) {
+  final card = workoutCardFor(c, unit: unit);
+  if (card == null) return null;
+  final loggable = !card.done && c.focusedExercise != null && c.nextUpLoggable;
+  return (
+    headline: card.headline,
+    detail: card.detail,
+    clockStart: card.clockStart,
+    pausedAt: card.clockPausedAt,
+    next: loggable ? c.nextUpLabel(unit) : null,
+  );
+}
+
 /// How many of [e]'s rows up to [setNumber] are of [type] (the table counts
 /// rows past its end as normal).
 int _rowsOf(SessionExercise e, SetType type, int setNumber) {

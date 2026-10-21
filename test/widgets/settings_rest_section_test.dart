@@ -145,14 +145,14 @@ void main() {
       // shows on the lock screen as they say, so they stay live.
       expect(switchTile(tester, 'Alert when rest ends').onChanged, isNotNull);
       expect(switchTile(tester, 'Vibrate').onChanged, isNotNull);
-      expect(switchTile(tester, 'Lock-screen countdown').onChanged, isNotNull);
+      expect(switchTile(tester, 'Workout on the lock screen').onChanged, isNotNull);
       await reveal(tester, inSection(find.text(allowedLine)));
       expect(inSection(find.text(allowedLine)), findsOneWidget, reason: 'the status line too');
       final allow = inSection(find.widgetWithText(OutlinedButton, 'Allow'));
       expect(tester.widget<OutlinedButton>(allow).onPressed, isNotNull);
-      await tapSwitch(tester, 'Lock-screen countdown');
+      await tapSwitch(tester, 'Workout on the lock screen');
       expect(app.settings.restLockScreen, isFalse);
-      await tapSwitch(tester, 'Lock-screen countdown');
+      await tapSwitch(tester, 'Workout on the lock screen');
 
       // And back.
       await tapSwitch(tester, 'Rest timer');
@@ -392,7 +392,8 @@ void main() {
       await reveal(tester, find.text(blockedLine));
       expect(inSection(find.text('Allow')), findsNothing, reason: 'the OS never asks twice');
 
-      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Open settings')));
+      // The alert's line (the lock screen's row says it too, further down).
+      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Open settings')).first);
       await tester.pumpAndSettle();
       expect(app.alerts.settingsOpened, 1);
       expect(app.alerts.permissionRequests, 0);
@@ -406,6 +407,35 @@ void main() {
       expect(app.alerts.permissionChecks, greaterThan(checks), reason: 're-checked on resumed');
       expect(find.text(allowedLine), findsOneWidget);
       expect(find.text(blockedLine), findsNothing);
+    });
+
+    testWidgets("Android's lock-screen row says when notifications are off, blocked or never asked, with Open "
+        'settings; gone once allowed or with the switch off', (tester) async {
+      const lockLine = 'Notifications are off for this app, so the lock screen shows nothing.';
+      // Alerts off: their own line is gone, the lock screen's still says it.
+      final app = await pumpApp(tester, prefs: {'settings.restAlerts': false});
+      app.alerts.notificationsShown = false;
+      await openRestSettings(tester);
+      await reveal(tester, inSection(find.text(lockLine)));
+      expect(inSection(find.text(lockLine)), findsOneWidget, reason: 'never asked: the phone shows nothing either');
+      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Open settings')));
+      await tester.pumpAndSettle();
+      expect(app.alerts.settingsOpened, 1, reason: "the app's notification page");
+      expect(app.alerts.permissionRequests, 0);
+
+      await app.settings.setRestLockScreen(false);
+      await tester.pumpAndSettle();
+      expect(inSection(find.text(lockLine)), findsNothing, reason: 'nothing to show anyway');
+      await app.settings.setRestLockScreen(true);
+      await tester.pumpAndSettle();
+      expect(inSection(find.text(lockLine)), findsOneWidget);
+
+      // Turned on in the phone's settings, then back to the app.
+      app.alerts.notificationsShown = true;
+      lifecycle(tester, leave);
+      lifecycle(tester, comeBack);
+      await tester.pumpAndSettle();
+      expect(inSection(find.text(lockLine)), findsNothing);
     });
 
     testWidgets('no line while alerts are off', (tester) async {
@@ -543,7 +573,7 @@ void main() {
         ..exactApplies = false
         ..exactAllowed = false;
       await openRestSettings(tester);
-      await reveal(tester, inSection(find.text('Lock-screen countdown')));
+      await reveal(tester, inSection(find.text('Workout on the lock screen')));
       expect(inSection(find.text('Exact timing')), findsNothing);
     });
 
@@ -721,7 +751,7 @@ void main() {
     await openRestSettings(tester);
     await reveal(tester, inSection(find.text('Alert when rest ends')));
     expect(inSection(find.text('Exact timing')), findsNothing);
-    expect(inSection(find.text('Lock-screen countdown')), findsNothing, reason: "Android's notification");
+    expect(inSection(find.text('Workout on the lock screen')), findsNothing, reason: "Android's notification");
     expect(find.text(allowedLine), findsOneWidget);
 
     await reveal(tester, inSection(find.text(liveActivityTitle)));
@@ -845,14 +875,14 @@ void main() {
       expect(s.alerts.calls.last, startsWith('schedule'), reason: 'and put it back');
       expect(s.alerts.end, isNotNull);
 
-      await tapSwitch(tester, 'Lock-screen countdown');
+      await tapSwitch(tester, 'Workout on the lock screen');
       expect(s.app.settings.restLockScreen, isFalse);
       lifecycle(tester, leave);
       expect(s.alerts.ongoing, isNull, reason: 'no countdown with the phone locked');
       expect(s.alerts.end?.inApp, isFalse, reason: 'the heads-up alert still goes');
       lifecycle(tester, comeBack);
       await tester.pumpAndSettle();
-      await tapSwitch(tester, 'Lock-screen countdown');
+      await tapSwitch(tester, 'Workout on the lock screen');
       lifecycle(tester, leave);
       expect(s.alerts.ongoing, isNotNull);
       lifecycle(tester, comeBack);
@@ -940,7 +970,7 @@ void main() {
         valueRow('Sound, Phone\'s default, change'),
         inSection(find.text('Vibrate')),
         inSection(find.text('Exact timing')),
-        inSection(find.text('Lock-screen countdown')),
+        inSection(find.text('Workout on the lock screen')),
       ]) {
         await reveal(tester, f);
         final rect = tester.getRect(f);
@@ -973,7 +1003,7 @@ void main() {
           inSection(find.text('Warm-up rest')),
           inSection(find.text('Alert when rest ends')),
           valueRow('Sound, Phone\'s default, change'),
-          inSection(find.text('Lock-screen countdown')),
+          inSection(find.text('Workout on the lock screen')),
         ]) {
           await reveal(tester, f);
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

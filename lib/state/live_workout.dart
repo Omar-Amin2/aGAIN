@@ -94,8 +94,8 @@ class LiveWorkout {
   /// [alerts] brings those taps. [training] is the level whose fresh draft
   /// an untouched row shows (P5a), so a level changed mid-rest renames the
   /// set the lock screen's Complete set logs. [liveActivities] is the iOS
-  /// card's service; null elsewhere (Android's lock screen is the rest's
-  /// countdown notification).
+  /// card's service; null elsewhere (Android's lock screen is the rest
+  /// timer's ongoing notification, for the whole workout).
   LiveWorkout(
     this._history, {
     SessionLayoutStore? layouts,

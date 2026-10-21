@@ -125,7 +125,7 @@ Future<void> main() async {
   final installId = await SyncController.prepareInstall(syncEngine);
 
   // iOS: the workout's lock-screen card (the Live Activity). Android's lock
-  // screen is the rest's countdown notification (RestAlertService).
+  // screen is the workout's ongoing notification (RestAlertService).
   final liveActivities =
       defaultTargetPlatform == TargetPlatform.iOS ? LiveActivityService(MethodChannelLiveActivityGateway()) : null;
   // Finished workouts to Apple Health, when the lifter turns it on (P8).
