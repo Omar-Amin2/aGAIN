@@ -421,7 +421,11 @@ class RevenueCatClient {
   Future<CustomerInfo> logOut() => Purchases.logOut();
   Future<bool> get isAnonymous => Purchases.isAnonymous;
   Future<String> get appUserId => Purchases.appUserID;
-  Future<void> showInAppMessages() => Purchases.showInAppMessages();
+  /// Always with its types: without them purchases_flutter 10.14 sends
+  /// `types: null`, which iOS reads as NSNull rather than nil and turns
+  /// into an NSSet, aborting the app (device crash, 21 Oct). These are the
+  /// SDK's own default: every kind of store message.
+  Future<void> showInAppMessages() => Purchases.showInAppMessages(types: InAppMessageType.values.toSet());
   Future<Map<String, IntroEligibility>> trialEligibility(List<String> productIds) =>
       Purchases.checkTrialOrIntroductoryPriceEligibility(productIds);
   void addCustomerInfoListener(CustomerInfoUpdateListener l) =>

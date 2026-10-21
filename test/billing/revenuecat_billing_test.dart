@@ -201,6 +201,31 @@ PlatformException rcError(PurchasesErrorCode code) =>
     PlatformException(code: '${code.index}', message: code.name);
 
 void main() {
+  // The device crash of 21 Oct: purchases_flutter 10.14 sends `types: null`
+  // when none are named, iOS reads it as NSNull, not nil, and builds an
+  // NSSet from it, which aborts the app (opening Pro, or Home). The client
+  // always names the types, so the plugin never takes that path.
+  test('store messages always name their types, never null (the iOS crash)', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('purchases_flutter');
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() =>
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    await const RevenueCatClient().showInAppMessages();
+    final call = calls.singleWhere((c) => c.method == 'showInAppMessages');
+    final types = (call.arguments as Map)['types'];
+    expect(types, isA<List<dynamic>>());
+    expect(types, containsAll([
+      InAppMessageType.billingIssue.index,
+      InAppMessageType.priceIncreaseConsent.index,
+      InAppMessageType.generic.index,
+    ]));
+  });
+
   late FakeClient client;
   late RevenueCatBilling billing;
   final now = DateTime.utc(2026, 10, 6, 12, 5);
