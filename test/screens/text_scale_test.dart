@@ -304,7 +304,7 @@ void main() {
         .install(StarterPrograms.starterFullBody, WeightUnit.kg);
     await tester.pumpAndSettle();
     Finder onHome(Finder f) => find.descendant(of: find.byType(HomeScreen), matching: f);
-    expect(onHome(find.text('Starter Full Body · workout 1 of 2')), findsOneWidget, reason: 'its program line too');
+    expect(onHome(find.text('Starter Full Body · routine 1 of 2')), findsOneWidget, reason: 'its program line too');
     final start = tester.getRect(onHome(find.text('Start workout')));
     expect(start.bottom, lessThan(tester.getRect(find.byType(GlassNavBar)).top));
     expect(onHome(find.textContaining('Leg Press')), findsNothing, reason: 'no exercise list at large text');

@@ -135,7 +135,7 @@ void main() {
     /// Create's five rows, each with the line that says what it makes
     /// (owner feedback, UX round 2).
     const createRows = {
-      'Routine': 'One workout you can start any time',
+      'Routine': 'Exercises and sets to start any time',
       'Program': 'Routines that take turns on Home, in order',
       'Starter plan': 'A ready-made program to begin with',
       'Folder': 'Only groups routines',

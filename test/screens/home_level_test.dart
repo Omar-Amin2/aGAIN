@@ -1,5 +1,5 @@
 // Home by level and by program (roadmap §4.9): the running program's days
-// rotate in Up next ("Starter Full Body · workout 1 of 2", "5 exercises ·
+// rotate in Up next ("Starter Full Body · routine 1 of 2", "5 exercises ·
 // about 25 min"); a Beginner gets the weekly-goal bar, "Train without a
 // plan" as a link and a starter-plan card, Intermediate and Advanced the
 // Freeform button; every level the Change sheet. No "Rest day is a good idea".
@@ -54,7 +54,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(upNext('Full Body A'), findsOneWidget);
-      expect(find.text('Starter Full Body · workout 1 of 2'), findsOneWidget);
+      expect(find.text('Starter Full Body · routine 1 of 2'), findsOneWidget);
       // 13 sets of 40 s and their rest (90 s, the crunch's 60 s): 26 min.
       expect(find.text('5 exercises · about 25 min · Not done yet'), findsOneWidget);
 
@@ -63,7 +63,7 @@ void main() {
       await logFinished(app, app.routines.find('push'), ago: const Duration(days: 1));
       await tester.pumpAndSettle();
       expect(upNext('Full Body B'), findsOneWidget);
-      expect(find.text('Starter Full Body · workout 2 of 2'), findsOneWidget);
+      expect(find.text('Starter Full Body · routine 2 of 2'), findsOneWidget);
 
       await logFinished(app, plan.days[1], ago: const Duration(hours: 2));
       await tester.pumpAndSettle();

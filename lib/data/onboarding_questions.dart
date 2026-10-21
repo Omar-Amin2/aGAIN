@@ -82,7 +82,7 @@ const onboardingQuestions = <Map<String, Object>>[
 ];
 
 /// Under the day row, until a Beginner picks 5 or 6 days.
-const kDaysNote = '3 days is a great start. Your plan rotates its workouts across them.';
+const kDaysNote = '3 days is a great start. Your plan rotates its routines across them.';
 
 /// Under question 1's answers (owner, 21 Oct: the Settings path went from
 /// its detail line).
@@ -90,4 +90,4 @@ const kLevelChangeLater = 'You can change this later in Settings.';
 
 /// What a Beginner who picks 5 or 6 days sees under the day row.
 const kBeginnerRotationNote = '3 days gives the best results in your first 2 months. '
-    'Extra days just rotate your workouts.';
+    'Extra days just repeat your routines.';

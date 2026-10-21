@@ -126,7 +126,7 @@ void main() {
     await tester.tap(find.text('End program'));
     await tester.pumpAndSettle();
     expect(find.text('End Starter Full Body?'), findsOneWidget);
-    expect(find.textContaining('Its 2 workouts stay in your routines'), findsOneWidget);
+    expect(find.textContaining('Its 2 routines stay in Routines'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(app.routines.activeProgram, isNotNull, reason: 'cancelled');
@@ -163,7 +163,7 @@ void main() {
     final sheet = find.byType(ProgramDetailsSheet);
     expect(sheet, findsOneWidget);
     Finder inSheet(Finder f) => find.descendant(of: sheet, matching: f);
-    expect(inSheet(find.text('Running since ${DateFormat.yMMMd().format(plan.program.startedAt)} · 2 workouts')),
+    expect(inSheet(find.text('Running since ${DateFormat.yMMMd().format(plan.program.startedAt)} · 2 routines')),
         findsOneWidget);
     expect(inSheet(find.text('1. Full Body A')), findsOneWidget);
     expect(inSheet(find.text('Leg Press')), findsOneWidget);
@@ -256,7 +256,7 @@ void main() {
     expect(top(tester, 'Push Pull Legs'), lessThan(top(tester, 'Upper/Lower')));
     await tester.tap(find.text('Push Pull Legs'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Its workouts join your routines'), findsOneWidget);
+    expect(find.textContaining('Its routines are added to yours'), findsOneWidget);
     await tester.ensureVisible(find.text('Start plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start plan'));
@@ -290,7 +290,7 @@ void main() {
         scrollable: find.descendant(of: find.byType(ProgramPickerScreen), matching: find.byType(Scrollable)).first);
     await tester.tap(find.text('Dumbbell Basics'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Starter Full Body ends; its workouts stay in your routines.'), findsOneWidget);
+    expect(find.textContaining('Starter Full Body ends; you keep its routines.'), findsOneWidget);
     await tester.ensureVisible(find.text('Start plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start plan'));

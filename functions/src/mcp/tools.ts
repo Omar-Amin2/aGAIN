@@ -146,7 +146,7 @@ export const tools: Tool[] = [
     name: 'create_routine',
     title: 'Create a routine',
     description:
-      'Adds a routine to the lifter\'s AGAIN. It reaches their phone on its next sync. Search for exercise ids first; a name the app lacks becomes a new exercise of their own. For a whole plan, call it once per workout day with the same folder.',
+      'Adds a routine to the lifter\'s AGAIN. It reaches their phone on its next sync. Search for exercise ids first; a name the app lacks becomes a new exercise of their own. For a whole plan, call it once per training day with the same folder.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -216,7 +216,7 @@ export const tools: Tool[] = [
     name: 'move_routine',
     title: 'Move a routine into or out of a program',
     description:
-      'Makes a routine a day of a program, at a day position (1 is the first; leave "day" out for the last), or with program_id null takes it out of its program into a folder. A day of another program leaves that one, whose days close up; a day of the same program changes places. Its exercises and past workouts stay. The one day a running program has left can\'t leave it. Use list_programs for ids and the days as they are.',
+      'Makes a routine a day of a program, at a day position (1 is the first; leave "day" out for the last), or with program_id null takes it out of its program into a folder. A day of another program leaves that one, whose days close up; a day of the same program changes places. Its exercises stay, and workouts logged with it stay in the lifter\'s history. The one day a running program has left can\'t leave it. Use list_programs for ids and the days as they are.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -240,7 +240,7 @@ export const tools: Tool[] = [
     name: 'delete_routine',
     title: 'Delete a routine',
     description:
-      'Deletes one of the lifter\'s routines from every phone on their account. Before calling it, name the routine to the lifter and ask them to confirm they want it deleted; call it only after they say yes in this conversation, never on your own judgement, and never to tidy up without asking. Their past workouts with it stay. A running program left with no day ends. It can be put back with restore_routine for 30 days. Prefer update_routine or move_routine when the lifter wants a routine changed or filed elsewhere.',
+      'Deletes one of the lifter\'s routines from every phone on their account. Before calling it, name the routine to the lifter and ask them to confirm they want it deleted; call it only after they say yes in this conversation, never on your own judgement, and never to tidy up without asking. Workouts they logged with it stay in their history. A running program left with no day ends. It can be put back with restore_routine for 30 days. Prefer update_routine or move_routine when the lifter wants a routine changed or filed elsewhere.',
     inputSchema: {
       type: 'object',
       properties: {

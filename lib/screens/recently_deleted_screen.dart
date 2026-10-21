@@ -217,10 +217,16 @@ class _DeletedRoutineTile extends StatelessWidget {
   }
 
   Future<void> _deleteNow(BuildContext context) async {
+    // The workouts logged with it, still in History: the routine holds
+    // none, so the line is there only when some are.
+    final logged = context.read<HistoryStore>().sessions.any(
+        (s) => routine.removed.sessions.containsKey(s.id) && s.isFinished && !s.isDeleted);
     final ok = await confirmDialog(
       context,
       title: tr('Delete for good?'),
-      message: tr('This routine is removed now. Your workouts stay. This can\'t be undone.'),
+      message: logged
+          ? tr('This routine is gone for good. Workouts you logged with it stay in History.')
+          : tr('This routine is gone for good.'),
       confirmLabel: tr('Delete'),
     );
     if (!ok || !context.mounted) return;

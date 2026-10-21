@@ -866,7 +866,7 @@ class _LevelSwitchSheetState extends State<LevelSwitchSheet> {
             title: Text(tr('Also start {0}', [program.name]),
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(
-              tr('Its {0} join your routines; yours stay.', [plural(program.days.length, 'workout')]),
+              tr('Its {0} are added; yours stay.', [plural(program.days.length, 'routine')]),
               style: context.secondaryText,
             ),
           ),

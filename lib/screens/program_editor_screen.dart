@@ -656,7 +656,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 Text(
                   [
                     tr('Up next follows it.'),
-                    if (ends != null) tr('{0} ends; its workouts stay in your routines.', [ends.name]),
+                    if (ends != null) tr('{0} ends; you keep its routines.', [ends.name]),
                   ].join(' '),
                   textAlign: TextAlign.center,
                   style: context.secondaryText,

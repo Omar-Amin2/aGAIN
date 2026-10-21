@@ -137,9 +137,9 @@ Future<bool> confirmEndProgram(BuildContext context, Program program) async {
     title: tr('End {0}?', [program.name]),
     // Whole sentences, so Arabic has no English in the middle.
     message: days == 1
-        ? tr('Its workout stays in your routines, and Up next goes back to your own. Your history doesn\'t change.')
-        : tr('Its {0} stay in your routines, and Up next goes back to your own. Your history doesn\'t change.',
-            [plural(days, 'workout')]),
+        ? tr('Its routine stays in Routines, and Up next goes back to your own. Your history doesn\'t change.')
+        : tr('Its {0} stay in Routines, and Up next goes back to your own. Your history doesn\'t change.',
+            [plural(days, 'routine')]),
     confirmLabel: tr('End program'),
   );
   if (!ok || !context.mounted) return false;
@@ -157,8 +157,8 @@ Future<bool> confirmEndProgram(BuildContext context, Program program) async {
 }
 
 /// An ended program's ⋯ › Start again: it runs again where its rotation
-/// left off, and the program running now ends (its workouts stay in the
-/// routines). Asks first only when another program runs.
+/// left off, and the program running now ends (its routines stay). Asks
+/// first only when another program runs.
 Future<void> startProgramAgain(BuildContext context, Program program) async {
   final routines = context.read<RoutineStore>();
   final messenger = ScaffoldMessenger.of(context);
@@ -167,7 +167,7 @@ Future<void> startProgramAgain(BuildContext context, Program program) async {
     final ok = await confirmDialog(
       context,
       title: tr('Start {0} again?', [program.name]),
-      message: tr('{0} ends; its workouts stay in your routines. Up next follows {1}.', [running.name, program.name]),
+      message: tr('{0} ends; you keep its routines. Up next follows {1}.', [running.name, program.name]),
       confirmLabel: tr('Start again'),
       destructive: false,
     );
@@ -357,7 +357,7 @@ class ProgramPreviewSheet extends StatelessWidget {
         routines.routinesIn(running.id).isNotEmpty;
     final minutes = days.isEmpty ? 0 : (days.first.estimate.inSeconds / 300).round() * 5;
     final facts = [
-      plural(days.length, 'workout'),
+      plural(days.length, 'routine'),
       if (minutes > 0) tr('about {0} min each', [minutes]),
     ].join(' · ');
     return SingleChildScrollView(
@@ -393,9 +393,9 @@ class ProgramPreviewSheet extends StatelessWidget {
             already
                 ? tr('It\'s your plan now.')
                 : [
-                    tr('Its workouts join your routines and Up next follows them. Yours stay.'),
+                    tr('Its routines are added to yours and Up next follows them.'),
                     if (running != null)
-                      tr('{0} ends; its workouts stay in your routines.', [running.name]),
+                      tr('{0} ends; you keep its routines.', [running.name]),
                   ].join(' '),
             style: context.secondaryText,
           ),
@@ -455,7 +455,7 @@ class ProgramDetailsSheet extends StatelessWidget {
           Text(
               [
                 status,
-                plural(days.length, 'workout'),
+                plural(days.length, 'routine'),
                 if (current.daysPerWeek case final n?) tr('{0} a week', [plural(n, 'day')]),
               ].join(' · '),
               style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),

@@ -106,7 +106,7 @@ void main() {
     final program = await app.routines.createProgram('PPL', [pull.id, push.id, legs.id]);
     await tester.pumpAndSettle();
     expect(upNext('Pull'), findsOneWidget, reason: 'day 1, not the pick from before it');
-    expect(find.text('PPL · workout 1 of 3'), findsOneWidget);
+    expect(find.text('PPL · routine 1 of 3'), findsOneWidget);
 
     // Ended, Up next is the rotation again (after Push), not that pick.
     await app.routines.endProgram(program.id);

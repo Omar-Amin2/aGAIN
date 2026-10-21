@@ -478,7 +478,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     final minutes = first == null ? 0 : (first.estimate.inSeconds / 300).round() * 5;
     return [
       tr(program.name),
-      if (_asked) tr('{0} days a week', [_days]) else plural(days.length, 'workout'),
+      if (_asked) tr('{0} days a week', [_days]) else plural(days.length, 'routine'),
       if (minutes > 0) tr('about {0} min', [minutes]),
     ].join(' · ');
   }
