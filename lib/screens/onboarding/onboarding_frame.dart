@@ -25,7 +25,7 @@ Map<String, Object> onboardingQuestionArguments(int index, Map<String, Object> a
   'answers': answers,
 };
 
-/// Welcome's "Start training": the first question, with
+/// Welcome's "Get started": the first question, with
 /// `TrainingProfile.onboardingStarted` set so a lifter who quits halfway is
 /// never taken for an install from before levels (roadmap §4.11). Also
 /// what the gate does when the app reopens mid-way: onboarding starts

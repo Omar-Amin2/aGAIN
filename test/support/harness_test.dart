@@ -69,7 +69,7 @@ void main() {
     final app = await pumpApp(tester, onboarded: false);
     expect(app.training.isOnboarded, isFalse);
     expect(app.settings.displayName, isEmpty);
-    expect(find.text('Start training'), findsOneWidget);
+    expect(find.text('Get started'), findsOneWidget);
   });
 
   testWidgets('pumpApp onboarded with seeded data is a current lifter, not a legacy install',

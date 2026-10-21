@@ -1073,13 +1073,13 @@ Future<AppHarness> pumpApp(
   );
 }
 
-/// Welcome's "Start training", then Skip on the first question: past
+/// Welcome's "Get started", then Skip on the first question: past
 /// onboarding at Intermediate, on the tabs, as a fresh install that wants
 /// none of it.
 Future<void> skipOnboardingFromWelcome(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Start training'));
+  await tester.ensureVisible(find.text('Get started'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Start training'));
+  await tester.tap(find.text('Get started'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Skip'));
   await tester.pumpAndSettle();

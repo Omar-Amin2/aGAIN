@@ -8,7 +8,7 @@ import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'support/harness.dart';
 
 void main() {
-  testWidgets('a fresh install: Welcome -> Start training -> Skip opens the tabs, with no account',
+  testWidgets('a fresh install: Welcome -> Get started -> Skip opens the tabs, with no account',
       (tester) async {
     // iPhone 13-sized viewport, as the app starts on a new phone.
     final app = await pumpApp(tester, onboarded: false);
@@ -16,17 +16,15 @@ void main() {
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(find.bySemanticsLabel(AppInfo.name), findsOneWidget);
     // Guest-first: nothing to fill in. The account is only an optional way in,
-    // behind Restore from a backup › From your account (F146).
+    // behind I already have an account (owner, 21 Oct).
     expect(find.byType(TextField), findsNothing);
-    for (final account in ['Email', 'Password', 'Sign In', 'Create account', 'Get started',
-        'I already have an account']) {
+    for (final account in ['Email', 'Password', 'Sign In', 'Create account']) {
       expect(find.text(account), findsNothing, reason: account);
     }
-    expect(find.text('No account needed. Your workouts stay on this phone.'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Start training'));
+    await tester.ensureVisible(find.text('Get started'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Start training'));
+    await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     // The first question: still nothing to type and no account.
     expect(find.text('How much have you lifted before?'), findsOneWidget);

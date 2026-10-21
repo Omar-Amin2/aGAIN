@@ -194,7 +194,7 @@ void main() {
   testWidgets('Welcome offers the import before the first workout', (tester) async {
     final app = await pumpApp(tester, onboarded: false);
     expect(find.byType(WelcomeScreen), findsOneWidget);
-    await _tap(tester, find.text(kImportPrompt));
+    await _tap(tester, find.text(kWelcomeImportLabel));
     expect(find.byType(WorkoutImportScreen), findsOneWidget);
     await _chooseFile(tester, app, _doc('hevy_kg.csv'));
     await _tap(tester, find.text('Import 2 workouts'));
@@ -202,7 +202,7 @@ void main() {
     expect(find.byType(WelcomeScreen), findsOneWidget, reason: 'back where the lifter was');
     expect(app.history.sessions, hasLength(2));
     expect(app.training.isOnboarded, isFalse, reason: 'Start training still comes next');
-    await _tap(tester, find.text('Start training'));
+    await _tap(tester, find.text('Get started'));
     expect(find.text('How much have you lifted before?'), findsOneWidget);
     await _tap(tester, find.text('Skip'));
     expect(find.byType(WelcomeScreen), findsNothing);
@@ -331,7 +331,7 @@ void main() {
     messenger.setMockMethodCallHandler(zones, (_) async => 'America/New_York');
     addTearDown(() => messenger.setMockMethodCallHandler(zones, null));
     final app = await pumpApp(tester, onboarded: false);
-    await _tap(tester, find.text(kImportPrompt));
+    await _tap(tester, find.text(kWelcomeImportLabel));
     await _chooseFile(tester, app, _doc('strong_classic.csv'));
     expect(find.text('Were these weights in kg or lb?'), findsOneWidget);
     expect(tester.widget<SegmentedButton<WeightUnit>>(find.byType(SegmentedButton<WeightUnit>)).selected,

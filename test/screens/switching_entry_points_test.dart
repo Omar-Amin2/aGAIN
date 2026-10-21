@@ -63,7 +63,9 @@ Future<void> _backupInPicker(WidgetTester tester, AppHarness app) async {
 
 /// "Restore from a backup", then the file (the other choice is the account).
 Future<void> _fromFile(WidgetTester tester) async {
-  await _tap(tester, find.text(kRestorePrompt));
+  // Welcome's way in, or the plan page's link.
+  final onWelcome = find.text(kHaveAccountLabel).evaluate().isNotEmpty;
+  await _tap(tester, find.text(onWelcome ? kHaveAccountLabel : kRestorePrompt));
   expect(find.text('From your account'), findsOneWidget);
   await _tap(tester, find.text('From a backup file'));
 }
@@ -106,12 +108,12 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
       _pushDayInPicker(app);
-      await _tap(tester, find.text(kImportPrompt));
+      await _tap(tester, find.text(kWelcomeImportLabel));
       await _importPicked(tester);
       expect(find.byType(WelcomeScreen), findsOneWidget);
       expect(find.text('3 workouts imported. Next: a few questions to set up the app.'), findsOneWidget);
 
-      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I've got the basics"));
       await _tap(tester, find.text('4'));
       await _tap(tester, find.text('Full gym'));
@@ -133,9 +135,9 @@ void main() {
     testWidgets('a starter plan is still a tap away, and back', (tester) async {
       final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
       _pushDayInPicker(app);
-      await _tap(tester, find.text(kImportPrompt));
+      await _tap(tester, find.text(kWelcomeImportLabel));
       await _importPicked(tester);
-      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm new"));
       await _tap(tester, find.text('3'));
       await _tap(tester, find.text('Full gym'));
@@ -151,7 +153,7 @@ void main() {
 
     testWidgets("an experienced lifter's page shows them after its Import", (tester) async {
       final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
-      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm experienced"));
       expect(find.text('Start freeform workout'), findsOneWidget);
       _pushDayInPicker(app);
@@ -171,7 +173,7 @@ void main() {
     testWidgets('on Welcome, beside the import; a restore ends onboarding on the tabs', (tester) async {
       final app = await pumpApp(tester, onboarded: false);
       expect(find.byType(WelcomeScreen), findsOneWidget);
-      expect(find.text(kImportPrompt), findsOneWidget);
+      expect(find.text(kWelcomeImportLabel), findsOneWidget);
       await _backupInPicker(tester, app);
 
       await _fromFile(tester);
@@ -203,7 +205,7 @@ void main() {
         app.remote.seed(account.uid, 'routines', id, {...doc, 'updatedAt': DateTime.now().millisecondsSinceEpoch});
         app.remote.seedHead(account.uid, {'lastWriteAt': app.remote.nowMicros, 'lastWriteDevice': 'old phone'});
       }
-      await _tap(tester, find.text(kRestorePrompt));
+      await _tap(tester, find.text(kHaveAccountLabel));
       await _tap(tester, find.text('From your account'));
       expect(find.byType(AccountScreen), findsOneWidget);
       expect(find.widgetWithText(PrimaryButton, 'Sign in'), findsOneWidget,
@@ -240,7 +242,7 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester, onboarded: false);
       await _backupInPicker(tester, app);
-      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm experienced"));
       expect(find.byType(PlanPreviewPage), findsOneWidget);
       for (final offer in ['Start freeform workout', 'Create a routine', 'Browse starter plans', kImportLabel]) {
@@ -268,7 +270,7 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester, onboarded: false);
       await _backupInPicker(tester, app);
-      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm experienced"));
       await _tap(tester, find.text(kImportLabel));
       await tester.tap(find.text('Choose CSV file'));
@@ -291,7 +293,7 @@ void main() {
       await _backupInPicker(tester, app);
       // A later step fails: the workouts are in, not everything else.
       app.backup.addStep('Progress photos', () async => throw const FileSystemException('full'));
-      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm experienced"));
       await _fromFile(tester);
       await _restorePicked(tester);
@@ -311,7 +313,7 @@ void main() {
 
     testWidgets("on a Beginner's plan page too; going back from it changes nothing", (tester) async {
       final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
-      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm new"));
       await _tap(tester, find.text('3'));
       await _tap(tester, find.text('Full gym'));
@@ -330,7 +332,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await pumpApp(tester, onboarded: false, size: const Size(360, 640));
-      await _tap(tester, find.text(kRestorePrompt));
+      await _tap(tester, find.text(kHaveAccountLabel));
       for (final way in ['From your account', 'From a backup file']) {
         await tester.ensureVisible(find.text(way));
         await tester.pumpAndSettle();
@@ -343,13 +345,13 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await pumpApp(tester, onboarded: false, size: const Size(360, 640));
-      await tester.ensureVisible(find.text(kRestorePrompt));
+      await tester.ensureVisible(find.text(kWelcomeImportLabel));
       await tester.pumpAndSettle();
-      expect(find.text(kRestorePrompt).hitTestable(), findsOneWidget);
-      expect(tester.getSize(find.widgetWithText(TextButton, kRestorePrompt)).height,
+      expect(find.text(kWelcomeImportLabel).hitTestable(), findsOneWidget);
+      expect(tester.getSize(find.widgetWithText(TextButton, kWelcomeImportLabel)).height,
           greaterThanOrEqualTo(48));
       expect(tester.takeException(), isNull);
-      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm experienced"));
       await tester.ensureVisible(find.text(kRestorePrompt));
       await tester.pumpAndSettle();

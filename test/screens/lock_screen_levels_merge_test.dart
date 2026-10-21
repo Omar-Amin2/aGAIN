@@ -97,7 +97,7 @@ void main() {
     testWidgets("a Beginner's first program workout after onboarding: one prompt, then the program's targets",
         (tester) async {
       final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary, size: const Size(600, 1000));
-      for (final label in ['Start training', "I'm new", '3', 'Full gym', 'Start Full Body A']) {
+      for (final label in ['Get started', "I'm new", '3', 'Full gym', 'Start Full Body A']) {
         final target = find.text(label);
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();

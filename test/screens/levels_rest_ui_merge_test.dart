@@ -50,7 +50,7 @@ void main() {
     final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary, size: size);
     beforeStart?.call(app);
     for (final label in [
-      'Start training',
+      'Get started',
       "I'm new",
       '3',
       'Full gym',

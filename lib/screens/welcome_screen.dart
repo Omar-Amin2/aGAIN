@@ -12,23 +12,22 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/unit_default.dart';
 import '../widgets/app_wordmark.dart';
-import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glass.dart';
 import '../widgets/sync_widgets.dart';
-import 'backup_screen.dart' show kRestorePrompt, openRestoreChoice;
-import 'import/workout_import_screen.dart' show kImportPrompt, openWorkoutImport;
+import 'backup_screen.dart' show openRestoreChoice;
+import 'import/workout_import_screen.dart' show openWorkoutImport;
 import 'onboarding/onboarding_frame.dart';
 import '../l10n/l10n.dart';
 
-/// Screen 1: first-run landing. No account needed: "Start training" opens
+/// Screen 1: first-run landing. No account needed: "Get started" opens
 /// three questions and a plan (`screens/onboarding/`), and Skip on any of
 /// them goes straight to the app. "Coming from Strong or Hevy?" opens the
 /// import first, and "Restore from a backup" offers the account or a file
 /// (P7, F146): a file's restore finishes onboarding, so the app opens on the
 /// tabs after it, and so does signing in to an account whose workouts come
 /// down. An empty account leaves Welcome as it was. Back from an import, a
-/// line above "Start training" says what came in and what is next.
+/// line above "Get started" says what came in and what is next.
 ///
 /// The other language is a link at the top (F225): the questions, and the
 /// names the plan's routines are saved under, come in the language of that
@@ -85,27 +84,70 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         if (mounted) _finishFromAccount();
       });
     }
+    // The two ways in, and what stands above them: pinned under the
+    // points whenever the screen is tall enough, so they are never below a
+    // scroll; on a short screen at large text, at the end of it.
+    final ways = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (imported > 0) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              tr('{0} imported. Next: a few questions to set up the app.', [plural(imported, 'workout')]),
+              textAlign: TextAlign.center,
+              style: t.bodyMedium?.copyWith(color: p.accentText, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        // Signed in: where the download stands, so Get started doesn't
+        // race it (and make what the account then merges in twice).
+        if (signedIn && sync != null) ...[
+          Text(syncStatusLine(sync), textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: p.textSecondary)),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        PrimaryButton(
+          label: tr(kGetStartedLabel),
+          // The questions open over this screen; once they are done,
+          // AppGate swaps it for the tabs.
+          onPressed: () => startOnboarding(context),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        // As plain to find as Get started (owner, 21 Oct: with an account
+        // the app treated him as new).
+        GlassButton(
+          label: tr(kHaveAccountLabel),
+          expand: true,
+          height: 54,
+          // Its sheet offers the account or a backup file (P7, F146).
+          onPressed: () => openRestoreChoice(context),
+        ),
+        // Switching from another app: bring the history first.
+        TextButton(
+          onPressed: () => openWorkoutImport(context),
+          child: Text(tr(kWelcomeImportLabel), textAlign: TextAlign.center),
+        ),
+      ],
+    );
+    final pin = MediaQuery.sizeOf(context).height >= _pinFrom;
     return GlassScaffold(
-      body: LayoutBuilder(
-        builder: (context, c) => SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xl),
+      body: LayoutBuilder(builder: (context, c) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.md, AppSpacing.xl, AppSpacing.md),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: c.maxHeight - AppSpacing.xl * 2),
+            constraints: BoxConstraints(minHeight: c.maxHeight - AppSpacing.md * 2),
             child: IntrinsicHeight(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Top end, over the space above the hero, so it never
-                  // sits between the features and Start training.
                   const Align(alignment: AlignmentDirectional.centerEnd, child: _LanguageLink()),
                   const Spacer(),
-                  const BarbellHero(height: 96),
-                  const SizedBox(height: AppSpacing.xl),
                   // The icon's wordmark, coming in once (owner, 20 Oct: "some
                   // cool animation when the app first opens"): over while the
-                  // lifter reads, and nothing waits on it.
-                  // Smaller only where it wouldn't fit (large text on a
-                  // small phone).
+                  // lifter reads, and nothing waits on it. Smaller only where
+                  // it wouldn't fit (large text on a small phone).
                   const Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: FittedBox(
@@ -113,75 +155,45 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       child: AppWordmark(size: 64, height: 0.92, animate: true),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.sm),
                   Text(
-                    tr('Plan routines, log every set in a tap, and see your strength climb.'),
-                    style: t.bodyLarge?.copyWith(color: p.textSecondary),
+                    tr('Lift. Log it. Come back stronger.'),
+                    style: t.titleMedium?.copyWith(color: p.textSecondary),
                   ),
-                  const SizedBox(height: AppSpacing.xxl),
-                  GlassPanel(
-                    child: Column(
-                      children: [
-                        _Feature(PlateColors.red, tr('Build routines'),
-                            tr('Set target sets, reps and weight for every exercise.')),
-                        SizedBox(height: AppSpacing.lg),
-                        _Feature(PlateColors.blue, tr('Log fast'),
-                            tr('Sets are pre-filled, and a rest timer runs between them.')),
-                        SizedBox(height: AppSpacing.lg),
-                        _Feature(PlateColors.yellow, tr('See progress'),
-                            tr('Weight lifted, personal records and estimated one-rep max.')),
-                      ],
-                    ),
-                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  // What the app is good at, one line each, no box (owner,
+                  // 21 Oct: one calm screen).
+                  _Point(PlateColors.red, tr("Every set in one tap, last time's numbers ready")),
+                  _Point(PlateColors.blue, tr('A rest timer on your lock screen')),
+                  _Point(PlateColors.yellow, tr('See every lift get stronger')),
+                  _Point(PlateColors.green, tr('Free, no ads, works offline')),
                   const Spacer(),
-                  const SizedBox(height: AppSpacing.xl),
-                  if (imported > 0) ...[
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        tr('{0} imported. Next: a few questions to set up the app.', [plural(imported, 'workout')]),
-                        textAlign: TextAlign.center,
-                        style: t.bodyMedium?.copyWith(color: p.accentText, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  PrimaryButton(
-                    label: tr('Start training'),
-                    // The questions open over this screen; once they are
-                    // done, AppGate swaps it for the tabs.
-                    onPressed: () => startOnboarding(context),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  // Signed in from "Restore from a backup": where the download
-                  // stands, so Start training doesn't race it (and make
-                  // what the account then merges in twice).
-                  Text(
-                    signedIn && sync != null
-                        ? syncStatusLine(sync)
-                        : tr('No account needed. Your workouts stay on this phone.'),
-                    textAlign: TextAlign.center,
-                    style: t.bodyMedium?.copyWith(color: p.textSecondary),
-                  ),
-                  // Switching from another app: bring the history first.
-                  TextButton(
-                    onPressed: () => openWorkoutImport(context),
-                    child: Text(tr(kImportPrompt), textAlign: TextAlign.center),
-                  ),
-                  // A new phone, or the app installed again.
-                  TextButton(
-                    onPressed: () => openRestoreChoice(context),
-                    child: Text(tr(kRestorePrompt), textAlign: TextAlign.center),
-                  ),
+                  if (!pin) ...[const SizedBox(height: AppSpacing.xl), ways],
                 ],
               ),
             ),
           ),
-        ),
-      ),
+        );
+      }),
+      bottom: pin
+          ? Padding(padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 0, AppSpacing.xl, AppSpacing.md), child: ways)
+          : null,
     );
   }
 }
+
+/// Welcome's main button.
+const kGetStartedLabel = 'Get started';
+
+/// Welcome's link to the Strong / Hevy import.
+const kWelcomeImportLabel = 'Coming from Strong or Hevy? Bring your history';
+
+/// Welcome's way back in for a lifter with an account.
+const kHaveAccountLabel = 'I already have an account';
+
+/// The screen height from which the ways in are pinned under the points
+/// (a small phone is 667).
+const _pinFrom = 600.0;
 
 /// "العربية" in English, "English" in Arabic: the other language, in its
 /// own words so it can be found from either. Settings › Appearance has
@@ -211,40 +223,27 @@ class _LanguageLink extends StatelessWidget {
   }
 }
 
-class _Feature extends StatelessWidget {
-  const _Feature(this.color, this.title, this.body);
+class _Point extends StatelessWidget {
+  const _Point(this.color, this.text);
   final Color color;
-  final String title;
-  final String body;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // A plate seen edge-on.
-        Container(
-          width: 8,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          // A plate seen edge-on.
+          Container(
+            width: 6,
+            height: 24,
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
           ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 2),
-              Text(body, style: TextStyle(color: p.textSecondary, fontSize: 14)),
-            ],
-          ),
-        ),
-      ],
+          const SizedBox(width: AppSpacing.md),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500))),
+        ],
+      ),
     );
   }
 }

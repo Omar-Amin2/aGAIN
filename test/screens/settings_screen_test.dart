@@ -209,9 +209,9 @@ void main() {
     expect(find.text('Phone'), findsNothing, reason: 'wrong on a tablet, unclear in English');
   });
 
-  testWidgets("Welcome's Start training is on the first screen of a phone", (tester) async {
+  testWidgets("Welcome's Get started is on the first screen of a phone", (tester) async {
     await pumpApp(tester, onboarded: false);
-    final button = tester.getRect(find.text('Start training'));
+    final button = tester.getRect(find.text('Get started'));
     expect(button.bottom, lessThanOrEqualTo(phoneSize.height));
   });
 
@@ -225,23 +225,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(L10n.isArabic, isTrue);
     expect(app.prefs.getString(SettingsController.languageKey), 'arabic');
-    expect(find.text(tr('Start training')), findsOneWidget);
-    expect(find.text('Start training'), findsNothing);
+    expect(find.text(tr('Get started')), findsOneWidget);
+    expect(find.text('Get started'), findsNothing);
     expect(Directionality.of(tester.element(find.byType(WelcomeScreen))), TextDirection.rtl);
-    final button = tester.getRect(find.text(tr('Start training')));
+    final button = tester.getRect(find.text(tr('Get started')));
     expect(button.bottom, lessThanOrEqualTo(phoneSize.height), reason: 'on the first screen in Arabic too');
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle();
     expect(L10n.isArabic, isFalse);
     expect(app.prefs.getString(SettingsController.languageKey), 'system', reason: 'an English phone: it follows it again');
-    expect(find.text('Start training'), findsOneWidget);
+    expect(find.text('Get started'), findsOneWidget);
   });
 
   testWidgets('a language switch after backing out of the questions opens no question by itself', (tester) async {
     await L10n.init();
     addTearDown(L10n.reset);
     final app = await pumpApp(tester, onboarded: false);
-    await tester.tap(find.text('Start training'));
+    await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     expect(find.byType(OnboardingQuestionPage), findsOneWidget);
     expect(app.training.onboardingStarted, isTrue);

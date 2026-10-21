@@ -222,7 +222,7 @@ class TrainingProfile extends ChangeNotifier {
   /// looks again.
   bool resumeChecked = false;
 
-  /// Welcome's "Start training", as the first question opens.
+  /// Welcome's "Get started", as the first question opens.
   Future<void> markOnboardingStarted() async {
     if (onboardingStarted) return;
     await _prefs.setBool(_kOnboardingStarted, true);
@@ -589,7 +589,7 @@ class TrainingProfile extends ChangeNotifier {
   }
 
   /// Takes the lifter past Welcome, at [level] when one is given (otherwise
-  /// none is chosen and Intermediate applies). Welcome's "Start training"
+  /// none is chosen and Intermediate applies). Welcome's "Get started"
   /// calls it with no level; P5's questions pass the answer.
   Future<void> completeOnboarding({ExperienceLevel? level, bool planChosen = false}) async {
     final now = clock.now().millisecondsSinceEpoch;

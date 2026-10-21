@@ -243,7 +243,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
@@ -275,7 +275,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));

@@ -115,7 +115,7 @@ class _RelocalizeState extends State<_Relocalize> {
 /// The main tabs once the lifter is past Welcome; Welcome before that. No
 /// account is needed for either.
 ///
-/// Welcome's "Start training" opens onboarding's questions over it. An app
+/// Welcome's "Get started" opens onboarding's questions over it. An app
 /// closed mid-way through them opens on question 1 again, its answers
 /// gone (roadmap §4.11).
 ///

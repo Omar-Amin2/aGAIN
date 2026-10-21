@@ -142,7 +142,7 @@ void main() {
     final tap = _Taps(tester);
     expect(find.byType(WelcomeScreen), findsOneWidget);
 
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     expect(find.text('How much have you lifted before?'), findsOneWidget);
     expect(app.training.onboardingStarted, isTrue);
     await tap(find.text("I'm new"));
@@ -187,7 +187,7 @@ void main() {
       (tester) async {
     final app = await fresh(tester, prefs: _nutritionToOffer);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm experienced"));
     expect(tap.count, 2);
     expect(find.byType(PlanPreviewPage), findsOneWidget);
@@ -222,7 +222,7 @@ void main() {
       (tester) async {
     final app = await fresh(tester, prefs: {'settings.restAlerts': false, ..._nutritionToOffer});
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm experienced"));
     await tap(find.text('Start freeform workout'));
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
@@ -234,7 +234,7 @@ void main() {
   testWidgets("Experienced: the plan page doesn't prompt; the first workout does", (tester) async {
     final app = await fresh(tester, prefs: _nutritionToOffer);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm experienced"));
     await tap(find.text('Create a routine'), toBuilder: true);
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
@@ -248,7 +248,7 @@ void main() {
       (tester) async {
     final app = await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm experienced"));
     await tap(find.text('Browse starter plans'));
     expect(find.byType(ProgramPickerScreen), findsOneWidget);
@@ -269,7 +269,7 @@ void main() {
       (tester) async {
     final app = await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm experienced"));
     await tap(find.text('Browse starter plans'));
     await tap(find.text('Show all ${StarterPrograms.all.length} plans'));
@@ -309,7 +309,7 @@ void main() {
     for (final depth in [0, 1, 2, 3]) {
       final app = await fresh(tester);
       final tap = _Taps(tester);
-      await tap(find.text('Start training'));
+      await tap(find.text('Get started'));
       if (depth >= 1) await tap(find.text("I'm new"));
       if (depth >= 2) await tap(find.text('4'));
       if (depth >= 3) await tap(find.text('No equipment'));
@@ -337,7 +337,7 @@ void main() {
     _timeZone(tester, 'Africa/Cairo');
     final app = await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm experienced"));
     await tap(find.text('lb'));
     await tap(find.text('Skip'));
@@ -359,7 +359,7 @@ void main() {
       _locale(tester, const Locale('en', 'US'));
       final app = await fresh(tester, prefs: prefs);
       final tap = _Taps(tester);
-      await tap(find.text('Start training'));
+      await tap(find.text('Get started'));
       await tap(find.text('Skip'));
       expect(app.settings.unit, unit, reason: '$zone $prefs');
       await tester.pumpWidget(const SizedBox());
@@ -370,7 +370,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm new"));
     await tap(find.text('4'));
     expect(find.text('Where do you train?'), findsOneWidget);
@@ -414,7 +414,7 @@ void main() {
       (tester) async {
     await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm new"));
     await tap(find.text('6'));
     expect(find.text(kBeginnerRotationNote), findsOneWidget);
@@ -436,7 +436,7 @@ void main() {
       (tester) async {
     Future<void> toPlan() async {
       final tap = _Taps(tester);
-      await tap(find.text('Start training'));
+      await tap(find.text('Get started'));
       await tap(find.text("I'm new"));
       await tap(find.text('3'));
       await tap(find.text('Full gym'));
@@ -469,7 +469,7 @@ void main() {
     _timeZone(tester, 'Africa/Cairo');
     final app = await fresh(tester, prefs: {'settings.unit': 'lb'});
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm new"));
     await tap(find.text('3'));
     await tap(find.text('Full gym'));
@@ -486,7 +486,7 @@ void main() {
       (tester) async {
     final app = await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
@@ -507,7 +507,7 @@ void main() {
     final app = await pumpApp(tester, onboarded: false, proOnSale: true);
     app.billing.yearlyTrialDays = 7;
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
@@ -533,7 +533,7 @@ void main() {
   testWidgets("Start now: the offer waits while the workout is open", (tester) async {
     final app = await pumpApp(tester, onboarded: false, proOnSale: true);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I've got the basics"));
     await tap(find.text('4'));
     await tap(find.text('Full gym'));
@@ -548,7 +548,7 @@ void main() {
     final app = await fresh(tester);
     await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 5);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm new"));
     await tap(find.text('2'));
     await tap(find.text('No equipment'));
@@ -563,7 +563,7 @@ void main() {
   testWidgets('Other plans swaps the plan the page shows', (tester) async {
     final app = await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm new"));
     await tap(find.text('3'));
     await tap(find.text('Full gym'));
@@ -583,7 +583,7 @@ void main() {
     void collect() => seen.addAll(_texts(tester));
     await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     collect();
     await tap(find.text("I'm new"));
     collect();
@@ -636,7 +636,7 @@ void main() {
     final tap = _Taps(tester);
     RouteSettings settingsOf(Type page) =>
         ModalRoute.of(tester.element(find.byType(page)))!.settings;
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     expect(settingsOf(OnboardingQuestionPage).name, '/onboarding/question');
     expect((settingsOf(OnboardingQuestionPage).arguments as Map)['index'], 0);
     await tap(find.text("I'm new"));
@@ -684,7 +684,7 @@ void main() {
   testWidgets('a failed install rolls back and stays on the page with a snackbar', (tester) async {
     final app = await fresh(tester, programs: (db) => _FailingPrograms(db));
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm new"));
     await tap(find.text('3'));
     await tap(find.text('Full gym'));
@@ -706,7 +706,7 @@ void main() {
     for (final (size, pinned) in [(const Size(360, 640), true), (const Size(360, 520), false)]) {
       await fresh(tester, size: size);
       final tap = _Taps(tester);
-      await tap(find.text('Start training'));
+      await tap(find.text('Get started'));
       await tap(find.text("I'm new"));
       await tap(find.text('3'));
       await tap(find.text('Full gym'));
@@ -730,7 +730,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await fresh(tester, size: const Size(360, 640));
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     expect(tester.getSize(find.ancestor(of: find.text("I'm new"), matching: find.byType(Card))).height,
         greaterThanOrEqualTo(72));
     await tap(find.text("I'm new"));
@@ -761,7 +761,7 @@ void main() {
 
     await fresh(tester);
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await check('Q1');
     await tap(find.text("I'm new"));
     await check('Q2');
@@ -780,7 +780,7 @@ void main() {
   testWidgets('the equipment grid has three columns from 600 dp', (tester) async {
     await fresh(tester, size: const Size(800, 1100));
     final tap = _Taps(tester);
-    await tap(find.text('Start training'));
+    await tap(find.text('Get started'));
     await tap(find.text("I'm new"));
     await tap(find.text('3'));
     final gym = tester.getRect(find.ancestor(of: find.text('Full gym'), matching: find.byType(Card)));
