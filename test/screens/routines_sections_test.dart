@@ -20,6 +20,7 @@ import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 
+import '../support/fonts.dart';
 import '../support/harness.dart';
 import '../support/routines_tab.dart';
 import '../support/workouts.dart';
@@ -66,6 +67,9 @@ Future<void> drag(WidgetTester tester, String name, double dy) async {
 }
 
 void main() {
+  // Real text widths: a card's facts line fits on one line as on a phone.
+  setUpAll(loadAppFonts);
+
   testWidgets('sections: the running program, then folders, then My routines', (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary);
     await fill(app);

@@ -21,6 +21,7 @@ import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 
+import '../support/fonts.dart';
 import '../support/harness.dart';
 import '../support/routines_tab.dart';
 import '../support/workouts.dart';
@@ -87,6 +88,9 @@ Future<void> ppl(AppHarness app, {int? daysPerWeek}) async {
 }
 
 void main() {
+  // Real text widths: a card's facts line fits on one line as on a phone.
+  setUpAll(loadAppFonts);
+
   testWidgets('New program from the "+": named, days a week, routines picked and one made new, '
       'in order; it runs, and Home rotates through it', (tester) async {
     final app = await pumpApp(tester, size: const Size(390, 1100));

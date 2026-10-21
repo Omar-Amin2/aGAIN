@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import '../models/exercise.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_type.dart';
+import '../state/library_store.dart';
+import '../state/training_profile.dart';
 import 'rest_resolver.dart';
 import '../l10n/l10n.dart';
 
@@ -71,4 +73,22 @@ abstract final class WorkoutEstimate {
     final m = minutes(estimate);
     return m == null ? null : tr('about {0} min', [m]);
   }
+
+  /// [items]' "about 45 min" with Settings' rest times, as Home's
+  /// next-workout card and each card on Routines show it; null for nothing
+  /// to do.
+  static String? labelFor(
+    List<RoutineExercise> items, {
+    required LibraryStore library,
+    required TrainingProfile training,
+  }) =>
+      label(of(
+        items,
+        findExercise: library.find,
+        settings: RestSettings(
+          warmupSeconds: training.warmupRestSeconds,
+          beforeNextSeconds: training.restBeforeNextSeconds,
+          restFor: training.restFor,
+        ),
+      ));
 }
