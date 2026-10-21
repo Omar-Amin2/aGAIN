@@ -10,6 +10,7 @@ import '../models/program.dart';
 import '../models/routine.dart';
 import '../services/next_workout.dart';
 import '../services/routine_sections.dart';
+import '../services/workout_estimate.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_sections_store.dart';
@@ -17,6 +18,7 @@ import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/sync_controller.dart';
 import '../state/tips.dart';
+import '../state/training_profile.dart';
 import '../state/up_next_pick.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -1345,6 +1347,9 @@ class _RoutineCard extends StatelessWidget {
     final routineItems = store.itemsFor(routine.id);
     final library = context.watch<LibraryStore>();
     final items = routineItems.length;
+    // Home's figure for its next workout, the same way (Settings' rests).
+    final estimate = WorkoutEstimate.labelFor(routineItems,
+        library: library, training: context.watch<TrainingProfile>());
     final names = routineItems
         .map((i) => library.find(i.exerciseId)?.displayName)
         .whereType<String>()
@@ -1377,8 +1382,9 @@ class _RoutineCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 2),
+                      // Wraps at large text rather than losing the time.
                       Text(
-                        '${lastDoneLabel(lastDone)} · ${plural(items, 'exercise')}',
+                        [lastDoneLabel(lastDone), plural(items, 'exercise'), ?estimate].join(' · '),
                         style: TextStyle(
                             color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
                       ),

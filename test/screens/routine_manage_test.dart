@@ -15,6 +15,7 @@ import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
+import '../support/fonts.dart';
 import '../support/harness.dart';
 import '../support/routines_tab.dart';
 import '../support/workouts.dart';
@@ -65,6 +66,9 @@ Future<void> fill(AppHarness app) async {
 }
 
 void main() {
+  // Real text widths: a card's facts line fits on one line as on a phone.
+  setUpAll(loadAppFonts);
+
   testWidgets("Rename from a routine's ⋯: the old name selected, a blank one refused", (
     tester,
   ) async {

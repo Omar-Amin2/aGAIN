@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../models/experience_level.dart';
 import '../models/routine.dart';
 import '../services/next_workout.dart';
-import '../services/rest_resolver.dart';
 import '../services/stats_service.dart';
 import '../services/workout_estimate.dart';
 import '../state/goal_store.dart';
@@ -383,15 +382,7 @@ class _UpNextCard extends StatelessWidget {
     final training = context.watch<TrainingProfile>();
     final exercises = items.map((i) => library.find(i.exerciseId)).nonNulls.toList();
     final groups = exercises.map((e) => e.muscleGroup).toSet();
-    final estimate = WorkoutEstimate.label(WorkoutEstimate.of(
-      items,
-      findExercise: library.find,
-      settings: RestSettings(
-        warmupSeconds: training.warmupRestSeconds,
-        beforeNextSeconds: training.restBeforeNextSeconds,
-        restFor: training.restFor,
-      ),
-    ));
+    final estimate = WorkoutEstimate.labelFor(items, library: library, training: training);
     // Only the plan running says which day this is; an ended one's days
     // are routines like any other.
     final program = store.findProgram(routine.programId);

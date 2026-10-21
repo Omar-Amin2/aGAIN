@@ -21,6 +21,7 @@ import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/muscle_grid.dart';
 
+import '../support/fonts.dart';
 import '../support/harness.dart';
 import '../support/routines_tab.dart';
 import '../support/workouts.dart';
@@ -42,6 +43,9 @@ Future<Program> _ownProgram(AppHarness app) =>
     app.routines.createProgram('Split', ['push', 'pull']);
 
 void main() {
+  // Real text widths: a card's facts line fits on one line as on a phone.
+  setUpAll(loadAppFonts);
+
   testWidgets('two labelled pages, Routines first, and a floating "Create": its sheet says what each '
       'row makes, and Routine opens the builder', (tester) async {
     await pumpApp(tester);
@@ -347,10 +351,10 @@ void main() {
       final pushed = await logFinished(app, push, ago: const Duration(days: 3));
       await openRoutinesTab(tester);
 
-      expect(inCard('Push', find.text('Last done ${DateFormat.E().format(pushed.date)} · 1 exercise')),
+      expect(inCard('Push', find.text('Last done ${DateFormat.E().format(pushed.date)} · 1 exercise · about 5 min')),
           findsOneWidget);
-      expect(inCard('Pull', find.text('Last done yesterday · 1 exercise')), findsOneWidget);
-      expect(inCard('Legs', find.text('Not done yet · 1 exercise')), findsOneWidget);
+      expect(inCard('Pull', find.text('Last done yesterday · 1 exercise · about 5 min')), findsOneWidget);
+      expect(inCard('Legs', find.text('Not done yet · 1 exercise · about 5 min')), findsOneWidget);
       expect(inCard('Legs', find.text('Back Squat')), findsOneWidget);
 
       // Clear of the floating "Create".
@@ -362,6 +366,44 @@ void main() {
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
           'legs');
+    });
+
+    testWidgets("say how long each takes, as Home's next workout does, with Settings' rests", (tester) async {
+      final app = await pumpApp(tester);
+      await savePushPullLegs(app);
+      await app.routines.save(Routine(id: 'e', name: 'Empty', createdAt: DateTime(2026)), const []);
+      await openRoutinesTab(tester);
+      expect(inCard('Legs', find.text('Not done yet · 1 exercise · about 5 min')), findsOneWidget);
+      // Nothing to do, no time.
+      expect(inCard('Empty', find.textContaining('min')), findsNothing);
+
+      // Settings' warm-up rest counts: 5 sets of 40 s, two 90 s rests and
+      // two warm-up rests.
+      await app.routines.save(Routine(id: 'w', name: 'Warm', createdAt: DateTime(2026)), const [
+        RoutineExercise(id: 'w-1', routineId: 'w', exerciseId: 'seed-back-squat', targetSets: 3,
+            targetReps: 5, targetWeight: 100, orderInRoutine: 0, restSeconds: 90, warmupSets: 2),
+      ]);
+      await app.training.setWarmupRestSeconds(60);
+      await tester.pumpAndSettle();
+      expect(inCard('Warm', find.text('Not done yet · 1 exercise · about 10 min')), findsOneWidget);
+      await app.training.setWarmupRestSeconds(15);
+      await tester.pumpAndSettle();
+      expect(inCard('Warm', find.text('Not done yet · 1 exercise · about 5 min')), findsOneWidget);
+    });
+
+    testWidgets('the time wraps at 200% text on a small phone rather than overflowing', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester, size: const Size(360, 640));
+      await savePushPullLegs(app);
+      await openRoutinesTab(tester);
+      final facts = inCard('Push', find.text('Not done yet · 1 exercise · about 5 min'));
+      await tester.ensureVisible(facts);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'nothing overflows');
+      expect(tester.getRect(card('Push')).contains(tester.getRect(facts).bottomRight - const Offset(0.1, 0.1)),
+          isTrue,
+          reason: 'the whole line, inside its card');
     });
 
     testWidgets("the ⋯ starts it too, as Home does: with a workout still open it asks first, and "
@@ -390,6 +432,9 @@ void main() {
       await tester.tap(find.byTooltip('Minimise workout'));
       await tester.pumpAndSettle();
       expect(find.byType(RoutinesScreen), findsOneWidget);
+      // Clear of the workout bar.
+      await Scrollable.ensureVisible(tester.element(inCard('Pull', find.byTooltip('More'))), alignment: 0.5);
+      await tester.pumpAndSettle();
       await tester.tap(inCard('Pull', find.byTooltip('More')));
       await tester.pumpAndSettle();
       await tester.tap(menuStart);
