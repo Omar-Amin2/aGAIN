@@ -206,7 +206,6 @@ abstract final class FreePromise {
     'No ads, ever.',
     whenProEnds,
     'Lifetime means lifetime: every Pro feature that runs on your phone, now and later.',
-    'If we ever shut down, a final update unlocks every Pro feature offline for everyone.',
   ];
 }
 

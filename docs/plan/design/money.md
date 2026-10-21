@@ -43,7 +43,7 @@
 
 ### 1.1 The free promise (published in the app at `/promise`, on the web, and in the store description)
 
-> Logging, your full history, export and import, the rest timer, unlimited routines and custom exercises, every chart in the app today, and account backup and sync are free, forever. There are no ads. If Pro ends, nothing you created is locked or deleted. Lifetime means lifetime. If we ever shut down, a final update unlocks every Pro feature offline for everyone.
+> Logging, your full history, export and import, the rest timer, unlimited routines and custom exercises, every chart in the app today, and account backup and sync are free, forever. There are no ads. If Pro ends, nothing you created is locked or deleted. Lifetime means lifetime.
 
 Why sync is free: every competitor with accounts already syncs (synthesis.md, table stake #6). Strong and Hevy don't charge for it. Data loss is the category's biggest trust problem (synthesis.md gap #1). The cost per user is tiny (see the unit economics in 1.5).
 

@@ -34,7 +34,6 @@ And these promises:
 - Your workouts and data are always yours. If Pro ends, nothing you logged is deleted or
   locked. A block keeps the weeks it has written; the weeks after them come with Pro.
 - Lifetime means lifetime: every Pro feature that runs on your phone, now and later.
-- If we ever shut down, a final update unlocks every Pro feature offline for everyone.
 
 ## AGAIN Pro
 
@@ -88,7 +87,7 @@ that costs us money each time you use it (for example, an AI coach that runs on 
 come with an allowance; lifetime includes the same allowance as a subscription, and anything
 beyond it may cost extra. Lifetime belongs to the Apple ID or Google account you bought it with:
 use Restore purchases on any phone signed in to that store account. It lasts as long as AGAIN
-does, and if we ever shut down, the final update below keeps it working.
+does.
 
 ## If Pro ends
 
@@ -96,11 +95,6 @@ If a subscription or a trial ends, nothing you logged is deleted or locked. You 
 exporting everything you recorded. A periodized block is written a week at a time while you have
 Pro: the weeks it has written stay yours as ordinary routines, and the weeks after them, and the
 training-max raise after its deload, come with Pro.
-
-## If we ever shut down
-
-If we ever shut down, a final update unlocks every Pro feature offline for everyone, so the app
-keeps working on your phone without us.
 
 ## Your data and your health
 
