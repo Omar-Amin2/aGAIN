@@ -742,8 +742,12 @@ class _DayRow extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 48),
               child: Row(
                 children: [
-                  Expanded(child: Text(tr(day.name), style: const TextStyle(fontWeight: FontWeight.w600))),
-                  Flexible(child: Text(plural(day.items.length, 'exercise'), style: context.secondaryText)),
+                  Expanded(flex: 3, child: Text(tr(day.name), style: const TextStyle(fontWeight: FontWeight.w600))),
+                  // At the end, beside its chevron, and wrapping at large text.
+                  Expanded(
+                    flex: 2,
+                    child: Text(plural(day.items.length, 'exercise'), textAlign: TextAlign.end, style: context.secondaryText),
+                  ),
                   ExcludeSemantics(
                     child: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: p.textSecondary),
                   ),
