@@ -51,6 +51,7 @@ import 'services/routine_share.dart';
 import 'services/screen_awake.dart';
 import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
+import 'state/account_name.dart';
 import 'state/account_return.dart';
 import 'state/account_links.dart';
 import 'state/body_store.dart';
@@ -469,6 +470,12 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: body),
       ChangeNotifierProvider.value(value: pro),
       ChangeNotifierProvider.value(value: account),
+      // The lifter's name follows the account (owner, 21 Oct).
+      Provider<AccountName>(
+        lazy: false,
+        create: (_) => AccountName(account: account, settings: settings),
+        dispose: (_, n) => n.dispose(),
+      ),
       // Owned by the tree, so its timers end with the app (a test's too).
       ChangeNotifierProvider<SyncController>(create: (_) => sync, lazy: false),
       // Null in tests that don't set it up: the photo screens then show no

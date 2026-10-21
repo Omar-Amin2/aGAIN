@@ -120,6 +120,10 @@ class SettingsController extends ChangeNotifier {
   /// on the local account; `LegacyAuthMigration` copies it here.
   static const displayNameKey = 'profile.displayName';
 
+  /// The account [displayName] came from or was saved to; absent when it
+  /// was typed as a guest (`AccountName`).
+  static const displayNameOwnerKey = 'profile.displayNameOwner';
+
   final SharedPreferences _prefs;
   final int _defaultWeekStart;
   final TrainingProfile _training;
@@ -447,6 +451,12 @@ class SettingsController extends ChangeNotifier {
   String get displayName => _displayName;
 
   /// Saves [name] trimmed. An empty name removes it.
+  /// The account the name belongs to ([displayNameOwnerKey]).
+  String? get displayNameOwner => _prefs.getString(displayNameOwnerKey);
+
+  Future<void> setDisplayNameOwner(String? uid) =>
+      uid == null ? _prefs.remove(displayNameOwnerKey) : _prefs.setString(displayNameOwnerKey, uid);
+
   Future<void> setDisplayName(String name) async {
     final trimmed = name.trim();
     if (trimmed == _displayName) return;

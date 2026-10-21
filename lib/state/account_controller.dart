@@ -567,6 +567,20 @@ class AccountController extends ChangeNotifier {
   /// offers only once everything here is in the account (money.md §3.8).
   /// They go last, once the account is let go of; if that fails, the
   /// sign-out stands and [error] says the workouts are still here.
+  /// Saves [name] to the signed-in account, quietly: the name stays on the
+  /// phone either way, and a failure is tried again with the next change
+  /// (`AccountName`). False when it didn't go up.
+  Future<bool> saveName(String? name) async {
+    if (_user == null) return false;
+    try {
+      await _auth.updateDisplayName(name);
+      return true;
+    } catch (e) {
+      debugPrint('Name not saved to the account: $e');
+      return false;
+    }
+  }
+
   Future<bool> signOut({bool eraseLocalData = false}) => _run(AccountTask.signOut, () async {
     _leaving = true;
     try {

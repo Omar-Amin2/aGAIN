@@ -173,6 +173,11 @@ abstract class AuthService {
 
   Future<void> sendEmailVerification();
 
+  /// Saves [name] as the signed-in account's name (null or blank removes
+  /// it), so it comes back on another phone (owner, 21 Oct: the name
+  /// follows the account; `AccountName`).
+  Future<void> updateDisplayName(String? name);
+
   /// Refreshes the user from the server (e.g. after verifying the email).
   Future<AccountUser?> reloadUser();
 

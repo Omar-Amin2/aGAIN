@@ -222,6 +222,13 @@ class FakeAuthService implements AuthService {
   });
 
   @override
+  Future<void> updateDisplayName(String? name) => _call('updateDisplayName', () {
+    final trimmed = name?.trim();
+    _requireUser().displayName = trimmed == null || trimmed.isEmpty ? null : trimmed;
+    _emit();
+  });
+
+  @override
   Future<AccountUser?> reloadUser() => _call('reloadUser', () {
     _emit();
     return currentUser;

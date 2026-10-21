@@ -150,6 +150,13 @@ class FirebaseAuthService implements AuthService {
   });
 
   @override
+  Future<void> updateDisplayName(String? name) => _guard(() async {
+    final trimmed = name?.trim();
+    // userChanges() hears it, so the controller's user has the new name.
+    await _requireUser().updateDisplayName(trimmed == null || trimmed.isEmpty ? null : trimmed);
+  });
+
+  @override
   Future<AccountUser?> reloadUser() => _guard(() async {
     await _auth.currentUser?.reload();
     return _toAccount(_auth.currentUser);
