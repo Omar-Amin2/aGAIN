@@ -247,9 +247,13 @@ in), then `firebase use workout-tracker-csen1114`.
 
 ### 4. The 1.0.1 builds
 
-- [ ] Version `1.0.1+7` (build numbers above 6) in `pubspec.yaml` and `AppInfo.version`
+- [x] Version `1.0.1+7` (build numbers above 6) in `pubspec.yaml` and `AppInfo.version`
   (`lib/config/app_info.dart`; `test/app_identity_test.dart` keeps them equal). Write
-  `docs/release/testflight-7.txt` (What to Test) and commit.
+  `docs/release/testflight-7.txt` (What to Test) and commit. *Claude*, 21 Oct: done, with
+  `docs/release/play-notes-7.txt` for Play. Build 7 is a **tester build that sells nothing**
+  (`--dart-define=PRO_SALES=off`, as 1.0.0): `config/billing.json` isn't on this Mac. Both
+  release builds are made (`build/ios/iphoneos/Runner.app`, `app-release.aab`), so the archive
+  below picks up the PRO_SALES=off defines; the uploads are Omar's.
 - [ ] iOS, *Omar* (the archive steps of build 6 with the keys file; an Xcode archive uses the
   defines of the last `flutter build ios`):
 
