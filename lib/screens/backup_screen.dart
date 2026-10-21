@@ -31,7 +31,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/routine_share_sheets.dart';
-import 'account_screen.dart';
+import 'onboarding/welcome_back_screen.dart' show openAccountReturn;
 import 'import/workout_import_screen.dart' show openWorkoutImport;
 import '../l10n/l10n.dart';
 
@@ -93,7 +93,8 @@ Future<void> openRestoreChoice(BuildContext context, {void Function(NavigatorSta
     await openBackupScreen(nav.context, restoreFirst: true, onRestored: onRestored);
     return;
   }
-  await AccountScreen.push(nav.context, signIn: true);
+  // Signed in, Welcome back takes it from there (owner, 21 Oct).
+  await openAccountReturn(nav.context);
   if (nav.mounted) onRestored?.call(nav);
 }
 

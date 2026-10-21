@@ -5,17 +5,16 @@ import 'package:provider/provider.dart';
 
 import '../state/account_controller.dart';
 import '../state/history_store.dart';
-import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
-import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../utils/unit_default.dart';
 import '../widgets/app_wordmark.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glass.dart';
 import '../widgets/sync_widgets.dart';
 import 'backup_screen.dart' show openRestoreChoice;
+import 'onboarding/welcome_back_screen.dart';
+import '../state/account_return.dart';
 import 'import/workout_import_screen.dart' show openWorkoutImport;
 import 'onboarding/onboarding_frame.dart';
 import '../l10n/l10n.dart';
@@ -40,28 +39,10 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
-  bool _finishing = false;
-
-  /// Welcome has seen the account signed out: a sign-in now is the lifter's
-  /// own, from "Restore from a backup". One still signed in after "Erase
-  /// all data" downloads the account again under Welcome (the erase dialog
-  /// says so) and leaves Welcome as the erase's confirmation.
-  bool _sawSignedOut = false;
-
-  /// Past Welcome with the account's workouts: the phone's unit (settings
-  /// don't sync), and Home asks the level ([TrainingProfile
-  /// .completeOnboardingFromAccount]).
-  Future<void> _finishFromAccount() async {
-    if (_finishing) return;
-    _finishing = true;
-    final training = context.read<TrainingProfile>();
-    final settings = context.read<SettingsController>();
-    final locale = View.of(context).platformDispatcher.locale;
-    if (!training.isOnboarded) await training.completeOnboardingFromAccount();
-    // After: this screen is gone by now, and the platform's time zone can
-    // take a moment.
-    if (!settings.unitChosen) await settings.setUnit(await UnitDefault.device(locale: locale));
-  }
+  /// Whether the account's first known state was decided: signed in then
+  /// is a reinstall that kept the sign-in, which goes to Welcome back. An
+  /// erase signs out (owner, 21 Oct), so it never lands here signed in.
+  bool _firstStatusSeen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -72,17 +53,17 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         (h) => h.sessions.where((s) => s.isImported && !s.isDeleted).length);
     final status = context.select<AccountController?, AccountStatus?>((a) => a?.status);
     final signedIn = status == AccountStatus.signedIn;
-    if (status != null && status != AccountStatus.starting && !signedIn) _sawSignedOut = true;
     final sync = maybeSync(context);
-    final hasData = context.select<RoutineStore, bool>((r) => r.routines.isNotEmpty) ||
-        context.select<HistoryStore, bool>((h) => h.sessions.isNotEmpty);
-    // The account's first download is done, and it brought workouts or
-    // routines: they are this lifter's, so Welcome is behind them.
-    final downloaded = signedIn && sync != null && sync.attachCount > 0 && !sync.firstSyncPending;
-    if (downloaded && hasData && _sawSignedOut && !_finishing) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _finishFromAccount();
-      });
+    if (!_firstStatusSeen && status != null && status != AccountStatus.starting) {
+      _firstStatusSeen = true;
+      if (signedIn) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final counts = phoneCounts(context);
+          context.read<AccountReturn>().begin(routines: counts.routines, workouts: counts.workouts);
+          Navigator.of(context).push(WelcomeBackScreen.route());
+        });
+      }
     }
     // The two ways in, and what stands above them: pinned under the
     // points whenever the screen is tall enough, so they are never below a

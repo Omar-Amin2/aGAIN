@@ -8,6 +8,7 @@ import '../db/repositories/session_repository.dart';
 import '../services/backup/backup_service.dart';
 import '../services/routine_share.dart';
 import '../services/data_eraser.dart';
+import 'account_screen.dart';
 import '../services/export/csv_export_service.dart';
 import '../services/export/workout_csv.dart';
 import '../services/file_sharer.dart';
@@ -285,6 +286,8 @@ Future<void> eraseAllData(BuildContext context) async {
   // "Back up first": the backup screen, from this row (the dialog is gone);
   // Erase waits on its row for afterwards.
   if (choice == _EraseChoice.backUp) return openBackupScreen(context);
+  // The backup too: Delete account, on the account page (owner, 21 Oct).
+  if (choice == _EraseChoice.deleteAccount) return AccountScreen.push(context);
 
   final eraser = context.read<DataEraser>();
   final live = context.read<LiveWorkout?>();
@@ -297,6 +300,7 @@ Future<void> eraseAllData(BuildContext context) async {
   final body = context.read<BodyStore>();
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
+  final account = context.read<AccountController>();
 
   unawaited(showDialog<void>(
     context: context,
@@ -311,6 +315,9 @@ Future<void> eraseAllData(BuildContext context) async {
   // A minimised workout goes with the data: nothing of it may write after.
   live?.end();
   try {
+    // Signed in, the erase signs out first (owner, 21 Oct): otherwise the
+    // backup came straight back down. The account keeps it.
+    if (account.accountUid != null && account.status == AccountStatus.signedIn) await account.signOut();
     await eraser.eraseAll();
   } on EraseIncompleteException catch (e) {
     incomplete = tr('Your workouts and settings were erased, but some files couldn\'t be removed ({0}). Erase again from Settings to finish.', [e.failedSteps.map(tr).join(listComma)]);
@@ -340,7 +347,7 @@ Future<void> eraseAllData(BuildContext context) async {
 }
 
 /// What the erase dialog closed with; Cancel closes with null.
-enum _EraseChoice { erase, backUp }
+enum _EraseChoice { erase, backUp, deleteAccount }
 
 class _EraseConfirmDialog extends StatefulWidget {
   const _EraseConfirmDialog();
@@ -367,10 +374,9 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    // The erase leaves the optional account alone, sign-in included, so a
-    // phone that backs up downloads the account again afterwards.
+    // Signed in, the erase signs out and leaves the account's backup alone;
+    // deleting that too is Delete account's (owner, 21 Oct).
     final hasAccount = context.select<AccountController, bool>((a) => a.accountUid != null);
-    final backsUp = context.select<AccountController, bool>((a) => a.backupEnabled);
     // Nor Health's copies: the app only writes there (p8d), so the lifter is
     // told how to remove them too (F277).
     final health = context.read<HealthExport?>();
@@ -389,11 +395,15 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
               ),
               if (hasAccount) ...[
                 const SizedBox(height: AppSpacing.sm),
-                Text(tr('Your account isn\'t touched: nothing in it is deleted.')),
-                if (backsUp) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(tr('While you\'re signed in, this phone downloads your backup again afterwards. To keep it empty, sign out first.')),
-                ],
+                Text(tr('You\'ll be signed out, so nothing downloads back. Your account keeps its backup; sign in again to restore it.')),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: () => Navigator.pop(context, _EraseChoice.deleteAccount),
+                    child: Text(tr('Erase my account\'s backup too'), style: TextStyle(color: p.dangerText)),
+                  ),
+                ),
               ],
               if (inHealth) ...[
                 const SizedBox(height: AppSpacing.sm),
@@ -445,7 +455,7 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
         TextButton(
           onPressed: _confirmed ? () => Navigator.pop(context, _EraseChoice.erase) : null,
           child: Text(
-            tr('Erase everything'),
+            hasAccount ? tr('Erase this phone') : tr('Erase everything'),
             style: TextStyle(
               color: _confirmed ? p.dangerText : p.textDisabled,
               fontWeight: FontWeight.w700,

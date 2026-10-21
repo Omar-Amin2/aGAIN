@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/config/app_info.dart';
@@ -16,7 +17,6 @@ import 'package:workout_tracker/screens/recently_deleted_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
-import 'package:workout_tracker/services/cloud/cloud_consent.dart';
 import 'package:workout_tracker/services/export/workout_csv.dart';
 import 'package:workout_tracker/services/file_sharer.dart';
 import 'package:workout_tracker/services/health_exporter.dart';
@@ -418,39 +418,54 @@ void main() {
       expect(find.text('Hello'), findsOneWidget);
     });
 
-    testWidgets('a signed-in account is left alone, and the dialog says so', (tester) async {
+    // Owner, 21 Oct: erasing while signed in was a loop (the backup came
+    // straight back down). Erase this phone signs out; the account keeps
+    // its backup for a later sign-in.
+    testWidgets('signed in: Erase this phone signs out, nothing comes back down, the account keeps its backup',
+        (tester) async {
       final app = await pumpApp(tester, seed: _seedWorkout, prefs: {'settings.unit': 'lb'});
       await app.account.recordConsent(bodyData: false);
       app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
       app.auth.signInAs('mona@example.com');
       await tester.pumpAndSettle();
       final uid = app.account.user!.uid;
-      expect(app.prefs.getString(AccountController.kAccountUid), uid);
       final backedUp = app.remote.docs(uid, 'sessions').keys.toSet();
       expect(backedUp, hasLength(1), reason: 'the workout went up at sign-in');
 
       await _openSettings(tester);
       await _tapRow(tester, 'Erase all data on this phone');
-      expect(find.text("Your account isn't touched: nothing in it is deleted."), findsOneWidget);
-      expect(find.textContaining('downloads your backup again'), findsOneWidget);
+      expect(
+          find.text("You'll be signed out, so nothing downloads back. Your account keeps its backup; "
+              'sign in again to restore it.'),
+          findsOneWidget);
+      expect(find.text("Erase my account's backup too"), findsOneWidget);
       await tester.enterText(find.byType(TextField).last, 'ERASE');
       await tester.pump();
-      await tester.tap(find.text('Erase everything'));
+      await tester.tap(find.text('Erase this phone'));
       await _pumpUntil(tester, () => find.byType(SettingsGroupScreen, skipOffstage: false).evaluate().isEmpty);
       await tester.pumpAndSettle();
 
       expect(find.byType(WelcomeScreen), findsOneWidget);
-      expect(app.remote.docs(uid, 'sessions').keys.toSet(), backedUp, reason: 'nothing in it was deleted');
+      expect(app.account.status, AccountStatus.signedOut);
+      expect(app.auth.calls, contains('signOut'));
+      expect(app.history.sessions, isEmpty, reason: 'nothing came back down');
+      expect(app.remote.docs(uid, 'sessions').keys.toSet(), backedUp, reason: 'the backup is untouched');
       expect(app.remote.docs(uid, 'sessions').values.where((d) => d['deleted'] == true), isEmpty);
-      // Still backing up, so the account's copy comes back down.
-      expect(app.history.sessions.map((s) => s.id).toSet(), backedUp);
-      expect(app.settings.unit.name, 'kg');
-      // Still signed in, still agreed, still bound to that account.
-      expect(app.account.status, AccountStatus.signedIn);
-      expect(app.account.hasConsent, isTrue);
-      expect(app.prefs.getString(AccountController.kAccountUid), uid);
-      expect(CloudConsentStore(app.prefs).read()?.isCurrent, isTrue);
-      expect(app.auth.calls, isNot(contains('signOut')));
+    });
+
+    testWidgets("signed in: Erase my account's backup too opens the account, where Delete account is",
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await app.account.recordConsent(bodyData: false);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      await _openSettings(tester);
+      await _tapRow(tester, 'Erase all data on this phone');
+      await tester.tap(find.text("Erase my account's backup too"));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountScreen), findsOneWidget);
+      expect(app.history.sessions, hasLength(1), reason: 'nothing erased yet');
     });
 
     testWidgets('a guest sees no account line', (tester) async {

@@ -825,6 +825,7 @@ Future<AppHarness> pumpApp(
   FakeLiveActivities? liveActivities,
   FakeHealthExporter? health,
   bool proOnSale = false,
+  void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -903,6 +904,9 @@ Future<AppHarness> pumpApp(
   final body = BodyStore(BodyMeasurementRepository(db));
   final cloud = UnavailableCloud();
   final auth = FakeAuthService(clock: now);
+  // A phone that is already signed in as it starts (a reinstall that kept
+  // the sign-in).
+  beforeLaunch?.call(auth, remote);
   late final SyncController sync;
   final account = AccountController(
     auth: auth,

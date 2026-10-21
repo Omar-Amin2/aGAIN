@@ -51,6 +51,7 @@ import 'services/routine_share.dart';
 import 'services/screen_awake.dart';
 import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
+import 'state/account_return.dart';
 import 'state/account_links.dart';
 import 'state/body_store.dart';
 import 'state/favorites_store.dart';
@@ -439,6 +440,8 @@ List<SingleChildWidget> appProviders({
       // The nutrition targets' answers, kept with Settings' preferences.
       ChangeNotifierProvider.value(value: settings.nutrition),
       ChangeNotifierProvider.value(value: training),
+      // A lifter coming back to an account from Welcome (Welcome back).
+      ChangeNotifierProvider(create: (_) => AccountReturn()),
       ChangeNotifierProvider.value(value: library),
       ChangeNotifierProvider.value(value: routines),
       // A workout deleted or brought back is told to the health app (F272).

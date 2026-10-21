@@ -14,6 +14,12 @@ import '../../utils/unit_default.dart';
 import '../training_settings_screen.dart' show openTrainingSettings;
 import '../../widgets/adaptive.dart';
 import '../../widgets/glass.dart';
+import '../../state/account_return.dart';
+import '../../state/history_store.dart';
+import '../../state/routine_store.dart';
+import '../../widgets/sync_widgets.dart';
+import 'plan_preview_page.dart' show kGoHomeLabel;
+import 'welcome_back_screen.dart' show finishFromAccount, phoneCounts;
 import '../../l10n/l10n.dart';
 
 /// Onboarding's pages: three questions, then the plan.
@@ -150,7 +156,10 @@ class OnboardingFrame extends StatelessWidget {
           AppSpacing.gutter,
           AppSpacing.lg,
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [const _WorkoutsBackBar(), ...children],
+        ),
       ),
       bottom: bottom,
     );
@@ -186,6 +195,43 @@ class OnboardingProgress extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Gone on without the account's download (Welcome back's Continue without
+/// it), its workouts came down meanwhile: one bar on top of the page, to
+/// Home with them, no plan installed.
+class _WorkoutsBackBar extends StatelessWidget {
+  const _WorkoutsBackBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final back = context.watch<AccountReturn>();
+    if (!back.continuedWithout) return const SizedBox.shrink();
+    final sync = maybeSync(context);
+    context.watch<RoutineStore>();
+    context.watch<HistoryStore>();
+    final counts = phoneCounts(context);
+    final down = sync != null && sync.attachCount > 0 && !sync.firstSyncPending && !sync.isSyncing;
+    if (!down || !back.accountBrought(routines: counts.routines, workouts: counts.workouts)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: GlassPanel(
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(tr('Your workouts are back'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+            AdaptiveTextButton(label: tr(kGoHomeLabel), onPressed: () => finishFromAccount(context)),
+          ],
+        ),
       ),
     );
   }

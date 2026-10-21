@@ -222,8 +222,8 @@ void main() {
       expect(app.routines.routines.single.name, 'Push Day');
       expect(app.training.isOnboarded, isTrue);
       expect(app.training.legacyIntroPending, isTrue, reason: "preferences don't sync: Home asks the level");
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      // Welcome back took the place of the sign-in page and closed itself:
+      // nothing to go back from (owner, 21 Oct).
       expect(find.byType(MainShell), findsOneWidget);
       expect(find.byType(WelcomeScreen), findsNothing);
       expect(find.text('Pick your level'), findsOneWidget);

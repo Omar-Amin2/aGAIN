@@ -1457,5 +1457,21 @@
   "Its {0} are added; yours stay.": "تُضاف {0}؛ وروتيناتك تبقى.",
   "{0} · routine {1} of {2}": "{0} · الروتين {1} من {2}",
   "Exercises and sets to start any time": "تمارين ومجموعات تبدؤها في أي وقت",
-  "3 days gives the best results in your first 2 months. Extra days just repeat your routines.": "3 أيام تعطي أفضل النتائج في أول شهرين. الأيام الإضافية تكرر روتيناتك فقط."
+  "3 days gives the best results in your first 2 months. Extra days just repeat your routines.": "3 أيام تعطي أفضل النتائج في أول شهرين. الأيام الإضافية تكرر روتيناتك فقط.",
+  "Welcome back": "أهلًا بعودتك",
+  "Sign in to bring your workouts back.": "سجّل الدخول لاستعادة تمارينك.",
+  "Turn on backup to bring your workouts back.": "فعّل النسخ الاحتياطي لاستعادة تمارينك.",
+  "This phone has workouts of another account. Choose what to keep.": "على هذا الهاتف تمارين لحساب آخر. اختر ما تحتفظ به.",
+  "Continue": "متابعة",
+  "Your account is backing up another phone.": "حسابك يحفظ نسخة هاتف آخر.",
+  "Restore to this phone": "استعِدها على هذا الهاتف",
+  "Couldn't reach your account.": "تعذّر الوصول إلى حسابك.",
+  "Check your connection, or go on and your workouts come down later.": "تحقق من اتصالك، أو تابع وستصل تمارينك لاحقًا.",
+  "Try again": "حاول مرة أخرى",
+  "Continue without it": "تابع بدونه",
+  "Your account is empty, so let's set you up.": "حسابك فارغ، فلنجهّز التطبيق لك.",
+  "Your workouts are back": "عادت تمارينك",
+  "You'll be signed out, so nothing downloads back. Your account keeps its backup; sign in again to restore it.": "سيتم تسجيل خروجك فلا يُنزَّل شيء من جديد. يحتفظ حسابك بنسخته الاحتياطية؛ سجّل الدخول مرة أخرى لاستعادتها.",
+  "Erase my account's backup too": "امسح النسخة الاحتياطية لحسابي أيضًا",
+  "Erase this phone": "امسح هذا الهاتف"
 }
