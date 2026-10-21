@@ -259,7 +259,8 @@ in), then `firebase use workout-tracker-csen1114`.
   (`--dart-define=PRO_SALES=off`, as 1.0.0): `config/billing.json` isn't on this Mac. Both
   release builds are made (`build/ios/iphoneos/Runner.app`, `app-release.aab`), so the archive
   below picks up the PRO_SALES=off defines; the uploads are Omar's.
-- [ ] iOS, *Omar* (the archive steps of build 6 with the keys file; an Xcode archive uses the
+- [x] iOS, *Omar*, 21 Oct: build 7 archived and uploaded (Upload succeeded; the dSYM warnings
+  for Firebase's prebuilt frameworks are harmless). (The archive steps of build 6 with the keys file; an Xcode archive uses the
   defines of the last `flutter build ios`):
 
   ```bash
