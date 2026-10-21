@@ -178,8 +178,8 @@ Done for 1.0.1 already:
 - [ ] RevenueCat → project "AGAIN" (`a1a48ed9`) → **Project settings → API keys** → the
   **public** app-specific keys of the Play app (`goog_…`) and the App Store app (`appl_…`).
   Never a secret key (`sk_…`), never into chat or git (store-setup.md §4.8).
-- [ ] `cp config/billing.example.json config/billing.json` (done 21 Oct, with the founders date;
-  the two keys are still empty, for Omar to paste), put the two keys in, and check
+- [x] `cp config/billing.example.json config/billing.json` (done 21 Oct, with the founders date;
+  Omar pasted both keys 21 Oct: `goog_` and `appl_`, 32 characters each), put the two keys in, and check
   `git check-ignore config/billing.json` prints the path.
 - [x] **STOP: Omar picks the founders date** (21 Oct: **2026-11-01**, in `config/billing.json` on
   the Mac and as `PRO_SALES_OPENS` in the functions, deployed 21 Oct), the day Pro goes on sale on both stores, a day from
@@ -316,7 +316,8 @@ in), then `firebase use workout-tracker-csen1114`.
   shows "Set Up URL" for both; RevenueCat's App Store app says "No notifications received".
 - [ ] Arabic display names for the three App Store products and Play's two (§1's table), if
   Omar wants them now.
-- [ ] Testers: *Omar* adds Play license testers (§3.7; their emails) and App Store sandbox
+- [x] Testers (21 Oct: Play license testers = the "aGAIN internal" list, only
+  omaricoo2004@gmail.com, ticked and saved, for all of Omar's apps; App Store sandbox accounts exist): *Omar* adds Play license testers (§3.7; their emails) and App Store sandbox
   testers (§2.11). 21 Oct: Play's Licence testing has two email lists ("aGAIN internal", 1;
   "R6 Group", 16) but **neither is ticked**, so no one is a license tester yet; tick "aGAIN
   internal" (add the testers' emails) and Save. App Store sandbox: **done**, two sandbox
