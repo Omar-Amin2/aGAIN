@@ -24,9 +24,7 @@ import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass.dart';
-import 'package:workout_tracker/widgets/pro_gate.dart';
 import 'package:workout_tracker/widgets/pro_pitch.dart';
-import 'package:workout_tracker/widgets/pro_status.dart';
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';

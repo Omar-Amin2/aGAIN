@@ -2483,3 +2483,15 @@ backstop):
 - [ ] **Store listings in Arabic** (Play and App Store): name "أجين: سجل تمارين الجيم" is decided;
   the description and screenshots follow once the Arabic is reviewed.
 - Later: the exercise library's instructions and form cues in Arabic (876 exercises).
+
+## Onboarding redesign (21 Oct)
+
+- **Fresh install, on a small phone (iPhone SE size) and a large one, English and Arabic:** Welcome,
+  the three questions and the plan page each fit without scrolling; both Welcome buttons show.
+- **Reinstall with an account:** I already have an account › From your account › sign in: Welcome
+  back, then Home with your routines, no questions. An empty account goes on to the questions.
+- **Offline sign-in:** Welcome back offers Try again and Continue without it; back online, the
+  question pages show "Your workouts are back".
+- **Erase all data while signed in:** signed out, a fresh Welcome, nothing downloads back; signing in
+  again restores the account.
+

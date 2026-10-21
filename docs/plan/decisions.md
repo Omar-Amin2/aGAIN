@@ -13736,3 +13736,39 @@ engine's per-document fallback), so v8 pulls the measurements collection again o
   same name and `createdAt` before restoring. An exact duplicate kept by "Remove duplicate
   routines" (same name and `created_at`) also takes its deleted twin out of Recently deleted;
   the twin is still there, so nothing is lost.
+
+## Onboarding redesign: one calm Welcome, lighter questions, a short plan, Welcome back (owner, 21 Oct)
+
+Design: `docs/superpowers/specs/2026-10-21-onboarding-redesign-design.md`; plan:
+`docs/superpowers/plans/2026-10-21-onboarding-redesign.md`.
+
+- **Welcome is one screen that doesn't scroll** (owner's pick of three directions): the name, "Lift.
+  Log it. Come back stronger.", four one-line strong points, then **Get started** and **I already
+  have an account** at equal size, and a small Strong/Hevy link. Both buttons are pinned on any
+  phone 600 pt and taller; on a short phone at large text they end the scroll. "Restore from a
+  backup" isn't on Welcome any more: I already have an account opens its sheet (your account, or a
+  backup file).
+- **Questions:** a thin four-segment progress bar replaces "Step N of 4" (still read out); no picture
+  above the question; shorter answer lines; "You can change this later in Settings." under question
+  1; days are one row of five round buttons with a note.
+- **Plan page:** "Your plan is ready", one summary line (name · days a week · about N min), the days
+  as rows that open to their exercises (with the start weight where the plan sets one), one line on
+  weights and a How it progresses sheet, compact units and alert rows, one main **Start {day} now**
+  and **Go to my home** (it was "I'll start at the gym", same handler). "Free, always" is gone, and
+  so is Restore on a program's page (kept after an import, and on the own-routines and Advanced
+  pages).
+- **Welcome back:** signing in from Welcome replaces the sign-in page with Welcome back, which waits
+  for the first download and then goes to Home when the account brought routines or workouts
+  (counted against what the phone had before the sign-in, `AccountReturn`), or to question 1 when
+  it is empty. It asks what the account needs first (whose data this phone's is; Restore to this
+  phone when another phone backs up the account), and offline offers Try again or Continue
+  without it; if the workouts arrive later, the question pages show "Your workouts are back" with
+  Go to my home, and no plan is installed. A phone already signed in as Welcome first decides (a
+  reinstall that kept the sign-in) goes to Welcome back on its own. This fixes the owner's "it
+  treated me as new, with no way back to my home".
+- **Erase all data signs out** when signed in (owner, revised the same day): it was a loop, the
+  backup came straight back down. The dialog says the account keeps its backup, its button is
+  "Erase this phone", and "Erase my account's backup too" opens the account page, where Delete
+  account is. Signed out, the dialog is as before.
+- The fit tests (`test/screens/welcome_screen_test.dart`) load the app's fonts and check 375×667 in
+  English and Arabic.
