@@ -277,6 +277,10 @@ in), then `firebase use workout-tracker-csen1114`.
   5 passes, `node tool/store/testflight-build.mjs 7` gives it `docs/release/testflight-7.txt`,
   puts it in Public testers and sends it to beta review. 21 Oct: **done** for build 7: processed,
   in Public testers with its What to Test, **Waiting for Review** (beta).
+  22 Oct: build 7 predates the iOS crash fix (Pro/Home with a real store), so *Claude* built
+  **1.0.1 (8)** with the keys file (`docs/release/testflight-8.txt`), archived and uploaded it,
+  **expired build 7** (the API can't withdraw a beta review) and sent build 8 to beta review:
+  **Waiting for Review**, in Public testers. Testers keep 1.0.0 (6) until Apple approves 8.
 - [ ] Android, *Omar*: `flutter build appbundle --release --dart-define-from-file=config/billing.json`,
   then `build/app/outputs/bundle/release/app-release.aab` into a new **internal testing**
   release; *Claude* writes the notes, *Omar* saves and publishes.
