@@ -1,0 +1,10 @@
+AGAIN 1.0.1 (8).
+- Fixes a crash on opening Pro or Home on some iPhones.
+- Your name follows your account: signing in fills it, and a change is saved to the account, so another phone gets it too.
+- A new first screen: what AGAIN does at a glance, Get started, and "I already have an account".
+- Lighter setup: three quick questions, then a short plan you can open day by day.
+- Have an account? Sign in and your routines and workouts come back, straight to your Home.
+- Every routine card shows about how long it takes.
+- Live sync: routines from another phone or an AI app show within seconds; pull Routines to refresh.
+- Erase all data now signs you out, so nothing downloads back; your account keeps its backup.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.
