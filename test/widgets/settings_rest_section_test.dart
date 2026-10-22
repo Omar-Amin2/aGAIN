@@ -73,11 +73,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Settings › Workout, scrolled to the section's top (the page's last
-  /// card, under units, weeks and pre-fill: at large text it is built only
-  /// once scrolled near).
+  /// The whole section, every row, as the workout's own sheet opens it
+  /// (Settings splits it since 22 Oct: the times under Workout, the rest
+  /// under Sounds & alerts; settings_regroup_test checks which page has
+  /// which), over Settings.
   Future<void> openRestSettings(WidgetTester tester) async {
-    await openSettingsGroup(tester, SettingsGroup.workout);
+    await openSettings(tester);
+    unawaited(Navigator.of(tester.element(find.byType(SettingsScreen))).push(MaterialPageRoute<void>(
+      builder: (_) => SettingsPageScaffold(title: 'Rest timer', child: ListView(children: const [RestTimerSettings()])),
+    )));
+    await tester.pumpAndSettle();
     await revealInSettings(tester, inSection(find.text('Rest timer')));
   }
 
@@ -120,8 +125,8 @@ void main() {
       await tapSwitch(tester, 'Rest timer');
       expect(app.settings.restTimersEnabled, isFalse);
       expect(app.prefs.getBool('settings.restTimersEnabled'), isFalse);
-      expect(find.text('Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set '
-          'below.'), findsOneWidget);
+      expect(find.text('Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as '
+          'Sounds & alerts says.'), findsOneWidget);
 
       // 2–4: the rest values and "Before next exercise".
       for (final label in [

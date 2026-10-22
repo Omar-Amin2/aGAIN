@@ -134,7 +134,7 @@ void _snack(ScaffoldMessengerState messenger, String message) => messenger
   ..showSnackBar(SnackBar(content: Text(message)));
 
 /// [message], and when it is the account's "couldn't remove the workouts on
-/// this phone", a way to where they are erased (Settings › Your data).
+/// this phone", a way to where they are erased (Settings › Backup & data).
 void _snackAfterLeaving(ScaffoldMessengerState messenger, NavigatorState nav, String message) {
   if (message != AccountController.signOutEraseFailedMessage &&
       message != AccountController.localEraseFailedMessage) {
@@ -147,14 +147,14 @@ void _snackAfterLeaving(ScaffoldMessengerState messenger, NavigatorState nav, St
       duration: const Duration(seconds: 10),
       persist: MediaQuery.accessibleNavigationOf(nav.context),
       action: SnackBarAction(
-        label: tr('Open Your data'),
+        label: tr('Open Backup & data'),
         onPressed: () => SettingsScreen.openGroup(nav.context, SettingsGroup.data),
       ),
     ));
 }
 
 /// The file backup, for a guest or when the account can't start: it needs
-/// no account, and lives under Settings › Your data, away from this screen.
+/// no account, and lives under Settings › Backup & data, away from this screen.
 class _FileBackupLink extends StatelessWidget {
   const _FileBackupLink();
 
@@ -613,7 +613,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
-              // A guest who came here for "backup" (Account & backup) and
+              // A guest who came here for "backup" (the Account page) and
               // wants a copy without an account. Not after a lost sign-in.
               if (!widget.reauth) const _FileBackupLink(),
             ],

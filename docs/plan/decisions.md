@@ -13809,3 +13809,33 @@ rest, and on a low-importance ("silent") channel that many phones hide there.
   are off for the app (blocked, or never asked because the permission card was put away), with
   Open settings to the app's notification page. Alerts off or on, since the lock screen needs the
   permission either way.
+
+## Settings regrouped (owner, 22 Oct)
+
+The owner looked for the rest-over sound and found it "burried under workout", and found sign-in
+"under backup not profile"; a friend found the app dense. Agreed in chat: no new UI outside
+Settings (owner: "we would add more ui"), the gear stays the one way in.
+
+- **The hub's first card is the lifter** (`_AccountCard`, `settings_screen.dart`): the avatar, the
+  name (or "Your profile"), and where the account stands ("Sign in to back up your workouts", the
+  email when signed in, or backup's attention line, marked). It opens the Account page: the name,
+  then "Sign-in and backup", where a guest's row reads **Sign in or create an account**
+  (`CloudSettingsCard(forAccount: true)`); signed in it is Back up & sync as before. The
+  "Account & backup" row is gone (`SettingsGroup.account` is now "Account", reached by the card).
+- **Pro is one quiet line inside that card** (owner, 22 Oct, in place of the 18 Oct row with the
+  sweeping red border): the PRO tag and `proSettingsText` ("Early access · free for now", "See
+  what Pro adds", "Pro · active"…), opening the Pro screen. `ProSettingsRow` and its border are
+  removed. Home's Pro line is unchanged.
+- **Sounds & alerts is a group of its own**: rows 5–9 of the rest timer (the alert and its status
+  line, Sound, Vibrate, Play on silent mode, Exact timing, the lock screen / Live Activity).
+  Workout keeps the timer switch, the rest times and the compact rest bar
+  (`RestTimerSettings(rows: RestRows.times / .alerts)`). The workout's own sheet still opens the
+  whole section (`RestRows.all`).
+- **Backup & data** (was Your data) has both backups: Cloud backup (the same Back up & sync row,
+  with the privacy policy) above the files, export, import, Recently deleted and the erase. Every
+  "Settings › Your data" in the copy (the shared-routine messages, the erase errors, "Open Backup &
+  data") and "Settings › Workout › Rest timer" (the notification hints) follows, in Arabic too.
+- **Order:** the card, Workout, Sounds & alerts, Appearance, Body & health, Backup & data, Plan
+  with AI, Help & about. Plan with AI moved below Backup & data (it was third since 18 Oct).
+- Tests: `test/screens/settings_regroup_test.dart`; the rest section's own tests open the whole
+  section as the workout's sheet does.

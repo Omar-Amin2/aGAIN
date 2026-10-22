@@ -65,7 +65,7 @@ Future<void> _seedWorkout(Database db, {int sets = 2, bool custom = false}) asyn
   }
 }
 
-/// Settings › Your data (`support/navigation.dart`).
+/// Settings › Backup & data (`support/navigation.dart`).
 Future<void> _openSettings(WidgetTester tester) => openSettingsGroup(tester, SettingsGroup.data);
 
 Future<void> _tapRow(WidgetTester tester, String text) async {

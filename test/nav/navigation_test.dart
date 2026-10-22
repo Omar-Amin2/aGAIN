@@ -172,14 +172,15 @@ void main() {
   // the rail, in six groups; Measures and photos are in Trends, Exercises
   // in Routines, the guides and About in Settings › Help & about.
   group('Settings, from the gear', () {
-    testWidgets("Home's gear opens Settings: seven groups, each its own page", (tester) async {
+    testWidgets("Home's gear opens Settings: the lifter's card, then the groups, each its own page", (tester) async {
       await pumpApp(tester);
       expect(find.byTooltip('Settings'), findsOneWidget);
       await openSettings(tester);
       for (final g in SettingsGroup.values) {
-        expect(find.text(g.title), findsOneWidget, reason: g.name);
+        if (g == SettingsGroup.account) continue; // the card opens it
+        expect(find.text(g.title, skipOffstage: false), findsOneWidget, reason: g.name);
       }
-      expect(find.text(testLifterName), findsOneWidget, reason: "Account shows the lifter's name");
+      expect(find.text(testLifterName), findsOneWidget, reason: "the card shows the lifter's name");
       await tester.tap(find.text(SettingsGroup.appearance.title));
       await tester.pumpAndSettle();
       expect(find.text('Theme'), findsOneWidget);

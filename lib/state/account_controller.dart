@@ -146,11 +146,11 @@ class AccountController extends ChangeNotifier {
 
   static const signOutEraseFailedMessage =
       "You're signed out, but the workouts on this phone couldn't be removed. "
-      'Erase them from Settings › Your data if you want them gone.';
+      'Erase them from Settings › Backup & data if you want them gone.';
 
   static const localEraseFailedMessage =
       "Your account was deleted, but the workouts on this phone couldn't be removed. "
-      'Try again from Settings › Your data › Erase all data on this phone.';
+      'Try again from Settings › Backup & data › Erase all data on this phone.';
 
   final AuthService _auth;
   final Future<bool> Function() _cloudReady;

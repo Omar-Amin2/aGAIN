@@ -121,7 +121,7 @@ void main() {
     expect(find.byType(RestPermissionCard), findsNothing);
     await discardFromList(tester, confirm: false);
 
-    await openSettingsGroup(tester, SettingsGroup.workout);
+    await openSettingsGroup(tester, SettingsGroup.alerts);
     final alertSwitch = find.descendant(
         of: find.byType(RestTimerSettings),
         matching: find.widgetWithText(SwitchListTile, 'Alert when rest ends'));

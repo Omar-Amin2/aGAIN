@@ -3,7 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/l10n.dart';
 
-/// The sound at the end of a rest (Settings › Rest timer › Sound, hevy-reference
+/// The sound at the end of a rest (Settings › Sounds & alerts › Sound, hevy-reference
 /// H22). It plays only through the alert's notification channel (Android) or
 /// the notification itself (iOS), never through an audio session the app
 /// holds open: a phone's hearing-aid or headphone routing treats it as a

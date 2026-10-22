@@ -58,7 +58,7 @@ SetEntry _set(String id, String session, {int number = 1}) => SetEntry(
 
 void main() {
   Future<void> openAccount(WidgetTester tester) async {
-    await openSettingsGroup(tester, SettingsGroup.account);
+    await openSettingsGroup(tester, SettingsGroup.data);
     await tester.tap(find.text('Back up & sync'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);

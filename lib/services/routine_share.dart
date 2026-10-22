@@ -333,7 +333,7 @@ class SharedRoutine {
       name,
       for (final (i, e) in exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit, english: true)}',
       '',
-      'To add it in ${AppInfo.name}: Settings › Your data › Add a shared routine, then paste '
+      'To add it in ${AppInfo.name}: Settings › Backup & data › Add a shared routine, then paste '
           'this message.',
       '$textPrefix$_payload.',
     ];
@@ -354,7 +354,7 @@ class SharedRoutine {
         '$textPrefix${r._payload}.',
       ],
       '',
-      'To add them in ${AppInfo.name}: Settings › Your data › Add a shared routine, then paste '
+      'To add them in ${AppInfo.name}: Settings › Backup & data › Add a shared routine, then paste '
           'this message.',
     ];
     return lines.join('\n');
@@ -373,7 +373,7 @@ class SharedRoutine {
         '$textPrefix${r._payload}.',
       ],
       '',
-      'To add it in ${AppInfo.name}: Settings › Your data › Add a shared routine, then paste '
+      'To add it in ${AppInfo.name}: Settings › Backup & data › Add a shared routine, then paste '
           'this message.',
     ];
     return lines.join('\n');

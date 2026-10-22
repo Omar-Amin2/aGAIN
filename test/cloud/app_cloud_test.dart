@@ -59,7 +59,7 @@ void main() {
   testWidgets("Settings: 'Back up & sync' opens the app's account; Pro isn't on that page",
       (tester) async {
     final app = await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.account);
+    await openSettingsGroup(tester, SettingsGroup.data);
     expect(find.text('Log out'), findsNothing, reason: 'there is no local account');
     expect(find.text('Cloud sync & AI coach — Phase 4'), findsNothing);
     expect(find.text('Free and optional'), findsOneWidget);
@@ -79,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SettingsGroupScreen), findsOneWidget);
 
-    // Pro's way in is the first row of Settings (owner, 19 Oct), not here.
+    // Pro's way in is its line in Settings' first card (owner, 22 Oct), not here.
     expect(find.text('Pro'), findsNothing);
     expect(app.billing.purchases, isEmpty);
   });
@@ -91,7 +91,7 @@ void main() {
     expect(find.text("Backup isn't available right now"), findsNothing,
         reason: 'nothing is said until the lifter asks');
 
-    await openSettingsGroup(tester, SettingsGroup.account);
+    await openSettingsGroup(tester, SettingsGroup.data);
     await tester.tap(find.text('Back up & sync'));
     await tester.pumpAndSettle();
     expect(find.text("Backup isn't available right now"), findsOneWidget);
@@ -115,7 +115,7 @@ void main() {
     expect(app.pro.userId, uid);
     expect(app.billing.customerId, uid, reason: "the store's logIn");
 
-    await openSettingsGroup(tester, SettingsGroup.account);
+    await openSettingsGroup(tester, SettingsGroup.data);
     // No consent on this phone yet: signed in, but nothing backs up.
     expect(find.text('mona@example.com. Backup is off'), findsOneWidget);
     await tester.tap(find.text('Back up & sync'));

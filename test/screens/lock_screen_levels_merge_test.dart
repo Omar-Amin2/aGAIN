@@ -391,21 +391,29 @@ void main() {
     expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy,
         lessThan(tester.getTopLeft(find.text('Weight units')).dy), reason: 'Training first, the rest timer below');
     Finder inSection(Finder f) => find.descendant(of: section, matching: f);
-    final rows = [
+    Future<void> fits(List<Finder> rows) async {
+      for (final f in rows) {
+        await revealInSettings(tester, f);
+        final rect = tester.getRect(f);
+        expect(rect.left, greaterThanOrEqualTo(0), reason: '$f');
+        expect(rect.right, lessThanOrEqualTo(360), reason: '$f');
+      }
+    }
+
+    await fits([
       find.byType(TrainingSettingsEntry),
       inSection(find.text('Rest timer')),
       find.bySemanticsLabel('Default rest, 1 minute 30 seconds, change'),
+    ]);
+    expect(inSection(find.text('Big lifts')), findsNothing, reason: 'restControls is off for a Beginner');
+    // The alert, Sound and Vibrate are Sounds & alerts' (22 Oct).
+    await leaveSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.alerts);
+    await fits([
       inSection(find.text('Alert when rest ends')),
       find.bySemanticsLabel("Sound, Phone's default, change"),
       inSection(find.text('Vibrate')),
-    ];
-    for (final f in rows) {
-      await revealInSettings(tester, f);
-      final rect = tester.getRect(f);
-      expect(rect.left, greaterThanOrEqualTo(0), reason: '$f');
-      expect(rect.right, lessThanOrEqualTo(360), reason: '$f');
-    }
-    expect(inSection(find.text('Big lifts')), findsNothing, reason: 'restControls is off for a Beginner');
+    ]);
     // The sound picker opens and closes at this size too.
     await tester.ensureVisible(find.bySemanticsLabel("Sound, Phone's default, change"));
     await tester.pumpAndSettle();

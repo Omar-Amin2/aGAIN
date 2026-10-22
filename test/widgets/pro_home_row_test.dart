@@ -177,40 +177,17 @@ void main() {
       expect(_contrast(palette.proTagText, palette.proTagFill), greaterThan(4.5), reason: palette.name);
     }
   });
-  // Settings' first row (owner, 18 Oct): the main way into Pro, with a
-  // border that sweeps round it, still with reduced motion.
-  group('Settings row', () {
-    testWidgets('says where Pro stands, as Home does, and opens Pro', (tester) async {
-      await pump(tester, onSale: false, row: const ProSettingsRow());
-      expect(find.text('AGAIN Pro'), findsOneWidget);
-      expect(find.text('Early access · free for now'), findsOneWidget);
-      await tester.tap(find.byType(ProSettingsRow));
-      await tester.pumpAndSettle();
-      expect(find.byType(ProScreen), findsOneWidget);
-    });
-
-    testWidgets('on sale without Pro: see what Pro adds; bought: Pro · active', (tester) async {
+  // Pro's line in Settings' first card (owner, 22 Oct): where Pro stands,
+  // as Home says it.
+  group('Settings line', () {
+    testWidgets('early access, see what Pro adds, Pro · active', (tester) async {
+      var pro = await pump(tester, onSale: false);
+      expect(proSettingsText(pro), 'Early access · free for now');
       await prefs.setInt(UpsellPolicy.kLaunches, 1);
-      await pump(tester, row: const ProSettingsRow());
-      expect(find.text('See what Pro adds'), findsOneWidget, reason: 'from the first launch: the lifter opened Settings');
-      await pump(tester, row: const ProSettingsRow(), owned: subscription());
-      expect(find.text('Pro · active'), findsOneWidget);
-    });
-
-    testWidgets('the border sweeps a few slow turns, then rests', (tester) async {
-      await pump(tester, onSale: false, row: const ProSettingsRow(), settle: false);
-      await tester.pump(const Duration(seconds: 1));
-      expect(tester.binding.transientCallbackCount, greaterThan(0), reason: 'sweeping');
-      await tester.pump(ProSettingsRow.period * ProSettingsRow.turns);
-      await tester.pump();
-      expect(tester.binding.transientCallbackCount, 0, reason: 'at rest');
-    });
-
-    testWidgets('reduced motion: a still border', (tester) async {
-      await pump(tester, onSale: false, row: const ProSettingsRow(), reducedMotion: true, settle: false);
-      await tester.pump(const Duration(seconds: 1));
-      expect(tester.binding.transientCallbackCount, 0);
-      expect(find.byType(CustomPaint), findsWidgets, reason: 'the border is still drawn');
+      pro = await pump(tester);
+      expect(proSettingsText(pro), 'See what Pro adds', reason: 'from the first launch: the lifter opened Settings');
+      pro = await pump(tester, owned: subscription());
+      expect(proSettingsText(pro), 'Pro · active');
     });
   });
 }

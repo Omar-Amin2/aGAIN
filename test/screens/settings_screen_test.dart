@@ -27,7 +27,7 @@ void main() {
 
   testWidgets('Settings opens cleanly and the rest-alerts switch saves', (tester) async {
     final app = await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.workout);
+    await openSettingsGroup(tester, SettingsGroup.alerts);
     // A framework error (e.g. a ListTile painting under a glass fill) would
     // have failed the test by now.
     expect(find.byType(SettingsGroupScreen), findsOneWidget);
@@ -160,14 +160,16 @@ void main() {
     await pumpApp(tester, onboarded: false, size: const Size(360, 640));
     await skipOnboardingFromWelcome(tester);
     for (final (group, rows) in [
-      (SettingsGroup.account, ['Your name', 'Back up & sync', 'What backup stores, and how to delete your account']),
-      (SettingsGroup.workout, ['Other exercises', 'Alert when rest ends']),
+      (SettingsGroup.account, ['Your name', 'Sign in or create an account', 'What backup stores, and how to delete your account']),
+      (SettingsGroup.alerts, ['Alert when rest ends', 'Sound', 'Play on silent mode']),
+      (SettingsGroup.data, ['Back up & sync', 'Back up and restore']),
+      (SettingsGroup.workout, ['Other exercises']),
     ]) {
       await openSettingsGroup(tester, group);
       for (final row in rows) {
         await revealInSettings(tester, find.text(row));
       }
-      if (group == SettingsGroup.account) await leaveSettings(tester);
+      if (group != SettingsGroup.workout) await leaveSettings(tester);
     }
     expect(tester.getSize(find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change')).height,
         greaterThanOrEqualTo(48));
@@ -198,7 +200,7 @@ void main() {
       }
     }
     expect(stale, isEmpty);
-    expect(settingsPath(SettingsGroup.data, 'Add a shared routine'), 'Settings › Your data › Add a shared routine');
+    expect(settingsPath(SettingsGroup.data, 'Add a shared routine'), 'Settings › Backup & data › Add a shared routine');
   });
 
   testWidgets("Language's first choice is System, as Mode's is", (tester) async {

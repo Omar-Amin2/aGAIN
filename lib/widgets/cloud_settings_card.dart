@@ -11,13 +11,17 @@ import 'legal_link.dart';
 import 'sync_widgets.dart';
 import '../l10n/l10n.dart';
 
-/// Settings › Account & backup › Cloud backup (Pro has its own row at the top of Settings, owner
-/// 19 Oct): the way into the optional account and
-/// Pro (user-initiated, so allowed from the first launch; roadmap §5.3),
-/// and the privacy policy, which Play and the App Store want reachable in
+/// Settings › Account › Sign-in and backup, and Backup & data › Cloud
+/// backup: the way into the optional account (user-initiated, so allowed
+/// from the first launch; roadmap §5.3), and the privacy policy, which Play and the App Store want reachable in
 /// the app.
 class CloudSettingsCard extends StatelessWidget {
-  const CloudSettingsCard({super.key, this.openUrl});
+  const CloudSettingsCard({super.key, this.openUrl, this.forAccount = false});
+
+  /// On the account's page: signed out, the row is the way to sign in, and
+  /// says so (owner, 22 Oct: sign-in was "under backup"). Backup & data's
+  /// row says Back up & sync. Both open the same screen.
+  final bool forAccount;
 
   /// Opens the privacy policy; tests pass a fake.
   final Future<bool> Function(Uri url)? openUrl;
@@ -62,12 +66,20 @@ class CloudSettingsCard extends StatelessWidget {
         type: MaterialType.transparency,
         child: Column(
           children: [
-            row(
-              Icons.cloud_sync_outlined,
-              tr(kCloudBackupLabel),
-              summary,
-              () => AccountScreen.push(context),
-            ),
+            if (forAccount && account.status == AccountStatus.signedOut)
+              row(
+                Icons.login_rounded,
+                tr('Sign in or create an account'),
+                tr('Free and optional. Backs up your workouts.'),
+                () => AccountScreen.push(context),
+              )
+            else
+              row(
+                Icons.cloud_sync_outlined,
+                tr(kCloudBackupLabel),
+                summary,
+                () => AccountScreen.push(context),
+              ),
             Divider(color: p.glassBorder, height: 1),
             row(
               Icons.privacy_tip_outlined,

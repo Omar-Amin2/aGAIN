@@ -71,7 +71,7 @@ void main() {
   }
 
   Future<void> openAccount(WidgetTester tester) async {
-    await openSettingsGroup(tester, SettingsGroup.account);
+    await openSettingsGroup(tester, SettingsGroup.data);
     await tester.tap(find.text('Back up & sync'));
     await tester.pumpAndSettle();
   }

@@ -17,19 +17,21 @@ Future<void> openSettings(WidgetTester tester) async {
 /// Opens Settings, then [group]'s page.
 Future<void> openSettingsGroup(WidgetTester tester, SettingsGroup group) async {
   await openSettings(tester);
-  // Pro's row and seven groups: at large text the last ones are below the
-  // fold, not built until scrolled near.
-  await tester.scrollUntilVisible(find.text(group.title), 200,
+  // The lifter's card, then the groups (the account's page is the card):
+  // at large text the last ones are below the fold, not built until
+  // scrolled near.
+  final row = group == SettingsGroup.account ? find.byKey(SettingsScreen.accountKey) : find.text(group.title);
+  await tester.scrollUntilVisible(row, 200,
       scrollable: find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(group.title));
+  await tester.tap(row);
   await tester.pumpAndSettle();
   expect(find.byType(SettingsGroupScreen), findsOneWidget);
 }
 
 /// Back out of Settings, however deep, to the tabs.
 Future<void> leaveSettings(WidgetTester tester) async {
-  while (find.byType(SettingsGroupScreen).evaluate().isNotEmpty || find.byType(SettingsScreen).evaluate().isNotEmpty) {
+  while (find.byType(SettingsPageScaffold).evaluate().isNotEmpty) {
     await tester.pageBack();
     await tester.pumpAndSettle();
   }

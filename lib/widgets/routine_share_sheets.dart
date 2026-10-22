@@ -194,7 +194,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
             Text(tr('Share {0}', [widget.routine.name]), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              tr('Send it as a message or a file. The person who gets it adds it in {0} from Settings › Your data › Add a shared routine.', [AppInfo.name]),
+              tr('Send it as a message or a file. The person who gets it adds it in {0} from Settings › Backup & data › Add a shared routine.', [AppInfo.name]),
               style: context.secondaryText,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -431,8 +431,8 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
             const SizedBox(height: 4),
             Text(
               _isProgram
-                  ? tr('Send its days as one message or as files. The person who gets them adds them in {0} from Settings › Your data › Add a shared routine, and can run them as a program of their own.', [AppInfo.name])
-                  : tr('Send its routines as one message or as files. The person who gets them adds them in {0} from Settings › Your data › Add a shared routine, into a folder called {1}.', [AppInfo.name, widget.folder]),
+                  ? tr('Send its days as one message or as files. The person who gets them adds them in {0} from Settings › Backup & data › Add a shared routine, and can run them as a program of their own.', [AppInfo.name])
+                  : tr('Send its routines as one message or as files. The person who gets them adds them in {0} from Settings › Backup & data › Add a shared routine, into a folder called {1}.', [AppInfo.name, widget.folder]),
               style: context.secondaryText,
             ),
             const SizedBox(height: AppSpacing.md),

@@ -61,7 +61,7 @@ void main() {
     expect(find.text('Copy the prompt'), findsWidgets);
   });
 
-  testWidgets('with backup on it opens on Connect an app; Settings › Your data no longer has it', (tester) async {
+  testWidgets('with backup on it opens on Connect an app; Settings › Backup & data no longer has it', (tester) async {
     await signedInWithBackup(tester);
     final pairing = McpPairing(client: MockClient((_) async => http.Response(jsonEncode({'code': 'K7Q2-MPX4', 'expires_in': 600}), 200)));
     showPlanWithAi(tester.element(find.byType(GlassNavBar)), pairing: pairing).ignore();

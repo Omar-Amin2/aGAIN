@@ -16,6 +16,7 @@ import '../models/experience_level.dart';
 import '../models/user_profile.dart';
 import '../services/health_exporter.dart';
 import '../services/prefill_policy.dart';
+import '../state/account_controller.dart';
 import '../state/body_store.dart';
 import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
@@ -48,15 +49,21 @@ import 'tips_screen.dart';
 import 'training_settings_screen.dart';
 import '../l10n/l10n.dart';
 
-/// Screen 10: Settings, as seven groups (owner, 13 Oct: one long page was
-/// "cluttered and hard to reach things"). Each opens its own page:
-/// [SettingsGroup]. The app needs no account: backup is a choice, made
-/// from Account & backup.
+/// Screen 10: Settings. On top, the lifter's card ([_AccountCard]: the
+/// name, the account and Pro's line); then the groups, each its own page
+/// ([SettingsGroup]; owner, 13 Oct: one long page was "cluttered and hard to
+/// reach things"). Regrouped 22 Oct (owner: the rest-over sound was "buried
+/// under workout", sign-in "under backup not profile"). The app needs no
+/// account: backup is a choice, made from the card or Backup & data.
 ///
 /// Every page has the app's own [AppBar] ([SettingsPageScaffold]), on iOS
 /// too: Cupertino's bar made Settings look like another app (owner, 13 Oct).
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
+
+  /// The card's two taps: the account's page, and Pro.
+  static const accountKey = ValueKey('settings.account');
+  static const proKey = ValueKey('settings.pro');
 
   /// Opens [group]'s page.
   static Future<void> openGroup(BuildContext context, SettingsGroup group) =>
@@ -67,39 +74,30 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = context.select<SettingsController, String>((s) => s.displayName);
-    // Backup waiting for the lifter shows here, not only a level down
-    // (decisions.md: "Settings shows where the account stands"). A select,
-    // so sync's progress doesn't rebuild the hub.
-    final attention = context.select<SyncController?, String?>((s) => s == null ? null : syncAttentionLine(s));
     final health = context.read<HealthExport?>();
     return SettingsPageScaffold(
       title: tr('Settings'),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
         children: [
-          // Pro first, the main way into it (owner, 18 Oct).
-          const RepaintBoundary(child: ProSettingsRow()),
+          const RepaintBoundary(child: _AccountCard()),
           const SizedBox(height: AppSpacing.md),
-          for (final group in SettingsGroup.values) ...[
-            // Body & health names the health app only where its page has
-            // the row: not on Android, nor an iPad without Health (F275).
-            if (group == SettingsGroup.body && health != null)
-              ValueListenableBuilder<bool>(
-                valueListenable: health.available,
-                builder: (_, available, _) => _GroupRow(
-                  group: group,
-                  detail: available ? tr('Height, body weight, nutrition, {0}', [health.exporter.name]) : null,
-                ),
-              )
-            else
-              _GroupRow(
-                group: group,
-                detail: group != SettingsGroup.account ? null : attention ?? (name.isNotEmpty ? name : null),
-                warning: group == SettingsGroup.account && attention != null,
-              ),
-            const SizedBox(height: AppSpacing.sm),
-          ],
+          for (final group in SettingsGroup.values)
+            if (group != SettingsGroup.account) ...[
+              // Body & health names the health app only where its page has
+              // the row: not on Android, nor an iPad without Health (F275).
+              if (group == SettingsGroup.body && health != null)
+                ValueListenableBuilder<bool>(
+                  valueListenable: health.available,
+                  builder: (_, available, _) => _GroupRow(
+                    group: group,
+                    detail: available ? tr('Height, body weight, nutrition, {0}', [health.exporter.name]) : null,
+                  ),
+                )
+              else
+                _GroupRow(group: group),
+              const SizedBox(height: AppSpacing.sm),
+            ],
         ],
       ),
     );
@@ -108,16 +106,19 @@ class SettingsScreen extends StatelessWidget {
 
 /// Settings' groups, in the order the hub lists them.
 enum SettingsGroup {
-  // Which backup is where, from the hub: the account's copy in the cloud
-  // here, the file (no account needed) under Your data.
-  account('Account & backup', 'Your name and cloud backup', Icons.person_outline_rounded),
-  workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest timer', Icons.fitness_center_rounded),
-  // Its own group, near the top (owner, 18 Oct): planning with an AI was
-  // two rows in Your data, among backups and the erase.
-  ai(kPlanWithAiLabel, kPlanWithAiDetail, Icons.auto_awesome_outlined),
+  // The lifter's card on the hub opens this one: the name, signing in and
+  // the account's cloud backup.
+  account('Account', 'Your name, sign-in and cloud backup', Icons.person_outline_rounded),
+  workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest times', Icons.fitness_center_rounded),
+  // Out of Workout's rest timer (owner, 22 Oct): what happens when a rest
+  // ends, and the lock screen.
+  alerts('Sounds & alerts', 'Rest-over sound, vibration, lock screen', Icons.notifications_none_rounded),
   appearance('Appearance', 'Mode, theme, background, language', Icons.palette_outlined),
   body('Body & health', 'Height, body weight, nutrition', Icons.monitor_weight_outlined),
-  data('Your data', 'Backup files, export, import, Recently deleted', Icons.folder_outlined),
+  // Both backups in one place (owner, 22 Oct): the account's copy in the
+  // cloud and the file, with export, import and the erase.
+  data('Backup & data', 'Cloud backup, backup files, export, import, Recently deleted', Icons.folder_outlined),
+  ai(kPlanWithAiLabel, kPlanWithAiDetail, Icons.auto_awesome_outlined),
   help('Help & about', 'Tips, the effort guide, feedback', Icons.help_outline_rounded);
 
   const SettingsGroup(this._title, this._summary, this.icon);
@@ -129,7 +130,7 @@ enum SettingsGroup {
   String get summary => tr(_summary);
 }
 
-/// "Settings › Your data › Add a shared routine": a place in Settings as the
+/// "Settings › Backup & data › Add a shared routine": a place in Settings as the
 /// lifter reads it, built from the group's own title (and [row]'s), so a
 /// renamed group can't leave a path behind it (the 13 Oct regroup did).
 /// '›' mirrors itself in Arabic.
@@ -137,14 +138,11 @@ String settingsPath(SettingsGroup group, [String? row]) =>
     [tr('Settings'), group.title, if (row != null) tr(row)].join(' › ');
 
 class _GroupRow extends StatelessWidget {
-  const _GroupRow({required this.group, this.detail, this.warning = false});
+  const _GroupRow({required this.group, this.detail});
   final SettingsGroup group;
 
-  /// In place of the summary (the lifter's name on Account).
+  /// In place of the summary.
   final String? detail;
-
-  /// [detail] is something to do (backup waits for the lifter): marked.
-  final bool warning;
 
   @override
   Widget build(BuildContext context) {
@@ -164,20 +162,7 @@ class _GroupRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(group.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                  if (warning)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1),
-                          child: Icon(Icons.error_outline_rounded, size: 16, color: p.warningText),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(child: Text(detail ?? group.summary, style: context.secondaryText)),
-                      ],
-                    )
-                  else
-                    Text(detail ?? group.summary, style: context.secondaryText),
+                  Text(detail ?? group.summary, style: context.secondaryText),
                 ],
               ),
             ),
@@ -214,37 +199,42 @@ class SettingsGroupScreen extends StatelessWidget {
             SettingsGroup.account => [
                 const _NameCard(),
                 // Optional, and only when the lifter asks: no account is
-                // needed anywhere. Pro has its own row at the top of
-                // Settings (owner, 19 Oct: one way in, not two).
-                SectionLabel(tr('Cloud backup')),
-                const CloudSettingsCard(),
+                // needed anywhere.
+                SectionLabel(tr('Sign-in and backup')),
+                const CloudSettingsCard(forAccount: true),
               ],
             SettingsGroup.workout => [
                 // Level, how sets are rated, equipment, gyms, steps and the
                 // level switches.
                 const TrainingSettingsEntry(),
                 // The short, plain settings people look for, above the rest
-                // card's long list of mostly advanced rows.
+                // times.
                 SectionLabel(tr('Units, weeks and pre-fill')),
                 const _LoggingCard(),
-                // Rest between sets: the switch, the times, the alert and
-                // what the phone allows it (roadmap §3.12).
+                // Rest between sets: the switch and the times (roadmap
+                // §3.12); what the end of a rest does is Sounds & alerts'.
                 SectionLabel(tr('Rest timer')),
-                const RestTimerSettings(),
+                const RestTimerSettings(rows: RestRows.times),
                 // Also in the workout's own sheet.
                 SectionLabel(tr('During a workout')),
                 const _DuringWorkoutCard(),
               ],
+            SettingsGroup.alerts => const [RestTimerSettings(rows: RestRows.alerts)],
             SettingsGroup.appearance => [const _AppearanceCard(), SectionLabel(tr('Language')), const _LanguageCard()],
             SettingsGroup.body => const [
                 _BodyProfileCard(),
                 // Opt-in, and only where the phone has a health store.
                 HealthSettingsSection(),
               ],
-            // Files on this phone: export, import, backup to a file,
-            // Recently deleted and the erase. Never paywalled.
             SettingsGroup.ai => const [PlanWithAiSection()],
-            SettingsGroup.data => const [DataSettingsSection()],
+            // The account's cloud copy, then files on this phone: export,
+            // import, backup to a file, Recently deleted and the erase. Never
+            // paywalled.
+            SettingsGroup.data => [
+                SectionLabel(tr('Cloud backup')),
+                const CloudSettingsCard(),
+                const DataSettingsSection(),
+              ],
             SettingsGroup.help => const [_HelpCard()],
           },
         ),
@@ -531,6 +521,103 @@ class _DuringWorkoutCard extends StatelessWidget {
           subtitle: Text(tr(keepScreenAwakeDetail), style: context.secondaryText),
           value: settings.keepScreenAwake,
           onChanged: settings.setKeepScreenAwake,
+        ),
+      ),
+    );
+  }
+}
+
+/// The hub's first card (owner, 22 Oct): who the lifter is and where the
+/// account stands, opening the account's page; under it, Pro as one quiet
+/// line, opening the Pro screen (in place of the row with the sweeping
+/// border: Settings felt dense, and Pro reads as part of the account).
+/// Backup waiting for the lifter shows here, marked, not only a level down
+/// (decisions.md: "Settings shows where the account stands").
+class _AccountCard extends StatelessWidget {
+  const _AccountCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final name = context.select<SettingsController, String>((s) => s.displayName);
+    // Selects, so sync's progress doesn't rebuild the hub.
+    final attention = context.select<SyncController?, String?>((s) => s == null ? null : syncAttentionLine(s));
+    final who = context.select<AccountController, String?>(
+        (a) => a.status == AccountStatus.signedIn ? a.user?.email ?? a.user?.label ?? tr('Signed in') : null);
+    final pro = context.watch<ProController>();
+    final line = attention ?? who ?? tr('Sign in to back up your workouts');
+    Widget tap({required Key key, required VoidCallback onTap, required Widget child}) => Semantics(
+          button: true,
+          child: InkWell(
+            key: key,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+              child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: child),
+            ),
+          ),
+        );
+    final chevron = ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary));
+    return GlassPanel(
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tap(
+              key: SettingsScreen.accountKey,
+              onTap: () => SettingsScreen.openGroup(context, SettingsGroup.account),
+              child: Row(
+                children: [
+                  ExcludeSemantics(child: UserAvatar(name: name, size: 48)),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(name.isNotEmpty ? name : tr('Your profile'),
+                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (attention != null) ...[
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1),
+                                child: Icon(Icons.error_outline_rounded, size: 16, color: p.warningText),
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                            ],
+                            Expanded(child: Text(line, style: context.secondaryText)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  chevron,
+                ],
+              ),
+            ),
+            Divider(color: p.glassBorder, height: 1),
+            tap(
+              key: SettingsScreen.proKey,
+              onTap: () => ProGate.open(context, from: UpsellPlace.settings),
+              child: Row(
+                children: [
+                  const ProBadge(alsoForPro: true),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(
+                      proSettingsText(pro),
+                      style: TextStyle(color: pro.billingIssue ? p.accentText : p.textSecondary),
+                    ),
+                  ),
+                  chevron,
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
