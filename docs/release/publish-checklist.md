@@ -464,6 +464,7 @@ done
 - [x] The AI connector: `McpConnect.enabled` is true in the code and `mcp` was deployed 13 Oct
   (manual-steps.md, "Launch, 13 Oct"). Its later changes go out with step 3's functions deploy.
 - [ ] Try the AI connector from Claude and ChatGPT (manual-steps.md, "Connect an AI app").
+  22 Oct, *Omar*: **Claude works**; ChatGPT not tried yet.
 - [ ] Shorebird (over-the-air updates), postponed by Omar on 13 Oct (manual-steps.md, "Launch,
   13 Oct"); when it comes, `shorebird release … -- --dart-define-from-file=config/billing.json`.
 
