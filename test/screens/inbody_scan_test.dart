@@ -182,8 +182,12 @@ void main() {
       await _scrollTo(tester, find.textContaining("Pro shows each scan's change"));
       expect(find.textContaining("Pro shows each scan's change"), findsOneWidget);
       expect(find.textContaining(RegExp(r'since the last$')), findsNothing);
-      // Each kind charts on its own, free.
-      expect(find.widgetWithText(ChoiceChip, 'Skeletal muscle'), findsOneWidget);
+      // Each kind charts on its own, free: in the chart title's list once
+      // logged (22 Oct: a list, not a chip per kind).
+      await _scrollTo(tester, find.bySemanticsLabel(RegExp(r'^Chart: ')));
+      await tester.tap(find.bySemanticsLabel(RegExp(r'^Chart: ')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Skeletal muscle'), findsOneWidget);
     });
   });
 

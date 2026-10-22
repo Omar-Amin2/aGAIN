@@ -6,7 +6,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,14 +20,12 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/progress_photos_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
-import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/charts.dart';
-import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/keyboard_dismiss.dart';
 import 'package:workout_tracker/widgets/measurement_sheet.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
@@ -46,7 +43,7 @@ NavigatorState _nav(WidgetTester tester) => Navigator.of(tester.element(find.byT
 /// Opens Measures from Trends' body card, as a lifter would: the Progress
 /// tab's Measures page.
 Future<void> _openFromTrends(WidgetTester tester) async {
-  await openFromTrendsBody(tester, 'Measures');
+  await openFromMeasures(tester, 'Measures');
   expect(find.byType(BodyScreen), findsOneWidget);
 }
 
@@ -56,6 +53,10 @@ Future<void> _open(WidgetTester tester, {MeasurementKind? kind}) async {
   await tester.pumpAndSettle();
   expect(find.byType(BodyScreen), findsOneWidget);
 }
+
+/// The chart card's title, "Body weight ▾" (owner, 22 Oct: in place of a
+/// chip per kind), says what it charts.
+Finder _charting(String label) => find.bySemanticsLabel('Chart: $label, change');
 
 /// Taps [f] once it is scrolled into view.
 Future<void> _tap(WidgetTester tester, Finder f) async {
@@ -192,12 +193,16 @@ void main() {
       final app = await pumpApp(tester);
       await _seedWeights(app, [(82, _now)]);
       await _open(tester);
+      // The title's list: what was measured, then the rest.
+      await _tap(tester, find.bySemanticsLabel(RegExp(r'^Chart: ')));
       for (final kind in MeasurementKind.everyday) {
-        expect(find.widgetWithText(ChoiceChip, kind.label), findsOneWidget, reason: kind.label);
+        expect(find.widgetWithText(ListTile, kind.label), findsOneWidget, reason: kind.label);
       }
+      expect(find.text('Not measured yet'), findsOneWidget);
       // An InBody scan's own kinds come once one is logged (its card offers them).
-      expect(find.widgetWithText(ChoiceChip, 'Skeletal muscle'), findsNothing);
-      await _tap(tester, find.widgetWithText(ChoiceChip, 'Chest'));
+      expect(find.widgetWithText(ListTile, 'Skeletal muscle'), findsNothing);
+      await _tap(tester, find.widgetWithText(ListTile, 'Chest'));
+      expect(_charting('Chest'), findsOneWidget);
       expect(find.text('No chest entries yet. Log one and it charts here.'), findsOneWidget);
       await _tap(tester, find.widgetWithText(ElevatedButton, 'Log chest'));
       expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Chest').last).selected, isTrue);
@@ -463,8 +468,7 @@ void main() {
       final app = await pumpApp(tester);
       await app.body.add(kind: MeasurementKind.waist, value: 88, measuredAt: DateTime(2025, 3, 1));
       await _open(tester, kind: MeasurementKind.waist);
-      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Waist')).selected, isTrue,
-          reason: "the route's kind");
+      expect(_charting('Waist'), findsOneWidget, reason: "the route's kind");
       expect(find.text('No waist entries in the last 4 months.'), findsOneWidget);
       expect(find.text('Latest entry before the last 4 months'), findsOneWidget);
       expect(find.text('88 cm'), findsNWidgets(2));
@@ -729,10 +733,11 @@ void main() {
       final app = await pumpApp(tester, proOnSale: true);
       await _seedWeights(app, [(82, DateTime(2026, 1, 1))]);
       await _open(tester);
-      expect(find.widgetWithText(ChoiceChip, 'Waist'), findsOneWidget, reason: 'free');
-      await _tap(tester, find.widgetWithText(ChoiceChip, 'Chest · Pro'));
-      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Chest · Pro')).selected, isTrue);
-      expect(find.byType(ProScreen), findsNothing, reason: 'the chip is the chart, not an upsell');
+      await _tap(tester, find.bySemanticsLabel(RegExp(r'^Chart: ')));
+      expect(find.widgetWithText(ListTile, 'Waist'), findsOneWidget, reason: 'free');
+      await _tap(tester, find.widgetWithText(ListTile, 'Chest · Pro'));
+      expect(_charting('Chest'), findsOneWidget);
+      expect(find.byType(ProScreen), findsNothing, reason: 'the list is the chart, not an upsell');
       expect(find.text('Logging chest is Pro. Body weight and waist stay free.'), findsOneWidget);
       expect(find.text('Log chest'), findsNothing);
 
@@ -752,8 +757,9 @@ void main() {
       await app.pro.refresh();
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(ChoiceChip, 'Chest'), findsOneWidget);
       expect(find.text('Log chest'), findsOneWidget);
+      await _tap(tester, find.bySemanticsLabel(RegExp(r'^Chart: ')));
+      expect(find.widgetWithText(ListTile, 'Chest'), findsOneWidget, reason: 'no longer marked Pro');
     });
 
     testWidgets('reads on the empty page what stays free', (tester) async {
@@ -971,92 +977,20 @@ void main() {
     }
   });
 
-  testWidgets("Trends' Body weight card: the latest weigh-in and its change, opening Measures",
-      (tester) async {
-    await FakeClock().run(() async {
-      final app = await pumpApp(tester);
-      await openProgress(tester, ProgressSegment.trends);
-      final card = find.text('Body weight');
-      await tester.scrollUntilVisible(card, 300, scrollable: find.byType(Scrollable).last);
-      expect(find.text('Log body weight'), findsOneWidget);
-
-      await _seedWeights(app, [(83, DateTime(2025, 11, 20, 7)), (82, DateTime(2025, 12, 6, 7)), (81.2, _now)]);
-      await tester.pumpAndSettle();
-      expect(find.text('81.2 kg'), findsOneWidget);
-      expect(find.text('−0.8 kg in 30 days'), findsOneWidget);
-      // Both open the Progress tab's Measures, on body weight.
-      final segments = find.byType(GlassSegmented<ProgressSegment>);
-      ProgressSegment page() => tester.widget<GlassSegmented<ProgressSegment>>(segments).selected;
-      await _tap(tester, find.text('81.2 kg'));
-      expect(find.byType(BodyScreen), findsOneWidget);
-      expect(page(), ProgressSegment.measures);
-      await _tap(tester, find.descendant(of: segments, matching: find.text('Trends')));
-      final measures =
-          find.descendant(of: find.byType(TrendsScreen), matching: find.widgetWithText(TextButton, 'Measures'));
-      await _tap(tester, measures);
-      expect(find.byType(BodyScreen), findsOneWidget);
-      expect(page(), ProgressSegment.measures);
-      await _tap(tester, find.descendant(of: segments, matching: find.text('Trends')));
-
-      // Log beside it: the next weigh-in straight from Trends, on Body weight.
-      expect(find.bySemanticsLabel('Log body weight'), findsOneWidget, reason: 'not a bare "Log" among the cards');
-      await _tap(tester, find.widgetWithText(TextButton, 'Log'));
-      expect(find.byType(MeasurementForm), findsOneWidget);
-      expect(find.text('Body weight (kg)'), findsOneWidget);
-      // The iOS bar over the number pad saves the form, as Android's done
-      // key does, while the value has focus.
-      expect(KeyboardDismissScope.doneAction.value?.label, 'Save');
-      await tester.enterText(_valueField, '80.6');
-      KeyboardDismissScope.doneAction.value!.run();
-      await tester.pumpAndSettle();
-      expect(find.byType(MeasurementForm), findsNothing);
-      expect(find.text('Body weight logged'), findsOneWidget);
-      expect(app.body.history(MeasurementKind.weight), hasLength(4));
-      expect(KeyboardDismissScope.doneAction.value, isNull);
-    });
-  });
-
-  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets("Trends' Body weight card at 200% on a 360 dp ${platform.name} phone: Log under the weigh-in",
-        (tester) async {
-      debugDefaultTargetPlatformOverride = platform;
-      try {
-        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
-        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        final app = await pumpApp(tester, size: const Size(360, 640));
-        await app.body.add(kind: MeasurementKind.weight, value: 81.2, measuredAt: DateTime.now());
-        await openProgress(tester, ProgressSegment.trends);
-        final value = find.text('81.2 kg');
-        await tester.scrollUntilVisible(value, 300,
-            scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: 'no overflow');
-        expect(tester.getTopLeft(find.text('Log')).dy, greaterThan(tester.getBottomLeft(value).dy));
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
-    });
-  }
-
   // The change says the day it is from unless that is about 30 days back.
+  // (Trends' Body weight card that showed it too went on 22 Oct.)
   for (final (name, weights, line) in [
-    ('one weigh-in', [(83.0, DateTime(2025, 10, 1, 7))], 'Your first weigh-in'),
     ('none in 30 days', [(83.0, DateTime(2025, 10, 1, 7)), (82.0, DateTime(2025, 11, 1, 7))],
         'No weigh-in in the last 30 days'),
     ('a year apart', [(90.0, DateTime(2025, 1, 1, 7)), (85.0, _now)], '−5 kg since Jan 1, 2025'),
     ('a week apart', [(85.6, DateTime(2025, 12, 29, 7)), (85.0, _now)], '−0.6 kg since Dec 29, 2025'),
   ]) {
-    testWidgets("Trends' Body weight card and Measures: $name", (tester) async {
+    testWidgets("Measures' body weight change: $name", (tester) async {
       await FakeClock().run(() async {
         final app = await pumpApp(tester);
         await _seedWeights(app, weights);
-        await openProgress(tester, ProgressSegment.trends);
-        await tester.scrollUntilVisible(find.text(line), 300, scrollable: find.byType(Scrollable).last);
-        expect(find.text(line), findsOneWidget);
         await _open(tester);
-        expect(find.descendant(of: find.byType(BodyScreen), matching: find.text(line)),
-            weights.length == 1 ? findsNothing : findsOneWidget,
-            reason: 'one entry says so in range');
+        expect(find.descendant(of: find.byType(BodyScreen), matching: find.text(line)), findsOneWidget);
       });
     });
   }
@@ -1158,7 +1092,7 @@ void main() {
             find.text('Jan 4, 2026'),
             find.text('−1.3 kg'),
             find.text('Body weight history'),
-            find.text('Waist'),
+            find.text('Body weight'),
           ]) {
             expectReadableText(tester, text, palette);
           }

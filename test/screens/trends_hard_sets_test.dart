@@ -65,7 +65,7 @@ Future<AppHarness> _openTrends(WidgetTester tester, {String? level, bool proOnSa
 /// Brings the card's period choice to the middle of the screen, clear of
 /// the tab bar above and the floating nav bar below.
 Future<void> _showCard(WidgetTester tester) async {
-  // Overview's list, below the Body weight card (not the tabs' pager).
+  // Overview's list (not the tabs' pager).
   final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
   await tester.scrollUntilVisible(find.byType(MuscleMap), 300, scrollable: list);
   await Scrollable.ensureVisible(tester.element(find.text('Last week')), alignment: 0.4);
@@ -78,8 +78,9 @@ void main() {
     await _openTrends(tester);
     await _showCard(tester);
     expect(find.text('Hard sets per muscle'), findsOneWidget);
-    // The band's caveat stays in sight; the counting rules are behind (?).
-    expect(find.textContaining('a commonly cited range, not a prescription'), findsOneWidget);
+    // The band's caveat and the counting rules are behind the (?) (no
+    // caption line since 22 Oct).
+    expect(find.textContaining('a commonly cited range, not a prescription'), findsNothing);
     expect(find.textContaining('RPE 7'), findsNothing);
     // The card's title, clear of the Progress tab's header above the list.
     await tester.ensureVisible(find.byTooltip('How hard sets are counted'));
@@ -87,6 +88,7 @@ void main() {
     await tester.tap(find.byTooltip('How hard sets are counted'));
     await tester.pumpAndSettle();
     expect(find.textContaining('RPE 7 or harder'), findsOneWidget);
+    expect(find.textContaining('a commonly cited range, not a prescription'), findsOneWidget);
     await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
 
@@ -230,13 +232,13 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('on a phone Body weight comes before the long muscle card, whose Hard sets | Weight leads it',
+  testWidgets("on a phone the muscle card's Hard sets | Weight leads it; no Body weight card (22 Oct)",
       (tester) async {
     await _openTrends(tester);
     double top(Finder f) => tester.getTopLeft(f).dy;
     await tester.scrollUntilVisible(find.text('Hard sets per muscle'), 200,
         scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
-    expect(top(find.text('Body weight')), lessThan(top(find.text('Hard sets per muscle'))));
+    expect(find.text('Body weight'), findsNothing, reason: 'Measures has it');
     await _showCard(tester);
     final weight = find.widgetWithText(ChoiceChip, 'Weight');
     expect(top(weight), lessThan(top(find.text('Last week'))), reason: 'what, then when, then the data');
@@ -263,7 +265,10 @@ void main() {
     final bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
     expect([for (final d in bars.data) d.label], ['Chest', 'Legs']);
     expect(bars.band, isNull);
-    expect(find.text('All time'), findsOneWidget);
+    // The span leads the (?) (no caption line since 22 Oct).
+    await tester.tap(find.byTooltip('How weight by muscle is counted'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('All time, reps × weight'), findsOneWidget);
   });
 
   // FreeCharts (owner, 14 Oct): once Pro is on sale a free lifter's weight
@@ -279,7 +284,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Weight'));
     await tester.pumpAndSettle();
-    expect(find.text('The last 4 months'), findsOneWidget);
     final bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
     expect({for (final d in bars.data) d.label: d.value}, {'Chest': 12 * 8 * 60.0, 'Legs': 10 * 8 * 60.0},
         reason: "not the bench of 200 days ago");

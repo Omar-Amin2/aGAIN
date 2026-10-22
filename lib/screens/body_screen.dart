@@ -177,6 +177,76 @@ class BodyScreenState extends State<BodyScreen> {
     );
   }
 
+  /// What to chart, from the card's title (owner, 22 Oct: eleven chips in
+  /// three rows, and as many again once everything is measured): what has
+  /// been measured first, each with its latest value, then the rest under
+  /// "Not measured yet" (a scan's own kinds only once logged: before that
+  /// the InBody card offers them). Marked Pro, but still the chart's: what
+  /// was logged stays theirs to see and edit (decisions, 13 Oct).
+  Future<void> _pick(BodyStore body, {required bool locked}) async {
+    final unit = context.read<SettingsController>().unit;
+    final measured = [
+      for (final k in MeasurementKind.values)
+        if (body.latest(k) != null) k,
+    ];
+    final rest = [
+      for (final k in MeasurementKind.values)
+        if (body.latest(k) == null && !k.scanOnly) k,
+    ];
+    final picked = await showGlassSheet<MeasurementKind>(
+      context,
+      builder: (ctx) {
+        final p = ctx.palette;
+        Widget row(MeasurementKind k) {
+          final latest = body.latest(k);
+          final label = locked && EarlyAccess.isProMeasurement(k) ? tr('{0} · Pro', [k.label]) : k.label;
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            minTileHeight: 48,
+            title: Text(label, style: TextStyle(fontWeight: k == _kind ? FontWeight.w700 : FontWeight.w500)),
+            trailing: latest == null
+                ? (k == _kind ? Icon(Icons.check_rounded, color: p.accentText) : null)
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(k.format(latest.value, unit), style: TextStyle(color: p.textSecondary)),
+                      if (k == _kind) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        Icon(Icons.check_rounded, color: p.accentText),
+                      ],
+                    ],
+                  ),
+            selected: k == _kind,
+            onTap: () => Navigator.pop(ctx, k),
+          );
+        }
+
+        return SheetPullToClose(
+          child: SingleChildScrollView(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(tr('Chart'), style: Theme.of(ctx).textTheme.titleLarge),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (final k in measured) row(k),
+                  if (rest.isNotEmpty) ...[
+                    if (measured.isNotEmpty) const SizedBox(height: AppSpacing.md),
+                    SectionLabel(tr('Not measured yet')),
+                    for (final k in rest) row(k),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) setState(() => _kind = picked);
+  }
+
   Widget _content(BuildContext context, BodyStore body, ProgressPhotoStore photos, WeightUnit unit,
       {required bool locked, required double end}) {
     final history = body.history(_kind);
@@ -205,30 +275,8 @@ class BodyScreenState extends State<BodyScreen> {
                   full: context.select<ProController, bool>((p) => p.allTimeCharts)),
               onRange: (r) => setState(() => _range = r),
               onLog: log,
+              onPick: () => _pick(body, locked: locked),
               locked: locked && EarlyAccess.isProMeasurement(_kind),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Semantics(
-              container: true,
-              label: tr('Measurement'),
-              explicitChildNodes: true,
-              child: Wrap(
-                spacing: AppSpacing.sm,
-                children: [
-                  // A scan's own kinds once one is logged: before that, the
-                  // InBody card below offers them.
-                  for (final k in MeasurementKind.values)
-                    if (!k.scanOnly || k == _kind || body.latest(k) != null)
-                      GlassChip(
-                        // Marked, but still the chart's: what was logged stays
-                        // theirs to see and edit (decisions, 13 Oct), so no Pro
-                        // screen here as the sheet's chips open.
-                        label: locked && EarlyAccess.isProMeasurement(k) ? tr('{0} · Pro', [k.label]) : k.label,
-                        selected: k == _kind,
-                        onTap: () => setState(() => _kind = k),
-                      ),
-                ],
-              ),
             ),
             const SizedBox(height: AppSpacing.md),
             const InBodyScansCard(),
@@ -275,6 +323,7 @@ class _ChartCard extends StatelessWidget {
     required this.range,
     required this.onRange,
     required this.onLog,
+    required this.onPick,
     this.locked = false,
   });
 
@@ -287,6 +336,9 @@ class _ChartCard extends StatelessWidget {
   final ValueChanged<ChartRange> onRange;
   final VoidCallback onLog;
 
+  /// The title's tap: what to chart.
+  final VoidCallback onPick;
+
   /// Logging [kind] is Pro for this lifter (on sale, without Pro).
   final bool locked;
 
@@ -295,13 +347,32 @@ class _ChartCard extends StatelessWidget {
     final p = context.palette;
     final name = kind.label.toLowerCase();
     final proLine = tr('Logging {0} is Pro. Body weight and waist stay free.', [name]);
+    // "Body weight ▾": what the card charts, and the way to another.
+    Widget title(TextStyle style) => Semantics(
+          button: true,
+          label: tr('Chart: {0}, change', [kind.label]),
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: onPick,
+            borderRadius: BorderRadius.circular(AppRadii.sm),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text(kind.label, style: style)),
+                  Icon(Icons.arrow_drop_down_rounded, color: style.color ?? p.textPrimary),
+                ],
+              ),
+            ),
+          ),
+        );
     if (history.isEmpty) {
       return GlassPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(kind.label, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.sm),
+            Align(alignment: AlignmentDirectional.centerStart, child: title(Theme.of(context).textTheme.titleLarge!)),
             if (locked) ...[
               // Not "Log chest": the sheet would open on body weight.
               Text(proLine, style: context.secondaryText),
@@ -332,8 +403,10 @@ class _ChartCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(kind.label, style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600)),
-          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: title(TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600, fontSize: 16)),
+          ),
           // Hevy's headline: the value, and its day in the accent.
           MergeSemantics(
             child: Wrap(

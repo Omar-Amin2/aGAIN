@@ -120,9 +120,10 @@ void main() {
 
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Volume')).selected, isTrue);
     expect(bars(), [for (final w in weeks) w.volume]);
-    // One caption line whatever the chip: the chips stay under the thumb.
+    // No caption line (22 Oct: the (?) says the span), whatever the chip:
+    // the chips stay under the thumb.
     final chips = tester.getTopLeft(find.widgetWithText(ChoiceChip, 'Volume')).dy;
-    expect(find.text('Last 8 weeks. The outlined bar is this week so far.'), findsOneWidget);
+    expect(find.text('Last 8 weeks. The outlined bar is this week so far.'), findsNothing);
     expect(find.textContaining('this week · ${weeks.last.sessions} workout'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Duration'));

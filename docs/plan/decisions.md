@@ -13859,3 +13859,22 @@ the owner picked the small ▶, "top right", and was careful of horizontal space
   when programs come first, to part them. Programs' empty panel lost its line ("None yet. A
   program is…") and keeps its two buttons, stacked (side by side they wrapped on a phone).
 - Folders, the Exercises tab and Home are unchanged.
+
+## Progress, lighter (owner, 22 Oct)
+
+The owner rarely opens Progress but agreed it read dense: switches on switches, and repeats.
+
+- **Trends' cards lose their caption line** ("Last 8 weeks. The outlined bar is this week so
+  far.", "Shaded: 10–20 sets a week…", "All time" / "The last 4 months"): each card's (?) already
+  explains it, so what the line said leads the (?)'s sheet instead (the hard-sets band's "not a
+  prescription" included). `_section` has no caption any more.
+- **Body weight is off Trends** (owner: "if it is already shown by the first graph then there is
+  no need to be shown again"): Measures opens on the same weight and chart. `_BodySummary` and
+  Trends' Measures / Photos links are gone; the photos are in Measures' header (and its screen),
+  where they already were.
+- **Measures: the chart's title is the picker** ("Body weight ▾", read as "Chart: Body weight,
+  change"), in place of a chip per kind (eleven in three rows, and the owner: "if all are
+  measured the same problem happens"). It opens a list: what has been measured first, each with
+  its latest value, then "Not measured yet" (a scan's own kinds only once logged, as before). Pro
+  kinds are still marked "· Pro" and still chart what was logged.
+- History, the History / Trends / Measures switch and each chart's own options are unchanged.

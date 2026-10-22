@@ -234,19 +234,19 @@ void main() {
 
     testWidgets('Back over the tabs closes only the screen pushed over them (F19)', (tester) async {
       await pumpApp(tester);
-      await openFromTrendsBody(tester, 'Photos');
+      await openFromMeasures(tester, 'Photos');
       expect(find.byType(ProgressPhotosScreen), findsOneWidget);
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
       expect(find.byType(ProgressPhotosScreen), findsNothing);
       expect(shownTab(tester), 2, reason: 'still on Progress');
-      expect(find.byType(TrendsScreen), findsOneWidget, reason: 'on Trends');
+      expect(find.byType(BodyScreen), findsOneWidget, reason: 'on Measures');
     });
 
-    testWidgets("Trends' body card reaches Measures (the Progress tab's page) and Progress photos",
+    testWidgets("Measures is the Progress tab's page, and its header reaches Progress photos",
         (tester) async {
       await pumpApp(tester);
-      await openFromTrendsBody(tester, 'Measures');
+      await openFromMeasures(tester, 'Measures');
       expect(find.byType(BodyScreen), findsOneWidget);
       expect(find.byType(AppBar), findsNothing, reason: 'a page of the tab, not a screen over it');
       expect(shownTab(tester), 2);
@@ -257,7 +257,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(shownTab(tester), 0);
 
-      await openFromTrendsBody(tester, 'Photos');
+      await openFromMeasures(tester, 'Photos');
       expect(find.byType(ProgressPhotosScreen), findsOneWidget);
     });
 

@@ -7,9 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import '../app_routes.dart';
 import '../config/pro_features.dart';
-import '../models/body_measurement.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
 import '../models/feature.dart';
@@ -21,7 +19,6 @@ import '../services/pr_service.dart';
 import '../services/stats/volume_rules.dart';
 import '../services/stats_service.dart';
 import '../services/upsell_policy.dart';
-import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -45,17 +42,14 @@ import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/lift_picker.dart';
-import '../widgets/measurement_sheet.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/muscle_pictogram.dart';
 import '../widgets/pro_gate.dart';
 import '../widgets/tab_section_sync.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
-import 'body_screen.dart';
 import 'exercise_detail_screen.dart';
 import 'insights_plus_screen.dart';
-import 'progress_screen.dart';
 import 'training_settings_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
@@ -619,14 +613,15 @@ class _Parts {
         };
     return _section(
       title: title,
-      // One line whatever the chip, so the chips under the chart stay where
-      // the thumb left them; how each metric is counted is behind the (?),
-      // all three at once. The 8 weeks stay in sight: the chart's span is
-      // fixed (decisions.md, P2d).
-      caption: tr('Last 8 weeks. The outlined bar is this week so far.'),
+      // How each metric is counted is behind the (?), all three at once,
+      // with the chart's span (owner, 22 Oct: no line under the title, the
+      // (?) says it; the bars' dates say the 8 weeks too).
       explain: (
         title: tr('How weekly totals are counted'),
-        lines: [for (final m in WeeklyMetric.values) (m.label, rule(m))],
+        lines: [
+          (null, tr('Last 8 weeks. The outlined bar is this week so far.')),
+          for (final m in WeeklyMetric.values) (m.label, rule(m)),
+        ],
       ),
       child: (fill) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -701,9 +696,9 @@ class _Parts {
     if (muscleMetric == MuscleMetric.weight) {
       return _section(
         title: tr('Weight lifted by muscle group'),
-        // Its span differs from the cards beside it, so it stays in sight:
-        // all time, or the free 4 months without Pro once on sale (FreeCharts).
-        caption: chartsFrom == null ? tr('All time') : tr('The last {0} months', ['${FreeCharts.months}']),
+        // Its span (all time, or the free 4 months without Pro once on
+        // sale, FreeCharts) is the (?)'s first words (owner, 22 Oct: no line
+        // under the title).
         explain: (
           title: tr('How weight by muscle is counted'),
           lines: [
@@ -739,14 +734,14 @@ class _Parts {
     final band = StatsService.hardSetBand;
     return _section(
       title: tr('Hard sets per muscle'),
-      // The band's "not a prescription" stays in sight (decisions.md, P8's
-      // hard sets: the range is guidance, logging.md marks it [weak]); the
-      // counting rules are behind the (?).
-      caption: tr('Shaded: {0}–{1} sets a week, a commonly cited range, not a prescription.',
-          [formatNumber(band.low), formatNumber(band.high)]),
+      // The band's "not a prescription" leads the (?) (owner, 22 Oct: no
+      // line under the title; the range is guidance, logging.md marks it
+      // [weak]), then the counting rules.
       explain: (
         title: tr('How hard sets are counted'),
         lines: [
+          (null, tr('Shaded: {0}–{1} sets a week, a commonly cited range, not a prescription.',
+              [formatNumber(band.low), formatNumber(band.high)])),
           (null, tr('Working and failure sets at RPE 7 or harder count. Sets without an RPE count too.')),
           (null, tr('A left and right pair counts once.')),
           (null, tr('A muscle an exercise also works counts half a set.')),
@@ -761,34 +756,6 @@ class _Parts {
       ),
     );
   }
-
-  /// Trends › Body (logging.md §16.2): the latest weigh-in and its change,
-  /// opening Measures.
-  _Card body(BuildContext context) => _Card(
-        label: SectionLabel(
-          tr('Body weight'),
-          // Measures and the progress photos live here (owner, 13 Oct: the
-          // side menu that held them is gone). No Pro badge by Photos: on a
-          // phone it dropped to a line of its own under the title (owner,
-          // 19 Oct); the photos screen says where Pro stands.
-          trailing: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                AdaptiveTextButton(label: tr('Measures'), onPressed: () => openMeasures(context)),
-                AdaptiveTextButton(
-                  label: tr('Photos'),
-                  onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
-                ),
-              ],
-            ),
-          ),
-        ),
-        // Paired, the panel stretches to its neighbour's height by itself.
-        body: (_) => const _BodySummary(),
-      );
 
   Widget emptyLifts(BuildContext context) => _empty(
         context,
@@ -1017,14 +984,14 @@ class _Card {
       );
 }
 
-/// A [_Card] of [title] over a glass panel holding [child]. The child is
+/// A [_Card] of [title] over a glass panel holding [child] (no caption
+/// line since 22 Oct: what one said is the (?)'s). The child is
 /// told whether the panel fills a given height. With [explain], a (?) by
 /// the title opens how the card is counted ([_explain]); [trailing] (a
 /// text button: "See all") takes its place.
 _Card _section({
   required String title,
   required Widget Function(bool fill) child,
-  String? caption,
   _Explainer? explain,
   Widget? trailing,
   EdgeInsetsGeometry padding = const EdgeInsets.all(AppSpacing.lg),
@@ -1045,20 +1012,7 @@ _Card _section({
       ),
       body: (fill) {
         final panel = GlassPanel(padding: padding, child: child(fill));
-        return Builder(
-          builder: (context) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (caption != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.cardInset, 0, AppSpacing.cardInset, AppSpacing.sm),
-                  child: Text(caption, style: Theme.of(context).textTheme.bodySmall),
-                ),
-              fill ? Expanded(child: panel) : panel,
-            ],
-          ),
-        );
+        return fill ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: panel)]) : panel;
       },
     );
 
@@ -1173,15 +1127,14 @@ class _Tabs extends StatelessWidget {
             Expanded(
               child: TabBarView(
                 children: [
+                  // No body weight card since 22 Oct (owner): Measures opens on
+                  // it, so Trends is the training's.
                   page(empty
-                      ? [parts.emptyOverview(context), parts.body(context).stacked]
+                      ? [parts.emptyOverview(context)]
                       : [
                           parts.statTiles,
                           parts.weekly(context).stacked,
                           _insightsPlus,
-                          // The short body card (and its way to Measures and
-                          // the photos) before the long muscle card.
-                          parts.body(context).stacked,
                           // In the muscle card's place, the same line as
                           // under Best sets (the dashboard has only that one).
                           if (parts.strengthCharts)
@@ -1239,7 +1192,7 @@ class _Dashboard extends StatelessWidget {
               ...parts.data.isEmpty
                 ? [
                     at(const [TrendsSection.lifts], parts.emptyOverview(context)),
-                    at(const [TrendsSection.goals], _pair(goals, parts.body(context))),
+                    at(const [TrendsSection.goals], goals.stacked),
                   ]
                 : !parts.strengthCharts
                 ? [
@@ -1247,7 +1200,6 @@ class _Dashboard extends StatelessWidget {
                     parts.weekly(context).stacked,
                     _insightsPlus,
                     at(const [TrendsSection.lifts, TrendsSection.goals], _pair(parts.bestSets(context), goals)),
-                    parts.body(context).stacked,
                   ]
                 : [
                     parts.statTiles,
@@ -1258,107 +1210,16 @@ class _Dashboard extends StatelessWidget {
                     // records take the full width.
                     if (landscape) ...[
                       at(const [TrendsSection.lifts], _pair(parts.liftChart(context), parts.records(context))),
-                      at(const [TrendsSection.goals], _pair(goals, parts.body(context))),
+                      at(const [TrendsSection.goals], goals.stacked),
                     ] else ...[
                       at(const [TrendsSection.lifts, TrendsSection.goals], _pair(parts.liftChart(context), goals)),
                       parts.records(context).stacked,
-                      parts.body(context).stacked,
                     ],
                   ],
             ],
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The Body weight card: the latest weigh-in, its day and the change over
-/// 30 days ([recentChangeText], as Measures' card says it), opening
-/// Measures, and Log beside it, as Settings' Body weight row has (the next
-/// weigh-in is one tap, not Measures and its +). Before the first weigh-in
-/// it offers to log one.
-class _BodySummary extends StatelessWidget {
-  const _BodySummary();
-
-  Future<void> _log(BuildContext context) async {
-    final result = await showMeasurementSheet(context, kind: MeasurementKind.weight);
-    if (result == null || result.deleted || !context.mounted) return;
-    showSnack(context, measurementSavedMessage(result.measurement, edited: false));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final body = context.watch<BodyStore>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    const kind = MeasurementKind.weight;
-    final weighIns = body.history(kind);
-    if (weighIns.isEmpty) {
-      return GlassPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(tr('Log your body weight to follow it here. Waist, body fat and the other measurements are in Measures.'), style: context.secondaryText),
-            const SizedBox(height: AppSpacing.md),
-            GlassButton(label: tr('Log body weight'), icon: Icons.add, expand: true, onPressed: () => _log(context)),
-          ],
-        ),
-      );
-    }
-    final latest = weighIns.first;
-    final change = recentChangeText(body.recentChange(kind, now: clock.now())!, unit);
-    // Two buttons side by side, not one inside the other: the weigh-in
-    // opens Measures, Log opens the sheet.
-    final info = MergeSemantics(
-      child: Semantics(
-        button: true,
-        hint: tr('Opens Measures'),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadii.sm),
-          onTap: () => openMeasures(context),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: AppSpacing.sm,
-                      children: [
-                        Text(kind.format(latest.value, unit), style: AppType.numeral(26, color: p.textPrimary)),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 3),
-                          child: Text(DateFormat.MMMd().format(latest.measuredAt), style: context.secondaryText),
-                        ),
-                      ],
-                    ),
-                    Text(change, style: context.secondaryText),
-                  ],
-                ),
-              ),
-              ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
-            ],
-          ),
-        ),
-      ),
-    );
-    // "Log" on screen, "Log body weight" to a screen reader among the cards.
-    final log = Semantics(
-      container: true,
-      button: true,
-      label: tr('Log body weight'),
-      onTap: () => _log(context),
-      excludeSemantics: true,
-      child: AdaptiveTextButton(label: tr('Log'), onPressed: () => _log(context)),
-    );
-    return GlassPanel(
-      child: isLargeText(context)
-          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, log])
-          : Row(children: [Expanded(child: info), const SizedBox(width: AppSpacing.xs), log]),
     );
   }
 }

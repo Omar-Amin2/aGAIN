@@ -2,6 +2,7 @@
 // a batch from the library (one date for the batch), shown in a grid that
 // follows the Hive box, and deleted with their files. A fake ImagePicker
 // stands in for the camera and library.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
+import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/progress_photos_screen.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
@@ -18,7 +20,6 @@ import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/fake_live_activities.dart';
 import '../support/fonts.dart';
-import 'package:workout_tracker/widgets/pro_gate.dart';
 import '../support/harness.dart';
 import '../support/navigation.dart';
 
@@ -81,9 +82,16 @@ Future<(AppHarness, FakeImagePicker)> _open(WidgetTester tester) async {
   final picker = FakeImagePicker();
   addTearDown(() => picker.dir.deleteSync(recursive: true));
   final app = await pumpApp(tester, imagePicker: picker);
-  await openFromTrendsBody(tester, 'Photos');
+  await openFromMeasures(tester, 'Photos');
   expect(find.byType(ProgressPhotosScreen), findsOneWidget);
   return (app, picker);
+}
+
+/// Opens the photos screen by its route, over the tabs.
+Future<bool> _pushPhotos(WidgetTester tester) async {
+  unawaited(Navigator.of(tester.element(find.byType(MainShell))).pushNamed(AppRoutes.progressPhotos));
+  await tester.pumpAndSettle();
+  return find.byType(ProgressPhotosScreen).evaluate().isNotEmpty;
 }
 
 Finder _tile(DateTime day) =>
@@ -125,25 +133,12 @@ void main() {
     expect(find.byTooltip('Add photos'), findsNothing, reason: 'Android adds from the button');
   });
 
-  group('Trends\' body card: Measures and Photos on the title\'s line', () {
-    for (final width in [320.0, 390.0, 430.0]) {
-      testWidgets('at $width dp: no badge dropping under them, no overflow', (tester) async {
-        await tester.binding.setSurfaceSize(Size(width, 800));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        await pumpApp(tester);
-        await openProgress(tester, ProgressSegment.trends);
-        await tester.scrollUntilVisible(find.text('Photos'), 300, scrollable: find.byType(Scrollable).last);
-        await tester.pumpAndSettle();
-        expect(find.byType(EarlyAccessBadge), findsNothing);
-        expect(tester.takeException(), isNull);
-      });
-    }
-  });
-
   testWidgets('a box that couldn\'t be opened: no way to add, and the page says why',
       (tester) async {
     await pumpApp(tester, photoBoxOpens: false);
-    await openFromTrendsBody(tester, 'Photos');
+    // Measures' header shows no photos button then (nothing to see or add);
+    // the screen itself still says why, opened by its route.
+    expect(await _pushPhotos(tester), isTrue);
     expect(find.text('Photos can\'t be opened right now'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.text('Add photos'), findsNothing);
@@ -151,7 +146,7 @@ void main() {
     AppPlatform.debugIsIOS = true;
     await tester.pumpWidget(const SizedBox());
     await pumpApp(tester, photoBoxOpens: false);
-    await openFromTrendsBody(tester, 'Photos');
+    expect(await _pushPhotos(tester), isTrue);
     expect(find.byTooltip('Add photos'), findsNothing, reason: 'no + in the iOS bar either');
     expect(find.text('Add photos'), findsNothing);
   });
@@ -285,7 +280,7 @@ void main() {
     addTearDown(() => picker.dir.deleteSync(recursive: true));
     final cards = FakeLiveActivities();
     await pumpApp(tester, imagePicker: picker, liveActivities: cards);
-    await openFromTrendsBody(tester, 'Photos');
+    await openFromMeasures(tester, 'Photos');
     await tester.tap(find.byTooltip('Add photos'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Take a photo'));
@@ -302,7 +297,7 @@ void main() {
     final picker = FakeImagePicker()..error = PlatformException(code: 'camera_access_restricted');
     addTearDown(() => picker.dir.deleteSync(recursive: true));
     await pumpApp(tester, imagePicker: picker, liveActivities: FakeLiveActivities());
-    await openFromTrendsBody(tester, 'Photos');
+    await openFromMeasures(tester, 'Photos');
     await tester.tap(find.byTooltip('Add photos'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Take a photo'));

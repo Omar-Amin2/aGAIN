@@ -43,9 +43,9 @@ void main() {
     unawaited(_nav(tester).pushNamed(AppRoutes.body));
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byType(NutritionTargetsCard), matching: find.text('Not set up')), findsOneWidget);
-    // Under the chart and its chips, not over them.
+    // Under the chart, not over it.
     expect(tester.getTopLeft(find.byType(NutritionTargetsCard)).dy,
-        greaterThan(tester.getBottomLeft(find.widgetWithText(ChoiceChip, 'Body weight')).dy));
+        greaterThan(tester.getBottomLeft(find.bySemanticsLabel('Chart: Body weight, change')).dy));
 
     await _tap(tester, find.byType(NutritionTargetsCard));
     expect(find.byType(NutritionScreen), findsOneWidget);

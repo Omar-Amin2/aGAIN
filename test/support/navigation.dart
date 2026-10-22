@@ -53,16 +53,14 @@ Future<void> revealInSettings(WidgetTester tester, Finder target, {double delta 
   await tester.pumpAndSettle();
 }
 
-/// Trends, then [button] on its body card ('Measures' or 'Photos'), as a
-/// lifter reaches Measures (the Progress tab's page) and Progress photos.
-Future<void> openFromTrendsBody(WidgetTester tester, String button) async {
-  await openProgress(tester, ProgressSegment.trends);
-  final trends = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'TrendsScreen');
-  final target = find.descendant(of: trends, matching: find.text(button));
-  await tester.scrollUntilVisible(target, 300, scrollable: find.byType(Scrollable).last);
-  await tester.pumpAndSettle();
-  await tester.tap(target.last);
-  await tester.pumpAndSettle();
+/// Opens Progress's Measures page and, for 'Photos', the progress photos
+/// from its header (Trends' body card that opened both went on 22 Oct).
+Future<void> openFromMeasures(WidgetTester tester, String button) async {
+  await openProgress(tester, ProgressSegment.measures);
+  if (button == 'Photos') {
+    await tester.tap(find.byTooltip('Progress photos'));
+    await tester.pumpAndSettle();
+  }
 }
 
 /// Back once, or, from a Settings page, out of Settings altogether (it is

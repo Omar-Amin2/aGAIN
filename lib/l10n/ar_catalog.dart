@@ -3419,4 +3419,6 @@ const arCatalog = <String, String>{
   'Sign in or create an account': 'سجّل الدخول أو أنشئ حسابًا',
   'Free and optional. Backs up your workouts.': 'مجاني واختياري. ينسخ تمارينك احتياطيًا.',
   'Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as Sounds & alerts says.': 'إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة، وتنبّه كما تضبطه الأصوات والتنبيهات.',
+  'Not measured yet': 'لم يُقَس بعد',
+  'Chart: {0}, change': 'الرسم البياني: {0}، تغيير',
 };
