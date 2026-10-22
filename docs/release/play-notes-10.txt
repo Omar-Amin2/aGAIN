@@ -1,0 +1,12 @@
+<en-US>
+- Xiaomi, Redmi and POCO: the workout notification now shows Complete set, +15 and Skip.
+- Settings regrouped: your name and sign-in on top; sounds and alerts on their own page.
+- Lighter Routines cards with a small Start button. Hold a card to move it.
+- Lighter Progress: Measures picks what to chart from its title.
+</en-US>
+<ar>
+- شاومي وريدمي وبوكو: إشعار التمرين يعرض الآن إكمال المجموعة و+15 والتخطي.
+- إعدادات مُعاد ترتيبها: اسمك وتسجيل الدخول في الأعلى، والأصوات والتنبيهات في صفحة خاصة.
+- بطاقات روتين أخف مع زر بدء صغير. اضغط مطولًا على البطاقة لتحريكها.
+- تقدّم أخف: القياسات تختار ما تعرضه من عنوانها.
+</ar>

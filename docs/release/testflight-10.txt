@@ -1,0 +1,7 @@
+AGAIN 1.0.1 (10).
+- Body & health has a clear icon in Settings (it looked like an empty square).
+- Android only: on Xiaomi, Redmi and POCO phones the workout notification now shows Complete set, +15 and Skip.
+- Settings, regrouped: your name, sign-in and Pro in one card at the top; the rest-over sound and the lock screen in Sounds & alerts; both backups in Backup & data.
+- Routines, lighter: shorter cards with a small Start button at the top right. Hold a card to move it.
+- Progress, lighter: Trends' explanations sit behind each (?), and Measures picks what to chart from its title.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.
