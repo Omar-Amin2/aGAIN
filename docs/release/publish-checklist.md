@@ -281,6 +281,11 @@ in), then `firebase use workout-tracker-csen1114`.
   **1.0.1 (8)** with the keys file (`docs/release/testflight-8.txt`), archived and uploaded it,
   **expired build 7** (the API can't withdraw a beta review) and sent build 8 to beta review:
   **Waiting for Review**, in Public testers. Testers keep 1.0.0 (6) until Apple approves 8.
+  22 Oct: build 8 approved and in Public testers. *Claude* built **1.0.1 (9)** (Settings
+  regrouped, lighter Routines and Progress; `docs/release/testflight-9.txt`), uploaded it and sent
+  it to beta review: **approved at once** (a later build of 1.0.1) and **in Public testers**. Android:
+  `app-release.aab` (1.0.1, 9) built with the keys file; **Omar** uploads it to the closed track
+  with `docs/release/play-notes-9.txt`.
 - [ ] Android, *Omar*: `flutter build appbundle --release --dart-define-from-file=config/billing.json`,
   then `build/app/outputs/bundle/release/app-release.aab` into a new **internal testing**
   release; *Claude* writes the notes, *Omar* saves and publishes.
