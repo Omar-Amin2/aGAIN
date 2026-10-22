@@ -1,0 +1,12 @@
+<en-US>
+- Settings regrouped: your name and sign-in on top; sounds and alerts on their own page.
+- Lighter Routines cards with a small Start button. Hold a card to move it.
+- Lighter Progress: Measures picks what to chart from its title.
+- Your name follows your account.
+</en-US>
+<ar>
+- إعدادات مُعاد ترتيبها: اسمك وتسجيل الدخول في الأعلى، والأصوات والتنبيهات في صفحة خاصة.
+- بطاقات روتين أخف مع زر بدء صغير. اضغط مطولًا على البطاقة لتحريكها.
+- تقدّم أخف: القياسات تختار ما تعرضه من عنوانها.
+- اسمك يتبع حسابك.
+</ar>

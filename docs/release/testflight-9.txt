@@ -1,0 +1,7 @@
+AGAIN 1.0.1 (9).
+- Settings, regrouped: your name, sign-in and Pro in one card at the top; the rest-over sound and the lock screen in Sounds & alerts; both backups in Backup & data.
+- Routines, lighter: shorter cards with a small Start button at the top right. Hold a card to move it.
+- Progress, lighter: Trends' explanations sit behind each (?), and Measures picks what to chart from its title instead of a wall of buttons.
+- Your name follows your account: signing in fills it, and a change is saved to the account.
+- Fixes a crash on opening Pro or Home on some iPhones.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.
