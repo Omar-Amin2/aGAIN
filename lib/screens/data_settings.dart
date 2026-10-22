@@ -87,7 +87,7 @@ class DataSettingsSection extends StatelessWidget {
                 Builder(
                   builder: (row) => ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.monitor_weight_outlined),
+                    leading: const Icon(Icons.straighten_rounded),
                     title: Text(tr('Export measurements (CSV)')),
                     subtitle: Text(tr('Body weight, tape measurements and InBody scans'), style: sub(p.textSecondary)),
                     onTap: () => exportMeasurements(row),

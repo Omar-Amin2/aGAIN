@@ -114,7 +114,7 @@ enum SettingsGroup {
   // ends, and the lock screen.
   alerts('Sounds & alerts', 'Rest-over sound, vibration, lock screen', Icons.notifications_none_rounded),
   appearance('Appearance', 'Mode, theme, background, language', Icons.palette_outlined),
-  body('Body & health', 'Height, body weight, nutrition', Icons.monitor_weight_outlined),
+  body('Body & health', 'Height, body weight, nutrition', Icons.accessibility_new_rounded),
   // Both backups in one place (owner, 22 Oct): the account's copy in the
   // cloud and the file, with export, import and the erase.
   data('Backup & data', 'Cloud backup, backup files, export, import, Recently deleted', Icons.folder_outlined),
