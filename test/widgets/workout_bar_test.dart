@@ -135,7 +135,7 @@ void main() {
       final app = await pumpApp(tester, prefs: {RestStore.permissionAskedKey: true});
       await app.routines.save(testRoutine, testRoutineItems);
       await openTab(tester, 'Routines');
-      await tester.tap(find.descendant(of: find.byType(RoutinesScreen), matching: find.text('Start workout')));
+      await tester.tap(find.descendant(of: find.byType(RoutinesScreen), matching: find.byTooltip('Start workout')));
       await tester.pumpAndSettle();
       final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
       expect(c.hasEntries, isFalse);

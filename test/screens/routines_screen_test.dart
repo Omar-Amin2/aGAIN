@@ -4,6 +4,7 @@
 // new program and new routine yellow text buttons all do the same thing
 // right?"): Create is the page's one way to make anything, and an empty
 // group carries its one button until it has something.
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -251,7 +252,8 @@ void main() {
       await pumpApp(tester);
       await openRoutinesTab(tester);
       expect(find.text(emptyRoutinesLine), findsOneWidget);
-      expect(find.text(emptyProgramsLine), findsOneWidget);
+      expect(find.text('None yet. A program is routines that take turns on Home, in order.'), findsNothing,
+          reason: 'Programs has its two buttons and no line (22 Oct)');
       expect(find.text('No routines yet'), findsNothing, reason: 'no third, separate empty state');
       final routinesTop = tester.getTopLeft(routinesHeading).dy;
       final programsTop = tester.getTopLeft(programsHeading).dy;
@@ -283,14 +285,13 @@ void main() {
       await openRoutinesTab(tester);
       expect(find.text(emptyRoutinesLine), findsNothing);
       expect(find.widgetWithText(OutlinedButton, 'Create a routine'), findsNothing);
-      expect(find.text(emptyProgramsLine, skipOffstage: false), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Create a program', skipOffstage: false), findsOneWidget);
       final firstCard = tester.getTopLeft(card('Push')).dy;
       expect(firstCard, lessThan(tester.getTopLeft(programsHeading).dy),
           reason: 'their routines first, the empty Programs after them');
 
       await _ownProgram(app);
       await tester.pumpAndSettle();
-      expect(find.text(emptyProgramsLine), findsNothing);
       expect(find.widgetWithText(OutlinedButton, 'Create a program'), findsNothing);
       expect(find.widgetWithText(OutlinedButton, 'Browse starter plans'), findsNothing);
       expect(tester.getTopLeft(programsHeading).dy, lessThan(tester.getTopLeft(routinesHeading).dy),
@@ -304,9 +305,10 @@ void main() {
       await pumpApp(tester, size: const Size(360, 640));
       await openRoutinesTab(tester);
       expect(tester.takeException(), isNull, reason: 'nothing overflows');
-      // The headings read as headings.
+      // The headings read as headings (Routines' has none while it leads:
+      // the tab says it, 22 Oct).
       final list = find.descendant(of: find.byKey(RoutinesScreen.listKey), matching: find.byType(Scrollable)).first;
-      for (final heading in [routinesHeading, programsHeading]) {
+      for (final heading in [programsHeading]) {
         await tester.scrollUntilVisible(heading, 100, scrollable: list);
         await tester.pumpAndSettle();
         expect(
@@ -358,10 +360,10 @@ void main() {
       expect(inCard('Legs', find.text('Back Squat')), findsOneWidget);
 
       // Clear of the floating "Create".
-      await Scrollable.ensureVisible(tester.element(inCard('Legs', find.text('Start workout'))),
+      await Scrollable.ensureVisible(tester.element(inCard('Legs', find.byTooltip('Start workout'))),
           alignment: 0.5);
       await tester.pumpAndSettle();
-      await tester.tap(inCard('Legs', find.text('Start workout')));
+      await tester.tap(inCard('Legs', find.byTooltip('Start workout')));
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
@@ -482,20 +484,22 @@ void main() {
       final app = await pumpApp(tester);
       await app.routines.save(Routine(id: 'e', name: 'Empty', createdAt: DateTime(2026)), const []);
       await openRoutinesTab(tester);
-      expect(inCard('Empty', find.text('Start workout')), findsNothing);
-      await tester.tap(inCard('Empty', find.text('Add exercises')));
+      expect(inCard('Empty', find.byTooltip('Start workout')), findsNothing);
+      await tester.tap(inCard('Empty', find.byTooltip('Add exercises')));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Edit routine'), findsOneWidget);
     });
 
-    testWidgets('dragging a card by its handle saves the new order (routines.position)',
+    testWidgets('holding and dragging a card saves the new order (routines.position)',
         (tester) async {
       final app = await pumpApp(tester);
       await savePushPullLegs(app);
       await openRoutinesTab(tester);
 
-      final handle = inCard('Push', find.byIcon(Icons.drag_indicator_rounded));
-      final gesture = await tester.startGesture(tester.getCenter(handle));
+      // No handle since 22 Oct: hold the card, then drag.
+      expect(inCard('Push', find.byIcon(Icons.drag_indicator_rounded)), findsNothing);
+      final gesture = await tester.startGesture(tester.getCenter(inCard('Push', find.text('Push'))));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
       final below = tester.getSize(card('Push')).height * 2;
       for (var i = 0; i < 10; i++) {
         await gesture.moveBy(Offset(0, below / 10));

@@ -3,6 +3,7 @@
 // lifter's own data. A string the tr() codemod missed shows up here by screen.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
@@ -105,7 +106,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr('Routines'))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(tr('Start workout')).first);
+    final start = find.descendant(of: find.byType(RoutinesScreen), matching: find.byTooltip(tr('Start workout'))).first;
+    await tester.ensureVisible(start);
+    await tester.pumpAndSettle();
+    await tester.tap(start);
     await tester.pumpAndSettle();
     look('workout');
 

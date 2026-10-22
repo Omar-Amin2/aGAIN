@@ -214,7 +214,7 @@ void main() {
     await savePushPullLegs(app);
     await openTab(tester, 'Routines');
     expect(find.text('Programs', skipOffstage: false), findsOneWidget);
-    expect(find.text(emptyProgramsLine, skipOffstage: false), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Create a program', skipOffstage: false), findsOneWidget);
     expect(find.text('New program', skipOffstage: false), findsNothing, reason: "the heading's button went");
     await tap(tester, find.widgetWithText(OutlinedButton, kCreateProgramLabel));
     expect(find.byType(ProgramEditorScreen), findsOneWidget);

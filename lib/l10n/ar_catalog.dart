@@ -1535,7 +1535,6 @@ const arCatalog = <String, String>{
   'None': 'لا شيء',
   'None of your routines are in a folder.': 'لا روتين من روتيناتك في مجلد.',
   'None yet': 'لا شيء بعد',
-  'None yet. A program is routines that take turns on Home, in order.': 'لا يوجد بعد. البرنامج روتينات تتناوب في الرئيسية بالترتيب.',
   'None yet. A routine is one workout you can start any time.': 'لا يوجد بعد. الروتين تمرين واحد يمكنك بدؤه في أي وقت.',
   'Normal': 'عادية',
   'Not asked yet. Allow notifications to hear it with the phone locked.': 'لم يُسأل بعد. اسمح بالإشعارات لتسمعه والهاتف مقفل.',

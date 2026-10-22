@@ -480,8 +480,10 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester, size: const Size(390, 800));
       await savePushPullLegs(app);
+      // Enough to scroll on past the screen's edge (the cards are shorter
+      // since 22 Oct).
       for (final folder in ['Alpha', 'Beta', 'Gamma']) {
-        for (var k = 0; k < 2; k++) {
+        for (var k = 0; k < 4; k++) {
           await app.routines.save(
               Routine(id: '$folder$k', name: '$folder $k', createdAt: DateTime(2026), folder: folder), [
             RoutineExercise(id: '$folder$k-1', routineId: '$folder$k', exerciseId: 'seed-bicep-curl',

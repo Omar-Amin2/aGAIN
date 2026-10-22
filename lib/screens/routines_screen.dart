@@ -689,6 +689,10 @@ class _RoutineListState extends State<_RoutineList> {
                     key: programs ? RoutinesScreen.programsHeadingKey : RoutinesScreen.routinesHeadingKey,
                     programs: programs,
                     empty: members.isEmpty,
+                    // Under the Routines tab, a "Routines" heading on top
+                    // said it a third time (owner, 22 Oct); it stays to
+                    // part them from programs above.
+                    titled: programs || !first,
                   ),
                 ),
               ),
@@ -746,10 +750,13 @@ class _RoutineListState extends State<_RoutineList> {
 /// "+" makes everything); a group with nothing in it says what goes there
 /// and carries its one way in ([_EmptyGroup]), gone once it has something.
 class _GroupHeading extends StatelessWidget {
-  const _GroupHeading({super.key, required this.programs, required this.empty});
+  const _GroupHeading({super.key, required this.programs, required this.empty, this.titled = true});
 
   final bool programs;
   final bool empty;
+
+  /// Shows its title; without, only the empty group's panel, if any.
+  final bool titled;
 
   @override
   Widget build(BuildContext context) {
@@ -759,17 +766,18 @@ class _GroupHeading extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Semantics(
-                header: true,
-                child: Text(programs ? tr('Programs') : tr('Routines'),
-                    style: TextStyle(color: p.textSecondary, fontSize: 15, fontWeight: FontWeight.w700)),
+          if (titled)
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Semantics(
+                  header: true,
+                  child: Text(programs ? tr('Programs') : tr('Routines'),
+                      style: TextStyle(color: p.textSecondary, fontSize: 15, fontWeight: FontWeight.w700)),
+                ),
               ),
             ),
-          ),
           if (empty) _EmptyGroup(programs: programs),
         ],
       ),
@@ -785,8 +793,7 @@ class _EmptyGroup extends StatelessWidget {
 
   final bool programs;
 
-  /// The empty groups' lines (for tests).
-  static const programsLine = 'None yet. A program is routines that take turns on Home, in order.';
+  /// The empty routines group's line (for tests).
   static const routinesLine = 'None yet. A routine is one workout you can start any time.';
 
   @override
@@ -807,14 +814,18 @@ class _EmptyGroup extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(programs ? tr(programsLine) : tr(routinesLine), style: TextStyle(color: p.textSecondary)),
-            const SizedBox(height: AppSpacing.md),
+            // Programs: its two ways in, under the heading, with no line
+            // (owner, 22 Oct: Routines felt dense). Stacked: side by side
+            // they wrapped on a phone.
             if (programs) ...[
               button(tr(kCreateProgramLabel), AppIcons.program, () => openProgramEditor(context)),
               const SizedBox(height: AppSpacing.sm),
               button(tr(kBrowseStarterPlansLabel), AppIcons.starterPlan, () => choosePlan(context)),
-            ] else
+            ] else ...[
+              Text(tr(routinesLine), style: TextStyle(color: p.textSecondary)),
+              const SizedBox(height: AppSpacing.md),
               button(tr(kCreateRoutineLabel), AppIcons.add, () => openRoutineBuilder(context)),
+            ],
           ],
         ),
       ),
@@ -1278,9 +1289,15 @@ class _ProgramMenu extends StatelessWidget {
 
 enum _RoutineAction { start, edit, rename, duplicate, share, move, delete }
 
-/// A routine as Hevy lays it out: name, when it was last done, its
-/// exercises, and a full-width Start. Tap to edit; drag to reorder (or into
-/// another folder or program); swipe left to delete; ⋯ for Start workout
+/// A routine, compact (owner, 22 Oct: Routines felt dense, and it is where
+/// routines are made and changed; workouts start from Home): the name, with
+/// "Up next" beside it, then a small ▶ and ⋯ at the top right; under them,
+/// across the card, one quiet line (when it was last done, its exercises,
+/// about how long) and its exercises on one line. The ▶ is the card's
+/// Start, tonal and small (a list of Starts would be a screen of primary
+/// buttons); a routine with no exercises has Add exercises there instead.
+/// Tap to edit; hold and drag to reorder (or into another folder or
+/// program; no handle since 22 Oct); swipe left to delete; ⋯ for Start workout
 /// (owner, 18 Oct: looked for there too; the same [startWorkout] as the
 /// card's and Home's, so a workout still open asks first), Edit, Rename,
 /// Duplicate, Share, Move to… (another program, or a folder, which takes a
@@ -1288,7 +1305,7 @@ enum _RoutineAction { start, edit, rename, duplicate, share, move, delete }
 /// and Delete. Delete
 /// asks nothing: its workouts stay, and the snackbar's Undo brings the
 /// routine back as it was. The one Home's Up next offers says "Up next"
-/// over its name, as Home's card does: starting another day of a program
+/// by its name, as Home's card does: starting another day of a program
 /// moves its rotation on from that day.
 class _RoutineCard extends StatelessWidget {
   const _RoutineCard({
@@ -1355,11 +1372,21 @@ class _RoutineCard extends StatelessWidget {
         .whereType<String>()
         .join(listComma);
     void edit() => openRoutineBuilder(context, routine: routine);
-    const endInset = EdgeInsetsDirectional.only(end: AppSpacing.cardInset - AppSpacing.xs);
+    final start = items == 0
+        ? IconButton.filledTonal(
+            tooltip: tr('Add exercises'),
+            onPressed: edit,
+            icon: Icon(AppIcons.add),
+          )
+        : IconButton.filledTonal(
+            tooltip: tr('Start workout'),
+            onPressed: () => startWorkout(context, routine: routine),
+            icon: const Icon(Icons.play_arrow_rounded),
+          );
 
     return GlassPanel(
       padding: const EdgeInsetsDirectional.fromSTEB(
-          AppSpacing.cardInset, AppSpacing.xs, AppSpacing.xs, AppSpacing.cardInset),
+          AppSpacing.cardInset, AppSpacing.xs, AppSpacing.xs, AppSpacing.md),
       onTap: edit,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1367,41 +1394,23 @@ class _RoutineCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Its own line, not a pill beside the one-line name:
-                      // it wraps at large text and mirrors in Arabic.
-                      if (upNext)
-                        Text(tr('Up next'),
-                            style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w700)),
-                      Text(routine.name,
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(routine.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 2),
-                      // Wraps at large text rather than losing the time.
-                      Text(
-                        [lastDoneLabel(lastDone), plural(items, 'exercise'), ?estimate].join(' · '),
-                        style: TextStyle(
-                            color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
+                    ),
+                    if (upNext) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(tr('Up next'),
+                          style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w700)),
                     ],
-                  ),
+                  ],
                 ),
               ),
-              // Screen readers move cards with the list's own actions.
-              ExcludeSemantics(
-                child: ReorderableDragStartListener(
-                  index: index,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Icon(Icons.drag_indicator_rounded, color: p.textTertiary),
-                  ),
-                ),
-              ),
+              start,
               PopupMenuButton<_RoutineAction>(
                 tooltip: tr('More'),
                 icon: Icon(AppIcons.more, color: p.textSecondary),
@@ -1421,8 +1430,8 @@ class _RoutineCard extends StatelessWidget {
                   _RoutineAction.delete => deleteRoutineWithUndo(context, routine),
                 },
                 itemBuilder: (_) => [
-                  // As the card's button: a routine with no exercises has
-                  // Add exercises instead.
+                  // As the card's ▶: a routine with no exercises has Add
+                  // exercises instead.
                   if (items > 0)
                     PopupMenuItem(value: _RoutineAction.start, child: Text(tr('Start workout'))),
                   PopupMenuItem(value: _RoutineAction.edit, child: Text(tr('Edit'))),
@@ -1443,30 +1452,24 @@ class _RoutineCard extends StatelessWidget {
               ),
             ],
           ),
-          if (names.isNotEmpty)
-            Padding(
-              padding: endInset,
-              child: Text(names,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: p.textSecondary, fontSize: 13)),
-            ),
-          const SizedBox(height: AppSpacing.md),
           Padding(
-            padding: endInset,
-            // Tonal, not the red plate: a list of Starts would be a screen
-            // of primary buttons.
-            child: items == 0
-                ? FilledButton.tonalIcon(
-                    onPressed: edit,
-                    icon: Icon(AppIcons.add),
-                    label: Text(tr('Add exercises')),
-                  )
-                : FilledButton.tonalIcon(
-                    onPressed: () => startWorkout(context, routine: routine),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(tr('Start workout')),
-                  ),
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.cardInset - AppSpacing.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Quiet, so the name leads; wraps at large text rather than
+                // losing the time.
+                Text(
+                  [lastDoneLabel(lastDone), plural(items, 'exercise'), ?estimate].join(' · '),
+                  style: TextStyle(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                if (names.isNotEmpty)
+                  Text(names,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              ],
+            ),
           ),
         ],
       ),

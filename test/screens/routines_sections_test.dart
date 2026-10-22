@@ -6,6 +6,7 @@
 // starter plans.
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,9 +56,10 @@ Future<InstalledProgram> fill(AppHarness app) async {
   return install(app, StarterPrograms.starterFullBody);
 }
 
+/// Holds [name]'s card, then drags it [dy] (no handle since 22 Oct).
 Future<void> drag(WidgetTester tester, String name, double dy) async {
-  final gesture = await tester.startGesture(
-      tester.getCenter(inCard(name, find.byIcon(Icons.drag_indicator_rounded))));
+  final gesture = await tester.startGesture(tester.getCenter(inCard(name, find.text(name))));
+  await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
   for (var i = 0; i < 10; i++) {
     await gesture.moveBy(Offset(0, dy / 10));
     await tester.pump(const Duration(milliseconds: 16));

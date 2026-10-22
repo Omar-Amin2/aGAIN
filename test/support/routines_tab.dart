@@ -29,5 +29,4 @@ Future<void> createFromRoutines(WidgetTester tester, String row) async {
 }
 
 /// The empty groups' lines: Programs' and Routines'.
-const emptyProgramsLine = 'None yet. A program is routines that take turns on Home, in order.';
 const emptyRoutinesLine = 'None yet. A routine is one workout you can start any time.';

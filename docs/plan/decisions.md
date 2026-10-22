@@ -13839,3 +13839,23 @@ Settings (owner: "we would add more ui"), the gear stays the one way in.
   with AI, Help & about. Plan with AI moved below Backup & data (it was third since 18 Oct).
 - Tests: `test/screens/settings_regroup_test.dart`; the rest section's own tests open the whole
   section as the workout's sheet does.
+
+## Routines, compact cards (owner, 22 Oct)
+
+A friend found Routines dense; the owner opens it to create or change routines and programs, and
+starts workouts from Home after choosing Up next there. Mocked up first (two cards side by side;
+the owner picked the small ▶, "top right", and was careful of horizontal space).
+
+- **A routine card** (`_RoutineCard`): the name with a small yellow "Up next" beside it (it was
+  its own line), then a tonal ▶ (`IconButton.filledTonal`, tooltip "Start workout") and ⋯ at the
+  top right. Under them, across the card: one quiet line (last done · exercises · about how long,
+  now secondary grey, not the accent) and the exercises on one line (were two). A routine with no
+  exercises has a tonal + (tooltip "Add exercises") where the ▶ is. The full-width Start workout
+  bar is gone; ⋯ › Start workout stays.
+- **No drag handle.** Holding a card and dragging it reorders, or moves it to another folder or
+  program, as it already did (`ReorderableDelayedDragStartListener`); screen readers keep the
+  list's move actions.
+- **No "Routines" heading while the routines lead** (the tab and the page title say it); it stays
+  when programs come first, to part them. Programs' empty panel lost its line ("None yet. A
+  program is…") and keeps its two buttons, stacked (side by side they wrapped on a phone).
+- Folders, the Exercises tab and Home are unchanged.
