@@ -13878,3 +13878,25 @@ The owner rarely opens Progress but agreed it read dense: switches on switches, 
   its latest value, then "Not measured yet" (a scan's own kinds only once logged, as before). Pro
   kinds are still marked "· Pro" and still chart what was logged.
 - History, the History / Trends / Measures switch and each chart's own options are unchanged.
+
+## The workout notification's buttons on Xiaomi phones (owner, 22 Oct)
+
+A friend's Poco X7 Pro (HyperOS) showed the workout notification with the exercise, the set and
+the clock, but never Complete set, +15 or Skip, folded or dragged open (his lock-screen screenshot).
+HyperOS draws its own card from a notification's text and drops Android's action buttons.
+
+- **`WorkoutNotificationDecorator.kt`**: after `flutter_local_notifications` posts the ongoing
+  notification, Dart asks `decorateOngoing` (on `workout_tracker/device`), and Android posts it
+  again under the same id with a custom layout (`DecoratedCustomViewStyle`) holding the buttons:
+  folded, the text and the first button (Complete set; three squeezed the text to "Re…"); opened,
+  the text and all three. Their PendingIntents are the plugin's own (its ActionBroadcastReceiver),
+  so the background handler runs them as before; Android's own button row is not added, so they
+  don't show twice. Made anew from the plugin's notification (channel, icon, colour, clock and
+  countdown, timeout, tap), not `recoverBuilder`, which kept the old buttons.
+- **Only on Xiaomi, Redmi and POCO** (`Build.MANUFACTURER` / `BRAND`): elsewhere Android's own
+  buttons already show (Pixel checked) and nothing changes. `adb shell setprop
+  debug.again.decorate 1` turns it on anywhere, to look at; checked on a Pixel 7 emulator (Android
+  17), light and dark: the buttons show, Complete set logs the set and moves to the next.
+- **Not covered:** a post from the background isolate (a button pressed with the app gone) has no
+  channel, so it stays as the plugin made it until the app posts again. Not yet seen on a HyperOS
+  phone itself: Ahmed's next build is the check.

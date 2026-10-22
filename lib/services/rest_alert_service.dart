@@ -724,6 +724,20 @@ class PluginNotificationsGateway implements NotificationsGateway {
         ),
       ),
     );
+    // On Xiaomi's phones (HyperOS) the buttons never showed (owner, 22 Oct):
+    // Android posts it again with them in its own layout
+    // (`WorkoutNotificationDecorator.kt`); elsewhere it answers false. Only
+    // the app's own engine has the channel, so a post from the background
+    // isolate (a button pressed with the app gone) stays as the plugin made
+    // it until the app posts again.
+    if (actions.isEmpty) return;
+    try {
+      await deviceChannel.invokeMethod<bool>('decorateOngoing', id);
+    } on MissingPluginException {
+      // The background isolate.
+    } on PlatformException catch (e) {
+      debugPrint('Couldn\'t decorate the workout notification: $e');
+    }
   }
 
   @override

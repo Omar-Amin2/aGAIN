@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A workout notification button's pill (WorkoutNotificationDecorator): a
+     faint fill that reads on a light and a dark shade alike. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#33808080" />
+    <corners android:radius="16dp" />
+</shape>

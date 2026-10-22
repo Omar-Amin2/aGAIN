@@ -105,12 +105,19 @@ class MainActivity : FlutterActivity() {
   /// alarms as allowed, which they always are). `deviceModel`: the maker and
   /// model ("Google", "Pixel 7") that Back up & sync names this phone by
   /// (`describeThisPhone` in Dart), never the name the owner gave it.
+  /// `decorateOngoing`: the workout notification [id] posted again with its
+  /// buttons in its layout, on phones that hide them (true when it was).
   private fun registerDeviceChannel(flutterEngine: FlutterEngine) {
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "workout_tracker/device")
       .setMethodCallHandler { call, result ->
         when (call.method) {
           "androidSdk" -> result.success(Build.VERSION.SDK_INT)
           "deviceModel" -> result.success(mapOf("manufacturer" to Build.MANUFACTURER, "model" to Build.MODEL))
+          // The workout notification with its buttons in its layout, where
+          // the phone hides them (WorkoutNotificationDecorator).
+          "decorateOngoing" -> result.success(
+            WorkoutNotificationDecorator.decorate(this, (call.arguments as? Int) ?: return@setMethodCallHandler result.success(false)),
+          )
           else -> result.notImplemented()
         }
       }

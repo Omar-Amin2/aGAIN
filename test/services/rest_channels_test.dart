@@ -315,6 +315,15 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       FlutterLocalNotificationsPlatform.instance = AndroidFlutterLocalNotificationsPlugin();
       existing = [];
+      // Android's side of the Xiaomi layout (WorkoutNotificationDecorator.kt).
+      final decorated = <Object?>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PluginNotificationsGateway.deviceChannel, (call) async {
+        if (call.method == 'decorateOngoing') decorated.add(call.arguments);
+        return false;
+      });
+      addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PluginNotificationsGateway.deviceChannel, null));
       final gateway = PluginNotificationsGateway();
       await gateway.initialize();
       expect(last('initialize')['dispatcher_handle'], isNotNull,
@@ -355,6 +364,9 @@ void main() {
         ('skip', false, true),
       ]);
       expect(countdown['payload'], 'q');
+      // Then Android is asked to put the buttons in its own layout, where
+      // the phone hides them (HyperOS, 22 Oct).
+      expect(decorated, [1115]);
       final details = countdown['platformSpecifics'] as Map;
       expect(details['chronometerCountDown'], isTrue);
       expect((details['channelId'], details['onlyAlertOnce'], details['playSound'], details['enableVibration']),
@@ -385,6 +397,7 @@ void main() {
       );
       final paused = last('show')['platformSpecifics'] as Map;
       expect((paused['usesChronometer'], paused['showWhen']), (false, false));
+      expect(decorated, [1115], reason: 'no buttons, nothing to put in a layout');
     });
 
     test('iOS: the rest_end category with Complete set; the alert names the bundled file', () async {
