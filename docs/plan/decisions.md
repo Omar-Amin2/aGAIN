@@ -13900,3 +13900,27 @@ HyperOS draws its own card from a notification's text and drops Android's action
 - **Not covered:** a post from the background isolate (a button pressed with the app gone) has no
   channel, so it stays as the plugin made it until the app posts again. Not yet seen on a HyperOS
   phone itself: Ahmed's next build is the check.
+
+## The update modal, with a minimum version (owner, 23 Oct)
+
+The app never said a new version was out. The owner wanted the app's own modal (not Play's
+in-app update bar or a Home card), and a least version that must be installed.
+
+- **Firebase Remote Config holds the versions**, set by hand once a release is live:
+  `ios_latest_version` / `android_latest_version` and `ios_minimum_version` /
+  `android_minimum_version` ("1.0.2", or "1.0.2+12" to name a build), with optional
+  `update_notes` / `update_notes_ar` for "What's new". Per platform, since the stores release
+  on different days. All empty by default, so nothing asks until one is set. Not the stores'
+  own lookups: Apple's is per country and Play's needs Play's API, and both run ahead of a
+  staged rollout.
+- **Older than the latest**: "A new version is ready", Update and Not now. Not now (or Back, or
+  a tap outside) waits a week for that version; a newer one asks at once.
+- **Older than the minimum**: "Update to keep going", only Update, and nothing closes it. The
+  store opens over it, and it is still there on coming back. "Your workouts stay on this phone":
+  nothing is erased.
+- **Never mid-workout**: with one on screen or minimised, the modal waits for it to end. The
+  optional one also waits for Home (not over Welcome or onboarding); the required one doesn't.
+- Checked after launch and on coming back to the app (at most every 30 minutes; Remote Config
+  fetches at most hourly, and offline keeps the last values). Update opens the App Store app
+  (`itms-apps://`) or the Play Store app (`market://`), else the store's web page.
+- Only versions that contain it can be asked: 1.0.0 can't, so the first that can is 1.0.1.

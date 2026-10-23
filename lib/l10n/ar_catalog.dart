@@ -3421,4 +3421,10 @@ const arCatalog = <String, String>{
   'Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as Sounds & alerts says.': 'إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة، وتنبّه كما تضبطه الأصوات والتنبيهات.',
   'Not measured yet': 'لم يُقَس بعد',
   'Chart: {0}, change': 'الرسم البياني: {0}، تغيير',
+  'A new version is ready': 'إصدار جديد جاهز',
+  'Update to keep going': 'حدّث التطبيق للمتابعة',
+  '{0} {1} is on {2}. Update for the latest fixes and features.': '{0} {1} متاح على {2}. حدّث للحصول على أحدث الإصلاحات والميزات.',
+  'This version of {0} is no longer supported. Update to {1} to keep training. Your workouts stay on this phone.': 'هذا الإصدار من {0} لم يعد مدعومًا. حدّث إلى {1} لمواصلة التمرين. تمارينك تبقى على هذا الهاتف.',
+  'What\'s new': 'الجديد',
+  'Update': 'تحديث',
 };

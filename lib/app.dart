@@ -20,6 +20,7 @@ import 'widgets/keyboard_dismiss.dart';
 import 'widgets/live_activity_links.dart';
 import 'widgets/opened_file_handler.dart';
 import 'widgets/orientation_policy.dart';
+import 'widgets/update_prompt.dart';
 
 class WorkoutTrackerApp extends StatelessWidget {
   const WorkoutTrackerApp({super.key});
@@ -156,17 +157,20 @@ class _AppGateState extends State<AppGate> {
         if (mounted) context.read<AccountReturn>().clear();
       });
     }
-    return LiveActivityLinks(
-      child: OpenedFileHandler(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: _HeroesWhileShown(animation: animation, child: child),
+    // The update modal sits over everything, Welcome too (a required update).
+    return UpdatePrompter(
+      child: LiveActivityLinks(
+        child: OpenedFileHandler(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: _HeroesWhileShown(animation: animation, child: child),
+            ),
+            child: onboarded
+                ? const MainShell(key: ValueKey('shell'))
+                : const WelcomeScreen(key: ValueKey('welcome')),
           ),
-          child: onboarded
-              ? const MainShell(key: ValueKey('shell'))
-              : const WelcomeScreen(key: ValueKey('welcome')),
         ),
       ),
     );

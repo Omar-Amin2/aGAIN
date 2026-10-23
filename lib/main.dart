@@ -23,6 +23,7 @@ import 'db/repositories/session_repository.dart';
 import 'db/sqlite_sync_store.dart';
 import 'services/block_weeks.dart';
 import 'services/app_storage.dart';
+import 'services/app_update.dart';
 import 'services/backup/backup_exclusion.dart';
 import 'services/backup/backup_service.dart';
 import 'services/cloud/backup_phone.dart';
@@ -366,6 +367,12 @@ Future<void> main() async {
         progressPhotos: progressPhotos,
         routineSections: routineSections,
         photoBackup: photoBackup,
+        updates: AppUpdateCheck(
+          current: AppVersion.tryParse(AppInfo.version)!,
+          source: RemoteConfigUpdateSource(cloud,
+              platform: defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android'),
+          prefs: prefs,
+        ),
       ),
       child: const WorkoutTrackerApp(),
     ),
@@ -408,6 +415,7 @@ List<SingleChildWidget> appProviders({
   LiveActivityService? liveActivities,
   HealthExport? health,
   PhotoBackupController? photoBackup,
+  AppUpdateCheck? updates,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -422,6 +430,8 @@ List<SingleChildWidget> appProviders({
       // Finished workouts to the health app (opt-in, P8); null in tests
       // that don't need it.
       Provider<HealthExport?>.value(value: health),
+      // The update modal's check (UpdatePrompter); none in tests.
+      Provider<AppUpdateCheck?>.value(value: updates),
       // Asking for alerts, at most once and never mid-set.
       Provider<RestPermissionFlow>(
         create: (_) => RestPermissionFlow(

@@ -91,6 +91,11 @@ dependencies:
   # Progress-photo backup (Pro, opt-in): the images in Cloud Storage
   # (storage.rules), their records in Firestore (PhotoBackup).
   firebase_storage: ^13.6.0
+  # The update modal's latest and minimum versions per platform
+  # (AppUpdateCheck), set in the Firebase console, never in a build.
+  # Exactly 6.7.0: its Firebase iOS SDK (12.19.0, pinned exactly by each
+  # plugin's Swift package) is firebase_storage 13.6.0's; 6.7.1's is 12.19.3.
+  firebase_remote_config: 6.7.0
 
 dev_dependencies:
   flutter_test:

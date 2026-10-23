@@ -478,6 +478,21 @@ done
 - [ ] Shorebird (over-the-air updates), postponed by Omar on 13 Oct (manual-steps.md, "Launch,
   13 Oct"); when it comes, `shorebird release … -- --dart-define-from-file=config/billing.json`.
 
+### 11. The update modal (23 Oct, decisions.md)
+
+The app asks for an update from Remote Config (Firebase console → **Remote Config**,
+project `workout-tracker-csen1114`). Nothing is set yet, so nothing asks.
+
+- [ ] *Omar*, each time a version is **live** in a store (not on upload, not while it is in
+  review): set `ios_latest_version` or `android_latest_version` to it (for example `1.0.2`), and
+  optionally `update_notes` / `update_notes_ar` (a line or two), then **Publish changes**. Older
+  apps show "A new version is ready" (once a week until updated).
+- [ ] Only for a version that must not be used any more (a data bug, a broken sync): set
+  `ios_minimum_version` / `android_minimum_version`. Older apps then show only Update and can't
+  be closed, so set it to a version that is already live in that store.
+- [ ] On a phone: set the latest above the installed version, open the app (Home, no workout
+  going), see the modal, then set it back.
+
 ## App Review note for 1.0.1: background audio (18 Oct)
 
 The rest tone that plays on silent mode (Settings › Workout › Rest timer › Play on silent mode)

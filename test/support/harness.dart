@@ -47,6 +47,8 @@ import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/block_weeks.dart';
 import 'package:workout_tracker/services/app_storage.dart';
+import 'package:workout_tracker/services/app_update.dart';
+import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
@@ -806,7 +808,8 @@ const testInstallId = 'install-test';
 /// platform's channel, which nothing answers, unless a test mocks it.
 /// [liveActivities] stands in for ActivityKit: the app then keeps the
 /// workout's iOS lock-screen card on it, as `main` does on iOS (the launch's
-/// clean-up included).
+/// clean-up included). [updates] is what the update modal reads (Remote
+/// Config in the app); without it the modal never shows.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
@@ -828,6 +831,7 @@ Future<AppHarness> pumpApp(
   FakeLiveActivities? liveActivities,
   FakeHealthExporter? health,
   bool proOnSale = false,
+  UpdateSource? updates,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
@@ -1037,6 +1041,9 @@ Future<AppHarness> pumpApp(
       openedFiles: openedFiles,
       liveActivities: cardService,
       health: health == null ? null : HealthExport(sharedPrefs, health),
+      updates: updates == null
+          ? null
+          : AppUpdateCheck(current: AppVersion.tryParse(AppInfo.version)!, source: updates, prefs: sharedPrefs),
     ),
     child: const WorkoutTrackerApp(),
   ));
