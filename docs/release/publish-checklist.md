@@ -286,6 +286,11 @@ in), then `firebase use workout-tracker-csen1114`.
   it to beta review: **approved at once** (a later build of 1.0.1) and **in Public testers**. Android:
   `app-release.aab` (1.0.1, 9) built with the keys file; **Omar** uploads it to the closed track
   with `docs/release/play-notes-9.txt`.
+  23 Oct: **1.0.1 (10)** (the Xiaomi notification buttons, the Body & health icon;
+  `docs/release/testflight-10.txt`, `docs/release/play-notes-10.txt`): iOS uploaded by *Claude*, added to Public testers, in beta review;
+  Android `app-release.aab` (1.0.1, 10) built with the keys file, **Omar** uploads it to the
+  closed track (it replaces 9 there if 9 wasn't sent). Ahmed's Poco X7 Pro is the check that
+  Complete set, +15 and Skip show on HyperOS.
 - [ ] Android, *Omar*: `flutter build appbundle --release --dart-define-from-file=config/billing.json`,
   then `build/app/outputs/bundle/release/app-release.aab` into a new **internal testing**
   release; *Claude* writes the notes, *Omar* saves and publishes.
