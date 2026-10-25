@@ -1,0 +1,6 @@
+AGAIN 1.0.1 (12).
+- New exercises: Dumbbell Romanian Deadlift, Dumbbell Hip Thrust, Dumbbell Front Squat, Dumbbell Good Morning and Dumbbell Sumo Deadlift. Log the weight of one dumbbell; with one in each hand, volume counts both.
+- Search finds them by what you type: "db rdl", "dumbbell skull crusher", "dumbbell overhead press".
+- Importing from Strong or Hevy puts their "(Dumbbell)" lifts on these, not on the barbell ones.
+- Also in this build: the update message, and the fixes to the after-workout cards from build 11.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.

@@ -1,0 +1,10 @@
+<en-US>
+- New dumbbell exercises: Romanian Deadlift, Hip Thrust, Front Squat, Good Morning and Sumo Deadlift. Log one dumbbell's weight.
+- Search finds them as you type them: "db rdl", "dumbbell skull crusher".
+- Strong and Hevy imports put "(Dumbbell)" lifts on them, not the barbell ones.
+</en-US>
+<ar>
+- تمارين دمبل جديدة: ديدلفت روماني، هيب ثرست، سكوات أمامي، جود مورنينج وديدلفت سومو. سجّل وزن دمبل واحد.
+- البحث يجدها كما تكتبها: "db rdl"، "dumbbell skull crusher".
+- الاستيراد من Strong وHevy يضع تمارين "(Dumbbell)" عليها، لا على تمارين البار.
+</ar>
