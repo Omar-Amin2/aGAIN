@@ -291,6 +291,10 @@ in), then `firebase use workout-tracker-csen1114`.
   Android `app-release.aab` (1.0.1, 10) built with the keys file, **Omar** uploads it to the
   closed track (it replaces 9 there if 9 wasn't sent). Ahmed's Poco X7 Pro is the check that
   Complete set, +15 and Skip show on HyperOS.
+  25 Oct: **1.0.1 (11)** (the update modal, the summary fixes; `docs/release/testflight-11.txt`,
+  `docs/release/play-notes-11.txt`): iOS uploaded by *Claude*, added to Public testers, in beta
+  review; Android `app-release.aab` (1.0.1, 11) built with the keys file, **Omar** uploads it to
+  the closed track (it replaces 10 there if 10 wasn't sent).
 - [ ] Android, *Omar*: `flutter build appbundle --release --dart-define-from-file=config/billing.json`,
   then `build/app/outputs/bundle/release/app-release.aab` into a new **internal testing**
   release; *Claude* writes the notes, *Omar* saves and publishes.
