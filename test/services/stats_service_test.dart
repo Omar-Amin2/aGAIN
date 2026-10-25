@@ -234,6 +234,7 @@ void main() {
     expect(seed.exercises.length, greaterThan(800));
     expect(seed.seedDetails.keys, contains('seed-back-squat'));
     expect(seed.exercises.map((e) => e.muscleGroup).toSet(), MuscleGroups.all.toSet());
-    expect(seed.exercises.every((e) => e.id.startsWith('fedb-')), isTrue);
+    expect(seed.exercises.every((e) => e.id.startsWith('fedb-') || e.id.startsWith('again-')), isTrue,
+        reason: "free-exercise-db's, then the app's own");
   });
 }

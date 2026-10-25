@@ -106,6 +106,12 @@ class ExerciseSearch {
     'kb': 'kettlebell',
     'ez': 'ez bar',
     'bw': 'bodyweight',
+    // The library's names for two lifts gyms call otherwise (owner, 25 Oct:
+    // "dumbbell skull crusher" and "dumbbell overhead press" found nothing).
+    'skull crusher': 'lying tricep extension',
+    'skullcrusher': 'lying tricep extension',
+    'skullcrushers': 'lying tricep extension',
+    'overhead press': 'shoulder press',
     'pec deck': 'butterfly',
     'pecdeck': 'butterfly',
     'pec fly': 'butterfly',

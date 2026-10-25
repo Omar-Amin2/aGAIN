@@ -62,7 +62,7 @@ void main() {
     final app = await _pumpArabic(tester, level: 'beginner');
     final [push, _, _] = await savePushPullLegs(app);
     await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 3);
-    await logFinished(app, push, ago: const Duration(minutes: 90));
+    await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 90)));
     await tester.pumpAndSettle();
     expect(L10n.isArabic, isTrue);
     final label = tr('{0} of {1}', [1, plural(3, 'workout')]);
@@ -72,8 +72,8 @@ void main() {
     expect(find.bySemanticsLabel(tr('This week: {0}', [label])), findsOneWidget);
 
     // Met: the whole sentence is Arabic, ", goal met" too.
-    await logFinished(app, push, ago: const Duration(minutes: 30));
-    await logFinished(app, push, ago: const Duration(minutes: 10));
+    await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 30)));
+    await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 10)));
     await tester.pumpAndSettle();
     final met = tr('This week: {0}, goal met', [tr('{0} of {1}', [3, plural(3, 'workout')])]);
     expect(_english(met), isEmpty);

@@ -11,6 +11,7 @@ import '../../db/repositories/alias_repository.dart';
 import '../../db/repositories/import_repository.dart';
 import '../../db/repositories/routine_repository.dart';
 import '../../models/exercise.dart';
+import '../cloud/sync_schema.dart';
 import '../../models/exercise_tracking.dart';
 import '../../models/import_batch.dart';
 import '../../models/routine.dart';
@@ -609,8 +610,7 @@ class ImportService {
           // Our own export's custom exercise keeps its id across phones.
           final keepId = spec.id != null &&
               !existingIds.contains(spec.id) &&
-              !spec.id!.startsWith('seed-') &&
-              !spec.id!.startsWith('fedb-');
+              !SyncSchema.isLibraryExerciseId(spec.id!);
           final e = Exercise(
             id: keepId ? spec.id! : _uuid.v4(),
             name: spec.name.trim().isEmpty ? item.name : spec.name.trim(),

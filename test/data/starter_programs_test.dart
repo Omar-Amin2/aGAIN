@@ -385,10 +385,11 @@ void main() {
         'seed-back-squat',
         'fedb-Front_Barbell_Squat',
         'fedb-Dumbbell_Squat',
+        'again-Dumbbell_Front_Squat',
         'fedb-Bodyweight_Squat',
       ]);
       expect(SwapGroups.swapsFor('fedb-Goblet_Squat', EquipmentAccess.dumbbells),
-          ['fedb-Dumbbell_Squat', 'fedb-Bodyweight_Squat']);
+          ['fedb-Dumbbell_Squat', 'again-Dumbbell_Front_Squat', 'fedb-Bodyweight_Squat']);
       expect(SwapGroups.swapsFor('seed-leg-press', EquipmentAccess.none), ['fedb-Bodyweight_Squat'],
           reason: 'a gym exercise swaps to what a lifter without equipment can do');
       expect(SwapGroups.swapsFor('fedb-Pullups', EquipmentAccess.none), isEmpty,

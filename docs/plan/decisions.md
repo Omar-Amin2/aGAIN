@@ -13939,3 +13939,28 @@ in-app update bar or a Home card), and a least version that must be installed.
   allows, possibly after they were allowed. Now: it re-reads the permission when it would show,
   and is dropped unseen if they are allowed (shown only on a definite "off"); and it is never
   asked for before the phone was asked (unasked, iOS and Android 13+ also answer "not allowed").
+
+## Dumbbell versions of five barbell lifts (owner, 25 Oct)
+
+The owner did Romanian deadlifts with two 26 kg dumbbells and logged them on "Romanian Deadlift",
+a barbell lift, so they changed 26 to 52 (the total, which is right for a barbell). The library's
+dumbbell hinge is "Stiff-Legged Dumbbell Deadlift", which no search for "db rdl" or "dumbbell
+romanian deadlift" found, and the import put Hevy's "Romanian Deadlift (Dumbbell)" on the barbell.
+
+- **The app's own exercises**, `again-` ids, after free-exercise-db's rows in the asset
+  (`tool/data/again_exercises.json`, appended by `tool/import_exercises.py`; library asset 3, so
+  every install adds them on its next launch): Dumbbell Romanian Deadlift, Dumbbell Hip Thrust,
+  Dumbbell Front Squat, Dumbbell Good Morning, Dumbbell Sumo Deadlift. Equipment Dumbbell, so the
+  weight is per dumbbell; the two with one in each hand (Romanian deadlift, front squat) start
+  with "Weight is per dumbbell" on, so volume counts both. Pictures are the closest dataset
+  exercise's (the stiff-legged dumbbell deadlift's, the barbell hip thrust's, the two-kettlebell
+  front squat's, the barbell good morning's, the plié dumbbell squat's); steps, form cues and
+  Arabic are the app's own. The first three join the hinge, bridge and squat swap groups.
+- **Not a sixth**: the dumbbell skull crusher is the library's "Lying Dumbbell Tricep Extension";
+  a copy would split a lifter's history across two names. Search reads "skull crusher" as it too,
+  and "overhead press" as shoulder press ("dumbbell overhead press" found nothing).
+- **Imports**: Strong's and Hevy's "(Dumbbell)" names of all six land on them (known aliases).
+- `again-` is a library id wherever `fedb-` and `seed-` are (sync, import). The frozen v4
+  migration is unchanged: no phone that old has these rows.
+- **The AI connector** copies the asset when the functions deploy: deploy after build 12 is out,
+  or an AI could put these in the routine of a phone on build 11 or older, which hasn't got them.

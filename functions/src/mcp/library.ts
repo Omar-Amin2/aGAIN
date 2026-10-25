@@ -1,7 +1,7 @@
 // The exercises an AI can put in a routine: the app's bundled library (the
 // same ids on every phone, assets/data/exercises.json and the 10 seeds of
 // lib/db/seed_data.dart) and the lifter's own, read from their synced
-// copy. Library ids start with `seed-` or `fedb-`; the lifter's are UUIDs.
+// copy. Library ids start with `seed-`, `fedb-` or `again-`; the lifter's are UUIDs.
 
 export const muscleGroups = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core'] as const;
 

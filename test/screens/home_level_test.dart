@@ -65,7 +65,7 @@ void main() {
       expect(upNext('Full Body B'), findsOneWidget);
       expect(find.text('Starter Full Body · routine 2 of 2'), findsOneWidget);
 
-      await logFinished(app, plan.days[1], ago: const Duration(hours: 2));
+      await logFinished(app, plan.days[1], ago: thisWeeksAgo(app, const Duration(hours: 2)));
       await tester.pumpAndSettle();
       expect(upNext('Full Body A'), findsOneWidget, reason: 'round again, even the same day');
       expect(find.textContaining('Rest day'), findsNothing);
@@ -97,7 +97,7 @@ void main() {
 
       // Its days stay startable from the Routines tab, and doing one doesn't
       // pull Up next back into the ended plan.
-      await logFinished(app, plan.days[2], ago: const Duration(hours: 1));
+      await logFinished(app, plan.days[2], ago: thisWeeksAgo(app, const Duration(hours: 1)));
       await tester.pumpAndSettle();
       expect(upNext('Push'), findsOneWidget);
     });
@@ -159,7 +159,7 @@ void main() {
       expect(find.text('0 of 4 workouts'), findsOneWidget, reason: 'no goal: the answer');
 
       await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 3);
-      await logFinished(app, push, ago: const Duration(minutes: 90));
+      await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 90)));
       await tester.pumpAndSettle();
       expect(find.text('1 of 3 workouts'), findsOneWidget);
       final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
@@ -342,7 +342,7 @@ void main() {
       final app = await pumpApp(tester, size: size, librarySeed: bundledLibrary, prefs: {'training.level': 'beginner'});
       final [push, _, _] = await savePushPullLegs(app);
       await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 3);
-      await logFinished(app, push, ago: const Duration(minutes: 90));
+      await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 90)));
       await tester.pumpAndSettle();
       return app;
     }
@@ -392,7 +392,7 @@ void main() {
     testWidgets('Intermediate keeps the tiles, and "See trends" opens Overview whichever tab was left', (tester) async {
       final app = await pumpAt(tester, 'intermediate');
       final [push, _, _] = await savePushPullLegs(app);
-      await logFinished(app, push, ago: const Duration(minutes: 90));
+      await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 90)));
       await tester.pumpAndSettle();
       MainShell.openProgress(tester.element(find.byType(HomeScreen)), ProgressSegment.trends);
       await tester.pumpAndSettle();

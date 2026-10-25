@@ -16,6 +16,7 @@ import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/harness.dart';
 import '../support/navigation.dart';
+import '../support/workouts.dart';
 
 /// Pull-ups at 1.0 of the body weight, 10 reps today, and an 80 kg
 /// weigh-in two days ago.
@@ -26,7 +27,7 @@ Future<AppHarness> _pullUps(WidgetTester tester, {Map<String, Object> prefs = co
       }));
   await app.body.add(
       kind: MeasurementKind.weight, value: 80, measuredAt: DateTime.now().subtract(const Duration(days: 2)));
-  final start = DateTime.now().subtract(const Duration(minutes: 70));
+  final start = DateTime.now().subtract(thisWeeksAgo(app, const Duration(minutes: 70)));
   await app.sessions.insertSession(WorkoutSession(id: 'w', date: start, durationSeconds: 0));
   await app.sessions.insertSet(const SetEntry(
       id: 'w-1', sessionId: 'w', exerciseId: 'pullup', actualReps: 10, actualWeight: 0, setNumber: 1));

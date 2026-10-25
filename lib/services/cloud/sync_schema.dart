@@ -365,8 +365,9 @@ class SyncSchema {
     return out;
   }
 
-  /// Bundled library ids (`seed-*`, `fedb-*`); custom exercises use UUIDs.
-  static bool isLibraryExerciseId(String id) => id.startsWith('seed-') || id.startsWith('fedb-');
+  /// Bundled library ids (`seed-*`, `fedb-*`, `again-*`); custom exercises use UUIDs.
+  static bool isLibraryExerciseId(String id) =>
+      id.startsWith('seed-') || id.startsWith('fedb-') || id.startsWith('again-');
 
   static const _exerciseCopies = {
     'exerciseName': 'name',

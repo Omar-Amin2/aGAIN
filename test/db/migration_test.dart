@@ -797,9 +797,10 @@ void main() {
 
     // The library rows each older build had, with only its columns: a v3
     // phone's without metadata, a v5 phone's with v4's (asset 1 applied).
+    // Not the app's own (`again-`): they came with asset 3.
     final rows = await (await open(p.join(dir.path, 'source.db'), library: asset))
         .db
-        .query('exercises', where: 'is_custom = 0');
+        .query('exercises', where: "is_custom = 0 AND id NOT LIKE 'again-%'");
     Future<void> Function(Database) libraryOf() => (db) async {
           final columns = {
             for (final c in await db.rawQuery('PRAGMA table_info(exercises)')) c['name'] as String,

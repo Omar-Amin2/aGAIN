@@ -40,6 +40,19 @@ void main() {
     expect(verdict('leg press (machine)').$3, 'Leg Press', reason: 'case does not matter');
   });
 
+  test("Strong and Hevy's dumbbell names land on the dumbbell lift, not the barbell's", () {
+    for (final (name, expected) in [
+      ('Romanian Deadlift (Dumbbell)', 'Dumbbell Romanian Deadlift'),
+      ('Hip Thrust (Dumbbell)', 'Dumbbell Hip Thrust'),
+      ('Front Squat (Dumbbell)', 'Dumbbell Front Squat'),
+      ('Good Morning (Dumbbell)', 'Dumbbell Good Morning'),
+      ('Sumo Deadlift (Dumbbell)', 'Dumbbell Sumo Deadlift'),
+      ('Skullcrusher (Dumbbell)', 'Lying Dumbbell Tricep Extension'),
+    ]) {
+      expect(verdict(name), (MatchStatus.matched, MatchReason.known, expected), reason: name);
+    }
+  });
+
   test('exact names, ignoring case, punctuation, plurals and word order', () {
     expect(verdict('Pull Up'), (MatchStatus.matched, MatchReason.exact, 'Pullups'));
     expect(verdict('push-ups'), (MatchStatus.matched, MatchReason.exact, 'Pushups'));
@@ -59,7 +72,7 @@ void main() {
     expect(press.exercise?.equipmentType, 'Machine', reason: 'the equipment in the name counts');
     expect(press.candidates.first, press.exercise);
     expect(press.candidates.length, greaterThan(1));
-    expect(verdict('Romanian Deadlift (Dumbbell)').$1, MatchStatus.check,
+    expect(verdict('Zercher Squat (Dumbbell)').$1, MatchStatus.check,
         reason: 'the library has it with a barbell only');
     expect(verdict('Preacher Curl (EZ Bar)').$1, MatchStatus.check,
         reason: 'extra words ("Reverse") need a look');

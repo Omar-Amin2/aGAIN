@@ -59,7 +59,7 @@ void main() {
     final app = await openLibrary(tester, level: 'beginner');
     final all = app.library.all.where((e) => !e.isArchived).length;
     final n = friendly(app, app.library.all);
-    expect(all, 876);
+    expect(all, 881, reason: '10 seeds, 866 from free-exercise-db, 5 of the app\'s own');
     expect(n, greaterThan(50));
 
     expect(await chipOn(tester), isTrue);

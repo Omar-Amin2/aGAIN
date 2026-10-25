@@ -7,6 +7,10 @@ Writes assets/data/exercises.json. Re-run to refresh the library, then raise
 pick up the new rows and metadata. Every id and every field from before
 stays as it was: test/db/library_seed_test.dart checks the asset without
 the v6 keys against the previous one's SHA-256.
+
+After the dataset's rows come the app's own (tool/data/again_exercises.json,
+ids `again-`): lifts the dataset only has with a barbell, done with
+dumbbells (owner, 25 Oct), written in the asset's row format.
 """
 import json, re, sys, pathlib
 
@@ -147,6 +151,11 @@ SEED_KEYS = ('instructions', 'images', 'level', 'mechanic', 'category',
 library = [row('fedb-' + x['id'], x) for x in src if x['id'] not in seed_sources]
 seeds = {sid: {k: v for k, v in row(sid, by_id[fid]).items() if k in SEED_KEYS}
          for sid, fid in SEEDS.items()}
+extras = json.load(open(pathlib.Path(__file__).resolve().parent / 'data' / 'again_exercises.json'))
+clash = sorted({r['id'] for r in extras} & {r['id'] for r in library})
+if clash or any(not r['id'].startswith('again-') for r in extras):
+    sys.exit(f'the app\'s own exercises need their own again- ids: {clash}')
+library += extras
 bad = sorted({r['tracking'] for r in [*library, *seeds.values()]} - TRACKINGS)
 if bad:
     sys.exit(f'tracking the database would reject: {bad}')

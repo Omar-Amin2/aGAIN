@@ -66,6 +66,18 @@ void main() {
       ('squat', 'Back Squat'),
       ('Bench', 'Barbell Bench Press'),
       ("farmers walk", "Farmer's Walk"),
+      // The app's own dumbbell versions and the library's names for two
+      // (owner, 25 Oct: none of these found a dumbbell lift).
+      ('db rdl', 'Dumbbell Romanian Deadlift'),
+      ('dumbbell romanian deadlift', 'Dumbbell Romanian Deadlift'),
+      ('romanian deadlift dumbbell', 'Dumbbell Romanian Deadlift'),
+      ('dumbbell hip thrust', 'Dumbbell Hip Thrust'),
+      ('db front squat', 'Dumbbell Front Squat'),
+      ('dumbbell good morning', 'Dumbbell Good Morning'),
+      ('dumbbell sumo deadlift', 'Dumbbell Sumo Deadlift'),
+      ('dumbbell skull crusher', 'Lying Dumbbell Tricep Extension'),
+      ('db skullcrusher', 'Lying Dumbbell Tricep Extension'),
+      ('dumbbell overhead press', 'Dumbbell Shoulder Press'),
     ]) {
       test('"$query" → $expected', () => expect(names(query).first, expected));
     }
@@ -94,7 +106,7 @@ void main() {
 
   test('shorthand is whole words only, and the typed word still counts', () {
     // "rdl" is not inside "hurdle".
-    expect(names('rdl'), ['Romanian Deadlift', 'Romanian Deadlift from Deficit']);
+    expect(names('rdl'), ['Romanian Deadlift', 'Dumbbell Romanian Deadlift', 'Romanian Deadlift from Deficit']);
     expect(
       names('db bench'),
       containsAll(['Dumbbell Bench Press', 'Hammer Grip Incline DB Bench Press']),

@@ -223,7 +223,7 @@ void main() {
     final app = await pumpApp(tester, prefs: {..._arabic, 'training.level': 'beginner'});
     final [push, _, _] = await savePushPullLegs(app);
     await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 1);
-    await logFinished(app, push, ago: const Duration(minutes: 90));
+    await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 90)));
     await tester.pumpAndSettle();
     expect(find.text('ابدأ بخطة'), findsOneWidget);
     await look(tester, 'Beginner Home, own routines');

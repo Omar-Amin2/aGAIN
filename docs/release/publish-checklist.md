@@ -497,6 +497,12 @@ project `workout-tracker-csen1114`). Nothing is set yet, so nothing asks.
 - [ ] On a phone: set the latest above the installed version, open the app (Home, no workout
   going), see the modal, then set it back.
 
+### 12. The app's own dumbbell exercises (25 Oct, decisions.md)
+
+- [ ] `firebase deploy --only functions` (the AI connector's copy of the library) only once the
+  build with library asset 3 (build 12 on) is what testers have: before it, an AI could put an
+  `again-` exercise in a routine of a phone that doesn't have it.
+
 ## App Review note for 1.0.1: background audio (18 Oct)
 
 The rest tone that plays on silent mode (Settings › Workout › Rest timer › Play on silent mode)

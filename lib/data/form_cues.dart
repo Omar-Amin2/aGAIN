@@ -17,6 +17,33 @@ import '../l10n/l10n.dart';
 abstract final class FormCues {
   /// Cues by exercise id, the most important first.
   static const byExercise = <String, List<String>>{
+    'again-Dumbbell_Romanian_Deadlift': [
+      'Push your hips back with the dumbbells close to your legs.',
+      'Knees slightly bent and still.',
+      'Stop when your hamstrings stretch and your back is still flat.',
+      'Squeeze your glutes to stand.',
+    ],
+    'again-Dumbbell_Hip_Thrust': [
+      'Upper back on a bench; drive your hips up until level.',
+      'Hold the dumbbell still on your hips with both hands.',
+      'Chin tucked, ribs down.',
+      'Squeeze your glutes at the top.',
+    ],
+    'again-Dumbbell_Front_Squat': [
+      'Elbows high, dumbbells on your shoulders, sit straight down.',
+      'Chest up the whole way.',
+      'Knees track over your toes.',
+    ],
+    'again-Dumbbell_Good_Morning': [
+      'Hold the dumbbell tight to your chest.',
+      'Back flat, knees slightly bent.',
+      'Go only as low as your back stays flat.',
+    ],
+    'again-Dumbbell_Sumo_Deadlift': [
+      'Wide stance, toes out, the dumbbell between your heels.',
+      'Push your knees out over your toes.',
+      'Back flat, chest up as you stand.',
+    ],
     // Legs
     'seed-leg-press': [
       'Feet flat; lower until your knees bend to about 90°.',

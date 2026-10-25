@@ -62,6 +62,15 @@ const kKnownAliases = <String, String>{
   'Romanian Deadlift (Barbell)': 'fedb-Romanian_Deadlift',
   'Stiff Leg Deadlift (Barbell)': 'fedb-Stiff-Legged_Barbell_Deadlift',
   'Stiff Leg Deadlift (Dumbbell)': 'fedb-Stiff-Legged_Dumbbell_Deadlift',
+  // The app's own dumbbell versions (owner, 25 Oct): these landed on the
+  // barbell lift, or the band's skull crusher.
+  'Romanian Deadlift (Dumbbell)': 'again-Dumbbell_Romanian_Deadlift',
+  'Hip Thrust (Dumbbell)': 'again-Dumbbell_Hip_Thrust',
+  'Front Squat (Dumbbell)': 'again-Dumbbell_Front_Squat',
+  'Good Morning (Dumbbell)': 'again-Dumbbell_Good_Morning',
+  'Sumo Deadlift (Dumbbell)': 'again-Dumbbell_Sumo_Deadlift',
+  'Skullcrusher (Dumbbell)': 'fedb-Lying_Dumbbell_Tricep_Extension',
+  'Skull Crusher (Dumbbell)': 'fedb-Lying_Dumbbell_Tricep_Extension',
   'Hip Thrust (Barbell)': 'fedb-Barbell_Hip_Thrust',
   'Glute Bridge (Barbell)': 'fedb-Barbell_Glute_Bridge',
   'Lunge (Dumbbell)': 'fedb-Dumbbell_Lunges',

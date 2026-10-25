@@ -65,6 +65,7 @@ abstract final class SwapGroups {
       SwapOption.gym('fedb-Front_Barbell_Squat'),
       SwapOption.dumbbells('fedb-Goblet_Squat'),
       SwapOption.dumbbells('fedb-Dumbbell_Squat'),
+      SwapOption.dumbbells('again-Dumbbell_Front_Squat'),
       SwapOption.none('fedb-Bodyweight_Squat'),
     ]),
     SwapGroup('lunge', 'Lunge and split squat', [
@@ -82,12 +83,14 @@ abstract final class SwapGroups {
       SwapOption.gym('fedb-Romanian_Deadlift'),
       SwapOption.gym('fedb-Barbell_Deadlift'),
       SwapOption.dumbbells('fedb-Stiff-Legged_Dumbbell_Deadlift'),
+      SwapOption.dumbbells('again-Dumbbell_Romanian_Deadlift'),
       // Intermediate in the library, but the only other hinge a pair of
       // dumbbells (or a kettlebell) allows.
       SwapOption.dumbbells('fedb-Kettlebell_One-Legged_Deadlift'),
     ]),
     SwapGroup('bridge', 'Glute bridge', [
       SwapOption.gym('fedb-Barbell_Hip_Thrust'),
+      SwapOption.dumbbells('again-Dumbbell_Hip_Thrust'),
       SwapOption.none('fedb-Butt_Lift_Bridge'),
       SwapOption.none('fedb-Single_Leg_Glute_Bridge'),
       SwapOption.none('fedb-Glute_Kickback'),

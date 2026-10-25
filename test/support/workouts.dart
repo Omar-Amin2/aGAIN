@@ -3,6 +3,7 @@ import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/services/stats_service.dart';
 
 import 'harness.dart';
 
@@ -78,4 +79,16 @@ Future<WorkoutSession> logExercises(AppHarness app, List<String> exerciseIds,
   await app.sessions.finishSession(id, 3600, start.add(const Duration(hours: 1)));
   await app.history.load();
   return app.history.sessions.firstWhere((s) => s.id == id);
+}
+
+/// [ago], shrunk when it would reach back past the start of this week (the
+/// app's Settings week start): a test that logs "this week's" workouts then
+/// still does just after midnight on that day (owner's run, Monday 00:09:
+/// 90 minutes ago was last week). Longer stays longer, up to [within].
+Duration thisWeeksAgo(AppHarness app, Duration ago, {Duration within = const Duration(hours: 2)}) {
+  assert(ago <= within);
+  final now = DateTime.now();
+  final since = now.difference(StatsService.startOfWeek(now, firstWeekday: app.settings.weekStart));
+  if (since >= within) return ago;
+  return since * (ago.inMicroseconds / within.inMicroseconds);
 }

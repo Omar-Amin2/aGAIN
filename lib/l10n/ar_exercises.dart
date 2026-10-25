@@ -2,6 +2,12 @@
 /// programs, the demo, swaps and form tips), by id: shown in Arabic, stored
 /// in English. An exercise not here keeps its English name.
 const arExerciseNames = <String, String>{
+  // The app's own dumbbell versions (tool/data/again_exercises.json).
+  'again-Dumbbell_Front_Squat': 'سكوات أمامي بالدمبل', // Dumbbell Front Squat
+  'again-Dumbbell_Good_Morning': 'جود مورنينج بالدمبل', // Dumbbell Good Morning
+  'again-Dumbbell_Hip_Thrust': 'هيب ثرست بالدمبل', // Dumbbell Hip Thrust
+  'again-Dumbbell_Romanian_Deadlift': 'ديدلفت روماني بالدمبل', // Dumbbell Romanian Deadlift
+  'again-Dumbbell_Sumo_Deadlift': 'ديدلفت سومو بالدمبل', // Dumbbell Sumo Deadlift
   'fedb-Barbell_Curl': 'كيرل بالبار', // Barbell Curl
   'fedb-Barbell_Deadlift': 'ديدلفت بالبار', // Barbell Deadlift
   'fedb-Barbell_Hip_Thrust': 'هيب ثرست بالبار', // Barbell Hip Thrust

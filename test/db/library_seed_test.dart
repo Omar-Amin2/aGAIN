@@ -109,7 +109,8 @@ void main() {
 
     test('the bundled asset carries the dataset metadata for every row and seed', () {
       final seed = LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync());
-      expect(seed.exercises.length, 866);
+      // free-exercise-db's 866 and the app's own five (`again-`).
+      expect(seed.exercises.length, 871);
       for (final e in seed.exercises) {
         expect(Exercise.levels, contains(e.level), reason: e.id);
         expect([null, ...Exercise.mechanics], contains(e.mechanic), reason: e.id);
@@ -365,9 +366,8 @@ void main() {
       // As a v5 phone upgraded to v6: the new columns at their defaults.
       final db = (await openDb()).db;
       final library = LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync());
-      expect(LibrarySeed.assetVersion, 2);
       expect(await library.refresh(db, prefs), isTrue);
-      expect(prefs.getInt(LibrarySeed.versionKey), 2);
+      expect(prefs.getInt(LibrarySeed.versionKey), LibrarySeed.assetVersion);
       final curl = (await _row(db, 'seed-bicep-curl'))!;
       expect((curl['tracking'], curl['primary_muscles']), ('weightReps', '["biceps"]'));
       expect((await _row(db, 'fedb-Pushups'))!['bodyweight_factor'], 0.65);
@@ -384,11 +384,15 @@ void main() {
     const v6Keys = ['tracking', 'bwFactor', 'loadCount', 'primary', 'secondary'];
 
     test('has the same exercises, ids and earlier fields as the previous asset', () {
-      expect(json['exercises'] as List, hasLength(866));
+      expect(json['exercises'] as List, hasLength(871));
       expect(json['seeds'] as Map, hasLength(10));
       // The previous asset (library asset version 1) is the new one without
-      // the v6 keys, byte for byte: its SHA-256.
+      // the v6 keys and the app's own rows (asset 3, after the dataset's),
+      // byte for byte: its SHA-256.
       final stripped = jsonDecode(raw) as Map<String, dynamic>;
+      final own = (stripped['exercises'] as List).cast<Map<String, dynamic>>().skip(866).toList();
+      expect(own.map((r) => r['id']), everyElement(startsWith('again-')), reason: 'after the dataset');
+      stripped['exercises'] = (stripped['exercises'] as List).take(866).toList();
       for (final r in [
         ...(stripped['exercises'] as List).cast<Map<String, dynamic>>(),
         ...(stripped['seeds'] as Map).values.cast<Map<String, dynamic>>(),
@@ -411,7 +415,7 @@ void main() {
         expect([1, 2], contains(r['loadCount']), reason: '$id');
       }
       final seed = LibrarySeed.parse(raw);
-      expect(seed.profiles, hasLength(876), reason: 'parse keeps every one');
+      expect(seed.profiles, hasLength(881), reason: 'parse keeps every one');
       expect({for (final r in rows) r['tracking']}, trackings, reason: 'all five are used');
       expect(rows.where((r) => (r['bwFactor'] as num) > 0).every((r) =>
           r['tracking'] == 'bodyweight' || r['tracking'] == 'assisted'), isTrue,
@@ -464,12 +468,66 @@ void main() {
       expect([
         for (final t in ExerciseTracking.values)
           byId.values.where((e) => e.tracking == t).length,
-      ], [632 - 10, 102, 1, 128, 13], reason: 'library rows (the 10 seeds are weight × reps)');
+      ], [632 - 10 + 5, 102, 1, 128, 13],
+          reason: 'library rows (the 10 seeds are weight × reps, and so are the app\'s own five)');
       expect(byId.values.where((e) => e.bodyweightFactor == 1.0), hasLength(21));
       expect(byId.values.where((e) => e.bodyweightFactor == 0.65), hasLength(21));
       final stretches = byId.values.where((e) => e.category == 'stretching');
       expect([for (final e in stretches) if (e.tracking != ExerciseTracking.duration) e.id],
           ['fedb-Superman'], reason: 'every other stretch is a hold');
+    });
+  });
+
+  group("the app's own dumbbell versions (asset 3; owner, 25 Oct)", () {
+    final library = LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync());
+    final byId = {for (final e in library.exercises) e.id: e};
+    const own = {
+      'again-Dumbbell_Romanian_Deadlift': ('Dumbbell Romanian Deadlift', 2),
+      'again-Dumbbell_Front_Squat': ('Dumbbell Front Squat', 2),
+      'again-Dumbbell_Hip_Thrust': ('Dumbbell Hip Thrust', 1),
+      'again-Dumbbell_Good_Morning': ('Dumbbell Good Morning', 1),
+      'again-Dumbbell_Sumo_Deadlift': ('Dumbbell Sumo Deadlift', 1),
+    };
+
+    test('weight per dumbbell; counted twice where one is in each hand', () {
+      final rows = library.exercises.where((e) => e.id.startsWith('again-'));
+      expect({for (final e in rows) e.id}, own.keys.toSet());
+      own.forEach((id, want) {
+        final e = byId[id]!;
+        expect((e.name, e.loadCount), want, reason: id);
+        expect((e.equipmentType, e.tracking, e.isCustom), ('Dumbbell', ExerciseTracking.weightReps, false),
+            reason: id);
+        expect(e.instructions, isNotEmpty, reason: id);
+        expect(e.primaryMuscles, isNotEmpty, reason: id);
+      });
+    });
+
+    test("their pictures are a dataset exercise's, so they download as the others do", () {
+      final dataset = {
+        for (final e in library.exercises)
+          if (e.id.startsWith('fedb-')) ...e.demoImages,
+      };
+      for (final id in own.keys) {
+        expect(byId[id]!.demoImages, hasLength(2), reason: id);
+        expect(dataset, containsAll(byId[id]!.demoImages), reason: id);
+      }
+    });
+
+    test('a phone on asset 2 gets them on its next launch, and nothing of the lifter\'s changes',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final db = (await openDb()).db;
+      await library.refresh(db, prefs);
+      // As a phone on asset 2: without the five, a toggle of the lifter's on.
+      await prefs.setInt(LibrarySeed.versionKey, 2);
+      await db.delete('exercises', where: "id LIKE 'again-%'");
+      await db.update('exercises', {'load_count': 2}, where: 'id = ?', whereArgs: ['fedb-Dumbbell_Bench_Press']);
+      expect(await library.refresh(db, prefs), isTrue);
+      final rdl = (await _row(db, 'again-Dumbbell_Romanian_Deadlift'))!;
+      expect((rdl['name'], rdl['equipment_type'], rdl['load_count'], rdl['is_custom']),
+          ('Dumbbell Romanian Deadlift', 'Dumbbell', 2, 0));
+      expect((await _row(db, 'fedb-Dumbbell_Bench_Press'))!['load_count'], 2, reason: "the lifter's toggle");
     });
   });
 }

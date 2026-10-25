@@ -1,0 +1,154 @@
+[
+  {
+    "id": "again-Dumbbell_Romanian_Deadlift",
+    "name": "Dumbbell Romanian Deadlift",
+    "muscle": "Legs",
+    "equipment": "Dumbbell",
+    "unilateral": false,
+    "instructions": [
+      "Stand with your feet hip-width apart, a dumbbell in each hand in front of your thighs, palms facing you.",
+      "Bend your knees slightly and keep them there. This is your starting position.",
+      "Push your hips back and lower the dumbbells along the front of your legs, back flat, until you feel a stretch in your hamstrings.",
+      "Drive your hips forward to stand back up, squeezing your glutes at the top. Repeat."
+    ],
+    "images": [
+      "Stiff-Legged_Dumbbell_Deadlift/0.jpg",
+      "Stiff-Legged_Dumbbell_Deadlift/1.jpg"
+    ],
+    "level": "beginner",
+    "mechanic": "compound",
+    "category": "strength",
+    "tracking": "weightReps",
+    "bwFactor": 0,
+    "loadCount": 2,
+    "primary": [
+      "hamstrings"
+    ],
+    "secondary": [
+      "glutes",
+      "lower back"
+    ]
+  },
+  {
+    "id": "again-Dumbbell_Hip_Thrust",
+    "name": "Dumbbell Hip Thrust",
+    "muscle": "Legs",
+    "equipment": "Dumbbell",
+    "unilateral": false,
+    "instructions": [
+      "Sit on the floor with your upper back against a bench and a dumbbell across your hips, held in place with both hands.",
+      "Bend your knees and plant your feet flat, about hip-width apart. This is your starting position.",
+      "Drive through your heels to lift your hips until your body is straight from shoulders to knees, squeezing your glutes at the top.",
+      "Lower your hips under control and repeat."
+    ],
+    "images": [
+      "Barbell_Hip_Thrust/0.jpg",
+      "Barbell_Hip_Thrust/1.jpg"
+    ],
+    "level": "beginner",
+    "mechanic": "compound",
+    "category": "strength",
+    "tracking": "weightReps",
+    "bwFactor": 0,
+    "loadCount": 1,
+    "primary": [
+      "glutes"
+    ],
+    "secondary": [
+      "hamstrings"
+    ]
+  },
+  {
+    "id": "again-Dumbbell_Front_Squat",
+    "name": "Dumbbell Front Squat",
+    "muscle": "Legs",
+    "equipment": "Dumbbell",
+    "unilateral": false,
+    "instructions": [
+      "Hold a dumbbell in each hand at your shoulders, one end of each resting on the shoulder, elbows pointing forward.",
+      "Stand with your feet shoulder-width apart. This is your starting position.",
+      "Keeping your chest up and elbows high, sit down between your heels until your thighs are at least parallel to the floor.",
+      "Push through your whole foot to stand back up. Repeat."
+    ],
+    "images": [
+      "Front_Squats_With_Two_Kettlebells/0.jpg",
+      "Front_Squats_With_Two_Kettlebells/1.jpg"
+    ],
+    "level": "beginner",
+    "mechanic": "compound",
+    "category": "strength",
+    "tracking": "weightReps",
+    "bwFactor": 0,
+    "loadCount": 2,
+    "primary": [
+      "quadriceps"
+    ],
+    "secondary": [
+      "abdominals",
+      "glutes",
+      "hamstrings"
+    ]
+  },
+  {
+    "id": "again-Dumbbell_Good_Morning",
+    "name": "Dumbbell Good Morning",
+    "muscle": "Legs",
+    "equipment": "Dumbbell",
+    "unilateral": false,
+    "instructions": [
+      "Stand with your feet hip-width apart, holding one dumbbell against your upper chest with both hands.",
+      "Bend your knees slightly. This is your starting position.",
+      "Keeping your back flat, push your hips back and lower your chest towards the floor until you feel a stretch in your hamstrings.",
+      "Drive your hips forward to come back up. Repeat."
+    ],
+    "images": [
+      "Good_Morning/0.jpg",
+      "Good_Morning/1.jpg"
+    ],
+    "level": "intermediate",
+    "mechanic": "compound",
+    "category": "strength",
+    "tracking": "weightReps",
+    "bwFactor": 0,
+    "loadCount": 1,
+    "primary": [
+      "hamstrings"
+    ],
+    "secondary": [
+      "glutes",
+      "lower back"
+    ]
+  },
+  {
+    "id": "again-Dumbbell_Sumo_Deadlift",
+    "name": "Dumbbell Sumo Deadlift",
+    "muscle": "Legs",
+    "equipment": "Dumbbell",
+    "unilateral": false,
+    "instructions": [
+      "Stand with your feet wider than your shoulders, toes turned out, holding one dumbbell by its end with both hands between your legs.",
+      "Bend your hips and knees, back flat and chest up, until the dumbbell nearly touches the floor. This is your starting position.",
+      "Push your knees out and drive through your heels to stand up tall, squeezing your glutes at the top.",
+      "Lower the dumbbell under control and repeat."
+    ],
+    "images": [
+      "Plie_Dumbbell_Squat/0.jpg",
+      "Plie_Dumbbell_Squat/1.jpg"
+    ],
+    "level": "beginner",
+    "mechanic": "compound",
+    "category": "strength",
+    "tracking": "weightReps",
+    "bwFactor": 0,
+    "loadCount": 1,
+    "primary": [
+      "hamstrings"
+    ],
+    "secondary": [
+      "adductors",
+      "glutes",
+      "lower back",
+      "quadriceps"
+    ]
+  }
+]
