@@ -1,0 +1,6 @@
+AGAIN 1.0.1 (11).
+- New: when a newer version is in the store, AGAIN tells you, with Update and Not now (once a week). Never during a workout.
+- After a workout: the "Suggestions are on" card no longer squeezes its words into a narrow column.
+- The routine update card says why some changes start ticked: what you changed is ticked, weights from today's sets aren't, so a light day doesn't change your routine.
+- "Rest alerts were blocked" no longer shows once notifications are allowed.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.

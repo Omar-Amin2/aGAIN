@@ -1,0 +1,12 @@
+<en-US>
+- AGAIN now tells you when a newer version is out, with Update and Not now. Never during a workout.
+- The routine update card says why some changes start ticked.
+- Fixed a squeezed card after a workout.
+- "Rest alerts were blocked" no longer shows once notifications are allowed.
+</en-US>
+<ar>
+- يخبرك AGAIN الآن عند صدور إصدار أحدث، مع تحديث وليس الآن. ولا يظهر أبدًا أثناء التمرين.
+- بطاقة تحديث الروتين توضّح لماذا تكون بعض التغييرات محددة.
+- إصلاح بطاقة مضغوطة بعد التمرين.
+- لم تعد رسالة "تنبيهات الراحة محظورة" تظهر بعد السماح بالإشعارات.
+</ar>
