@@ -436,6 +436,12 @@ void main() {
       expect(app.training.suggestOwnRoutines, isTrue);
       expect(find.text('Suggestions are on for your own routines.'), findsOneWidget);
       expect(find.text('Change in Training settings'), findsOneWidget);
+      // The link is under the words, not beside them (owner, 25 Oct: beside,
+      // it left the words a few letters a line).
+      final words = tester.getRect(find.text('Suggestions are on for your own routines.'));
+      final link = tester.getRect(find.text('Change in Training settings'));
+      expect(link.top, greaterThanOrEqualTo(words.bottom), reason: 'under');
+      expect(words.height, lessThan(3 * 24), reason: 'at most two lines on a phone');
       expect(find.text('Next time'), findsOneWidget);
       expect(find.text('62.5 kg × 6 · +1 rep a set'), findsOneWidget);
 

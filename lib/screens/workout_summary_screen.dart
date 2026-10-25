@@ -1756,6 +1756,24 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                   ],
                 ),
                 children: [
+                  // Why some start ticked and others don't (owner, 25 Oct:
+                  // "why is some updates selected and others not?").
+                  if (changes.any((c) => c.explicit) && changes.any((c) => !c.explicit))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: Text(
+                        tr('What you changed is ticked. Weights from today\'s sets aren\'t, so a light day doesn\'t change your routine. Tick any you want.'),
+                        style: TextStyle(color: p.textSecondary, fontSize: 13),
+                      ),
+                    )
+                  else if (changes.every((c) => !c.explicit))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: Text(
+                        tr('Weights from today\'s sets aren\'t ticked, so a light day doesn\'t change your routine. Tick any you want.'),
+                        style: TextStyle(color: p.textSecondary, fontSize: 13),
+                      ),
+                    ),
                   ...changes.map(
                     (c) => CheckboxListTile(
                       value: _selected.contains(c.id),

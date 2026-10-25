@@ -113,6 +113,7 @@ void main() {
   });
 
   test('a blocked alert is remembered and asks for one card after the workout, as a late one', () async {
+    await prefs.setBool(RestStore.permissionAskedKey, true);
     final f = flow();
     expect(f.blockedAlertSeen, isFalse);
     await f.noteBlockedAlert();
@@ -123,5 +124,13 @@ void main() {
     await nudges.resolve(Nudge.blockedRestAlerts);
     await f.noteBlockedAlert();
     expect(nudges.isRequested(Nudge.blockedRestAlerts), isFalse, reason: 'once per install');
+  });
+
+  test('not yet asked: "not allowed" is the permission card\'s to ask, not "blocked"', () async {
+    final f = flow();
+    expect(f.asked, isFalse);
+    await f.noteBlockedAlert();
+    expect(f.blockedAlertSeen, isFalse);
+    expect(nudges.isRequested(Nudge.blockedRestAlerts), isFalse);
   });
 }

@@ -556,6 +556,8 @@ void main() {
       final app = await open(tester);
       await tester.tap(find.text('Update Legs?'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Back Squat: 4 sets (was 3)'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Back Squat: 4 sets (was 3)'));
       await tester.pumpAndSettle();
       await tapButton(tester, 'Keep routine as is');

@@ -105,6 +105,34 @@ void main() {
     });
   });
 
+  testWidgets('blocked then, allowed since: the card is dropped unseen', (tester) async {
+    const blocked = 'Rest alerts were blocked on this phone.';
+    final time = FakeClock();
+    await time.run(() async {
+      final s = await pumpSession(tester);
+      s.alerts.notificationsShown = false;
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      time.advance(const Duration(minutes: 3));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(s.app.settings.nudges.isRequested(Nudge.blockedRestAlerts), isTrue);
+      s.rest.skip();
+
+      // Allowed in the phone's settings before the workout ends.
+      s.alerts.notificationsShown = true;
+      await finish(tester);
+      await tester.pumpAndSettle();
+      expect(find.text(blocked), findsNothing);
+      expect(s.app.settings.nudges.isRequested(Nudge.blockedRestAlerts), isFalse, reason: 'resolved unseen');
+      await leaveSummary(tester);
+    });
+  });
+
   testWidgets('exact alarms allowed: no button; after another nudge today it waits', (tester) async {
     final s = await pumpSession(tester);
     await s.app.settings.nudges.request(Nudge.lateRestAlerts);

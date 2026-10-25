@@ -173,8 +173,13 @@ class RestPermissionFlow {
   /// its alert never came (found when the app came back): remembered, and
   /// the card that says so asked for once, after the workout
   /// ([Nudge.blockedRestAlerts]), as a late one is; never mid-set.
+  ///
+  /// Not before the phone has been asked ([asked]): an unasked iOS or
+  /// Android 13+ answers "not allowed" too, and that isn't blocked, it is
+  /// the permission card's to ask (owner, 25 Oct: the card showed on a
+  /// phone whose alerts work).
   Future<void> noteBlockedAlert() async {
-    if (_store.blockedAlertSeen) return;
+    if (_store.blockedAlertSeen || !asked) return;
     try {
       await _store.markBlockedAlertSeen();
       await _nudges?.request(Nudge.blockedRestAlerts);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -482,15 +484,35 @@ class _BlockedRestAlertsCardState extends State<BlockedRestAlertsCard> {
         !nudges.mayShow(NudgeScreen.workoutSummary, Nudge.blockedRestAlerts)) {
       return;
     }
-    _visible = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      try {
-        await nudges.recordShown(NudgeScreen.workoutSummary, Nudge.blockedRestAlerts);
+    unawaited(_showIfStillBlocked(nudges));
+  }
+
+  /// Asked for when a rest ended in silence, maybe workouts ago (the caps
+  /// keep it to a free day): shown only if notifications are still off
+  /// now. Allowed since, it is dropped unseen (owner, 25 Oct: it said
+  /// "blocked" on a phone whose alerts work). When the phone can't say,
+  /// it waits for another day.
+  Future<void> _showIfStillBlocked(NudgeQueue nudges) async {
+    final alerts = context.read<RestAlerts?>();
+    bool? notifications;
+    try {
+      notifications = (await alerts?.refreshPermissions())?.notifications;
+    } catch (e) {
+      debugPrint('Couldn\'t read the rest alert permissions: $e');
+    }
+    if (!mounted) return;
+    try {
+      if (notifications == true) {
         await nudges.resolve(Nudge.blockedRestAlerts);
-      } catch (e) {
-        debugPrint('Couldn\'t record the blocked-alert card: $e');
+        return;
       }
-    });
+      if (notifications == null) return;
+      setState(() => _visible = true);
+      await nudges.recordShown(NudgeScreen.workoutSummary, Nudge.blockedRestAlerts);
+      await nudges.resolve(Nudge.blockedRestAlerts);
+    } catch (e) {
+      debugPrint('Couldn\'t record the blocked-alert card: $e');
+    }
   }
 
   Future<void> _openSettings() async {

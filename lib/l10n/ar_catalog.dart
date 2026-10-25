@@ -3427,4 +3427,6 @@ const arCatalog = <String, String>{
   'This version of {0} is no longer supported. Update to {1} to keep training. Your workouts stay on this phone.': 'هذا الإصدار من {0} لم يعد مدعومًا. حدّث إلى {1} لمواصلة التمرين. تمارينك تبقى على هذا الهاتف.',
   'What\'s new': 'الجديد',
   'Update': 'تحديث',
+  'What you changed is ticked. Weights from today\'s sets aren\'t, so a light day doesn\'t change your routine. Tick any you want.': 'ما غيّرته محدد. الأوزان المأخوذة من مجموعات اليوم غير محددة، حتى لا يغيّر يوم خفيف روتينك. حدّد ما تريده منها.',
+  'Weights from today\'s sets aren\'t ticked, so a light day doesn\'t change your routine. Tick any you want.': 'الأوزان المأخوذة من مجموعات اليوم غير محددة، حتى لا يغيّر يوم خفيف روتينك. حدّد ما تريده منها.',
 };

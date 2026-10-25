@@ -272,39 +272,13 @@ class OwnRoutineSuggestionsCard extends StatelessWidget {
     final answer = this.answer;
     if (answer != null) {
       // Where to change it is one tap, not a path to find (Training sits
-      // under Settings › Workout since the 13 Oct regroup). At large text
-      // the link goes under the words.
-      final link = AdaptiveTextButton(
-        label: tr('Change in Training settings'),
-        onPressed: () => openTrainingSettings(context),
-      );
-      final line = Row(
-        children: [
-          Icon(answer ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
-              color: answer ? p.successText : p.textSecondary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                answer
-                    ? tr('Suggestions are on for your own routines.')
-                    : tr('No suggestions on your own routines.'),
-                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-          if (!isLargeText(context)) link,
-        ],
-      );
-      return GlassPanel(
-        radius: AppRadii.md,
-        child: isLargeText(context)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [line, Align(alignment: AlignmentDirectional.centerEnd, child: link)],
-              )
-            : line,
+      // under Settings › Workout since the 13 Oct regroup).
+      return _AnsweredCard(
+        on: answer,
+        text: answer
+            ? tr('Suggestions are on for your own routines.')
+            : tr('No suggestions on your own routines.'),
+        onChange: () => openTrainingSettings(context),
       );
     }
     return GlassPanel(
@@ -368,37 +342,12 @@ class AutoSuggestionsCard extends StatelessWidget {
     final p = context.palette;
     final answer = this.answer;
     if (answer != null) {
-      final link = AdaptiveTextButton(
-        label: tr('Change in Training settings'),
-        onPressed: () => openTrainingSettings(context, focus: Feature.autoApplyProgression),
-      );
-      final line = Row(
-        children: [
-          Icon(answer ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
-              color: answer ? p.successText : p.textSecondary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                answer
-                    ? tr('From your next workout, suggestions are used automatically.')
-                    : tr('You\'ll keep choosing them with Use.'),
-                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-          if (!isLargeText(context)) link,
-        ],
-      );
-      return GlassPanel(
-        radius: AppRadii.md,
-        child: isLargeText(context)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [line, Align(alignment: AlignmentDirectional.centerEnd, child: link)],
-              )
-            : line,
+      return _AnsweredCard(
+        on: answer,
+        text: answer
+            ? tr('From your next workout, suggestions are used automatically.')
+            : tr('You\'ll keep choosing them with Use.'),
+        onChange: () => openTrainingSettings(context, focus: Feature.autoApplyProgression),
       );
     }
     return GlassPanel(
@@ -438,6 +387,49 @@ class AutoSuggestionsCard extends StatelessWidget {
                 child: Text(tr('Turn on'), style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An answered suggestions card: what the answer means, and "Change in
+/// Training settings" under it. Always under, not beside: beside, the link
+/// took most of the row and the words wrapped a few letters to a line
+/// (owner's iPhone, 25 Oct: "Sugg / estio / ns are…").
+class _AnsweredCard extends StatelessWidget {
+  const _AnsweredCard({required this.on, required this.text, required this.onChange});
+
+  final bool on;
+  final String text;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      radius: AppRadii.md,
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.md, AppSpacing.sm, AppSpacing.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(on ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
+                  color: on ? p.successText : p.textSecondary),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(text, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: AdaptiveTextButton(label: tr('Change in Training settings'), onPressed: onChange),
           ),
         ],
       ),

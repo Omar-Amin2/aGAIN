@@ -13924,3 +13924,18 @@ in-app update bar or a Home card), and a least version that must be installed.
   fetches at most hourly, and offline keeps the last values). Update opens the App Store app
   (`itms-apps://`) or the Play Store app (`market://`), else the store's web page.
 - Only versions that contain it can be asked: 1.0.0 can't, so the first that can is 1.0.1.
+
+## Summary fixes from the owner's iPhone (25 Oct)
+
+- **The answered suggestions cards** ("Suggestions are on for your own routines.", and the
+  auto-suggestions one) put "Change in Training settings" under the words, always. Beside them,
+  below the large-text switch, the link took most of the row and the words wrapped a few letters
+  a line. One `_AnsweredCard` now draws both; `summary_next_time_test` pins the link under.
+- **Why some routine updates start ticked** (unchanged, now said): what the lifter changed in the
+  workout is ticked; weights from "most of today's sets" aren't, so a light day never rewrites
+  the routine. The open card says so in a line when it holds unticked weights.
+- **"Rest alerts were blocked"** showed on a phone whose alerts work. It is asked for when a rest
+  ends in the background with notifications not allowed, then waits for a day the one-card cap
+  allows, possibly after they were allowed. Now: it re-reads the permission when it would show,
+  and is dropped unseen if they are allowed (shown only on a definite "off"); and it is never
+  asked for before the phone was asked (unasked, iOS and Android 13+ also answer "not allowed").
