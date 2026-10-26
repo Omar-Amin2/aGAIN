@@ -88,6 +88,9 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
 - [ ] Apple's review. If rejected, read the message in App Store Connect › App Review and fix
       in a new build or reply there. 21 Oct: 1.0.0 (build 6) is still **Waiting for Review**.
       TestFlight: build 6 is Testing in Public testers (2 testers, 51 sessions).
+      26 Oct: still Waiting for Review after 11 days; agreements, bank, tax and DSA all Active, no
+      message from Apple. *Claude* (Omar's go-ahead) sent an **expedited review request**; Apple
+      confirmed it ("We'll expedite review"). A rejection's resubmission goes back to that queue.
 
 ## Google Play, before production
 
