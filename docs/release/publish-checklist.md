@@ -91,6 +91,10 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       26 Oct: still Waiting for Review after 11 days; agreements, bank, tax and DSA all Active, no
       message from Apple. *Claude* (Omar's go-ahead) sent an **expedited review request**; Apple
       confirmed it ("We'll expedite review"). A rejection's resubmission goes back to that queue.
+      28 Oct: **rejected, Guideline 5 (China)**: the description names ChatGPT, and generative-AI
+      services need an MIIT licence in China mainland. *Claude* (Omar's go-ahead) took the app
+      **out of the China mainland storefront** (Hong Kong, Taiwan and Macau stay) and said so in
+      the review notes. 1.0.0 (6) is not resubmitted: 1.0.1 (12) replaces it (section 9).
 
 ## Google Play, before production
 
@@ -455,15 +459,19 @@ done
   Gulf): *Omar* reads it, then it goes in on both stores (Play: Manage translations → Arabic;
   App Store: the 1.0.1 version page → Add Arabic).
 - [ ] *Claude* drafts, *Omar* publishes (**STOP**, it attests): **Play Data safety** and the
-  **App Store App Privacy** answers gain purchase history (RevenueCat; linked to the account
+  **App Store App Privacy** answers (App Store: **published 28 Oct** on Omar's go-ahead: Photos or
+  Videos and Purchase History, App Functionality, linked; Other Diagnostic Data, App
+  Functionality, not linked; none for tracking. Play Data safety still to do) gain purchase history (RevenueCat; linked to the account
   when signed in), photos (cloud progress-photo backup, optional, App Functionality, linked)
   and diagnostics (Crashlytics now also gets billing error codes, a step and a code, nothing
   about the lifter). Keep `docs/plan/store-listing.md`'s Data safety notes in step.
-- [ ] The App Store description gains the **Legal block** with Apple's standard EULA link
+- [x] 28 Oct, *Claude*: the App Store description gains the **Legal block** with Apple's standard EULA link
   (store-setup.md §2.3; keep Apple's standard licence agreement, not a custom EULA), and
   `docs/plan/store-listing.md` the same.
-- [ ] Each App Store product's review screenshot (the Pro screen with the plans, 1320 × 2868)
-  and the **App Review notes** (§2.8).
+- [x] 28 Oct, *Claude*: each App Store product's review screenshot (the Pro screen with the plans,
+  1320 × 2868, `flutter test tool/store/pro_review_shot_test.dart`) and the **App Review notes**
+  (§2.8); names AGAIN Pro / Pro Monthly / Pro Yearly / Pro Lifetime with Arabic. All three
+  **Ready to Submit**.
 - [ ] **STOP, Omar**: on the 1.0.1 version page add `pro_yearly`, `again_pro_monthly` and
   `pro_lifetime` under In-App Purchases and Subscriptions, then Add for Review and Submit
   (§6; the first subscriptions must ride on a new version, never 1.0.0). Before it: the terms
@@ -482,8 +490,11 @@ done
   (manual-steps.md, "Launch, 13 Oct"). Its later changes go out with step 3's functions deploy.
 - [ ] Try the AI connector from Claude and ChatGPT (manual-steps.md, "Connect an AI app").
   22 Oct, *Omar*: **Claude works**; ChatGPT not tried yet.
-- [ ] Shorebird (over-the-air updates), postponed by Omar on 13 Oct (manual-steps.md, "Launch,
-  13 Oct"); when it comes, `shorebird release … -- --dart-define-from-file=config/billing.json`.
+- [x] Shorebird (over-the-air updates): set up 28 Oct (`shorebird.yaml`, app id in it). Store
+  builds from 1.0.1 (12) on are `shorebird release ios|android --flutter-version=3.47.6 --
+  --dart-define-from-file=config/billing.json`; iOS with `--no-codesign`, then the usual
+  `xcodebuild -exportArchive` of `build/ios/archive/Runner.xcarchive` signs and uploads it. Fixes
+  to Dart code then go out with `shorebird patch ios|android` and the same flags.
 
 ### 11. The update modal (23 Oct, decisions.md)
 

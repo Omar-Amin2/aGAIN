@@ -171,6 +171,8 @@ flutter:
     # added: manifest.json says which file shows each exercise. It ships
     # empty (docs/plan/manual-steps.md, "Adding a licensed demo pack").
     - assets/demo_pack/
+    # Shorebird's app id, read at runtime to fetch over-the-air patches.
+    - shorebird.yaml
 
   # Bundled (no runtime download) so the app works fully offline.
   fonts:
