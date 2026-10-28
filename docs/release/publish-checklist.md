@@ -95,6 +95,10 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       services need an MIIT licence in China mainland. *Claude* (Omar's go-ahead) took the app
       **out of the China mainland storefront** (Hong Kong, Taiwan and Macau stay) and said so in
       the review notes. 1.0.0 (6) is not resubmitted: 1.0.1 (12) replaces it (section 9).
+      28 Oct: **1.0.1 (12) submitted** with `pro_yearly`, `again_pro_monthly`, `pro_lifetime` and
+      the group Pro (5 items; the rejected 1.0.0 submission cancelled, its version renamed 1.0.1).
+      Release: **manual** (founders date, section 9). Build 12 is a Shorebird release (iOS signed
+      archive, uploaded with `xcrun altool`), also in Public testers, beta review waiting.
 
 ## Google Play, before production
 
@@ -472,7 +476,7 @@ done
   1320 × 2868, `flutter test tool/store/pro_review_shot_test.dart`) and the **App Review notes**
   (§2.8); names AGAIN Pro / Pro Monthly / Pro Yearly / Pro Lifetime with Arabic. All three
   **Ready to Submit**.
-- [ ] **STOP, Omar**: on the 1.0.1 version page add `pro_yearly`, `again_pro_monthly` and
+- [x] 28 Oct, on Omar's go-ahead (*Claude*, each product's Add for Review): add `pro_yearly`, `again_pro_monthly` and
   `pro_lifetime` under In-App Purchases and Subscriptions, then Add for Review and Submit
   (§6; the first subscriptions must ride on a new version, never 1.0.0). Before it: the terms
   page is final (step 3), the Storage rules are live, and the build is a step 4 one.
@@ -492,8 +496,11 @@ done
   22 Oct, *Omar*: **Claude works**; ChatGPT not tried yet.
 - [x] Shorebird (over-the-air updates): set up 28 Oct (`shorebird.yaml`, app id in it). Store
   builds from 1.0.1 (12) on are `shorebird release ios|android --flutter-version=3.47.6 --
-  --dart-define-from-file=config/billing.json`; iOS with `--no-codesign`, then the usual
-  `xcodebuild -exportArchive` of `build/ios/archive/Runner.xcarchive` signs and uploads it. Fixes
+  --dart-define-from-file=config/billing.json`. iOS signed, never `--no-codesign` (its archive
+  fails Apple's check on the Firebase gRPC/abseil frameworks): add
+  `--export-options-plist=<ExportOptions.plist with destination export>`, then
+  `xcrun altool --upload-app --type ios -f build/ios/ipa/workout_tracker.ipa --apiKey … --apiIssuer …`
+  (`API_PRIVATE_KEYS_DIR=~/.appstoreconnect/private_keys`). Fixes
   to Dart code then go out with `shorebird patch ios|android` and the same flags.
 
 ### 11. The update modal (23 Oct, decisions.md)
