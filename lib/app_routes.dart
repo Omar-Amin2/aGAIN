@@ -9,6 +9,7 @@ import 'state/program_draft_store.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
 import 'screens/coach/accept_coach_screen.dart';
+import 'screens/coach/clients_screen.dart';
 import 'screens/coach/my_coach_screen.dart';
 import 'screens/exercise_detail_screen.dart';
 import 'screens/exercise_library_screen.dart';
@@ -48,6 +49,7 @@ import 'widgets/route_guard.dart';
 /// | [nutrition] | `{'onboarding': bool?}` (onboarding's optional last step) | |
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
 /// | [acceptCoach] | `{'code': String}` (a scanned or typed invite code) | |
+/// | [clients] | none | |
 ///
 /// A route that needs an account, Back up & sync or the coach switch is
 /// wrapped with [guarded], so it shows the way to meet the need (or pops, for
@@ -102,6 +104,7 @@ abstract final class AppRoutes {
 
   /// Accepting a coach's invite; `{'code': String}`, a scanned or typed code.
   static const acceptCoach = '/coach/accept';
+  static const clients = '/coach/clients';
 
   static final Map<String, WidgetBuilder> table = {
     home: (_) => const AppGate(),
@@ -145,6 +148,7 @@ abstract final class AppRoutes {
     workoutSummary: (_) => const WorkoutSummaryScreen(),
     profile: (_) => guarded({RouteNeed.signedIn}, (_) => const ProfileScreen()),
     myCoach: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const MyCoachScreen()),
+    clients: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const ClientsScreen()),
     acceptCoach: (context) {
       final code = _arguments(context)['code'] as String? ?? '';
       return guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => AcceptCoachScreen(code: code));

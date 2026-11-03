@@ -13982,3 +13982,12 @@ Source: `docs/superpowers/specs/2026-11-03-coach-client-design.md` §2.
   so there is no Arabic string to keep in step.
 - Cost: ML Kit's barcode model adds to the Android download; accepted, since Coach is behind
   `CoachGate` and the scanner screen is the only user.
+
+## `qr_flutter` draws the coach's invite QR code (coach-1 T12, 4 Nov)
+
+Source: `docs/superpowers/specs/2026-11-03-coach-client-design.md` §2.
+
+- **`qr_flutter` 4.1.0 draws the QR code on Settings › Account › Clients › Invite**, from the invite's
+  link, on a white background so it scans in dark mode. The code is the other way in.
+- Why this one: the established pure-Dart, Flutter-only QR painter (no platform code, no camera, no
+  network); the link never leaves the phone except through the share sheet the coach chooses.

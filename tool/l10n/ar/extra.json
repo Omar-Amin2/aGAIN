@@ -1544,5 +1544,21 @@
   "Point the camera at your coach's QR code.": "وجّه الكاميرا إلى رمز QR الخاص بمدرّبك.",
   "Couldn't open that. Try again.": "تعذّر فتح ذلك. حاول مرة أخرى.",
   "Call": "اتصال",
-  "Link with your coach and choose what they see": "اربط حسابك بمدرّبك واختر ما يراه"
+  "Link with your coach and choose what they see": "اربط حسابك بمدرّبك واختر ما يراه",
+  "Clients": "العملاء",
+  "Invite and manage the people you coach": "ادعُ من تدرّبهم وأدِر عملاءك",
+  "Invite a client": "دعوة عميل",
+  "Invite your first client": "ادعُ أول عميل لك",
+  "Show them a QR code or send a link. When they accept, they appear here.": "اعرض عليه رمز QR أو أرسل له رابطًا. عندما يقبل، سيظهر هنا.",
+  "Invite": "دعوة",
+  "Since {0}": "منذ {0}",
+  "Remove {0}?": "إزالة {0}؟",
+  "They keep everything they logged; you stop seeing it.": "يحتفظ بكل ما سجّله، وتتوقف أنت عن رؤيته.",
+  "Expires {0}": "تنتهي في {0}",
+  "Join me on {0}: {1} (code {2})": "انضم إليّ في {0}: {1} (الرمز {2})",
+  "Join me on {0}": "انضم إليّ في {0}",
+  "Couldn't share the invite. Try again.": "تعذّرت مشاركة الدعوة. حاول مرة أخرى.",
+  "QR code for your invite link": "رمز QR لرابط دعوتك",
+  "They scan the QR code in {0}, or type the code, under Settings › Account › Coach.": "يمسح العميل رمز QR في {0}، أو يكتب الرمز، من الإعدادات › الحساب › المدرّب.",
+  "You have 20 unused invites. Use or wait for one to expire.": "لديك 20 دعوة غير مستخدمة. استخدم إحداها أو انتظر حتى تنتهي صلاحية واحدة."
 }

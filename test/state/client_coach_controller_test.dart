@@ -245,9 +245,9 @@ void main() {
       CoachApiError.notYourLink,
       CoachApiError.server,
       CoachApiError.signedOut,
-      CoachApiError.tooManyInvites,
     ]) {
       expect(messageFor(e), 'Something went wrong. Try again.', reason: e.name);
     }
+    expect(messageFor(CoachApiError.tooManyInvites), 'You have 20 unused invites. Use or wait for one to expire.');
   });
 }

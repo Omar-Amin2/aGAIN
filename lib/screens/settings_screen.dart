@@ -205,6 +205,7 @@ class SettingsGroupScreen extends StatelessWidget {
                 SectionLabel(tr('Sign-in and backup')),
                 const CloudSettingsCard(forAccount: true),
                 const _CoachRow(),
+                const _ClientsRow(),
               ],
             SettingsGroup.workout => [
                 // Level, how sets are rated, equipment, gyms, steps and the
@@ -267,6 +268,41 @@ class _CoachRow extends StatelessWidget {
                 children: [
                   Text(tr('Coach'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   Text(tr('Link with your coach and choose what they see'), style: context.secondaryText),
+                ],
+              ),
+            ),
+            ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The way to the coach's own side, Clients and inviting, under the same
+/// switch. Settings is where the app's gear leads and has no other menu, so
+/// the entry sits beside the lifter's Coach row.
+class _ClientsRow extends StatelessWidget {
+  const _ClientsRow();
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.watch<CoachGate>().enabled) return const SizedBox.shrink();
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: GlassPanel(
+        onTap: () => Navigator.of(context).pushNamed(AppRoutes.clients),
+        child: Row(
+          children: [
+            Icon(Icons.groups_rounded, color: p.accentText),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('Clients'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(tr('Invite and manage the people you coach'), style: context.secondaryText),
                 ],
               ),
             ),

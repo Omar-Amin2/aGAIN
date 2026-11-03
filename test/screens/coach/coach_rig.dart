@@ -93,4 +93,20 @@ class CoachRig {
         shareBody: shareBody,
         createdAt: DateTime(2026, 11, 1),
       );
+
+  /// A client of the signed-in lifter, as the coach (coach-1 T12): their link
+  /// (since 3 Nov 2026) and, with [name], their profile.
+  Future<CoachLink> client(String uid, {String? name, String? phone, DateTime? since}) async {
+    if (name != null) await profiles.save(PublicProfile(uid: uid, name: name, phone: phone));
+    final l = CoachLink(
+      id: '${me}_$uid',
+      coachUid: me,
+      clientUid: uid,
+      active: true,
+      shareBody: false,
+      createdAt: since ?? DateTime(2026, 11, 3),
+    );
+    links.put(l);
+    return l;
+  }
 }

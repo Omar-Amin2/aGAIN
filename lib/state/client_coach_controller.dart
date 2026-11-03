@@ -9,9 +9,9 @@ import '../services/cloud/coach_api.dart';
 import '../services/cloud/coach_links.dart';
 import 'account_controller.dart';
 
-/// What each [CoachApiError] says on the lifter's screens. `signedOut` can't
-/// happen where this is shown (the routes need an account), so it joins the
-/// ones nothing can be done about.
+/// What each [CoachApiError] says on the coach and lifter screens. `signedOut`
+/// can't happen where this is shown (the routes need an account), so it joins
+/// the ones nothing can be done about.
 String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.invalidCode => tr("That isn't an {0} coach code. Check it with your coach.", [AppInfo.name]),
   CoachApiError.expired => tr('This invite has expired. Ask your coach for a new one.'),
@@ -23,8 +23,8 @@ String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.notAllowed ||
   CoachApiError.notYourLink ||
   CoachApiError.server ||
-  CoachApiError.signedOut ||
-  CoachApiError.tooManyInvites => tr('Something went wrong. Try again.'),
+  CoachApiError.signedOut => tr('Something went wrong. Try again.'),
+  CoachApiError.tooManyInvites => tr('You have 20 unused invites. Use or wait for one to expire.'),
 };
 
 /// The lifter's side of a coach link: look an invite up, accept it, choose
