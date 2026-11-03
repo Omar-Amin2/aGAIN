@@ -9,6 +9,7 @@
 import type { Request, Response } from '../mcp/server.ts';
 import type { Store } from '../mcp/store.ts';
 import { CoachError, createInvite } from './invites.ts';
+import { acceptInvite, endLink, previewInvite } from './links.ts';
 
 export type { Request, Response };
 
@@ -17,6 +18,8 @@ export interface CoachDeps {
   /** The uid of a Firebase ID token, or null. */
   verifyIdToken(token: string): Promise<string | null>;
   now(): number;
+  /** The coach's avatar file (users/{uid}/avatar/{version}.jpg), or null if there is none. */
+  readAvatar(uid: string, version: number): Promise<Buffer | null>;
 }
 
 const base = 'https://againgym.web.app';
@@ -32,21 +35,63 @@ async function requireCoach(store: Store, uid: string): Promise<void> {
   if ((await store.get(`coach_access/${uid}`)) === null) throw new CoachError(403, 'notAllowed');
 }
 
+/** The request's JSON object body; anything else is a 400. */
+function parseBody(raw: string): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(raw === '' ? '{}' : raw);
+    if (typeof v === 'object' && v !== null && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    // falls through
+  }
+  throw new CoachError(400, 'badRequest');
+}
+
 export async function handle(req: Request, deps: CoachDeps): Promise<Response> {
+  try {
+    return await route(req, deps);
+  } catch (e) {
+    if (e instanceof CoachError) return fail(e.status, e.message);
+    // Never rethrown: the app gets JSON it can read, and the log gets the cause.
+    console.error('coach: unexpected error', e);
+    return fail(500, 'internal');
+  }
+}
+
+async function route(req: Request, deps: CoachDeps): Promise<Response> {
   const path = req.path.replace(/\/+$/, '') || '/';
   const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '');
   const uid = m ? await deps.verifyIdToken(m[1]) : null;
   if (!uid) return fail(401, 'signedOut');
-  try {
-    if (path === '/api/coach/invites') {
-      if (req.method !== 'POST') return fail(405, 'methodNotAllowed', { allow: 'POST' });
-      await requireCoach(deps.store, uid);
-      const { raw, expiresAt } = await createInvite(deps.store, uid, deps.now());
-      return json(201, { code: `${raw.slice(0, 4)}-${raw.slice(4)}`, link: `${base}/c/${raw}`, expiresAt });
-    }
-    return fail(404, 'notFound');
-  } catch (e) {
-    if (e instanceof CoachError) return fail(e.status, e.message);
-    throw e;
+  const post = (): void => {
+    if (req.method !== 'POST') throw new CoachError(405, 'methodNotAllowed');
+  };
+  if (path === '/api/coach/invites') {
+    post();
+    await requireCoach(deps.store, uid);
+    const { raw, expiresAt } = await createInvite(deps.store, uid, deps.now());
+    return json(201, { code: `${raw.slice(0, 4)}-${raw.slice(4)}`, link: `${base}/c/${raw}`, expiresAt });
   }
+  if (path === '/api/coach/invites/preview') {
+    post();
+    return json(200, await previewInvite(deps.store, deps.readAvatar, parseBody(req.body).code, deps.now()));
+  }
+  if (path === '/api/coach/links/accept') {
+    post();
+    const b = parseBody(req.body);
+    if (typeof b.body !== 'boolean') throw new CoachError(400, 'badRequest');
+    return json(201, await acceptInvite(deps.store, uid, b.code, b.body, deps.now()));
+  }
+  const end = /^\/api\/coach\/links\/([^/]+)\/end$/.exec(path);
+  if (end) {
+    post();
+    let id: string;
+    try {
+      id = decodeURIComponent(end[1]);
+    } catch {
+      throw new CoachError(404, 'notFound');
+    }
+    await endLink(deps.store, uid, id);
+    return json(200, {});
+  }
+  return fail(404, 'notFound');
 }

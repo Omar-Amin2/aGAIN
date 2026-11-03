@@ -19,6 +19,11 @@ export interface Deleter {
    * mcp_deleted: outside users/{uid}, so no delete above reaches them).
    */
   revokeAccess?(uid: string): Promise<void>;
+  /**
+   * The coach feature's data of [uid]: ends their links as coach and as client,
+   * deletes their invites and profiles/{uid} (coach/links.ts).
+   */
+  cleanUpCoachData?(uid: string): Promise<void>;
 }
 
 /** Firestore's own limits on a document id; Firebase Auth uids fit them. */
@@ -60,12 +65,25 @@ export async function cleanUpUser(
       log(`Deleted the files under ${path}/`);
     }
   } finally {
-    // Whatever happened above: a failed delete is still reported, but the
-    // deleted account's AI apps never keep a token that works.
-    if (deleter.revokeAccess) {
-      await deleter.revokeAccess(uid);
-      log(`Revoked every AI app's access of ${uid}`);
+    // Like the revoke below, whatever happened above: a deleted account never
+    // stays linked to a coach or keeps an invite that works.
+    try {
+      if (deleter.cleanUpCoachData) {
+        await deleter.cleanUpCoachData(uid);
+        log(`Ended the coach links of ${uid} and deleted its invites and profile`);
+      }
+    } finally {
+      await revoke(uid, deleter, log);
     }
   }
   return path;
+}
+
+async function revoke(uid: string, deleter: Deleter, log: (line: string) => void): Promise<void> {
+  // Whatever happened above: a failed delete is still reported, but the
+  // deleted account's AI apps never keep a token that works.
+  if (deleter.revokeAccess) {
+    await deleter.revokeAccess(uid);
+    log(`Revoked every AI app's access of ${uid}`);
+  }
 }

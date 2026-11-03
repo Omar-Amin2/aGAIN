@@ -101,3 +101,267 @@ test('unknown route → 404, wrong method → 405, both after auth', async () =>
   assert.equal(get.status, 405);
   assert.equal((await post(deps, undefined, '/api/coach/nope')).status, 401);
 });
+
+// ---- preview, accept, end (Task 7) ----
+
+const rawCode = 'K7Q2MPX4';
+const shown = 'K7Q2-MPX4';
+
+function world(opts: { avatar?: Buffer | null; now?: () => number } = {}) {
+  const store = new MemoryStore(() => t0);
+  store.docs.set('coach_access/coach1', { enabled: true });
+  store.docs.set('profiles/coach1', { name: 'Sara', bio: 'Strength coach', gym: 'Iron House', photoVersion: 3 });
+  store.docs.set(`coach_invites/${sha256(rawCode)}`, { coachUid: 'coach1', createdAt: t0, expiresAt: t0 + day });
+  const reads: string[] = [];
+  const deps: CoachDeps = {
+    store,
+    verifyIdToken: async (t) => (t === 'coach' ? 'coach1' : t === 'client' ? 'client1' : t === 'other' ? 'client2' : t === 'stranger' ? 'zed' : null),
+    now: opts.now ?? (() => t0),
+    readAvatar: async (uid, version) => {
+      reads.push(`${uid}/${version}`);
+      return opts.avatar === undefined ? null : opts.avatar;
+    },
+  };
+  return { store, deps, reads };
+}
+
+const call = (deps: CoachDeps, token: string, path: string, body: unknown = {}) =>
+  handle({ method: 'POST', path, query: {}, headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }, deps);
+const preview = (deps: CoachDeps, code: unknown, token = 'client') => call(deps, token, '/api/coach/invites/preview', { code });
+const accept = (deps: CoachDeps, code: unknown, token = 'client', body: unknown = true) =>
+  call(deps, token, '/api/coach/links/accept', { code, body });
+const snapshot = (s: MemoryStore) => JSON.stringify([...s.docs].sort());
+
+test('preview returns name and avatar', async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 1, 2, 3]);
+  const { deps, reads } = world({ avatar: jpeg });
+  const r = await preview(deps, shown);
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(r.body), {
+    coach: { uid: 'coach1', name: 'Sara', bio: 'Strength coach', gym: 'Iron House', avatarJpeg: jpeg.toString('base64') },
+  });
+  assert.deepEqual(reads, ['coach1/3']);
+});
+
+test('preview accepts the code however it is typed, and omits a missing avatar', async () => {
+  const { deps } = world();
+  for (const c of [rawCode, shown, 'k7q2 mpx4', ' k7q2-mpx4 ']) {
+    const r = await preview(deps, c);
+    assert.equal(r.status, 200, c);
+    assert.equal('avatarJpeg' in JSON.parse(r.body).coach, false);
+  }
+});
+
+test('preview of an expired code → 410 expired; used → 410 used; unknown or malformed → 404', async () => {
+  const { store, deps } = world({ now: () => t0 + 2 * day });
+  const e = await preview(deps, shown);
+  assert.equal(e.status, 410);
+  assert.deepEqual(JSON.parse(e.body), { error: 'expired' });
+  store.docs.set(`coach_invites/${sha256(rawCode)}`, { coachUid: 'coach1', createdAt: t0, expiresAt: t0 + 9 * day, usedAt: t0 });
+  const u = await preview(deps, shown);
+  assert.equal(u.status, 410);
+  assert.deepEqual(JSON.parse(u.body), { error: 'used' });
+  for (const c of ['AAAAAAAA', 'short', '', 42, null, undefined]) {
+    const r = await preview(deps, c);
+    assert.equal(r.status, 404, String(c));
+    assert.deepEqual(JSON.parse(r.body), { error: 'invalidCode' });
+  }
+});
+
+test('preview and accept need only a token, not coach_access', async () => {
+  const { deps } = world();
+  assert.equal((await preview(deps, shown, 'client')).status, 200);
+  assert.equal((await call(deps, 'nope', '/api/coach/invites/preview', { code: shown })).status, 401);
+});
+
+test('accept creates the link with body scope', async () => {
+  const { store, deps } = world();
+  const r = await accept(deps, shown, 'client', true);
+  assert.equal(r.status, 201);
+  assert.deepEqual(JSON.parse(r.body), { linkId: 'coach1_client1' });
+  assert.deepEqual(store.docs.get('coachLinks/coach1_client1'), {
+    coachUid: 'coach1',
+    clientUid: 'client1',
+    status: 'active',
+    scopes: { body: true },
+    createdAt: { millis: t0 },
+    endedAt: null,
+    notifyWorkouts: false,
+    notifyPRs: false,
+  });
+  assert.equal(store.docs.get(`coach_invites/${sha256(rawCode)}`)!.usedAt, t0);
+  assert.equal(store.docs.get(`coach_invites/${sha256(rawCode)}`)!.usedBy, 'client1');
+});
+
+test('accept with body false stores the scope as false; a non-boolean body → 400', async () => {
+  const { store, deps } = world();
+  assert.equal((await accept(deps, shown, 'client', 'yes')).status, 400);
+  assert.equal(store.docs.has('coachLinks/coach1_client1'), false);
+  assert.equal((await accept(deps, shown, 'client', false)).status, 201);
+  assert.deepEqual(store.docs.get('coachLinks/coach1_client1')!.scopes, { body: false });
+});
+
+test('accept twice → 410 used', async () => {
+  const { deps } = world();
+  assert.equal((await accept(deps, shown)).status, 201);
+  const r = await accept(deps, shown, 'other');
+  assert.equal(r.status, 410);
+  assert.deepEqual(JSON.parse(r.body), { error: 'used' });
+});
+
+test('accept of an expired or unknown code', async () => {
+  const { deps } = world({ now: () => t0 + 2 * day });
+  const e = await accept(deps, shown);
+  assert.equal(e.status, 410);
+  assert.deepEqual(JSON.parse(e.body), { error: 'expired' });
+  assert.equal((await accept(deps, 'ZZZZZZZZ')).status, 404);
+});
+
+test('own code → 400 ownCode', async () => {
+  const { deps } = world();
+  const r = await accept(deps, shown, 'coach');
+  assert.equal(r.status, 400);
+  assert.deepEqual(JSON.parse(r.body), { error: 'ownCode' });
+});
+
+test('client with another active coach → 409 alreadyCoached', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach9_client1', { coachUid: 'coach9', clientUid: 'client1', status: 'active' });
+  const r = await accept(deps, shown);
+  assert.equal(r.status, 409);
+  assert.deepEqual(JSON.parse(r.body), { error: 'alreadyCoached' });
+});
+
+test('an ended link to another coach does not block', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach9_client1', { coachUid: 'coach9', clientUid: 'client1', status: 'ended' });
+  assert.equal((await accept(deps, shown)).status, 201);
+});
+
+test('51st client → 409 coachFull', async () => {
+  const { store, deps } = world();
+  for (let i = 0; i < 50; i++) store.docs.set(`coachLinks/coach1_c${i}`, { coachUid: 'coach1', clientUid: `c${i}`, status: 'active' });
+  const r = await accept(deps, shown);
+  assert.equal(r.status, 409);
+  assert.deepEqual(JSON.parse(r.body), { error: 'coachFull' });
+  // Ended links do not count.
+  store.docs.set('coachLinks/coach1_c0', { coachUid: 'coach1', clientUid: 'c0', status: 'ended' });
+  assert.equal((await accept(deps, shown)).status, 201);
+});
+
+test('accept writes nothing when it fails, for every error code', async () => {
+  const cases: [string, (w: ReturnType<typeof world>) => Promise<{ status: number; body: string }>, string][] = [
+    ['invalidCode', (w) => accept(w.deps, 'ZZZZZZZZ'), 'invalidCode'],
+    ['expired', (w) => { w.store.docs.set(`coach_invites/${sha256(rawCode)}`, { coachUid: 'coach1', createdAt: 0, expiresAt: t0 - 1 }); return accept(w.deps, shown); }, 'expired'],
+    ['used', (w) => { w.store.docs.set(`coach_invites/${sha256(rawCode)}`, { coachUid: 'coach1', createdAt: 0, expiresAt: t0 + day, usedAt: 1 }); return accept(w.deps, shown); }, 'used'],
+    ['ownCode', (w) => accept(w.deps, shown, 'coach'), 'ownCode'],
+    ['alreadyCoached', (w) => { w.store.docs.set('coachLinks/coach9_client1', { coachUid: 'coach9', clientUid: 'client1', status: 'active' }); return accept(w.deps, shown); }, 'alreadyCoached'],
+    ['coachFull', (w) => { for (let i = 0; i < 50; i++) w.store.docs.set(`coachLinks/coach1_c${i}`, { coachUid: 'coach1', clientUid: `c${i}`, status: 'active' }); return accept(w.deps, shown); }, 'coachFull'],
+  ];
+  for (const [name, run, code] of cases) {
+    const w = world();
+    // Run once to set up the failing state, then snapshot and run again.
+    const first = await run(w);
+    assert.equal(JSON.parse(first.body).error, code, name);
+    const before = snapshot(w.store);
+    const second = await accept(w.deps, name === 'invalidCode' ? 'ZZZZZZZZ' : name === 'ownCode' ? shown : shown, name === 'ownCode' ? 'coach' : 'client');
+    assert.notEqual(second.status, 201, name);
+    assert.equal(snapshot(w.store), before, name);
+  }
+});
+
+test('accepting while already linked to the same coach keeps the link and succeeds', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', { coachUid: 'coach1', clientUid: 'client1', status: 'active', scopes: { body: false }, createdAt: { millis: 5 }, endedAt: null, notifyWorkouts: true, notifyPRs: false });
+  const r = await accept(deps, shown, 'client', true);
+  assert.equal(r.status, 201);
+  const link = store.docs.get('coachLinks/coach1_client1')!;
+  assert.deepEqual(link.createdAt, { millis: 5 });
+  assert.equal(link.notifyWorkouts, true);
+  assert.deepEqual(link.scopes, { body: true });
+});
+
+test('even a full coach can take back a client who is already linked', async () => {
+  const { store, deps } = world();
+  for (let i = 0; i < 49; i++) store.docs.set(`coachLinks/coach1_c${i}`, { coachUid: 'coach1', clientUid: `c${i}`, status: 'active' });
+  store.docs.set('coachLinks/coach1_client1', { coachUid: 'coach1', clientUid: 'client1', status: 'active', scopes: { body: false } });
+  assert.equal((await accept(deps, shown)).status, 201);
+});
+
+const link = (status = 'active') => ({ coachUid: 'coach1', clientUid: 'client1', status, scopes: { body: true }, createdAt: { millis: 1 }, endedAt: null, notifyWorkouts: false, notifyPRs: false });
+
+test('end by client', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', link());
+  const r = await call(deps, 'client', '/api/coach/links/coach1_client1/end');
+  assert.equal(r.status, 200);
+  const d = store.docs.get('coachLinks/coach1_client1')!;
+  assert.equal(d.status, 'ended');
+  assert.deepEqual(d.endedAt, { millis: t0 });
+  assert.deepEqual(d.scopes, { body: true });
+});
+
+test('end by coach', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', link());
+  assert.equal((await call(deps, 'coach', '/api/coach/links/coach1_client1/end')).status, 200);
+  assert.equal(store.docs.get('coachLinks/coach1_client1')!.status, 'ended');
+});
+
+test('end by a stranger → 403 notYourLink, link unchanged', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', link());
+  const r = await call(deps, 'stranger', '/api/coach/links/coach1_client1/end');
+  assert.equal(r.status, 403);
+  assert.deepEqual(JSON.parse(r.body), { error: 'notYourLink' });
+  assert.equal(store.docs.get('coachLinks/coach1_client1')!.status, 'active');
+});
+
+test('end of an unknown link → 404 notFound; already ended is idempotent 200', async () => {
+  const { store, deps } = world();
+  const r = await call(deps, 'client', '/api/coach/links/coach1_client1/end');
+  assert.equal(r.status, 404);
+  assert.deepEqual(JSON.parse(r.body), { error: 'notFound' });
+  store.docs.set('coachLinks/coach1_client1', { ...link('ended'), endedAt: { millis: 7 } });
+  assert.equal((await call(deps, 'client', '/api/coach/links/coach1_client1/end')).status, 200);
+  assert.deepEqual(store.docs.get('coachLinks/coach1_client1')!.endedAt, { millis: 7 });
+});
+
+test('re-accept after end reactivates the same document', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', { ...link('ended'), endedAt: { millis: 7 }, scopes: { body: false } });
+  const r = await accept(deps, shown, 'client', true);
+  assert.equal(r.status, 201);
+  assert.deepEqual(JSON.parse(r.body), { linkId: 'coach1_client1' });
+  const d = store.docs.get('coachLinks/coach1_client1')!;
+  assert.equal(d.status, 'active');
+  assert.equal(d.endedAt, null);
+  assert.deepEqual(d.scopes, { body: true });
+  assert.equal([...store.docs.keys()].filter((k) => k.startsWith('coachLinks/')).length, 1);
+});
+
+test('an unexpected throw → 500 internal, logged, not rethrown', async () => {
+  const { store, deps } = world();
+  store.get = async () => {
+    throw new Error('boom');
+  };
+  const logged: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => void logged.push(a);
+  try {
+    const r = await call(deps, 'coach', '/api/coach/invites');
+    assert.equal(r.status, 500);
+    assert.deepEqual(JSON.parse(r.body), { error: 'internal' });
+    assert.equal(r.headers['cache-control'], 'no-store');
+  } finally {
+    console.error = orig;
+  }
+  assert.equal(logged.length, 1);
+});
+
+test('a body that is not JSON → 400 badRequest', async () => {
+  const { deps } = world();
+  const r = await handle({ method: 'POST', path: '/api/coach/links/accept', query: {}, headers: { authorization: 'Bearer client' }, body: '{nope' }, deps);
+  assert.equal(r.status, 400);
+  assert.deepEqual(JSON.parse(r.body), { error: 'badRequest' });
+});

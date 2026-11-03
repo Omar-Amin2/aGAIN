@@ -16,6 +16,7 @@ import { FirestoreStore } from './mcp/firestore_store.ts';
 import { type Exercise, bundledLibrary } from './mcp/library.ts';
 import { revokeAll } from './mcp/oauth.ts';
 import { parseOpensAt, revenueCatPro } from './mcp/pro.ts';
+import { cleanUpCoachData } from './coach/links.ts';
 import { handle as handleCoach } from './coach/server.ts';
 import { handle } from './mcp/server.ts';
 
@@ -48,6 +49,8 @@ export const deleteUserData = functions
       revokeAccess: async (uid) => {
         await revokeAll(new FirestoreStore(db), uid);
       },
+      // Its coach links end, and its invites and profile go.
+      cleanUpCoachData: (uid) => cleanUpCoachData(new FirestoreStore(db), uid),
     });
   });
 
@@ -108,7 +111,7 @@ export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances
 });
 
 /**
- * The coach REST API (src/coach): invites now, preview/accept/end next. Served
+ * The coach REST API (src/coach): invites, preview, accept and end. Served
  * at /api/coach/** through Hosting's rewrite; the app calls it with the
  * account's Firebase ID token.
  */
@@ -133,6 +136,16 @@ export const coach = onRequest({ region: 'europe-west1', cors: false, maxInstanc
         }
       },
       now: () => Date.now(),
+      // Read with the Admin SDK so a client who is not linked yet can see it.
+      readAvatar: async (uid, version) => {
+        const file = getStorage().bucket().file(`users/${uid}/avatar/${version}.jpg`);
+        try {
+          return (await file.download())[0];
+        } catch (e) {
+          if ((e as { code?: number }).code === 404) return null;
+          throw e;
+        }
+      },
     },
   );
   res.status(out.status).set(out.headers).send(out.body);

@@ -51,6 +51,13 @@ export class FirestoreStore implements Store {
     return this.db.runTransaction((t) =>
       body({
         get: async (path) => fromFirestore((await t.get(this.db.doc(path))).data()),
+        query: async (collection, q = {}) => {
+          let ref: FirebaseFirestore.Query = this.db.collection(collection);
+          for (const [f, op, v] of q.where ?? []) ref = ref.where(f, op, v);
+          if (q.orderBy) ref = ref.orderBy(q.orderBy[0], q.orderBy[1]);
+          if (q.limit !== undefined) ref = ref.limit(q.limit);
+          return (await t.get(ref)).docs.map((d) => [d.id, fromFirestore(d.data())!] as [string, Data]);
+        },
         set: (path, data, mergeFields) => {
           t.set(this.db.doc(path), toFirestore(data), mergeFields ? { mergeFields } : {});
         },

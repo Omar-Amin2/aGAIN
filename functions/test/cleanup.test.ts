@@ -78,3 +78,68 @@ test('a failed delete is reported, not swallowed (the trigger retries)', async (
     /unavailable/,
   );
 });
+
+// ---- coach data on account deletion (Task 7) ----
+
+import { MemoryStore } from '../src/mcp/store.ts';
+import { cleanUpCoachData } from '../src/coach/links.ts';
+
+function coachWorld() {
+  const store = new MemoryStore(() => 1000);
+  const active = (coachUid: string, clientUid: string) => ({ coachUid, clientUid, status: 'active', scopes: { body: true }, endedAt: null });
+  store.docs.set('profiles/coach1', { name: 'Sara' });
+  store.docs.set('profiles/client1', { name: 'Ali' });
+  store.docs.set('coach_invites/a', { coachUid: 'coach1', createdAt: 0, expiresAt: 5 });
+  store.docs.set('coach_invites/b', { coachUid: 'coach1', createdAt: 0, expiresAt: 5, usedAt: 2 });
+  store.docs.set('coach_invites/c', { coachUid: 'coach2', createdAt: 0, expiresAt: 5 });
+  store.docs.set('coachLinks/coach1_client1', active('coach1', 'client1'));
+  store.docs.set('coachLinks/coach1_client3', active('coach1', 'client3'));
+  store.docs.set('coachLinks/coach2_client1', { ...active('coach2', 'client1'), status: 'ended', endedAt: { millis: 9 } });
+  store.docs.set('coachLinks/coach2_client4', active('coach2', 'client4'));
+  return store;
+}
+
+test('deleting a coach ends links and deletes invites and profile', async () => {
+  const store = coachWorld();
+  const calls: string[] = [];
+  await cleanUpUser('coach1', {
+    recursiveDelete: async (p) => { calls.push(p); },
+    cleanUpCoachData: (uid) => cleanUpCoachData(store, uid),
+  }, () => {});
+  assert.equal(store.docs.has('profiles/coach1'), false);
+  assert.equal(store.docs.has('coach_invites/a'), false);
+  assert.equal(store.docs.has('coach_invites/b'), false);
+  assert.equal(store.docs.has('coach_invites/c'), true);
+  for (const id of ['coach1_client1', 'coach1_client3']) {
+    const d = store.docs.get(`coachLinks/${id}`)!;
+    assert.equal(d.status, 'ended', id);
+    assert.deepEqual(d.endedAt, { millis: 1000 }, id);
+  }
+  assert.equal(store.docs.get('coachLinks/coach2_client4')!.status, 'active');
+  assert.equal(store.docs.has('profiles/client1'), true);
+});
+
+test('deleting a client ends its link and keeps ended ones as they were', async () => {
+  const store = coachWorld();
+  await cleanUpUser('client1', {
+    recursiveDelete: async () => {},
+    cleanUpCoachData: (uid) => cleanUpCoachData(store, uid),
+  }, () => {});
+  assert.equal(store.docs.get('coachLinks/coach1_client1')!.status, 'ended');
+  assert.deepEqual(store.docs.get('coachLinks/coach2_client1')!.endedAt, { millis: 9 });
+  assert.equal(store.docs.get('coachLinks/coach1_client3')!.status, 'active');
+  assert.equal(store.docs.has('profiles/client1'), false);
+  assert.equal(store.docs.has('coach_invites/a'), true);
+});
+
+test('coach data goes even when a delete above failed', async () => {
+  const store = coachWorld();
+  await assert.rejects(
+    cleanUpUser('coach1', {
+      recursiveDelete: async () => { throw new Error('firestore unavailable'); },
+      cleanUpCoachData: (uid) => cleanUpCoachData(store, uid),
+    }, () => {}),
+    /firestore unavailable/,
+  );
+  assert.equal(store.docs.has('profiles/coach1'), false);
+});

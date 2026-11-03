@@ -18,6 +18,8 @@ export interface Query {
 /** Reads and writes inside one transaction. */
 export interface Txn {
   get(path: string): Promise<Data | null>;
+  /** A collection's documents, as [id, data], read inside the transaction. */
+  query(collection: string, q?: Query): Promise<[string, Data][]>;
   /** Replaces the document, or with [mergeFields] only those fields. */
   set(path: string, data: Data, mergeFields?: string[]): void;
 }
@@ -91,6 +93,7 @@ export class MemoryStore implements Store {
     const writes: [string, Data, string[] | undefined][] = [];
     const result = await body({
       get: (path) => this.get(path),
+      query: (collection, q) => this.query(collection, q),
       set: (path, data, mergeFields) => {
         writes.push([path, data, mergeFields]);
       },
