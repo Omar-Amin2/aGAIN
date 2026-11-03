@@ -12,6 +12,10 @@ rules_version = '2';
 //   them when the switch goes off or the account is deleted
 //   (lib/services/cloud/photo_storage.dart), and the deleteUserData
 //   function deletes users/{uid}/ for an account deleted any other way.
+// * Profile photos (coach-1): users/{uid}/avatar/{version}.jpg, one JPEG of
+//   at most 512 px under 1 MB (AvatarStorage.maxBytes), a new version per
+//   photo. Only the owner reads and writes; linked readers come with the
+//   link rules (coach-1 T8).
 // * Images only (the types the app sends: PhotoStorage.contentTypeFor), under
 //   10 MB (PhotoStorage.maxBytes); the picker's photos are a few hundred KB.
 //
@@ -32,6 +36,16 @@ service firebase.storage {
         && request.resource.size > 0
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('^image/(jpeg|png|heic|heif|webp|gif)$');
+    }
+
+    match /users/{userId}/avatar/{file} {
+      allow read: if isOwner(userId);
+      allow delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && file.matches('^[0-9]{1,13}\\.jpg$')
+        && request.resource.size > 0
+        && request.resource.size < 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
     }
   }
 }

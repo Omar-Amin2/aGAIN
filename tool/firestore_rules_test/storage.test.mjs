@@ -86,3 +86,38 @@ describe('progress photos', () => {
     await assertFails(listAll(ref(s, 'users')));
   });
 });
+
+describe('profile photos', () => {
+  test('the owner uploads, reads, lists and deletes their own', async () => {
+    const s = alice();
+    await assertSucceeds(uploadBytes(ref(s, 'users/alice/avatar/1.jpg'), jpeg, asJpeg));
+    await assertSucceeds(uploadBytes(ref(s, 'users/alice/avatar/1700000000000.jpg'), jpeg, asJpeg));
+    await assertSucceeds(getBytes(ref(s, 'users/alice/avatar/1.jpg')));
+    const listed = await assertSucceeds(listAll(ref(s, 'users/alice/avatar')));
+    if (listed.items.length !== 2) throw new Error(`listed ${listed.items.length}`);
+    await assertSucceeds(deleteObject(ref(s, 'users/alice/avatar/1.jpg')));
+  });
+
+  test('nobody else reaches them: another user, or no one signed in', async () => {
+    await seed('users/alice/avatar/1.jpg');
+    for (const s of [bob(), guest()]) {
+      await assertFails(getBytes(ref(s, 'users/alice/avatar/1.jpg')));
+      await assertFails(listAll(ref(s, 'users/alice/avatar')));
+      await assertFails(uploadBytes(ref(s, 'users/alice/avatar/2.jpg'), jpeg, asJpeg));
+      await assertFails(deleteObject(ref(s, 'users/alice/avatar/1.jpg')));
+    }
+  });
+
+  test('a numbered .jpg, image/jpeg only, under 1 MB, not empty', async () => {
+    const s = alice();
+    await assertFails(uploadBytes(ref(s, 'users/alice/avatar/1.png'), jpeg, asJpeg));
+    await assertFails(uploadBytes(ref(s, 'users/alice/avatar/a.jpg'), jpeg, asJpeg));
+    await assertFails(uploadBytes(ref(s, 'users/alice/avatar/12345678901234.jpg'), jpeg, asJpeg));
+    await assertFails(uploadBytes(ref(s, 'users/alice/avatar/1.jpg'), jpeg, { contentType: 'image/png' }));
+    await assertFails(uploadBytes(ref(s, 'users/alice/avatar/1.jpg'), jpeg, { contentType: 'text/plain' }));
+    await assertFails(uploadBytes(ref(s, 'users/alice/avatar/1.jpg'), new Uint8Array(0), asJpeg));
+    await assertFails(uploadBytes(ref(s, 'users/alice/avatar/1.jpg'), new Uint8Array(1024 * 1024), asJpeg));
+    await assertSucceeds(uploadBytes(ref(s, 'users/alice/avatar/1.jpg'), new Uint8Array(1024 * 1024 - 1), asJpeg));
+    await assertFails(uploadBytes(ref(s, 'users/alice/avatar/1/deeper.jpg'), jpeg, asJpeg));
+  });
+});

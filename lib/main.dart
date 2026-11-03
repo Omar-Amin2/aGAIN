@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +30,7 @@ import 'services/backup/backup_service.dart';
 import 'services/cloud/backup_phone.dart';
 import 'services/cloud/coach_access.dart';
 import 'services/cloud/firestore_sync_remote.dart';
+import 'services/cloud/avatar_storage.dart';
 import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
 import 'services/cloud/photo_backup.dart';
@@ -349,6 +351,7 @@ Future<void> main() async {
         cloud: cloud,
         coachGate: coachGate,
         profiles: FirestorePublicProfiles(cloud),
+        avatars: FirebaseAvatarStorage(cloud, photos.documents),
         photos: photos,
         demos: demos,
         restAlerts: restAlerts,
@@ -425,6 +428,7 @@ List<SingleChildWidget> appProviders({
   AppUpdateCheck? updates,
   CoachGate? coachGate,
   PublicProfiles? profiles,
+  AvatarStorage? avatars,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -433,6 +437,8 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: coachGate ?? CoachGate.off(account)),
       // `profiles/{uid}`; in memory unless one is given.
       Provider<PublicProfiles>.value(value: profiles ?? FakePublicProfiles()),
+      // Profile photos; in memory (under the system temp folder) unless one is given.
+      Provider<AvatarStorage>.value(value: avatars ?? FakeAvatarStorage(Directory.systemTemp)),
       Provider.value(value: photos),
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.
