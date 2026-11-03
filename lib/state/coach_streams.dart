@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -72,6 +73,12 @@ VoidCallback _follow(AccountController account, CoachGate gate, void Function(St
 Future<void> _cancelAll(Iterable<StreamSubscription<Object?>?> subs) =>
     Future.wait([for (final s in subs) ?s?.cancel()]);
 
+/// How long to wait before listening again after a stream ended or failed:
+/// FlutterFire's `snapshots()` delivers its error and then closes, so without
+/// this a failed listener stays dead until the account or gate changes.
+const _retryFirst = Duration(seconds: 2);
+const _retryCap = Duration(minutes: 5);
+
 /// The coach of the signed-in lifter and their profile. Sign-out and the gate
 /// going off emit [NoCoach] first and cancel the Firestore listener after
 /// (the controller is synchronous), so the screen never sees a permission
@@ -89,8 +96,10 @@ Stream<MyCoach> myCoachStream({
   String? profileOf;
   PublicProfile? profile;
   CoachLink? latest;
+  Timer? timer;
+  var delay = _retryFirst;
 
-  void stop() {
+  void cancelSubs() {
     unawaited(_cancelAll([linkSub, profileSub]));
     linkSub = profileSub = null;
     profileOf = null;
@@ -98,15 +107,38 @@ Stream<MyCoach> myCoachStream({
     latest = null;
   }
 
-  void onLink(CoachLink? link) {
+  void stop() {
+    cancelSubs();
+    timer?.cancel();
+    timer = null;
+    delay = _retryFirst;
+  }
+
+  late void Function(String uid) subscribe;
+
+  // One pending retry at a time, whichever stream asked; it listens to
+  // everything again for the same account.
+  void retryLater(String uid) {
+    if (timer != null) return;
+    timer = Timer(delay, () {
+      timer = null;
+      subscribe(uid);
+    });
+    delay = Duration(milliseconds: math.min(delay.inMilliseconds * 2, _retryCap.inMilliseconds));
+  }
+
+  void onLink(String uid, CoachLink? link) {
+    delay = _retryFirst;
     if (link == null) {
       unawaited(_cancelAll([profileSub]));
       profileSub = null;
       profileOf = null;
       profile = null;
+      latest = null;
       out.add(const NoCoach());
       return;
     }
+    latest = link;
     if (profileOf != link.coachUid) {
       unawaited(_cancelAll([profileSub]));
       profileOf = link.coachUid;
@@ -114,16 +146,32 @@ Stream<MyCoach> myCoachStream({
       profileSub = profiles.watch(link.coachUid).listen(
         (p) {
           profile = p;
-          // The link this profile belongs to is the latest one seen.
-          if (profileOf == link.coachUid && !out.isClosed) out.add(HasCoach(latest ?? link, p));
+          final l = latest;
+          if (profileOf == link.coachUid && l != null) out.add(HasCoach(l, p));
         },
-        onError: (Object e) => debugPrint("Couldn't read the coach's profile: $e"),
+        onError: (Object e) {
+          debugPrint("Couldn't read the coach's profile: $e");
+          retryLater(uid);
+        },
+        onDone: () => retryLater(uid),
         cancelOnError: false,
       );
     }
-    latest = link;
     out.add(HasCoach(link, profile));
   }
+
+  subscribe = (uid) {
+    cancelSubs();
+    linkSub = links.coachOf(uid).listen(
+      (l) => onLink(uid, l),
+      onError: (Object e) {
+        out.add(MyCoachError(e));
+        retryLater(uid);
+      },
+      onDone: () => retryLater(uid),
+      cancelOnError: false,
+    );
+  };
 
   out = StreamController<MyCoach>(
     sync: true,
@@ -138,11 +186,7 @@ Stream<MyCoach> myCoachStream({
         }
         stop();
         out.add(const MyCoachLoading());
-        linkSub = links.coachOf(uid).listen(
-          onLink,
-          onError: (Object e) => out.add(MyCoachError(e)),
-          cancelOnError: false,
-        );
+        subscribe(uid);
       });
     },
     onCancel: () {
@@ -167,39 +211,80 @@ Stream<List<ClientSummary>> myClientsStream({
   var current = const <CoachLink>[];
   final profileSubs = <String, StreamSubscription<PublicProfile?>>{};
   final known = <String, PublicProfile?>{};
+  Timer? timer;
+  var delay = _retryFirst;
 
   void emit() {
     final sorted = [...current]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     out.add([for (final l in sorted) ClientSummary(l, known[l.clientUid])]);
   }
 
-  void stop() {
+  // A retry keeps the list and the profiles already known until the new
+  // snapshot replaces them.
+  void cancelSubs() {
     unawaited(_cancelAll([linkSub, ...profileSubs.values]));
     linkSub = null;
     profileSubs.clear();
-    known.clear();
-    current = const [];
   }
 
-  void onLinks(List<CoachLink> list) {
+  void stop() {
+    cancelSubs();
+    known.clear();
+    current = const [];
+    timer?.cancel();
+    timer = null;
+    delay = _retryFirst;
+  }
+
+  late void Function(String uid) subscribe;
+
+  void retryLater(String uid) {
+    if (timer != null) return;
+    timer = Timer(delay, () {
+      timer = null;
+      subscribe(uid);
+    });
+    delay = Duration(milliseconds: math.min(delay.inMilliseconds * 2, _retryCap.inMilliseconds));
+  }
+
+  void onLinks(String uid, List<CoachLink> list) {
+    delay = _retryFirst;
     current = list;
     final want = {for (final l in list) l.clientUid};
-    for (final uid in profileSubs.keys.where((u) => !want.contains(u)).toList()) {
-      unawaited(profileSubs.remove(uid)!.cancel());
-      known.remove(uid);
+    for (final c in profileSubs.keys.where((u) => !want.contains(u)).toList()) {
+      unawaited(profileSubs.remove(c)!.cancel());
+      known.remove(c);
     }
-    for (final uid in want.where((u) => !profileSubs.containsKey(u))) {
-      profileSubs[uid] = profiles.watch(uid).listen(
+    for (final c in want.where((u) => !profileSubs.containsKey(u))) {
+      profileSubs[c] = profiles.watch(c).listen(
         (p) {
-          known[uid] = p;
-          if (current.any((l) => l.clientUid == uid)) emit();
+          known[c] = p;
+          if (current.any((l) => l.clientUid == c)) emit();
         },
-        onError: (Object e) => debugPrint("Couldn't read a client's profile: $e"),
+        onError: (Object e) {
+          debugPrint("Couldn't read a client's profile: $e");
+          retryLater(uid);
+        },
+        onDone: () => retryLater(uid),
         cancelOnError: false,
       );
     }
     emit();
   }
+
+  subscribe = (uid) {
+    cancelSubs();
+    linkSub = links.clientsOf(uid).listen(
+      (l) => onLinks(uid, l),
+      // The last list stays until the retry's first snapshot replaces it.
+      onError: (Object e) {
+        debugPrint("Couldn't read the client list: $e");
+        retryLater(uid);
+      },
+      onDone: () => retryLater(uid),
+      cancelOnError: false,
+    );
+  };
 
   out = StreamController<List<ClientSummary>>(
     sync: true,
@@ -211,12 +296,9 @@ Stream<List<ClientSummary>> myClientsStream({
           return;
         }
         stop();
-        linkSub = links.clientsOf(uid).listen(
-          onLinks,
-          // The last list stays; the next snapshot replaces it.
-          onError: (Object e) => debugPrint("Couldn't read the client list: $e"),
-          cancelOnError: false,
-        );
+        // A direct switch of account must not leave the last one's clients.
+        out.add(const []);
+        subscribe(uid);
       });
     },
     onCancel: () {

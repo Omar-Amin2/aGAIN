@@ -90,7 +90,7 @@ class FirestoreCoachLinks implements CoachLinks {
 class FakeCoachLinks implements CoachLinks {
   final _links = <String, CoachLink>{};
   final _changes = StreamController<void>.broadcast(sync: true);
-  final _errors = StreamController<Object>.broadcast(sync: true);
+  final _errors = StreamController<(Object, bool)>.broadcast(sync: true);
 
   /// Open `coachOf` and `clientsOf` listeners, so a test can tell whether a
   /// stream was still listening when something happened.
@@ -109,22 +109,33 @@ class FakeCoachLinks implements CoachLinks {
     _changes.add(null);
   }
 
-  /// Every open watch errors once, and keeps listening.
-  void failWatchers(Object error) => _errors.add(error);
+  /// Every open watch errors once. It keeps listening, unless [terminal]:
+  /// then it closes after the error, as FlutterFire's `snapshots()` does.
+  void failWatchers(Object error, {bool terminal = false}) => _errors.add((error, terminal));
 
   Stream<T> _watch<T>(T Function() read) {
     late StreamController<T> c;
+    var ended = false;
     StreamSubscription<void>? changes;
-    StreamSubscription<Object>? errors;
+    StreamSubscription<(Object, bool)>? errors;
     c = StreamController<T>(
       onListen: () {
         listeners++;
         c.add(read());
         changes = _changes.stream.listen((_) => c.add(read()));
-        errors = _errors.stream.listen(c.addError);
+        errors = _errors.stream.listen((e) {
+          c.addError(e.$1);
+          if (e.$2) {
+            c.close();
+            changes?.cancel();
+            errors?.cancel();
+            listeners--;
+            ended = true;
+          }
+        });
       },
       onCancel: () {
-        listeners--;
+        if (!ended) listeners--;
         changes?.cancel();
         errors?.cancel();
       },

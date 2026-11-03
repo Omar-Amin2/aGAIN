@@ -1,5 +1,7 @@
 // The coach and client streams (coach-1 T10): they follow the signed-in uid
 // while CoachGate is on, and say "nothing" before a listener loses its account.
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/coach_link.dart';
@@ -185,6 +187,89 @@ void main() {
     await tester.pumpAndSettle();
     expect(seen.last, isA<HasCoach>());
     expect((seen.last as HasCoach).link.shareBody, isTrue);
+    // The retry timer the error started is still pending until the stream ends.
+    unawaited(sub.cancel());
+  });
+
+  testWidgets('a terminal error -> MyCoachError, then a new subscription recovers after the backoff', (tester) async {
+    final r = await _rig(tester);
+    r.links.put(_link('coach-1', r.me));
+    final seen = <MyCoach>[];
+    final sub = myCoachStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(seen.add);
+    addTearDown(sub.cancel);
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(seen.last, isA<HasCoach>());
+    r.links.failWatchers(StateError('permission-denied'), terminal: true);
+    await tester.pump(const Duration(seconds: 1));
+    expect(seen.last, isA<MyCoachError>());
+    expect(r.links.listeners, 0);
+    await tester.pump(const Duration(seconds: 2));
+    expect(r.links.listeners, 1);
+    expect(seen.last, isA<HasCoach>());
+  });
+
+  testWidgets('the backoff doubles and starts over after a good event', (tester) async {
+    final r = await _rig(tester);
+    r.links.put(_link('coach-1', r.me));
+    final seen = <MyCoach>[];
+    final sub = myCoachStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(seen.add);
+    addTearDown(sub.cancel);
+    await tester.pump(const Duration(milliseconds: 10));
+    r.links.failWatchers(StateError('x'), terminal: true);
+    await tester.pump(const Duration(seconds: 2));
+    expect(r.links.listeners, 1);
+    // The resubscribe delivered a link, so the next failure waits 2 s again.
+    r.links.failWatchers(StateError('x'), terminal: true);
+    await tester.pump(const Duration(milliseconds: 1900));
+    expect(r.links.listeners, 0);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(r.links.listeners, 1);
+  });
+
+  testWidgets('the clients list recovers after a terminal error', (tester) async {
+    final r = await _rig(tester);
+    r.links.put(_link(r.me, 'c-1'));
+    final seen = <List<ClientSummary>>[];
+    final sub = myClientsStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(seen.add);
+    addTearDown(sub.cancel);
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(seen.last, hasLength(1));
+    r.links.failWatchers(StateError('x'), terminal: true);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(r.links.listeners, 0);
+    r.links.put(_link(r.me, 'c-2', at: DateTime(2026, 11, 2)));
+    await tester.pump(const Duration(seconds: 2));
+    expect(r.links.listeners, 1);
+    expect(seen.last.map((c) => c.link.clientUid), ['c-2', 'c-1']);
+  });
+
+  testWidgets('cancelling during a pending backoff leaves no timer or subscription', (tester) async {
+    final r = await _rig(tester);
+    r.links.put(_link('coach-1', r.me));
+    final sub = myCoachStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen((_) {});
+    await tester.pump(const Duration(milliseconds: 10));
+    r.links.failWatchers(StateError('x'), terminal: true);
+    await tester.pump(const Duration(milliseconds: 100));
+    unawaited(sub.cancel());
+    await tester.pump(const Duration(seconds: 10));
+    expect(r.links.listeners, 0);
+    // The test ends with no pending timer (the binding checks).
+  });
+
+  testWidgets('a client profile watch that ends is listened to again', (tester) async {
+    final r = await _rig(tester);
+    final flaky = _FlakyProfiles(r.profiles);
+    await r.profiles.save(const PublicProfile(uid: 'c-1', name: 'One'));
+    r.links.put(_link(r.me, 'c-1'));
+    final seen = <List<ClientSummary>>[];
+    final sub = myClientsStream(account: r.app.account, gate: r.gate, links: r.links, profiles: flaky).listen(seen.add);
+    addTearDown(sub.cancel);
+    await tester.pump(const Duration(milliseconds: 10));
+    flaky.endAll();
+    await tester.pump(const Duration(milliseconds: 100));
+    await r.profiles.save(const PublicProfile(uid: 'c-1', name: 'Uno'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(seen.last.single.profile?.name, 'Uno');
   });
 
   test('CoachLink.fromJson tolerates a pending createdAt and refuses a stranger document', () {
@@ -281,4 +366,33 @@ void main() {
       await code(api.preview('K7Q2-MPX4'), CoachApiError.offline);
     });
   });
+}
+
+/// Profile watches that can be ended from outside, as a Firestore listener
+/// that lost permission is.
+class _FlakyProfiles extends FakePublicProfiles {
+  _FlakyProfiles(this._inner);
+  final FakePublicProfiles _inner;
+  final _ends = StreamController<void>.broadcast(sync: true);
+
+  void endAll() => _ends.add(null);
+
+  @override
+  Stream<PublicProfile?> watch(String uid) => _inner.watch(uid).takeWhile((_) => true).transform(
+    StreamTransformer.fromBind((src) {
+      final c = StreamController<PublicProfile?>();
+      final a = src.listen(c.add, onError: c.addError);
+      late StreamSubscription<void> b;
+      b = _ends.stream.listen((_) {
+        a.cancel();
+        b.cancel();
+        c.close();
+      });
+      c.onCancel = () {
+        a.cancel();
+        b.cancel();
+      };
+      return c.stream;
+    }),
+  );
 }
