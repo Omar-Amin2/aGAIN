@@ -133,6 +133,10 @@ class _InviteSheetState extends State<InviteSheet> {
           // Smaller at large text, so the code and Share stay in reach.
           size: MediaQuery.textScalerOf(context).scale(10) > 15 ? 140 : 200,
           backgroundColor: Colors.white,
+          // A four-module quiet zone and medium correction, so a phone across
+          // the gym still reads it off a dark sheet.
+          padding: const EdgeInsets.all(16),
+          errorCorrectionLevel: QrErrorCorrectLevel.M,
           semanticsLabel: tr('QR code for your invite link'),
         ),
       ),
