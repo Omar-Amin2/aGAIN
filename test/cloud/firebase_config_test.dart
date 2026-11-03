@@ -101,12 +101,13 @@ void main() {
     expect(rules, contains("rules_version = '2';"));
     expect(rules, isNot(contains(RegExp(r'if\s+true'))));
     expect(rules, contains('request.auth.uid == userId'));
-    // Every allow statement is gated on the owner check (coach_access/{uid}
-    // names it uid, and closes list and write with `false`).
+    // Every allow statement is gated on the owner check (coach_access/{uid} and
+    // profiles/{uid} name it uid; coach_access closes list and write with
+    // `false`).
     final allows = RegExp(r'allow [a-z, ]+:\s*if ([^;]+);').allMatches(rules).toList();
     expect(allows, isNotEmpty);
     for (final m in allows) {
-      expect(m.group(1)!.trimLeft(), anyOf(startsWith('isOwner(userId)'), 'isOwner(uid)', 'false'),
+      expect(m.group(1)!.trimLeft(), anyOf(startsWith('isOwner(userId)'), startsWith('isOwner(uid)'), 'false'),
           reason: m.group(0));
     }
   });

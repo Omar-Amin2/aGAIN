@@ -194,6 +194,32 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // ---- profiles/{uid}: what a linked account may see of this one -----------
+    //
+    // Its own top-level document so a linked account can read it without
+    // reading the account head, which holds consent. For now only the owner
+    // reads it; linked readers come with the links (coach-1 T8).
+
+    function optMatch(data, key, pattern) {
+      return !(key in data) || (data[key] is string && data[key].matches(pattern));
+    }
+    function validProfile(data) {
+      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym'])
+        && 'name' in data && data.name is string && data.name.size() <= 100
+        && optInt(data, 'photoVersion')
+        && optMatch(data, 'whatsapp', '^\\+[1-9][0-9]{7,14}$')
+        && optMatch(data, 'phone', '^\\+[1-9][0-9]{7,14}$')
+        && optMatch(data, 'instagram', '^[A-Za-z0-9._]{1,30}$')
+        && optString(data, 'bio', 140)
+        && optString(data, 'gym', 60);
+    }
+
+    match /profiles/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validProfile(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
     match /users/{userId}/{collection}/{docId} {
       allow read: if isOwner(userId) && syncedCollection(collection);
 

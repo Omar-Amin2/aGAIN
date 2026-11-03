@@ -33,6 +33,7 @@ import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
 import 'services/cloud/photo_backup.dart';
 import 'services/cloud/photo_storage.dart';
+import 'services/cloud/public_profiles.dart';
 import 'services/cloud/sync_engine.dart';
 import 'services/data_eraser.dart';
 import 'services/demo_service.dart';
@@ -347,6 +348,7 @@ Future<void> main() async {
         dbHelper: dbHelper,
         cloud: cloud,
         coachGate: coachGate,
+        profiles: FirestorePublicProfiles(cloud),
         photos: photos,
         demos: demos,
         restAlerts: restAlerts,
@@ -422,12 +424,15 @@ List<SingleChildWidget> appProviders({
   PhotoBackupController? photoBackup,
   AppUpdateCheck? updates,
   CoachGate? coachGate,
+  PublicProfiles? profiles,
 }) =>
     [
       Provider.value(value: dbHelper),
       Provider.value(value: cloud),
       // Whether Coach shows (spec §14); always off unless one is given.
       ChangeNotifierProvider.value(value: coachGate ?? CoachGate.off(account)),
+      // `profiles/{uid}`; in memory unless one is given.
+      Provider<PublicProfiles>.value(value: profiles ?? FakePublicProfiles()),
       Provider.value(value: photos),
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.
@@ -491,7 +496,7 @@ List<SingleChildWidget> appProviders({
       // The lifter's name follows the account (owner, 21 Oct).
       Provider<AccountName>(
         lazy: false,
-        create: (_) => AccountName(account: account, settings: settings),
+        create: (c) => AccountName(account: account, settings: settings, profiles: c.read<PublicProfiles>()),
         dispose: (_, n) => n.dispose(),
       ),
       // Owned by the tree, so its timers end with the app (a test's too).

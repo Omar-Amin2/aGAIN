@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../models/public_profile.dart';
+import '../services/cloud/public_profiles.dart';
 import 'account_controller.dart';
 import 'settings_controller.dart';
 
@@ -17,10 +19,14 @@ import 'settings_controller.dart';
 ///   typing stops ([saveDelay]).
 /// - Signing out keeps the name on the phone.
 ///
+/// While signed in the name is also mirrored to `profiles/{uid}.name`, which
+/// a linked coach or client reads (spec §4); that is best effort, the next
+/// change or sign-in tries again.
+///
 /// Which account the phone's name belongs to is kept with it
 /// ([SettingsController.displayNameOwner]; none: typed as a guest).
 class AccountName {
-  AccountName({required this.account, required this.settings}) {
+  AccountName({required this.account, required this.settings, this.profiles}) {
     account.addListener(_onAccount);
     settings.addListener(_onSettings);
     _lastName = settings.displayName;
@@ -29,6 +35,9 @@ class AccountName {
 
   final AccountController account;
   final SettingsController settings;
+
+  /// Where the name is mirrored for linked accounts; none in tests that don't care.
+  final PublicProfiles? profiles;
 
   /// How long after the last keystroke a new name goes up.
   static const saveDelay = Duration(milliseconds: 800);
@@ -63,6 +72,18 @@ class AccountName {
       await _apply('');
     }
     await _setOwner(uid);
+    await _mirror(uid);
+  }
+
+  /// Puts the phone's name on `profiles/{uid}`, if [uid] is still the account.
+  Future<void> _mirror(String uid) async {
+    final name = settings.displayName.trim();
+    if (profiles == null || name.isEmpty || _uid != uid) return;
+    try {
+      await profiles!.saveName(uid, name.length > ProfileLimits.name ? name.substring(0, ProfileLimits.name) : name);
+    } catch (e) {
+      debugPrint("Couldn't mirror the name to the profile: $e");
+    }
   }
 
   Future<void> _apply(String name) async {
@@ -91,6 +112,7 @@ class AccountName {
       if (_uid != uid) return;
       await account.saveName(name);
       await _setOwner(uid);
+      await _mirror(uid);
     });
   }
 

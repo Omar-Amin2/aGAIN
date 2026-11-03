@@ -516,3 +516,36 @@ describe('the backed-up phone and the list of phones', () => {
     await assertSucceeds(setDoc(ref, noVersion));
   });
 });
+
+describe('profiles/{uid}', () => {
+  const profile = (overrides = {}) => ({ name: 'Alice', ...overrides });
+
+  test('the owner writes, reads and deletes a valid profile', async () => {
+    const ref = doc(alice(), 'profiles/alice');
+    await assertSucceeds(setDoc(ref, profile({
+      photoVersion: 2, whatsapp: '+201012345678', phone: '+201012345678',
+      instagram: 'alice.lifts', bio: 'b'.repeat(140), gym: 'g'.repeat(60),
+    })));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test('a 141-character bio, a bad phone, an extra key and a missing name fail', async () => {
+    const ref = doc(alice(), 'profiles/alice');
+    await assertFails(setDoc(ref, profile({ bio: 'b'.repeat(141) })));
+    await assertFails(setDoc(ref, profile({ phone: '0101234' })));
+    await assertFails(setDoc(ref, profile({ instagram: 'alice lifts' })));
+    await assertFails(setDoc(ref, profile({ gym: 'g'.repeat(61) })));
+    await assertFails(setDoc(ref, profile({ name: 'n'.repeat(101) })));
+    await assertFails(setDoc(ref, profile({ role: 'coach' })));
+    await assertFails(setDoc(ref, { bio: 'hi' }));
+  });
+
+  test("nobody else reads, writes or deletes another's", async () => {
+    await seed('profiles/alice', profile());
+    await assertFails(getDoc(doc(bob(), 'profiles/alice')));
+    await assertFails(getDoc(doc(guest(), 'profiles/alice')));
+    await assertFails(setDoc(doc(bob(), 'profiles/alice'), profile({ name: 'Mallory' })));
+    await assertFails(deleteDoc(doc(bob(), 'profiles/alice')));
+  });
+});

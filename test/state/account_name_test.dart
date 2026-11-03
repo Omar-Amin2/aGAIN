@@ -2,7 +2,10 @@
 // from the account, a change made while signed in is saved to it, a guest's
 // name goes up to an account without one, another account without a name
 // clears it, and signing out keeps it on the phone.
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/account_name.dart';
 
 import '../support/harness.dart';
@@ -67,5 +70,27 @@ void main() {
     app.auth.signInAs('sam@example.com');
     await _settle(tester);
     expect(app.settings.displayName, 'Sam');
+  });
+
+  testWidgets('the name is mirrored to the public profile while signed in', (tester) async {
+    final app = await pumpApp(tester);
+    final profiles = Provider.of<PublicProfiles>(tester.element(find.byType(MaterialApp)), listen: false)
+        as FakePublicProfiles;
+    final mona = app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+    app.auth.signInAs('mona@example.com');
+    await _settle(tester);
+    expect(profiles[mona.uid]?.name, 'Mona');
+    await app.settings.setDisplayName('Mona S');
+    await _settle(tester);
+    expect(profiles[mona.uid]?.name, 'Mona S');
+  });
+
+  testWidgets('a guest\'s name is not written to any profile', (tester) async {
+    final app = await pumpApp(tester);
+    final profiles = Provider.of<PublicProfiles>(tester.element(find.byType(MaterialApp)), listen: false)
+        as FakePublicProfiles;
+    await app.settings.setDisplayName('Omar');
+    await _settle(tester);
+    expect(profiles.isEmpty, isTrue);
   });
 }
