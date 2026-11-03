@@ -67,6 +67,23 @@ abstract class AvatarStorage {
   Future<File?> cached(String uid, int version) async {
     final have = local(uid, version);
     if (have != null) return have;
+    // The same photo twice on one screen shares one download: two writers
+    // on one temp file would break each other's rename.
+    final key = '$uid/$version';
+    final running = _inFlight[key];
+    if (running != null) return running;
+    final download = _download(uid, version);
+    _inFlight[key] = download;
+    try {
+      return await download;
+    } finally {
+      _inFlight.remove(key);
+    }
+  }
+
+  final _inFlight = <String, Future<File?>>{};
+
+  Future<File?> _download(String uid, int version) async {
     final f = localFile(uid, version);
     final part = File('${f.path}.part');
     try {

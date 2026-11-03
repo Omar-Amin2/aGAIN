@@ -26,6 +26,16 @@ void main() {
     expect(storage.downloads, 1);
   });
 
+  test('two concurrent cached() calls download once and share the file', () async {
+    storage.seed('u1', 3, [1, 2, 3]);
+    final both = await Future.wait([storage.cached('u1', 3), storage.cached('u1', 3)]);
+    expect(storage.downloads, 1);
+    expect(both[0], isNotNull);
+    expect(both[1]!.path, both[0]!.path);
+    expect(both[0]!.readAsBytesSync(), [1, 2, 3]);
+    expect(File('${both[0]!.path}.part').existsSync(), isFalse);
+  });
+
   test('cached() offline with no file returns null', () async {
     storage.seed('u1', 3, [1, 2, 3]);
     storage.offline = true;
