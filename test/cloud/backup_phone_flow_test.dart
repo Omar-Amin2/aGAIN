@@ -134,6 +134,8 @@ void main() {
 
     // The link goes to Pro, and back.
     await tester.ensureVisible(find.text('See what Pro adds'));
+    // The row above it made the page long enough that its scroll extent settles a frame late.
+    await tester.pumpAndSettle();
     await tester.tap(find.text('See what Pro adds'));
     await tester.pumpAndSettle();
     expect(find.byType(ProScreen), findsOneWidget);

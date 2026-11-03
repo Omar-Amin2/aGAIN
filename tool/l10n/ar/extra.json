@@ -1501,5 +1501,19 @@
   "Weights from today's sets aren't ticked, so a light day doesn't change your routine. Tick any you want.": "الأوزان المأخوذة من مجموعات اليوم غير محددة، حتى لا يغيّر يوم خفيف روتينك. حدّد ما تريده منها.",
   "Sign in to continue.": "سجّل الدخول للمتابعة.",
   "This needs Back up & sync.": "هذا يحتاج إلى النسخ الاحتياطي والمزامنة.",
-  "Turn on Back up & sync": "فعّل النسخ الاحتياطي والمزامنة"
+  "Turn on Back up & sync": "فعّل النسخ الاحتياطي والمزامنة",
+  "Sign in to save your profile.": "سجّل الدخول لحفظ ملفك الشخصي.",
+  "Enter your name.": "أدخل اسمك.",
+  "Enter the number with its country code, like +20 10…": "أدخل الرقم مع رمز الدولة، مثل +20 10…",
+  "Use letters, numbers, dots and underscores, up to 30.": "استخدم حروفًا وأرقامًا ونقاطًا وشرطات سفلية، حتى 30.",
+  "Couldn't save your profile. Check your connection and try again.": "تعذّر حفظ ملفك الشخصي. تحقق من اتصالك وحاول مرة أخرى.",
+  "Couldn't save the photo. Check your connection and try again.": "تعذّر حفظ الصورة. تحقق من اتصالك وحاول مرة أخرى.",
+  "Couldn't remove the photo. Check your connection and try again.": "تعذّرت إزالة الصورة. تحقق من اتصالك وحاول مرة أخرى.",
+  "Profile": "الملف الشخصي",
+  "Photo, name and how to reach you": "الصورة والاسم وطريقة التواصل معك",
+  "Profile saved": "تم حفظ الملف الشخصي",
+  "WhatsApp": "واتساب",
+  "Instagram": "إنستغرام",
+  "Your coach and your clients see this. Nobody else does.": "يراه مدرّبك وعملاؤك. ولا يراه أحد غيرهم.",
+  "Anyone you link with sees this. Nobody else does.": "يراه من ترتبط بهم. ولا يراه أحد غيرهم."
 }

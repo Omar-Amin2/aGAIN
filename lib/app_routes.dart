@@ -13,6 +13,7 @@ import 'screens/exercise_library_screen.dart';
 import 'screens/nutrition_screen.dart';
 import 'screens/onboarding/onboarding_question_page.dart';
 import 'screens/onboarding/plan_preview_page.dart';
+import 'screens/profile_screen.dart';
 import 'screens/program_editor_screen.dart';
 import 'screens/program_picker_screen.dart';
 import 'screens/progress_photos_screen.dart';
@@ -90,6 +91,9 @@ abstract final class AppRoutes {
   static const nutrition = '/nutrition';
   static const workoutSummary = WorkoutSummaryScreen.routeName;
 
+  /// Photo, name and contact details a linked coach or client sees (spec §4).
+  static const profile = '/profile';
+
   static final Map<String, WidgetBuilder> table = {
     home: (_) => const AppGate(),
     // Each page reads its question and the answers so far from the route.
@@ -130,6 +134,7 @@ abstract final class AppRoutes {
     nutrition: (context) => NutritionScreen.fromArguments(_arguments(context)),
     // The screen reads its arguments itself, once, when it opens.
     workoutSummary: (_) => const WorkoutSummaryScreen(),
+    profile: (_) => guarded({RouteNeed.signedIn}, (_) => const ProfileScreen()),
   };
 
   /// [builder] behind a [RouteGuard] for [needs].

@@ -27,6 +27,9 @@ import '../widgets/legal_link.dart';
 import '../widgets/photo_backup_tile.dart';
 import '../widgets/sync_widgets.dart';
 import '../l10n/l10n.dart';
+import '../app_routes.dart';
+import '../state/profile_controller.dart';
+import '../widgets/profile_avatar.dart';
 import 'backup_screen.dart' show openBackupScreen;
 import 'settings_screen.dart';
 
@@ -950,6 +953,50 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
 
 // ---- signed in -------------------------------------------------------------------------
 
+/// The way to Profile, first on a signed-in account: the photo and name a
+/// linked coach or client sees. Reads the profile if the app provides one;
+/// without it (a screen built on its own) it shows the account's name.
+class _ProfileRow extends StatelessWidget {
+  const _ProfileRow({required this.user});
+
+  final AccountUser user;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    ProfileController? controller;
+    try {
+      controller = context.watch<ProfileController>();
+    } on ProviderNotFoundException {
+      controller = null;
+    }
+    final profile = controller?.profile;
+    final name = profile?.name ?? user.label;
+    return GlassPanel(
+      onTap: () => Navigator.of(context).pushNamed(AppRoutes.profile),
+      child: Row(
+        children: [
+          ProfileAvatar(uid: user.uid, version: profile?.photoVersion, name: name, size: 44),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('Profile'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                Text(
+                  tr('Photo, name and how to reach you'),
+                  style: TextStyle(color: p.textSecondary, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+        ],
+      ),
+    );
+  }
+}
+
 class _SignedInView extends StatelessWidget {
   const _SignedInView({super.key, required this.user});
 
@@ -1209,6 +1256,8 @@ class _SignedInView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _ProfileRow(user: user),
+              const SizedBox(height: AppSpacing.md),
               if (account.deletePending) ...[
                 _DeletePendingPanel(
                   onFinish: busy ? null : () => _delete(context),

@@ -61,6 +61,7 @@ import 'state/account_return.dart';
 import 'state/account_links.dart';
 import 'state/body_store.dart';
 import 'state/coach_gate.dart';
+import 'state/profile_controller.dart';
 import 'state/favorites_store.dart';
 import 'state/goal_store.dart';
 import 'state/hive_boxes.dart';
@@ -504,6 +505,15 @@ List<SingleChildWidget> appProviders({
         lazy: false,
         create: (c) => AccountName(account: account, settings: settings, profiles: c.read<PublicProfiles>()),
         dispose: (_, n) => n.dispose(),
+      ),
+      // The signed-in account's own profile, for Profile and its row.
+      ChangeNotifierProvider<ProfileController>(
+        create: (c) => ProfileController(
+          account: account,
+          profiles: c.read<PublicProfiles>(),
+          avatars: c.read<AvatarStorage>(),
+          settings: settings,
+        ),
       ),
       // Owned by the tree, so its timers end with the app (a test's too).
       ChangeNotifierProvider<SyncController>(create: (_) => sync, lazy: false),
