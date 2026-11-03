@@ -8,6 +8,8 @@ import 'state/builder_draft_store.dart';
 import 'state/program_draft_store.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
+import 'screens/coach/accept_coach_screen.dart';
+import 'screens/coach/my_coach_screen.dart';
 import 'screens/exercise_detail_screen.dart';
 import 'screens/exercise_library_screen.dart';
 import 'screens/nutrition_screen.dart';
@@ -45,6 +47,7 @@ import 'widgets/route_guard.dart';
 /// | [body] | `{'kind': MeasurementKind?}` (the chart to open on; body weight by default) | |
 /// | [nutrition] | `{'onboarding': bool?}` (onboarding's optional last step) | |
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
+/// | [acceptCoach] | `{'code': String}` (a scanned or typed invite code) | |
 ///
 /// A route that needs an account, Back up & sync or the coach switch is
 /// wrapped with [guarded], so it shows the way to meet the need (or pops, for
@@ -94,6 +97,12 @@ abstract final class AppRoutes {
   /// Photo, name and contact details a linked coach or client sees (spec §4).
   static const profile = '/profile';
 
+  /// The lifter's coach (Settings › Coach): who it is, what they see, End.
+  static const myCoach = '/coach/mine';
+
+  /// Accepting a coach's invite; `{'code': String}`, a scanned or typed code.
+  static const acceptCoach = '/coach/accept';
+
   static final Map<String, WidgetBuilder> table = {
     home: (_) => const AppGate(),
     // Each page reads its question and the answers so far from the route.
@@ -135,6 +144,11 @@ abstract final class AppRoutes {
     // The screen reads its arguments itself, once, when it opens.
     workoutSummary: (_) => const WorkoutSummaryScreen(),
     profile: (_) => guarded({RouteNeed.signedIn}, (_) => const ProfileScreen()),
+    myCoach: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const MyCoachScreen()),
+    acceptCoach: (context) {
+      final code = _arguments(context)['code'] as String? ?? '';
+      return guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => AcceptCoachScreen(code: code));
+    },
   };
 
   /// [builder] behind a [RouteGuard] for [needs].

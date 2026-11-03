@@ -95,7 +95,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Take progress photos of yourself, a photo of a gym machine so you recognise it in a routine, or a photo of an InBody sheet so its values are read on this device. Photos stay in the app, on this device.</string>
+	<string>Take progress photos of yourself, a photo of a gym machine so you recognise it in a routine, or a photo of an InBody sheet so its values are read on this device. Photos stay in the app, on this device. The camera also scans the QR code a coach gives you, to link with them.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>AGAIN doesn't read your Health data. It only saves the workouts you finish to Apple Health, when you switch that on in Settings.</string>
 	<key>NSHealthUpdateUsageDescription</key>

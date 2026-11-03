@@ -187,6 +187,9 @@ void main() {
     // (Hevy's own language, F136); and the AI apps', where Plan with AI says
     // to add the connector (Claude's Connectors, ChatGPT's Apps & Connectors).
     const phone = {'Apps', 'Battery', 'Notifications', 'Hevy', 'Connectors'};
+    // Coach is a row on the Account page while the coach switch is on, and
+    // the spec's own name for it (coach-client-design §2).
+    const rows = {'Coach'};
     final path = RegExp(r"Settings › ([^'\n]*)");
     final stale = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
@@ -195,7 +198,7 @@ void main() {
         if (line.trimLeft().startsWith('//')) continue;
         for (final m in path.allMatches(line)) {
           final rest = m[1]!;
-          if (![...groups, ...phone].any(rest.startsWith)) stale.add('${f.path}: Settings › $rest');
+          if (![...groups, ...phone, ...rows].any(rest.startsWith)) stale.add('${f.path}: Settings › $rest');
         }
       }
     }

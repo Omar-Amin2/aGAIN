@@ -17,7 +17,9 @@ import '../models/user_profile.dart';
 import '../services/health_exporter.dart';
 import '../services/prefill_policy.dart';
 import '../state/account_controller.dart';
+import '../app_routes.dart';
 import '../state/body_store.dart';
+import '../state/coach_gate.dart';
 import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
 import '../state/sync_controller.dart';
@@ -202,6 +204,7 @@ class SettingsGroupScreen extends StatelessWidget {
                 // needed anywhere.
                 SectionLabel(tr('Sign-in and backup')),
                 const CloudSettingsCard(forAccount: true),
+                const _CoachRow(),
               ],
             SettingsGroup.workout => [
                 // Level, how sets are rated, equipment, gyms, steps and the
@@ -239,6 +242,40 @@ class SettingsGroupScreen extends StatelessWidget {
           },
         ),
       );
+}
+
+/// The way to Settings › Coach, only while the coach switch is on (spec §14);
+/// the screen itself asks for an account and Back up & sync.
+class _CoachRow extends StatelessWidget {
+  const _CoachRow();
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.watch<CoachGate>().enabled) return const SizedBox.shrink();
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.lg),
+      child: GlassPanel(
+        onTap: () => Navigator.of(context).pushNamed(AppRoutes.myCoach),
+        child: Row(
+          children: [
+            Icon(Icons.sports_rounded, color: p.accentText),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('Coach'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(tr('Link with your coach and choose what they see'), style: context.secondaryText),
+                ],
+              ),
+            ),
+            ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Light or dark, the theme (Pro's looks in the same row once on sale),

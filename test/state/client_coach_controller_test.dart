@@ -1,0 +1,155 @@
+// The lifter's side of a coach link (coach-1 T11): preview, accept, the body
+// switch and ending, with the body-data consent they depend on.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/public_profile.dart';
+import 'package:workout_tracker/services/cloud/coach_api.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/public_profiles.dart';
+import 'package:workout_tracker/state/client_coach_controller.dart';
+
+import '../support/harness.dart';
+
+class _Rig {
+  _Rig(this.app, this.links, this.profiles, this.api, this.controller, this.setCaller);
+  final AppHarness app;
+  final FakeCoachLinks links;
+  final FakePublicProfiles profiles;
+  final FakeCoachApi api;
+  final ClientCoachController controller;
+  final void Function(String?) setCaller;
+  String get me => app.account.user!.uid;
+
+  /// A fresh invite from coach-1; the rig is back to the lifter after.
+  Future<String> invite() async {
+    await profiles.save(const PublicProfile(uid: 'coach-1', name: 'Karim'));
+    setCaller('coach-1');
+    final code = (await api.createInvite()).code;
+    setCaller(me);
+    return code;
+  }
+}
+
+Future<_Rig> _rig(WidgetTester tester) async {
+  final app = await pumpApp(tester);
+  app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
+  app.auth.signInAs('mona@example.com');
+  await tester.pumpAndSettle();
+  await app.account.recordConsent(bodyData: false);
+  final links = FakeCoachLinks();
+  final profiles = FakePublicProfiles();
+  String? caller = app.account.user!.uid;
+  final api = FakeCoachApi(links: links, profiles: profiles, uid: () => caller);
+  final controller = ClientCoachController(
+    api: api,
+    links: links,
+    account: app.account,
+    linkId: () => links.all.where((l) => l.active && l.clientUid == app.account.user!.uid).firstOrNull?.id,
+  );
+  addTearDown(controller.dispose);
+  return _Rig(app, links, profiles, api, controller, (c) => caller = c);
+}
+
+void main() {
+  testWidgets('accept with body turns on body consent first', (tester) async {
+    final r = await _rig(tester);
+    final code = await r.invite();
+    expect(r.app.account.consent!.includesBodyData, isFalse);
+
+    expect(await r.controller.accept(code, body: true), isTrue);
+
+    expect(r.app.account.consent!.includesBodyData, isTrue);
+    final link = r.links['coach-1_${r.me}']!;
+    expect(link.active, isTrue);
+    expect(link.shareBody, isTrue);
+    expect(r.controller.error, isNull);
+    expect(r.controller.busy, isFalse);
+  });
+
+  testWidgets('accept without body leaves body consent alone', (tester) async {
+    final r = await _rig(tester);
+    final code = await r.invite();
+    expect(await r.controller.accept(code, body: false), isTrue);
+    expect(r.app.account.consent!.includesBodyData, isFalse);
+    expect(r.links['coach-1_${r.me}']!.shareBody, isFalse);
+  });
+
+  testWidgets('offline accept leaves no link and sets offline', (tester) async {
+    final r = await _rig(tester);
+    final code = await r.invite();
+    r.api.offline = true;
+
+    expect(await r.controller.accept(code, body: true), isFalse);
+
+    expect(r.controller.error, CoachApiError.offline);
+    expect(r.links.all, isEmpty);
+    expect(r.controller.busy, isFalse);
+  });
+
+  testWidgets('preview returns the coach, or null with the error', (tester) async {
+    final r = await _rig(tester);
+    final code = await r.invite();
+    expect((await r.controller.preview(code))?.name, 'Karim');
+    expect(r.controller.error, isNull);
+
+    expect(await r.controller.preview('ZZZZ-ZZZZ'), isNull);
+    expect(r.controller.error, CoachApiError.invalidCode);
+
+    // A good preview clears the last error.
+    expect(await r.controller.preview(code), isNotNull);
+    expect(r.controller.error, isNull);
+  });
+
+  testWidgets('setShareBody(true) turns on body consent first; false does not touch it', (tester) async {
+    final r = await _rig(tester);
+    expect(await r.controller.accept(await r.invite(), body: false), isTrue);
+
+    expect(await r.controller.setShareBody(true), isTrue);
+    expect(r.app.account.consent!.includesBodyData, isTrue);
+    expect(r.links['coach-1_${r.me}']!.shareBody, isTrue);
+
+    expect(await r.controller.setShareBody(false), isTrue);
+    expect(r.links['coach-1_${r.me}']!.shareBody, isFalse);
+    expect(r.app.account.consent!.includesBodyData, isTrue);
+  });
+
+  testWidgets('a failed write returns false and sets an error', (tester) async {
+    final r = await _rig(tester);
+    expect(await r.controller.accept(await r.invite(), body: false), isTrue);
+    r.links.offline = true;
+
+    expect(await r.controller.setShareBody(true), isFalse);
+    expect(r.controller.error, isNotNull);
+    expect(r.links['coach-1_${r.me}']!.shareBody, isFalse);
+  });
+
+  testWidgets('end ends the link through the client\'s own write', (tester) async {
+    final r = await _rig(tester);
+    expect(await r.controller.accept(await r.invite(), body: false), isTrue);
+
+    expect(await r.controller.end(), isTrue);
+    expect(r.links['coach-1_${r.me}']!.active, isFalse);
+
+    // Nothing left to end.
+    expect(await r.controller.end(), isFalse);
+  });
+
+  testWidgets('messageFor says each error in its own words', (tester) async {
+    expect(messageFor(CoachApiError.invalidCode), "That isn't an AGAIN coach code. Check it with your coach.");
+    expect(messageFor(CoachApiError.expired), 'This invite has expired. Ask your coach for a new one.');
+    expect(messageFor(CoachApiError.used), 'This invite was already used.');
+    expect(messageFor(CoachApiError.ownCode), "That's your own invite.");
+    expect(messageFor(CoachApiError.alreadyCoached),
+        'You already have a coach. End that first in Settings › Coach.');
+    expect(messageFor(CoachApiError.coachFull), "Your coach's plan is full.");
+    expect(messageFor(CoachApiError.offline), "You're offline. Connect and try again.");
+    for (final e in [
+      CoachApiError.notAllowed,
+      CoachApiError.notYourLink,
+      CoachApiError.server,
+      CoachApiError.signedOut,
+      CoachApiError.tooManyInvites,
+    ]) {
+      expect(messageFor(e), 'Something went wrong. Try again.', reason: e.name);
+    }
+  });
+}

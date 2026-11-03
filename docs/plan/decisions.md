@@ -13964,3 +13964,21 @@ romanian deadlift" found, and the import put Hevy's "Romanian Deadlift (Dumbbell
   migration is unchanged: no phone that old has these rows.
 - **The AI connector** copies the asset when the functions deploy: deploy after build 12 is out,
   or an AI could put these in the routine of a phone on build 11 or older, which hasn't got them.
+
+## `mobile_scanner` scans a coach's invite QR code (coach-1 T11, 4 Nov)
+
+Source: `docs/superpowers/specs/2026-11-03-coach-client-design.md` §2.
+
+- **`mobile_scanner` 7.5.0 reads the QR code on Settings › Coach › Scan code**; the code goes through
+  `CoachApi.codeFrom`, and anything that isn't an invite shows the "That isn't an AGAIN coach code"
+  line and keeps scanning. Typing the code is the other way in, so a denied camera loses nothing.
+- Why this one: the maintained Flutter QR scanner on both stores, with a live preview widget and no
+  extra view of our own. It reads the camera itself (CameraX and ML Kit on Android, AVFoundation on
+  iOS), so no image leaves the phone.
+- **Platform floors, checked**: Android `minSdk` 23 (the project builds on `flutter.minSdkVersion`,
+  24 or above, so unchanged) and its manifest adds `CAMERA` with `camera` not required; iOS 12.0
+  (the Podfile's floor is 15.0). `NSCameraUsageDescription` already existed; its sentence now says
+  the camera also scans a coach's QR code. The project doesn't localise `Info.plist` (no `ar.lproj`),
+  so there is no Arabic string to keep in step.
+- Cost: ML Kit's barcode model adds to the Android download; accepted, since Coach is behind
+  `CoachGate` and the scanner screen is the only user.
