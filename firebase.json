@@ -73,6 +73,17 @@
             "functionId": "mcp",
             "region": "europe-west1"
           }
+        },
+        {
+          "source": "/api/coach/**",
+          "function": {
+            "functionId": "coach",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/c/**",
+          "destination": "/c/index.html"
         }
       ]
     },
@@ -126,6 +137,17 @@
             "functionId": "mcp",
             "region": "europe-west1"
           }
+        },
+        {
+          "source": "/api/coach/**",
+          "function": {
+            "functionId": "coach",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/c/**",
+          "destination": "/c/index.html"
         }
       ]
     }

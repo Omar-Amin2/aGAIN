@@ -16,6 +16,7 @@ import { FirestoreStore } from './mcp/firestore_store.ts';
 import { type Exercise, bundledLibrary } from './mcp/library.ts';
 import { revokeAll } from './mcp/oauth.ts';
 import { parseOpensAt, revenueCatPro } from './mcp/pro.ts';
+import { handle as handleCoach } from './coach/server.ts';
 import { handle } from './mcp/server.ts';
 
 initializeApp();
@@ -101,6 +102,37 @@ export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances
         opensAt: parseOpensAt(proSalesOpens.value()),
         isPro: (uid) => revenueCatPro(fetch, revenueCatKey.value(), uid, Date.now()),
       },
+    },
+  );
+  res.status(out.status).set(out.headers).send(out.body);
+});
+
+/**
+ * The coach REST API (src/coach): invites now, preview/accept/end next. Served
+ * at /api/coach/** through Hosting's rewrite; the app calls it with the
+ * account's Firebase ID token.
+ */
+export const coach = onRequest({ region: 'europe-west1', cors: false, maxInstances: 10 }, async (req, res) => {
+  const out = await handleCoach(
+    {
+      method: req.method,
+      path: req.path,
+      query: Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, typeof v === 'string' ? v : undefined])),
+      headers: Object.fromEntries(
+        Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v]),
+      ),
+      body: req.rawBody?.toString('utf8') ?? '',
+    },
+    {
+      store: new FirestoreStore(getFirestore()),
+      verifyIdToken: async (token) => {
+        try {
+          return (await getAuth().verifyIdToken(token)).uid;
+        } catch {
+          return null;
+        }
+      },
+      now: () => Date.now(),
     },
   );
   res.status(out.status).set(out.headers).send(out.body);
