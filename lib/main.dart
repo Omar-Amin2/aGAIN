@@ -32,6 +32,7 @@ import 'services/cloud/coach_access.dart';
 import 'services/cloud/firestore_sync_remote.dart';
 import 'services/cloud/avatar_storage.dart';
 import 'services/cloud/coach_api.dart';
+import 'services/cloud/coach_links.dart';
 import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
 import 'services/cloud/photo_backup.dart';
@@ -62,6 +63,7 @@ import 'state/account_return.dart';
 import 'state/account_links.dart';
 import 'state/body_store.dart';
 import 'state/coach_gate.dart';
+import 'state/coach_streams.dart';
 import 'state/profile_controller.dart';
 import 'state/favorites_store.dart';
 import 'state/goal_store.dart';
@@ -353,6 +355,7 @@ Future<void> main() async {
         cloud: cloud,
         coachGate: coachGate,
         profiles: FirestorePublicProfiles(cloud),
+        coachLinks: FirestoreCoachLinks(cloud),
         avatars: FirebaseAvatarStorage(cloud, photos.documents),
         photos: photos,
         demos: demos,
@@ -432,6 +435,7 @@ List<SingleChildWidget> appProviders({
   PublicProfiles? profiles,
   AvatarStorage? avatars,
   CoachApi? coachApi,
+  CoachLinks? coachLinks,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -444,6 +448,8 @@ List<SingleChildWidget> appProviders({
       Provider<AvatarStorage>.value(value: avatars ?? FakeAvatarStorage(Directory.systemTemp)),
       // The coach routes, on the account's ID token; tests give one on a mock client.
       Provider<CoachApi>.value(value: coachApi ?? CoachApi(idToken: account.idToken)),
+      // `coachLinks`; in memory unless one is given.
+      Provider<CoachLinks>.value(value: coachLinks ?? FakeCoachLinks()),
       Provider.value(value: photos),
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.
@@ -517,6 +523,25 @@ List<SingleChildWidget> appProviders({
           profiles: c.read<PublicProfiles>(),
           avatars: c.read<AvatarStorage>(),
           settings: settings,
+        ),
+      ),
+      // The coach and clients, live; both follow the account and CoachGate.
+      StreamProvider<MyCoach>(
+        initialData: const MyCoachLoading(),
+        create: (c) => myCoachStream(
+          account: account,
+          gate: c.read<CoachGate>(),
+          links: c.read<CoachLinks>(),
+          profiles: c.read<PublicProfiles>(),
+        ),
+      ),
+      StreamProvider<List<ClientSummary>>(
+        initialData: const [],
+        create: (c) => myClientsStream(
+          account: account,
+          gate: c.read<CoachGate>(),
+          links: c.read<CoachLinks>(),
+          profiles: c.read<PublicProfiles>(),
         ),
       ),
       // Owned by the tree, so its timers end with the app (a test's too).
