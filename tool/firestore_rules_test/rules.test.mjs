@@ -181,6 +181,29 @@ describe('users/{uid} head document', () => {
   });
 });
 
+describe('coach_access/{uid}', () => {
+  test('owner can read own', async () => {
+    await seed('coach_access/alice', { addedAt: 1 });
+    await assertSucceeds(getDoc(doc(alice(), 'coach_access/alice')));
+    // An account that isn't listed reads a missing document, which is allowed.
+    await assertSucceeds(getDoc(doc(bob(), 'coach_access/bob')));
+  });
+
+  test("cannot read another's", async () => {
+    await seed('coach_access/bob', { addedAt: 1 });
+    await assertFails(getDoc(doc(alice(), 'coach_access/bob')));
+    await assertFails(getDoc(doc(guest(), 'coach_access/bob')));
+    await assertFails(getDocs(collection(alice(), 'coach_access')));
+  });
+
+  test('cannot write own', async () => {
+    await assertFails(setDoc(doc(alice(), 'coach_access/alice'), { addedAt: 1 }));
+    await seed('coach_access/alice', { addedAt: 1 });
+    await assertFails(updateDoc(doc(alice(), 'coach_access/alice'), { addedAt: 2 }));
+    await assertFails(deleteDoc(doc(alice(), 'coach_access/alice')));
+  });
+});
+
 describe('synced entities', () => {
   test('the owner can write every synced collection', async () => {
     for (const col of ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'measurements', 'meta', 'photos']) {

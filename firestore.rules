@@ -184,6 +184,16 @@ service cloud.firestore {
         || request.resource.data.deleted == true;
     }
 
+    // ---- coach_access/{uid}: the Coach allow-list -----------------------------
+    //
+    // Written in the console only (the Admin SDK ignores rules). The owner
+    // may check whether their own document exists; nobody lists it.
+
+    match /coach_access/{uid} {
+      allow get: if isOwner(uid);
+      allow list, write: if false;
+    }
+
     match /users/{userId}/{collection}/{docId} {
       allow read: if isOwner(userId) && syncedCollection(collection);
 

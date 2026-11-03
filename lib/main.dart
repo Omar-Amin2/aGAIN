@@ -27,6 +27,7 @@ import 'services/app_update.dart';
 import 'services/backup/backup_exclusion.dart';
 import 'services/backup/backup_service.dart';
 import 'services/cloud/backup_phone.dart';
+import 'services/cloud/coach_access.dart';
 import 'services/cloud/firestore_sync_remote.dart';
 import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
@@ -56,6 +57,7 @@ import 'state/account_name.dart';
 import 'state/account_return.dart';
 import 'state/account_links.dart';
 import 'state/body_store.dart';
+import 'state/coach_gate.dart';
 import 'state/favorites_store.dart';
 import 'state/goal_store.dart';
 import 'state/hive_boxes.dart';
@@ -249,6 +251,8 @@ Future<void> main() async {
     proUsable: () => pro.earlyAccessUsable,
     proChanges: pro,
   );
+  // Coach shows for allow-listed accounts while the fleet switch is on.
+  final coachGate = CoachGate(account: account, source: FirebaseCoachAccessSource(cloud));
   // Live sync between several phones is Pro; free backs up one phone.
   linkSyncToPro(pro, sync);
   await Future.wait([
@@ -342,6 +346,7 @@ Future<void> main() async {
       providers: appProviders(
         dbHelper: dbHelper,
         cloud: cloud,
+        coachGate: coachGate,
         photos: photos,
         demos: demos,
         restAlerts: restAlerts,
@@ -416,10 +421,13 @@ List<SingleChildWidget> appProviders({
   HealthExport? health,
   PhotoBackupController? photoBackup,
   AppUpdateCheck? updates,
+  CoachGate? coachGate,
 }) =>
     [
       Provider.value(value: dbHelper),
       Provider.value(value: cloud),
+      // Whether Coach shows (spec §14); always off unless one is given.
+      ChangeNotifierProvider.value(value: coachGate ?? CoachGate.off(account)),
       Provider.value(value: photos),
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.

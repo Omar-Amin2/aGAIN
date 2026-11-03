@@ -35,6 +35,7 @@ import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/db/sqlite_sync_store.dart';
+import 'package:workout_tracker/state/coach_gate.dart';
 import 'package:workout_tracker/main.dart' show appProviders, linkRestSoundToSettings, startCloudAfterFirstFrame;
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
@@ -832,6 +833,7 @@ Future<AppHarness> pumpApp(
   FakeHealthExporter? health,
   bool proOnSale = false,
   UpdateSource? updates,
+  CoachGate Function(AccountController account)? coachGate,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
@@ -1012,6 +1014,7 @@ Future<AppHarness> pumpApp(
     providers: appProviders(
       dbHelper: dbHelper,
       cloud: cloud,
+      coachGate: coachGate?.call(account),
       photos: photos,
       demos: demos,
       restAlerts: alerts,
