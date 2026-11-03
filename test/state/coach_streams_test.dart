@@ -208,22 +208,55 @@ void main() {
     expect(seen.last, isA<HasCoach>());
   });
 
-  testWidgets('the backoff doubles and starts over after a good event', (tester) async {
+  testWidgets('a failing profile watch backs off 2 s, 4 s, 8 s and a long healthy run starts over', (tester) async {
     final r = await _rig(tester);
+    await r.profiles.save(const PublicProfile(uid: 'coach-1', name: 'Karim'));
     r.links.put(_link('coach-1', r.me));
+    final flaky = _FlakyProfiles(r.profiles);
+    var watches = 0;
+    flaky.onWatch = () => watches++;
     final seen = <MyCoach>[];
-    final sub = myCoachStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(seen.add);
+    final sub = myCoachStream(account: r.app.account, gate: r.gate, links: r.links, profiles: flaky).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pump(const Duration(milliseconds: 10));
-    r.links.failWatchers(StateError('x'), terminal: true);
-    await tester.pump(const Duration(seconds: 2));
-    expect(r.links.listeners, 1);
-    // The resubscribe delivered a link, so the next failure waits 2 s again.
-    r.links.failWatchers(StateError('x'), terminal: true);
-    await tester.pump(const Duration(milliseconds: 1900));
-    expect(r.links.listeners, 0);
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(r.links.listeners, 1);
+    expect(watches, 1);
+    // Each time it ends right away: the waits grow although links keep coming.
+    for (final wait in [2, 4, 8]) {
+      flaky.endAll();
+      await tester.pump(Duration(milliseconds: wait * 1000 - 100));
+      expect(watches, isNot(greaterThan(wait == 2 ? 1 : wait == 4 ? 2 : 3)));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(watches, 4);
+    // The name stayed through every retry.
+    expect(seen.whereType<HasCoach>().every((h) => h.coach?.name == 'Karim' || h == seen.whereType<HasCoach>().first), isTrue);
+    // Healthy for over a minute, then a failure waits 2 s again.
+    await tester.pump(const Duration(minutes: 2));
+    flaky.endAll();
+    await tester.pump(const Duration(milliseconds: 2100));
+    expect(watches, 5);
+  });
+
+  testWidgets('a direct switch of account empties the client list first', (tester) async {
+    final app = await pumpApp(tester);
+    app.auth
+      ..addAccount(email: 'a@example.com', password: 'secret123')
+      ..addAccount(email: 'b@example.com', password: 'secret123')
+      ..signInAs('a@example.com');
+    await tester.pumpAndSettle();
+    final a = app.account.user!.uid;
+    final links = FakeCoachLinks()..put(_link(a, 'c-1'));
+    final gate = _OnGate(app.account);
+    addTearDown(gate.dispose);
+    final seen = <List<ClientSummary>>[];
+    final sub = myClientsStream(account: app.account, gate: gate, links: links, profiles: FakePublicProfiles()).listen(seen.add);
+    addTearDown(sub.cancel);
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(seen.last, hasLength(1));
+    app.auth.signInAs('b@example.com');
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(app.account.user!.uid, isNot(a));
+    expect(seen.last, isEmpty);
   });
 
   testWidgets('the clients list recovers after a terminal error', (tester) async {
@@ -372,13 +405,19 @@ void main() {
 /// that lost permission is.
 class _FlakyProfiles extends FakePublicProfiles {
   _FlakyProfiles(this._inner);
+  void Function()? onWatch;
   final FakePublicProfiles _inner;
   final _ends = StreamController<void>.broadcast(sync: true);
 
   void endAll() => _ends.add(null);
 
   @override
-  Stream<PublicProfile?> watch(String uid) => _inner.watch(uid).takeWhile((_) => true).transform(
+  Stream<PublicProfile?> watch(String uid) {
+    onWatch?.call();
+    return _watch(uid);
+  }
+
+  Stream<PublicProfile?> _watch(String uid) => _inner.watch(uid).takeWhile((_) => true).transform(
     StreamTransformer.fromBind((src) {
       final c = StreamController<PublicProfile?>();
       final a = src.listen(c.add, onError: c.addError);
@@ -395,4 +434,11 @@ class _FlakyProfiles extends FakePublicProfiles {
       return c.stream;
     }),
   );
+}
+
+/// A gate that stays on across accounts, so a direct switch is observable.
+class _OnGate extends CoachGate {
+  _OnGate(super.account) : super.off();
+  @override
+  bool get enabled => true;
 }

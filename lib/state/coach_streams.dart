@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/coach_link.dart';
@@ -79,6 +80,11 @@ Future<void> _cancelAll(Iterable<StreamSubscription<Object?>?> subs) =>
 const _retryFirst = Duration(seconds: 2);
 const _retryCap = Duration(minutes: 5);
 
+/// A subscription that lived this long was healthy: the next failure starts
+/// the backoff over. (A link event alone proves nothing: its profile watch
+/// may be what keeps failing.)
+const _healthyFor = Duration(minutes: 1);
+
 /// The coach of the signed-in lifter and their profile. Sign-out and the gate
 /// going off emit [NoCoach] first and cancel the Firestore listener after
 /// (the controller is synchronous), so the screen never sees a permission
@@ -95,20 +101,26 @@ Stream<MyCoach> myCoachStream({
   StreamSubscription<PublicProfile?>? profileSub;
   String? profileOf;
   PublicProfile? profile;
+
+  // Whose [profile] is: it survives a retry for the same coach, so the name
+  // doesn't vanish for a moment.
+  String? profileFor;
   CoachLink? latest;
   Timer? timer;
   var delay = _retryFirst;
+  DateTime? since;
 
   void cancelSubs() {
     unawaited(_cancelAll([linkSub, profileSub]));
     linkSub = profileSub = null;
     profileOf = null;
-    profile = null;
     latest = null;
   }
 
   void stop() {
     cancelSubs();
+    profile = null;
+    profileFor = null;
     timer?.cancel();
     timer = null;
     delay = _retryFirst;
@@ -120,6 +132,8 @@ Stream<MyCoach> myCoachStream({
   // everything again for the same account.
   void retryLater(String uid) {
     if (timer != null) return;
+    final at = since;
+    if (at != null && clock.now().difference(at) >= _healthyFor) delay = _retryFirst;
     timer = Timer(delay, () {
       timer = null;
       subscribe(uid);
@@ -128,12 +142,12 @@ Stream<MyCoach> myCoachStream({
   }
 
   void onLink(String uid, CoachLink? link) {
-    delay = _retryFirst;
     if (link == null) {
       unawaited(_cancelAll([profileSub]));
       profileSub = null;
       profileOf = null;
       profile = null;
+      profileFor = null;
       latest = null;
       out.add(const NoCoach());
       return;
@@ -142,7 +156,8 @@ Stream<MyCoach> myCoachStream({
     if (profileOf != link.coachUid) {
       unawaited(_cancelAll([profileSub]));
       profileOf = link.coachUid;
-      profile = null;
+      if (profileFor != link.coachUid) profile = null;
+      profileFor = link.coachUid;
       profileSub = profiles.watch(link.coachUid).listen(
         (p) {
           profile = p;
@@ -162,6 +177,7 @@ Stream<MyCoach> myCoachStream({
 
   subscribe = (uid) {
     cancelSubs();
+    since = clock.now();
     linkSub = links.coachOf(uid).listen(
       (l) => onLink(uid, l),
       onError: (Object e) {
@@ -213,6 +229,7 @@ Stream<List<ClientSummary>> myClientsStream({
   final known = <String, PublicProfile?>{};
   Timer? timer;
   var delay = _retryFirst;
+  DateTime? since;
 
   void emit() {
     final sorted = [...current]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -240,6 +257,8 @@ Stream<List<ClientSummary>> myClientsStream({
 
   void retryLater(String uid) {
     if (timer != null) return;
+    final at = since;
+    if (at != null && clock.now().difference(at) >= _healthyFor) delay = _retryFirst;
     timer = Timer(delay, () {
       timer = null;
       subscribe(uid);
@@ -248,13 +267,12 @@ Stream<List<ClientSummary>> myClientsStream({
   }
 
   void onLinks(String uid, List<CoachLink> list) {
-    delay = _retryFirst;
     current = list;
     final want = {for (final l in list) l.clientUid};
     for (final c in profileSubs.keys.where((u) => !want.contains(u)).toList()) {
       unawaited(profileSubs.remove(c)!.cancel());
-      known.remove(c);
     }
+    known.removeWhere((c, _) => !want.contains(c));
     for (final c in want.where((u) => !profileSubs.containsKey(u))) {
       profileSubs[c] = profiles.watch(c).listen(
         (p) {
@@ -274,6 +292,7 @@ Stream<List<ClientSummary>> myClientsStream({
 
   subscribe = (uid) {
     cancelSubs();
+    since = clock.now();
     linkSub = links.clientsOf(uid).listen(
       (l) => onLinks(uid, l),
       // The last list stays until the retry's first snapshot replaces it.
