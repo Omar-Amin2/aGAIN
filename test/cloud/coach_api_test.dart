@@ -7,6 +7,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:workout_tracker/services/cloud/auth_service.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 
 CoachApi apiOn(MockClient client, {Future<String?> Function()? idToken}) =>
@@ -130,6 +131,22 @@ void main() {
     test('no token is signedOut without a request', () async {
       final api = apiOn(MockClient((_) async => fail('no call')), idToken: () async => null);
       expect(await errorOf(api.createInvite()), CoachApiError.signedOut);
+    });
+
+    test('a 401 without one of our codes is signedOut', () async {
+      expect(await errorOf(apiOn(MockClient((_) async => http.Response('nope', 401))).createInvite()),
+          CoachApiError.signedOut);
+    });
+
+    test('a failing token lookup maps by cause, without a request', () async {
+      final noCall = MockClient((_) async => fail('no call'));
+      Future<CoachApiError> with_(Object e) =>
+          errorOf(apiOn(noCall, idToken: () async => throw e).createInvite());
+      expect(await with_(const AuthFailure(AuthErrorCode.network)), CoachApiError.offline);
+      expect(await with_(const AuthFailure(AuthErrorCode.cancelled)), CoachApiError.signedOut);
+      expect(await with_(const SocketException('x')), CoachApiError.offline);
+      expect(await with_(TimeoutException('x')), CoachApiError.offline);
+      expect(await with_(StateError('x')), CoachApiError.server);
     });
 
     test('socket and client failures are offline', () async {

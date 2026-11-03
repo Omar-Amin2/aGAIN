@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'auth_service.dart';
 import 'mcp_pairing.dart';
 
 /// What the coach routes (functions/src/coach) can go wrong with, as the
@@ -149,7 +150,20 @@ class CoachApi {
 
   Future<Map<String, Object?>> _post(String path,
       [Map<String, Object?>? body, bool endsLink = false]) async {
-    final token = await _idToken();
+    final String? token;
+    try {
+      token = await _idToken();
+    } on AuthFailure catch (e) {
+      // A token refresh that can't reach Google is offline, not signed out.
+      throw CoachApiException(
+          e.code == AuthErrorCode.network ? CoachApiError.offline : CoachApiError.signedOut);
+    } on SocketException {
+      throw const CoachApiException(CoachApiError.offline);
+    } on TimeoutException {
+      throw const CoachApiException(CoachApiError.offline);
+    } on Object {
+      throw const CoachApiException(CoachApiError.server);
+    }
     if (token == null) throw const CoachApiException(CoachApiError.signedOut);
     final http.Response res;
     try {
@@ -178,7 +192,10 @@ class CoachApi {
       json = null;
     }
     if (res.statusCode >= 200 && res.statusCode < 300) return json ?? <String, Object?>{};
-    throw CoachApiException(_errorFor(json?['error'], endsLink: endsLink));
+    final coded = _errorFor(json?['error'], endsLink: endsLink);
+    // A 401 from in front of the function carries no code of ours.
+    throw CoachApiException(
+        coded == CoachApiError.server && res.statusCode == 401 ? CoachApiError.signedOut : coded);
   }
 
   static CoachApiError _errorFor(Object? code, {required bool endsLink}) => switch (code) {
