@@ -54,11 +54,14 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     // Anything still in flight is for an earlier account.
     final check = ++_check;
     if (source == null || uid == null) return _set(false);
-    var on = false;
+    bool on;
     try {
       on = await source.fleetEnabled() && await source.accountAllowed(uid);
     } catch (e) {
+      // A failed re-check (offline on resume) keeps what this account already
+      // had; a first check or a new account is already off, so it fails closed.
       debugPrint("Couldn't check the coach switch: $e");
+      return;
     }
     if (check == _check) _set(on);
   }

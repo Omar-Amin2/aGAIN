@@ -90,6 +90,23 @@ void main() {
     expect(gate.enabled, isFalse);
   });
 
+  testWidgets('a failed re-check keeps Coach on for the same account', (tester) async {
+    final (app, source, gate) = await _app(tester);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    source
+      ..fleet = true
+      ..allowed.add(_uid(app));
+    await gate.refresh();
+    expect(gate.enabled, isTrue);
+    source.fails = true;
+    await gate.refresh();
+    expect(gate.enabled, isTrue, reason: 'offline on refresh must not switch Coach off');
+    WidgetsBinding.instance.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(gate.enabled, isTrue, reason: 'nor on resume');
+  });
+
   testWidgets('a late answer for the earlier account is ignored after a switch', (tester) async {
     final app = await pumpApp(tester);
     final source = _OnDemandSource();
