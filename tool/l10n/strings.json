@@ -4891,7 +4891,7 @@
     "To photograph a machine, allow camera access for {0} in your phone's Settings. You can still choose a photo from your library.": [
       "lib/screens/exercise_detail_screen.dart:1324"
     ],
-    "To take a progress photo, allow camera access for {0} in your phone's Settings. You can still choose photos from your library.": [
+    "To take a photo, allow camera access for {0} in your phone's Settings. You can still choose photos from your library.": [
       "lib/screens/progress_photos_screen.dart:418"
     ],
     "Today": [

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/services/cloud/avatar_storage.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/profile_controller.dart';
@@ -119,6 +120,47 @@ void main() {
     expect(controller.error, isNull, reason: 'a success clears it');
   });
 
+  testWidgets('a write that never answers fails after 15 s, not a spinner', (tester) async {
+    final silent = _Silent();
+    final docs = Directory.systemTemp.createTempSync('profile_silent');
+    addTearDown(() => docs.deleteSync(recursive: true));
+    final app = await pumpApp(tester, profiles: silent, avatars: FakeAvatarStorage(docs));
+    app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    final controller = ProfileController(
+        account: app.account, profiles: silent, avatars: FakeAvatarStorage(docs), settings: app.settings);
+    addTearDown(controller.dispose);
+
+    bool? result;
+    unawaited(controller.save(name: 'Mona').then((v) => result = v));
+    await tester.pump(const Duration(seconds: 5));
+    expect(controller.busy, isTrue);
+    await tester.pump(const Duration(seconds: 11));
+    expect(result, isFalse);
+    expect(controller.busy, isFalse);
+    expect(controller.error, startsWith("Couldn't save your profile"));
+  });
+
+  testWidgets('a photo uploaded but not saved reports it and keeps the old version', (tester) async {
+    final (app, controller, profiles, avatars) = await _signedIn(tester);
+    final uid = app.account.user!.uid;
+    await _drive(tester, controller.save(name: 'Mona'));
+    final jpeg = File('${Directory.systemTemp.createTempSync('pick2').path}/p.jpg')..writeAsBytesSync([1, 2, 3]);
+    addTearDown(() => jpeg.parent.deleteSync(recursive: true));
+    // The upload goes through; the profile write after it does not.
+    final failing = _FailsAfterUpload(avatars, profiles);
+    final c = ProfileController(account: app.account, profiles: failing, avatars: avatars, settings: app.settings);
+    addTearDown(c.dispose);
+    await tester.pumpAndSettle();
+
+    expect(await _drive(tester, c.setPhoto(XFile(jpeg.path))), isFalse);
+
+    expect(c.error, startsWith("Couldn't save the photo"));
+    expect(profiles[uid]!.photoVersion, isNull, reason: 'the profile did not move');
+    expect(avatars.objects, isNotEmpty, reason: 'the upload happened');
+  });
+
   testWidgets('signing out drops the profile', (tester) async {
     final (app, controller, _, _) = await _signedIn(tester);
     await _drive(tester, controller.save(name: 'Mona'));
@@ -150,4 +192,26 @@ Future<T> _drive<T>(WidgetTester tester, Future<T> call) async {
 Future<dynamic> _fresh(WidgetTester tester, ProfileController c, FakePublicProfiles profiles, String uid) async {
   await _drive(tester, c.save(name: 'Mona'));
   return profiles[uid]!;
+}
+
+/// A profile store whose writes never get an answer, as Firestore offline.
+class _Silent extends FakePublicProfiles {
+  @override
+  Future<void> save(PublicProfile p) => Completer<void>().future;
+}
+
+/// Writes fail once a photo has been uploaded, the way the network can drop between the two.
+class _FailsAfterUpload extends FakePublicProfiles {
+  _FailsAfterUpload(this.avatars, this.inner);
+  final FakeAvatarStorage avatars;
+  final FakePublicProfiles inner;
+
+  @override
+  Stream<PublicProfile?> watch(String uid) => inner.watch(uid);
+
+  @override
+  Future<void> save(PublicProfile p) async {
+    if (avatars.uploads > 0) throw StateError('offline');
+    return inner.save(p);
+  }
 }

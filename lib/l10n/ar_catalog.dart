@@ -2474,7 +2474,7 @@ const arCatalog = <String, String>{
   'To lose fat, your target is 20% under that.': 'لخسارة الدهون، هدفك أقل من ذلك بنسبة 20%.',
   'To maintain, your target is that.': 'للحفاظ على وزنك، هدفك هو ذلك.',
   'To photograph a machine, allow camera access for {0} in your phone\'s Settings. You can still choose a photo from your library.': 'لتصوير جهاز، اسمح لـ {0} باستخدام الكاميرا من إعدادات هاتفك. ما زال بإمكانك اختيار صورة من مكتبتك.',
-  'To take a progress photo, allow camera access for {0} in your phone\'s Settings. You can still choose photos from your library.': 'لالتقاط صورة تقدم، اسمح لـ {0} باستخدام الكاميرا من إعدادات هاتفك. ما زال بإمكانك اختيار صور من مكتبتك.',
+  'To take a photo, allow camera access for {0} in your phone\'s Settings. You can still choose photos from your library.': 'لالتقاط صورة، اسمح لـ {0} باستخدام الكاميرا من إعدادات هاتفك. ما زال بإمكانك اختيار صور من مكتبتك.',
   'To turn on backup, tick the box to agree first.': 'لتفعيل النسخ الاحتياطي، ضع علامة على المربع للموافقة أولًا.',
   'Today': 'اليوم',
   'Today {0} × {1} was hard and short of {2} reps, so next time starts a step easier: {3}.': 'اليوم {0} × {1} كانت صعبة ولم تبلغ {2} تكرارات، لذا تبدأ المرة القادمة أسهل بخطوة: {3}.',
@@ -3446,4 +3446,5 @@ const arCatalog = <String, String>{
   'Instagram': 'إنستغرام',
   'Your coach and your clients see this. Nobody else does.': 'يراه مدرّبك وعملاؤك. ولا يراه أحد غيرهم.',
   'Anyone you link with sees this. Nobody else does.': 'يراه من ترتبط بهم. ولا يراه أحد غيرهم.',
+  'Lifter': 'متدرّب',
 };

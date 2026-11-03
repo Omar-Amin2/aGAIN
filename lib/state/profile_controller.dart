@@ -33,6 +33,10 @@ class ProfileController extends ChangeNotifier {
   /// The phone's name, kept equal to the profile's; none in tests that don't care.
   final SettingsController? settings;
 
+  /// How long a call may take before it is given up as a failure (offline a
+  /// Firestore write never completes); fields keep what was typed.
+  static const timeout = Duration(seconds: 15);
+
   String? _uid;
   StreamSubscription<PublicProfile?>? _watch;
   PublicProfile? _profile;
@@ -118,7 +122,9 @@ class ProfileController extends ChangeNotifier {
   }
 
   /// Uploads [file] as the next photo version, then points the profile at it.
-  /// The old photo stays until the profile moves on (the upload deletes it).
+  /// The upload deletes the older versions, so if the save after it fails the
+  /// profile still names a photo that is gone (the initial shows) until the
+  /// lifter tries again.
   Future<bool> setPhoto(XFile file) async {
     final uid = _uid;
     if (uid == null) return _fail(tr('Sign in to save your profile.'));
@@ -157,7 +163,7 @@ class ProfileController extends ChangeNotifier {
     final phone = settings?.displayName.trim() ?? '';
     if (phone.isNotEmpty) return phone;
     final label = account.user?.label.trim() ?? '';
-    return label.isNotEmpty ? label : 'Lifter';
+    return label.isNotEmpty ? label : tr('Lifter');
   }
 
   Future<bool> _run(Future<void> Function() body, String failure) async {
@@ -166,7 +172,8 @@ class ProfileController extends ChangeNotifier {
     _error = null;
     _notify();
     try {
-      await body();
+      // Firestore's set waits for the server and so never ends offline.
+      await body().timeout(timeout);
       return true;
     } catch (e) {
       debugPrint('Profile call failed: $e');

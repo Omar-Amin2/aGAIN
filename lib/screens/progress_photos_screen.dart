@@ -464,7 +464,7 @@ Future<void> explainPhotoFailure(BuildContext context, PhotoFailure failure) {
   final (title, body) = switch (failure) {
     PhotoFailure.cameraDenied => (
         tr('Camera access is off'),
-        tr('To take a progress photo, allow camera access for {0} in your phone\'s Settings. You can still choose photos from your library.', [AppInfo.name])
+        tr('To take a photo, allow camera access for {0} in your phone\'s Settings. You can still choose photos from your library.', [AppInfo.name])
       ),
     PhotoFailure.libraryDenied => (
         tr('Photo access is off'),
