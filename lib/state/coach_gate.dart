@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../services/cloud/coach_access.dart';
 import 'account_controller.dart';
@@ -10,10 +10,13 @@ import 'account_controller.dart';
 ///
 /// Off while signed out, while checking and on any error, so a slow or
 /// offline check never shows Coach for a moment. Checked again when the
-/// signed-in account changes and on [refresh].
-class CoachGate extends ChangeNotifier {
+/// signed-in account changes, when the app resumes (so one failed check while
+/// offline doesn't leave Coach off until restart) and on [refresh]. A re-check
+/// for the same account keeps the current answer until the new one arrives.
+class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
   CoachGate({required this.account, required this.source}) {
     account.addListener(_onAccount);
+    WidgetsBinding.instance.addObserver(this);
     _onAccount();
   }
 
@@ -34,7 +37,14 @@ class CoachGate extends ChangeNotifier {
     final uid = account.status == AccountStatus.signedIn ? account.user?.uid : null;
     if (uid == _uid) return;
     _uid = uid;
+    // A different account never inherits the last one's answer.
+    _set(false);
     unawaited(refresh());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_disposed) unawaited(refresh());
   }
 
   /// Checks both switches again.
@@ -44,8 +54,6 @@ class CoachGate extends ChangeNotifier {
     // Anything still in flight is for an earlier account.
     final check = ++_check;
     if (source == null || uid == null) return _set(false);
-    // Off while checking, so one account's answer is never kept for the next.
-    _set(false);
     var on = false;
     try {
       on = await source.fleetEnabled() && await source.accountAllowed(uid);
@@ -64,6 +72,7 @@ class CoachGate extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (source != null) WidgetsBinding.instance.removeObserver(this);
     account.removeListener(_onAccount);
     super.dispose();
   }

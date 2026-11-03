@@ -1,6 +1,10 @@
 // The coach switch (spec §14): Coach shows only for an account on the allow-list
 // while the fleet switch (Remote Config) is on. Off while signed out, while
 // checking, and on any error.
+import 'dart:async';
+import 'dart:ui' show AppLifecycleState;
+
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
@@ -85,4 +89,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(gate.enabled, isFalse);
   });
+
+  testWidgets('a late answer for the earlier account is ignored after a switch', (tester) async {
+    final app = await pumpApp(tester);
+    final source = _OnDemandSource();
+    final gate = CoachGate(account: app.account, source: source);
+    addTearDown(gate.dispose);
+    app.auth
+      ..addAccount(email: 'a@example.com', password: 'secret123')
+      ..addAccount(email: 'b@example.com', password: 'secret123');
+    app.auth.signInAs('a@example.com');
+    await tester.pumpAndSettle();
+    final first = source.fleet.single; // account A's check, still pending
+    await drive(tester, app.account.signOut());
+    app.auth.signInAs('b@example.com');
+    await tester.pumpAndSettle();
+    final second = source.fleet.last;
+    expect(second, isNot(same(first)));
+
+    second.complete(false);
+    await tester.pumpAndSettle();
+    first.complete(true); // A's late "yes"
+    await tester.pumpAndSettle();
+    expect(gate.enabled, isFalse, reason: "A's answer must not switch Coach on for B");
+  });
+
+  testWidgets('a refresh for the same account keeps Coach on while it waits', (tester) async {
+    final app = await pumpApp(tester);
+    final source = _OnDemandSource();
+    final gate = CoachGate(account: app.account, source: source);
+    addTearDown(gate.dispose);
+    app.auth.addAccount(email: 'a@example.com', password: 'secret123');
+    app.auth.signInAs('a@example.com');
+    await tester.pumpAndSettle();
+    source.fleet.single.complete(true);
+    await tester.pumpAndSettle();
+    expect(gate.enabled, isTrue);
+
+    final again = gate.refresh();
+    await tester.pump();
+    expect(gate.enabled, isTrue, reason: 'no flicker off while the new answer is pending');
+    source.fleet.last.complete(false);
+    await again;
+    expect(gate.enabled, isFalse);
+  });
+
+  testWidgets('refreshes when the app resumes', (tester) async {
+    final (app, source, gate) = await _app(tester);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    expect(gate.enabled, isFalse);
+    source
+      ..fleet = true
+      ..allowed.add(_uid(app));
+    WidgetsBinding.instance.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(gate.enabled, isTrue, reason: 'a failed check at launch is retried on resume');
+  });
+}
+
+/// Answers only when the test completes them, so a late answer can be staged.
+class _OnDemandSource implements CoachAccessSource {
+  final fleet = <Completer<bool>>[];
+
+  @override
+  Future<bool> fleetEnabled() {
+    final c = Completer<bool>();
+    fleet.add(c);
+    return c.future;
+  }
+
+  @override
+  Future<bool> accountAllowed(String uid) async => true;
 }

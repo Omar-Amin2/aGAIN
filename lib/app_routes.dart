@@ -22,6 +22,7 @@ import 'screens/tips_screen.dart';
 import 'screens/training_settings_screen.dart';
 import 'screens/workout_summary_screen.dart';
 import 'widgets/adaptive.dart';
+import 'widgets/route_guard.dart';
 
 /// The app's named routes (`MaterialApp.routes`). A route's arguments are
 /// a `Map` passed to `pushNamed` and read back with
@@ -43,6 +44,10 @@ import 'widgets/adaptive.dart';
 /// | [body] | `{'kind': MeasurementKind?}` (the chart to open on; body weight by default) | |
 /// | [nutrition] | `{'onboarding': bool?}` (onboarding's optional last step) | |
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
+///
+/// A route that needs an account, Back up & sync or the coach switch is
+/// wrapped with [guarded], so it shows the way to meet the need (or pops, for
+/// the coach switch) instead of a screen that can't work.
 ///
 /// Callers use the typed helpers next to each screen ([openRoutineBuilder],
 /// [openProgramEditor],
@@ -126,6 +131,10 @@ abstract final class AppRoutes {
     // The screen reads its arguments itself, once, when it opens.
     workoutSummary: (_) => const WorkoutSummaryScreen(),
   };
+
+  /// [builder] behind a [RouteGuard] for [needs].
+  static Widget guarded(Set<RouteNeed> needs, WidgetBuilder builder) =>
+      RouteGuard(needs: needs, builder: builder);
 
   static Map<Object?, Object?> _arguments(BuildContext context) =>
       ModalRoute.of(context)!.settings.arguments as Map<Object?, Object?>? ?? const {};

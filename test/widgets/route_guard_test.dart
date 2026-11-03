@@ -1,0 +1,82 @@
+// The guard in front of the coach routes: signed in, Back up & sync on, and
+// the coach switch, in that order. Once met it builds the screen in place.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/services/cloud/coach_access.dart';
+import 'package:workout_tracker/state/account_controller.dart';
+import 'package:workout_tracker/state/coach_gate.dart';
+import 'package:workout_tracker/widgets/route_guard.dart';
+
+import '../support/harness.dart';
+
+const _child = Key('guarded-child');
+
+Future<AppHarness> _app(WidgetTester tester, {CoachGate Function(AccountController)? coachGate}) async {
+  final app = await pumpApp(tester, coachGate: coachGate);
+  app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
+  return app;
+}
+
+/// Pushes a guarded page over the app; the future completes when it pops.
+Future<void> _open(WidgetTester tester, Set<RouteNeed> needs) {
+  final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+  final done = nav.push(MaterialPageRoute<void>(
+      builder: (_) => RouteGuard(needs: needs, builder: (_) => const Scaffold(body: SizedBox(key: _child)))));
+  return done;
+}
+
+void main() {
+  testWidgets('signed out shows Sign in and not the child', (tester) async {
+    await _app(tester);
+    _open(tester, {RouteNeed.signedIn});
+    await tester.pumpAndSettle();
+    expect(find.byKey(_child), findsNothing);
+    expect(find.text('Sign in'), findsOneWidget);
+  });
+
+  testWidgets('after signing in the child shows without navigating again', (tester) async {
+    final app = await _app(tester);
+    _open(tester, {RouteNeed.signedIn});
+    await tester.pumpAndSettle();
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    expect(find.byKey(_child), findsOneWidget);
+    expect(find.text('Sign in'), findsNothing);
+  });
+
+  testWidgets('signed in with backup off shows the backup prompt', (tester) async {
+    final app = await _app(tester);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    expect(app.account.backupEnabled, isFalse);
+    _open(tester, {RouteNeed.signedIn, RouteNeed.backupOn});
+    await tester.pumpAndSettle();
+    expect(find.byKey(_child), findsNothing);
+    expect(find.text('Turn on Back up & sync'), findsOneWidget);
+  });
+
+  testWidgets('coach need with gate off pops', (tester) async {
+    final app = await _app(tester);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    var popped = false;
+    _open(tester, {RouteNeed.signedIn, RouteNeed.coach}).then((_) => popped = true);
+    await tester.pumpAndSettle();
+    expect(popped, isTrue);
+    expect(find.byKey(_child), findsNothing);
+  });
+
+  testWidgets('all needs met shows the child', (tester) async {
+    final source = FakeCoachAccessSource()..fleet = true;
+    late CoachGate gate;
+    final app = await _app(tester, coachGate: (a) => gate = CoachGate(account: a, source: source));
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    source.allowed.add(app.account.user!.uid);
+    await gate.refresh();
+    await tester.pumpAndSettle();
+    _open(tester, {RouteNeed.signedIn, RouteNeed.coach});
+    await tester.pumpAndSettle();
+    expect(find.byKey(_child), findsOneWidget);
+  });
+}
