@@ -103,22 +103,34 @@ class FakeCoachLinks implements CoachLinks {
   /// Every write fails at once, as the rules refusing it would.
   bool failWrites = false;
 
-  final _unacked = <Completer<void>>[];
+  final _unacked = <(Completer<void>, void Function())>[];
 
-  /// The server answers every write made [offline]: with [rejectWith] as a
-  /// refusal, otherwise as accepted.
-  void reconnect({Object? rejectWith}) {
+  /// The server answers every write made [offline]: as accepted, or with
+  /// [rejectWith] as a refusal, which also puts each link back as it was (as
+  /// the local cache does when the server undoes a queued write). The links
+  /// come back before the error is delivered, or after it with
+  /// [restoreFirst] false.
+  void reconnect({Object? rejectWith, bool restoreFirst = true}) {
     offline = false;
-    for (final c in _unacked) {
-      rejectWith == null ? c.complete() : c.completeError(rejectWith);
-    }
+    final pending = [..._unacked];
     _unacked.clear();
+    for (final (c, undo) in pending.reversed) {
+      if (rejectWith == null) {
+        c.complete();
+      } else if (restoreFirst) {
+        undo();
+        c.completeError(rejectWith);
+      } else {
+        c.completeError(rejectWith);
+        Future(undo);
+      }
+    }
   }
 
-  Future<void> _ack() {
+  Future<void> _ack(CoachLink before) {
     if (!offline) return Future.value();
     final c = Completer<void>();
-    _unacked.add(c);
+    _unacked.add((c, () => put(before)));
     return c.future;
   }
 
@@ -184,7 +196,7 @@ class FakeCoachLinks implements CoachLinks {
     final l = _links[linkId];
     if (l == null || !l.active) throw StateError('permission-denied: not an active link');
     put(l.copyWith(shareBody: on));
-    await _ack();
+    await _ack(l);
   }
 
   @override
@@ -193,7 +205,7 @@ class FakeCoachLinks implements CoachLinks {
     final l = _links[linkId];
     if (l == null || !l.active) throw StateError('permission-denied: not an active link');
     put(l.copyWith(active: false, endedAt: clock.now()));
-    await _ack();
+    await _ack(l);
   }
 }
 

@@ -94,28 +94,28 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> {
             },
           ),
           if (!_noCamera)
-          PositionedDirectional(
-            start: AppSpacing.lg,
-            end: AppSpacing.lg,
-            bottom: AppSpacing.xl,
-            child: SafeArea(
-              child: Container(
-                padding: const EdgeInsetsDirectional.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: p.base.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                ),
-                child: Text(
-                  _wrong ? messageFor(CoachApiError.invalidCode) : tr("Point the camera at your coach's QR code."),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _wrong ? p.dangerText : p.textPrimary,
-                    fontWeight: FontWeight.w600,
+            PositionedDirectional(
+              start: AppSpacing.lg,
+              end: AppSpacing.lg,
+              bottom: AppSpacing.xl,
+              child: SafeArea(
+                child: Container(
+                  padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: p.base.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                  child: Text(
+                    _wrong ? messageFor(CoachApiError.invalidCode) : tr("Point the camera at your coach's QR code."),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _wrong ? p.dangerText : p.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

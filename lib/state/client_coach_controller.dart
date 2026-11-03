@@ -53,12 +53,20 @@ class ClientCoachController extends ChangeNotifier {
   final String? Function() _linkId;
 
   CoachApiError? _error;
+  String? _endedLinkId;
+
+  /// Counts the calls, so a late refusal can tell it is no longer the latest.
+  var _calls = 0;
   var _busy = false;
   var _disposed = false;
 
   /// What went wrong with the last call; null after one that worked.
   CoachApiError? get error => _error;
   bool get busy => _busy;
+
+  /// The link this controller ended, until a refusal of that end (which can
+  /// come long after, once the phone is back online) says it is still on.
+  String? get endedLinkId => _endedLinkId;
 
   Future<CoachPreview?> preview(String code) => _run(() => _api.preview(code));
 
@@ -73,7 +81,14 @@ class ClientCoachController extends ChangeNotifier {
         await _api.accept(code, body: body);
       } on Object {
         // No link, so nothing to share with: put the consent back as it was.
-        if (turnedOn) await _account.setBodyDataConsent(false);
+        if (turnedOn) {
+          try {
+            await _account.setBodyDataConsent(false);
+          } on Object catch (e) {
+            // The accept's own failure is what the lifter needs to hear.
+            debugPrint("Couldn't put the body-data consent back: $e");
+          }
+        }
         rethrow;
       }
       return true;
@@ -86,7 +101,7 @@ class ClientCoachController extends ChangeNotifier {
       final id = _linkId();
       if (id == null) throw const CoachApiException(CoachApiError.notYourLink);
       if (on) await _ensureBodyConsent();
-      await _queued(_links.setShareBody(id, on));
+      await _queued(_links.setShareBody(id, on), id);
       return true;
     });
     return ok ?? false;
@@ -96,7 +111,7 @@ class ClientCoachController extends ChangeNotifier {
     final ok = await _run(() async {
       final id = _linkId();
       if (id == null) throw const CoachApiException(CoachApiError.notYourLink);
-      await _queued(_links.endAsClient(id));
+      await _queued(_links.endAsClient(id), id, ends: true);
       return true;
     });
     return ok ?? false;
@@ -109,14 +124,20 @@ class ClientCoachController extends ChangeNotifier {
   static const _answerWait = Duration(seconds: 1);
 
   /// Waits for [write]'s answer for [_answerWait]; after that it is queued, and
-  /// a refusal that comes later is shown as an error.
-  Future<void> _queued(Future<void> write) async {
+  /// a refusal that comes later is shown as an error, unless a newer call has
+  /// started since (its state is the one to keep). [linkId] is the link written;
+  /// an end that was refused leaves it linked again whatever else happened.
+  Future<void> _queued(Future<void> write, String linkId, {bool ends = false}) async {
+    final call = _calls;
     try {
       await write.timeout(_answerWait);
+      if (ends) _endedLinkId = linkId;
     } on TimeoutException {
+      if (ends) _endedLinkId = linkId;
       unawaited(write.then<void>((_) {}, onError: (Object e) {
         debugPrint('Coach link write was refused: $e');
-        _error = _errorFor(e);
+        if (ends && _endedLinkId == linkId) _endedLinkId = null;
+        if (call == _calls && !_busy) _error = _errorFor(e);
         _notify();
       }));
     }
@@ -143,6 +164,7 @@ class ClientCoachController extends ChangeNotifier {
   /// Runs [op], keeping [busy] and [error]; null when it failed.
   Future<T?> _run<T>(Future<T> Function() op) async {
     if (_busy) return null;
+    _calls++;
     _busy = true;
     _error = null;
     _notify();

@@ -239,7 +239,7 @@ Coach: Invite client ─► a code "K7Q2-MPX4" and a link againgym.web.app/c/K7Q
    (send it over WhatsApp)
         │
 Client taps the link ─► app opens (or the store, then the app)
-   ─► Settings › Coach › Enter a code (also reachable by hand)
+   ─► Settings › Account › Coach › Enter a code (also reachable by hand)
    ─► one screen: "Coach Ahmed will see: workouts and sets, routines, PRs.
       Body weight: [off]  Progress photos: [off]   You can end this at any time."
    ─► needs an account and Back up & sync on (the coach reads the cloud copy); if
@@ -272,7 +272,7 @@ Dashboard: client list with last workout, workouts this week vs planned, PRs,
  ─► client can reply under it (a thread per workout, not a general chat in v1)
 ```
 
-**Either side ends it**: client Settings › Coach › End coaching, or coach removes the client.
+**Either side ends it**: client Settings › Account › Coach › End coaching, or coach removes the client.
 Access stops at once (the rules check the link). The client keeps everything, including the
 coach's routines, which become ordinary routines.
 

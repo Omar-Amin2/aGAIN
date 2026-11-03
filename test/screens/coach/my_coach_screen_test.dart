@@ -162,6 +162,31 @@ void main() {
     expect(find.text('Something went wrong. Try again.'), findsNothing);
   });
 
+  for (final restoreFirst in [true, false]) {
+    testWidgets(
+        'an End refused after reconnecting shows the link again with the error '
+        '(${restoreFirst ? 'link first' : 'error first'})', (tester) async {
+      final r = await _linked(tester);
+      await _open(tester);
+      r.links.offline = true;
+
+      await tester.tap(find.text('End coaching'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('End coaching')));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Scan code'), findsOneWidget);
+
+      r.links.reconnect(rejectWith: StateError('permission-denied'), restoreFirst: restoreFirst);
+      await tester.pumpAndSettle();
+
+      expect(r.links[r.linkId]!.active, isTrue);
+      expect(find.text('Scan code'), findsNothing);
+      expect(find.text('End coaching'), findsOneWidget);
+      expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+    });
+  }
+
   testWidgets('typing a code keeps the cursor, and backspace after the dash takes the letter before it',
       (tester) async {
     final f = CodeFormatter();

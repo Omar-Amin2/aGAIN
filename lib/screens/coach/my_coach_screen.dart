@@ -34,10 +34,6 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
   late final ClientCoachController _controller;
   String? _linkId;
 
-  /// The link this lifter just ended: shown as unlinked at once, without
-  /// waiting for the stream to say so.
-  String? _endedId;
-
   @override
   void initState() {
     super.initState();
@@ -70,7 +66,7 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
   }
 
   Future<void> _end(HasCoach has) async {
-    final name = has.coach?.name ?? '';
+    final name = (has.coach?.name ?? '').trim();
     final ok = await confirmDialog(
       context,
       title: name.isEmpty ? tr('End coaching?') : tr('End coaching with {0}?', [name]),
@@ -78,24 +74,26 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
       confirmLabel: tr('End coaching'),
     );
     if (!ok || !mounted) return;
-    if (await _controller.end() && mounted) setState(() => _endedId = has.link.id);
+    await _controller.end();
   }
 
   @override
   Widget build(BuildContext context) {
     final coach = context.watch<MyCoach>();
     _linkId = coach is HasCoach ? coach.link.id : null;
-    final shown = switch (coach) {
-      // A refusal that came after the end shows the link again, with its error.
-      HasCoach(:final link) when link.id == _endedId && _controller.error == null => const NoCoach(),
-      _ => coach,
-    };
     return GlassScaffold(
       maxWidth: kFormMaxWidth,
       appBar: AppBar(title: Text(tr('Coach'))),
       body: ListenableBuilder(
         listenable: _controller,
-        builder: (context, _) => ListView(
+        builder: (context, _) {
+          // Unlinked at once after End, without waiting for the stream; linked
+          // again if the end is refused later.
+          final shown = switch (coach) {
+            HasCoach(:final link) when link.id == _controller.endedLinkId => const NoCoach(),
+            _ => coach,
+          };
+          return ListView(
           padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
           children: switch (shown) {
             MyCoachLoading() => const [
@@ -108,7 +106,8 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
             NoCoach() => _unlinked(context),
             HasCoach() => _linked(context, shown),
           },
-        ),
+        );
+        },
       ),
     );
   }

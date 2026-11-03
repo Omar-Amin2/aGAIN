@@ -3,11 +3,33 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
+import 'package:workout_tracker/services/cloud/cloud_consent.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/client_coach_controller.dart';
 
+import 'package:workout_tracker/state/account_controller.dart';
+
 import '../support/harness.dart';
+
+/// An account whose body-data consent can be turned on but not back off.
+class _StuckAccount implements AccountController {
+  CloudConsent? _consent;
+
+  @override
+  CloudConsent? get consent => _consent;
+
+  @override
+  Future<void> setBodyDataConsent(bool on) async {
+    if (!on) throw StateError('disk full');
+    final now = DateTime(2026, 11, 4);
+    _consent = CloudConsent(
+        version: CloudConsent.currentVersion, cloudAt: now, bodyDataAt: now, changedAt: now);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
 
 class _Rig {
   _Rig(this.app, this.links, this.profiles, this.api, this.controller, this.setCaller);
@@ -168,6 +190,34 @@ void main() {
     await r.app.account.setBodyDataConsent(true);
     expect(await r.controller.accept(code, body: true), isFalse);
     expect(r.app.account.consent!.includesBodyData, isTrue);
+  });
+
+  testWidgets('a consent revert that fails does not replace the accept\'s own error', (tester) async {
+    final r = await _rig(tester);
+    final code = await r.invite();
+    r.api.offline = true;
+    final c = ClientCoachController(
+        api: r.api, links: r.links, account: _StuckAccount(), linkId: () => null);
+    addTearDown(c.dispose);
+
+    expect(await c.accept(code, body: true), isFalse);
+    expect(c.error, CoachApiError.offline);
+  });
+
+  testWidgets('a late refusal is dropped once a newer call has started', (tester) async {
+    final r = await _rig(tester);
+    final code = await r.invite();
+    expect(await r.controller.accept(code, body: false), isTrue);
+    r.links.offline = true;
+    final share = r.controller.setShareBody(true);
+    await tester.pump(const Duration(seconds: 2));
+    expect(await share, isTrue);
+
+    // A newer call: a preview that works. Its clean state must stay.
+    expect(await r.controller.preview(await r.invite()), isNotNull);
+    r.links.reconnect(rejectWith: StateError('permission-denied'));
+    await tester.pump();
+    expect(r.controller.error, isNull);
   });
 
   testWidgets('end ends the link through the client\'s own write', (tester) async {
