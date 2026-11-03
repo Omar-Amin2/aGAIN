@@ -86,7 +86,7 @@ outside AI reads and writes the lifter's real routines and history.
 - **A coach write corrupts the client's data or loses a logged set.** The sync engine's
   zero-set-loss bar applies to coach-written routines too.
 - **The client app gets heavier for people without a coach.** Nothing coach-related shows until
-  the lifter opens Settings › Coach or follows an invite.
+  the lifter opens Settings › Account › Coach or follows an invite.
 - **Storage bills that grow without limit.** Every upload has a size, length and retention limit
   enforced on the server.
 - **The demo breaks offline.** The client keeps training with no network; coach features say
@@ -127,7 +127,7 @@ outside AI reads and writes the lifter's real routines and history.
 `againgym.web.app/c/K7Q2MPX4` with a WhatsApp share button. Invites are single-use, last 7 days,
 and are stored hashed like `mcp_pairings` (`coach_invites/{hash}`).
 
-**Accept.** The client scans the QR (Settings › Coach › Scan code), types the code, or taps the link
+**Accept.** The client scans the QR (Settings › Account › Coach › Scan code), types the code, or taps the link
 (app link opens the screen; without the app, the store). One screen:
 
 > Coach Ahmed (photo, name) will see: workouts and sets, routines, PRs.
@@ -141,7 +141,7 @@ creates the link, and the coach gets a push "Mona accepted your invite".
 **Scopes** (my call): workouts, sets, routines and PRs are always shared while linked; they are
 what coaching is. Two things are the client's to control:
 
-- **`body`** (a switch in Settings › Coach; the coach sees whether it is on): body weight,
+- **`body`** (a switch in Settings › Account › Coach; the coach sees whether it is on): body weight,
   measurements and InBody values. Turning it on also turns on the existing body-data cloud consent
   (`consent.bodyDataAt`) if it was off, with one added line saying the coach will see them; without
   that consent nothing reaches Firestore.
@@ -150,7 +150,7 @@ what coaching is. Two things are the client's to control:
   photos included, and each photo is either shared with the coach or not. The coach sees only the
   photos the client shared, and the client can unshare any of them there at any time (§6).
 
-**End.** Client: Settings › Coach › End coaching. Coach: client › ⋯ › Remove client. Access stops at
+**End.** Client: Settings › Account › Coach › End coaching. Coach: client › ⋯ › Remove client. Access stops at
 once (rules check the link). The client keeps everything, including the coach's routines, which
 become ordinary routines. Every photo goes back to unshared; photos and videos stay the client's; the coach's comments stay
 in the client's threads (read-only).
@@ -289,7 +289,7 @@ against the allowance.
 `firebase_messaging` on both sides. A device registers its token in `users/{uid}/devices/{id}`
 (the existing registry) when the account is a coach or is coached. Functions send; the app handles
 foreground (an in-app banner), background and terminated (system notification), and a tap opens the
-screen in the table. Tapping while signed out, or into an ended link, opens Settings › Coach with a
+screen in the table. Tapping while signed out, or into an ended link, opens Settings › Account › Coach with a
 short explanation instead.
 
 | Event | To | Opens |
@@ -305,8 +305,8 @@ short explanation instead.
 | Comment or reply | the other side | that thread |
 | Form video sent | coach | that video |
 | Nutrition targets changed | client | Nutrition screen |
-| Paid-until in 5 days, and on the day | both | the client's Plan section / Settings › Coach |
-| Link ended | the other side | Clients / Settings › Coach |
+| Paid-until in 5 days, and on the day | both | the client's Plan section / Settings › Account › Coach |
+| Link ended | the other side | Clients / Settings › Account › Coach |
 
 Payloads carry only ids (`type`, `linkId`, `targetId`), never workout or body data.
 
@@ -314,7 +314,7 @@ Payloads carry only ids (`type`, `linkId`, `targetId`), never workout or body da
 
 - **`StreamProvider`s** (requirement D), added in `appProviders()`:
   - `StreamProvider<CoachLinkState>` for the signed-in account's own coach link (client side): the
-    Home card and Settings › Coach rebuild when the coach sends something or the link ends.
+    Home card and Settings › Account › Coach rebuild when the coach sends something or the link ends.
   - `StreamProvider<List<ClientSummary>>` for the coach's client list: live from `coachLinks` where
     `coachUid == me` plus each client's head document.
   - Comment threads are streams scoped to their screen (`StreamProvider` above the thread widget).

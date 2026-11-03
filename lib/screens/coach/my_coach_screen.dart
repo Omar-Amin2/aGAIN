@@ -21,7 +21,7 @@ import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
 import 'scan_code_screen.dart';
 
-/// Settings › Coach, the lifter's side: who coaches them and what that coach
+/// Settings › Account › Coach, the lifter's side: who coaches them and what that coach
 /// sees, or the way to link with one (scan or type an invite code).
 class MyCoachScreen extends StatefulWidget {
   const MyCoachScreen({super.key});
@@ -58,7 +58,9 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
   Future<void> _scan() async {
     final nav = Navigator.of(context);
     final code = await ScanCodeScreen.open(context);
-    if (code != null && mounted) nav.pushNamed(AppRoutes.acceptCoach, arguments: {'code': code});
+    if (code == null || !mounted) return;
+    if (code == ScanCodeScreen.typeInstead) return _enter();
+    nav.pushNamed(AppRoutes.acceptCoach, arguments: {'code': code});
   }
 
   Future<void> _enter() async {
@@ -84,7 +86,8 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
     final coach = context.watch<MyCoach>();
     _linkId = coach is HasCoach ? coach.link.id : null;
     final shown = switch (coach) {
-      HasCoach(:final link) when link.id == _endedId => const NoCoach(),
+      // A refusal that came after the end shows the link again, with its error.
+      HasCoach(:final link) when link.id == _endedId && _controller.error == null => const NoCoach(),
       _ => coach,
     };
     return GlassScaffold(
@@ -144,7 +147,7 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
   List<Widget> _linked(BuildContext context, HasCoach has) {
     final p = context.palette;
     final profile = has.coach;
-    final name = (profile?.name ?? '').isEmpty ? tr('Your coach') : profile!.name;
+    final name = (profile?.name ?? '').trim().isEmpty ? tr('Your coach') : profile!.name.trim();
     final gym = profile?.gym ?? '';
     final bio = profile?.bio ?? '';
     final error = _controller.error;
@@ -280,15 +283,32 @@ class _EnterCodeDialogState extends State<_EnterCodeDialog> {
 }
 
 /// Upper-cases a code and puts the dash in after four characters. Anything
-/// with a `/` or `:` is a pasted link and is left alone.
+/// with a `/` or `:` is a pasted link and is left alone. The cursor stays
+/// among the same characters, and a backspace straight after the dash takes
+/// the character before it.
 class CodeFormatter extends TextInputFormatter {
+  static String _dashed(String s) => s.length > 4 ? '${s.substring(0, 4)}-${s.substring(4)}' : s;
+
   @override
   TextEditingValue formatEditUpdate(TextEditingValue old, TextEditingValue next) {
     final t = next.text;
     if (t.contains('/') || t.contains(':')) return next;
-    var s = t.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+    final dropped = RegExp(r'[\s-]');
+    var cursor = next.selection.isValid ? next.selection.extentOffset.clamp(0, t.length) : t.length;
+    // Deleting only the dash would put it straight back: take the letter
+    // before it instead.
+    var text = t;
+    if (t.length > 4 && old.text.replaceFirst('-', '') == t && old.text != t) {
+      text = t.substring(0, 3) + t.substring(4);
+      cursor = 3;
+    }
+    // Where the cursor falls among the letters, ignoring dashes and spaces.
+    final before = text.substring(0, cursor.clamp(0, text.length)).replaceAll(dropped, '').length;
+    var s = text.replaceAll(dropped, '').toUpperCase();
     if (s.length > 8) s = s.substring(0, 8);
-    final out = s.length > 4 ? '${s.substring(0, 4)}-${s.substring(4)}' : s;
-    return TextEditingValue(text: out, selection: TextSelection.collapsed(offset: out.length));
+    final out = _dashed(s);
+    final at = before.clamp(0, s.length);
+    final offset = s.length > 4 && at > 4 ? at + 1 : at;
+    return TextEditingValue(text: out, selection: TextSelection.collapsed(offset: offset.clamp(0, out.length)));
   }
 }

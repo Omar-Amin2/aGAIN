@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../config/app_info.dart';
@@ -14,7 +17,7 @@ String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.expired => tr('This invite has expired. Ask your coach for a new one.'),
   CoachApiError.used => tr('This invite was already used.'),
   CoachApiError.ownCode => tr("That's your own invite."),
-  CoachApiError.alreadyCoached => tr('You already have a coach. End that first in Settings › Coach.'),
+  CoachApiError.alreadyCoached => tr('You already have a coach. End that first in Settings › Account › Coach.'),
   CoachApiError.coachFull => tr("Your coach's plan is full."),
   CoachApiError.offline => tr("You're offline. Connect and try again."),
   CoachApiError.notAllowed ||
@@ -63,9 +66,16 @@ class ClientCoachController extends ChangeNotifier {
   /// is turned on first: without it nothing the coach would see reaches
   /// Firestore.
   Future<bool> accept(String code, {required bool body}) async {
+    var turnedOn = false;
     final ok = await _run(() async {
-      if (body) await _ensureBodyConsent();
-      await _api.accept(code, body: body);
+      if (body) turnedOn = await _ensureBodyConsent();
+      try {
+        await _api.accept(code, body: body);
+      } on Object {
+        // No link, so nothing to share with: put the consent back as it was.
+        if (turnedOn) await _account.setBodyDataConsent(false);
+        rethrow;
+      }
       return true;
     });
     return ok ?? false;
@@ -76,7 +86,7 @@ class ClientCoachController extends ChangeNotifier {
       final id = _linkId();
       if (id == null) throw const CoachApiException(CoachApiError.notYourLink);
       if (on) await _ensureBodyConsent();
-      await _links.setShareBody(id, on);
+      await _queued(_links.setShareBody(id, on));
       return true;
     });
     return ok ?? false;
@@ -86,20 +96,48 @@ class ClientCoachController extends ChangeNotifier {
     final ok = await _run(() async {
       final id = _linkId();
       if (id == null) throw const CoachApiException(CoachApiError.notYourLink);
-      await _links.endAsClient(id);
+      await _queued(_links.endAsClient(id));
       return true;
     });
     return ok ?? false;
   }
 
-  Future<void> _ensureBodyConsent() async {
-    if (_account.consent?.includesBodyData ?? false) return;
+  /// How long a write may take to be answered before it counts as made. The
+  /// ones Firestore holds while the phone is offline are applied here at once
+  /// but answered only on reconnecting, so waiting for them would lock the
+  /// screen for as long as the phone is offline.
+  static const _answerWait = Duration(seconds: 1);
+
+  /// Waits for [write]'s answer for [_answerWait]; after that it is queued, and
+  /// a refusal that comes later is shown as an error.
+  Future<void> _queued(Future<void> write) async {
+    try {
+      await write.timeout(_answerWait);
+    } on TimeoutException {
+      unawaited(write.then<void>((_) {}, onError: (Object e) {
+        debugPrint('Coach link write was refused: $e');
+        _error = _errorFor(e);
+        _notify();
+      }));
+    }
+  }
+
+  static CoachApiError _errorFor(Object e) => e is CoachApiException
+      ? e.error
+      : e is FirebaseException && e.code == 'unavailable'
+          ? CoachApiError.offline
+          : CoachApiError.server;
+
+  /// True if it turned the consent on (it was off).
+  Future<bool> _ensureBodyConsent() async {
+    if (_account.consent?.includesBodyData ?? false) return false;
     await _account.setBodyDataConsent(true);
     // Without Back up & sync's agreement it does nothing; then the coach
     // would be promised data that never arrives.
     if (!(_account.consent?.includesBodyData ?? false)) {
       throw const CoachApiException(CoachApiError.server);
     }
+    return true;
   }
 
   /// Runs [op], keeping [busy] and [error]; null when it failed.
@@ -115,7 +153,7 @@ class ClientCoachController extends ChangeNotifier {
     } on Object catch (e) {
       // A write the rules or the network refused.
       debugPrint('Coach call failed: $e');
-      _error = CoachApiError.server;
+      _error = _errorFor(e);
     } finally {
       _busy = false;
       _notify();

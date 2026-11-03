@@ -97,7 +97,7 @@ abstract final class AppRoutes {
   /// Photo, name and contact details a linked coach or client sees (spec §4).
   static const profile = '/profile';
 
-  /// The lifter's coach (Settings › Coach): who it is, what they see, End.
+  /// The lifter's coach (Settings › Account › Coach): who it is, what they see, End.
   static const myCoach = '/coach/mine';
 
   /// Accepting a coach's invite; `{'code': String}`, a scanned or typed code.

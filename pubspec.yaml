@@ -96,7 +96,7 @@ dependencies:
   # Exactly 6.7.0: its Firebase iOS SDK (12.19.0, pinned exactly by each
   # plugin's Swift package) is firebase_storage 13.6.0's; 6.7.1's is 12.19.3.
   firebase_remote_config: 6.7.0
-  # Scans a coach's invite QR code (Settings > Coach > Scan code).
+  # Scans a coach's invite QR code (Settings > Account > Coach > Scan code).
   mobile_scanner: ^7.5.0
 
 dev_dependencies:

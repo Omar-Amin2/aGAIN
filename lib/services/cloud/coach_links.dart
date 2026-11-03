@@ -96,8 +96,31 @@ class FakeCoachLinks implements CoachLinks {
   /// stream was still listening when something happened.
   int listeners = 0;
 
-  /// Every write fails, as if offline.
+  /// As Firestore offline: a write applies here at once and its future
+  /// completes only when the server answers ([reconnect]).
   bool offline = false;
+
+  /// Every write fails at once, as the rules refusing it would.
+  bool failWrites = false;
+
+  final _unacked = <Completer<void>>[];
+
+  /// The server answers every write made [offline]: with [rejectWith] as a
+  /// refusal, otherwise as accepted.
+  void reconnect({Object? rejectWith}) {
+    offline = false;
+    for (final c in _unacked) {
+      rejectWith == null ? c.complete() : c.completeError(rejectWith);
+    }
+    _unacked.clear();
+  }
+
+  Future<void> _ack() {
+    if (!offline) return Future.value();
+    final c = Completer<void>();
+    _unacked.add(c);
+    return c.future;
+  }
 
   CoachLink? operator [](String id) => _links[id];
 
@@ -157,18 +180,20 @@ class FakeCoachLinks implements CoachLinks {
 
   @override
   Future<void> setShareBody(String linkId, bool on) async {
-    if (offline) throw StateError('offline');
+    if (failWrites) throw StateError('permission-denied');
     final l = _links[linkId];
     if (l == null || !l.active) throw StateError('permission-denied: not an active link');
     put(l.copyWith(shareBody: on));
+    await _ack();
   }
 
   @override
   Future<void> endAsClient(String linkId) async {
-    if (offline) throw StateError('offline');
+    if (failWrites) throw StateError('permission-denied');
     final l = _links[linkId];
     if (l == null || !l.active) throw StateError('permission-denied: not an active link');
     put(l.copyWith(active: false, endedAt: clock.now()));
+    await _ack();
   }
 }
 

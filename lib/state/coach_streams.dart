@@ -11,7 +11,7 @@ import '../services/cloud/public_profiles.dart';
 import 'account_controller.dart';
 import 'coach_gate.dart';
 
-/// The signed-in lifter's coach, for Settings › Coach.
+/// The signed-in lifter's coach, for Settings › Account › Coach.
 sealed class MyCoach {
   const MyCoach();
 }

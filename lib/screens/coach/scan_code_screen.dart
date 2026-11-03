@@ -6,6 +6,7 @@ import '../../services/cloud/coach_api.dart';
 import '../../state/client_coach_controller.dart' show messageFor;
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/buttons.dart';
 
 /// Scans a coach's invite QR code. Pops with the 8-character code of the
 /// first invite it reads; a QR code that is something else shows the
@@ -13,6 +14,9 @@ import '../../theme/app_theme.dart';
 /// the lifter leaves.
 class ScanCodeScreen extends StatefulWidget {
   const ScanCodeScreen({super.key});
+
+  /// What it pops when the lifter would rather type the code.
+  static const typeInstead = '';
 
   static Future<String?> open(BuildContext context) =>
       Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const ScanCodeScreen()));
@@ -25,6 +29,7 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> {
   final _scanner = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
   var _popped = false;
   var _wrong = false;
+  var _noCamera = false;
 
   @override
   void dispose() {
@@ -58,17 +63,37 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> {
           MobileScanner(
             controller: _scanner,
             onDetect: _onDetect,
-            errorBuilder: (context, error) => Center(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
-                child: Text(
-                  tr("The camera isn't available. Type the code instead."),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
+            errorBuilder: (context, error) {
+              // The overlay below would still tell them to point the camera.
+              if (!_noCamera) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) setState(() => _noCamera = true);
+                });
+              }
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        tr("The camera isn't available. Type the code instead."),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      GlassButton(
+                        label: tr('Enter code'),
+                        icon: Icons.keyboard_outlined,
+                        onPressed: () => Navigator.of(context).pop(ScanCodeScreen.typeInstead),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
+          if (!_noCamera)
           PositionedDirectional(
             start: AppSpacing.lg,
             end: AppSpacing.lg,

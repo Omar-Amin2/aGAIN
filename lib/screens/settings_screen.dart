@@ -244,7 +244,7 @@ class SettingsGroupScreen extends StatelessWidget {
       );
 }
 
-/// The way to Settings › Coach, only while the coach switch is on (spec §14);
+/// The way to Settings › Account › Coach, only while the coach switch is on (spec §14);
 /// the screen itself asks for an account and Back up & sync.
 class _CoachRow extends StatelessWidget {
   const _CoachRow();

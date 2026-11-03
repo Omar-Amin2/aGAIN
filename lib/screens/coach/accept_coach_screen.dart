@@ -129,7 +129,7 @@ class _AcceptCoachScreenState extends State<AcceptCoachScreen> {
 
   List<Widget> _details(BuildContext context, CoachPreview preview, CoachApiError? error) {
     final p = context.palette;
-    final name = preview.name.isEmpty ? tr('Your coach') : preview.name;
+    final name = preview.name.trim().isEmpty ? tr('Your coach') : preview.name.trim();
     final bytes = preview.avatarJpeg;
     final code = _shown;
     return [

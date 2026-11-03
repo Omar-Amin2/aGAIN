@@ -3451,7 +3451,7 @@ const arCatalog = <String, String>{
   'This invite has expired. Ask your coach for a new one.': 'انتهت صلاحية هذه الدعوة. اطلب من مدرّبك دعوة جديدة.',
   'This invite was already used.': 'استُخدمت هذه الدعوة من قبل.',
   'That\'s your own invite.': 'هذه دعوتك أنت.',
-  'You already have a coach. End that first in Settings › Coach.': 'لديك مدرّب بالفعل. أنهِ التدريب معه أولًا من الإعدادات › المدرّب.',
+  'You already have a coach. End that first in Settings › Account › Coach.': 'لديك مدرّب بالفعل. أنهِ التدريب معه أولًا من الإعدادات › الحساب › المدرّب.',
   'Your coach\'s plan is full.': 'اكتملت خطة مدرّبك.',
   'You\'re offline. Connect and try again.': 'أنت غير متصل بالإنترنت. اتصل وحاول مرة أخرى.',
   'End coaching?': 'إنهاء التدريب؟',

@@ -1,4 +1,4 @@
-// Settings › Coach for the lifter (coach-1 T11): no coach, a coach, ending,
+// Settings › Account › Coach for the lifter (coach-1 T11): no coach, a coach, ending,
 // and the other side ending while the screen is open.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,7 +130,7 @@ void main() {
   testWidgets('a failed end keeps the link and says so', (tester) async {
     final r = await _linked(tester);
     await _open(tester);
-    r.links.offline = true;
+    r.links.failWrites = true;
 
     await tester.tap(find.text('End coaching'));
     await tester.pumpAndSettle();
@@ -140,6 +140,45 @@ void main() {
     expect(r.links[r.linkId]!.active, isTrue);
     expect(find.text('End coaching'), findsOneWidget);
     expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+  });
+
+  testWidgets('offline, the switch stays usable and End shows the unlinked state', (tester) async {
+    final r = await _linked(tester);
+    await _open(tester);
+    r.links.offline = true;
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNotNull);
+
+    await tester.tap(find.text('End coaching'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('End coaching')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan code'), findsOneWidget);
+    expect(find.text('Something went wrong. Try again.'), findsNothing);
+  });
+
+  testWidgets('typing a code keeps the cursor, and backspace after the dash takes the letter before it',
+      (tester) async {
+    final f = CodeFormatter();
+    var v = f.formatEditUpdate(TextEditingValue.empty,
+        const TextEditingValue(text: 'abcdefgh', selection: TextSelection.collapsed(offset: 8)));
+    expect(v.text, 'ABCD-EFGH');
+    // A letter typed in the middle: the cursor stays after it.
+    v = f.formatEditUpdate(
+        v, const TextEditingValue(text: 'ABXCD-EFGH', selection: TextSelection.collapsed(offset: 3)));
+    expect(v.text, 'ABXC-DEFG');
+    expect(v.selection.baseOffset, 3);
+    // Backspace right after the dash.
+    final old = const TextEditingValue(text: 'ABCD-EFGH', selection: TextSelection.collapsed(offset: 5));
+    v = f.formatEditUpdate(
+        old, const TextEditingValue(text: 'ABCDEFGH', selection: TextSelection.collapsed(offset: 4)));
+    expect(v.text, 'ABCE-FGH');
+    expect(v.selection.baseOffset, 3);
   });
 
   testWidgets('Enter code takes a typed code to the accept screen, and says when it is not one', (tester) async {

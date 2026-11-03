@@ -13969,7 +13969,7 @@ romanian deadlift" found, and the import put Hevy's "Romanian Deadlift (Dumbbell
 
 Source: `docs/superpowers/specs/2026-11-03-coach-client-design.md` §2.
 
-- **`mobile_scanner` 7.5.0 reads the QR code on Settings › Coach › Scan code**; the code goes through
+- **`mobile_scanner` 7.5.0 reads the QR code on Settings › Account › Coach › Scan code**; the code goes through
   `CoachApi.codeFrom`, and anything that isn't an invite shows the "That isn't an AGAIN coach code"
   line and keeps scanning. Typing the code is the other way in, so a denied camera loses nothing.
 - Why this one: the maintained Flutter QR scanner on both stores, with a live preview widget and no

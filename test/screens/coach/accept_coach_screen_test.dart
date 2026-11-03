@@ -133,7 +133,7 @@ void main() {
       await _open(tester, await r.invite());
       await tester.tap(find.text('Accept'));
       await tester.pumpAndSettle();
-      expect(find.text('You already have a coach. End that first in Settings › Coach.'), findsOneWidget);
+      expect(find.text('You already have a coach. End that first in Settings › Account › Coach.'), findsOneWidget);
     });
 
     testWidgets('coach full', (tester) async {
@@ -192,7 +192,7 @@ void main() {
     expect(r.links[r.linkId]!.active, isTrue);
   });
 
-  testWidgets('the code, shown on a failed accept, reads left to right in Arabic', (tester) async {
+  testWidgets('the invite code reads left to right in Arabic', (tester) async {
     final r = await CoachRig.open(tester, prefs: {SettingsController.languageKey: 'arabic'});
     final code = await r.invite();
     await _open(tester, code);

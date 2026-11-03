@@ -115,11 +115,59 @@ void main() {
   testWidgets('a failed write returns false and sets an error', (tester) async {
     final r = await _rig(tester);
     expect(await r.controller.accept(await r.invite(), body: false), isTrue);
-    r.links.offline = true;
+    r.links.failWrites = true;
 
     expect(await r.controller.setShareBody(true), isFalse);
     expect(r.controller.error, isNotNull);
     expect(r.links['coach-1_${r.me}']!.shareBody, isFalse);
+  });
+
+  testWidgets('offline, the switch and End are queued, not waited for', (tester) async {
+    final r = await _rig(tester);
+    expect(await r.controller.accept(await r.invite(), body: false), isTrue);
+    r.links.offline = true;
+
+    final share = r.controller.setShareBody(true);
+    await tester.pump(const Duration(seconds: 2));
+    expect(await share, isTrue);
+    expect(r.controller.busy, isFalse);
+    expect(r.links['coach-1_${r.me}']!.shareBody, isTrue);
+
+    final end = r.controller.end();
+    await tester.pump(const Duration(seconds: 2));
+    expect(await end, isTrue);
+    expect(r.links['coach-1_${r.me}']!.active, isFalse);
+    expect(r.controller.error, isNull);
+
+    r.links.reconnect();
+    await tester.pump();
+    expect(r.controller.error, isNull);
+  });
+
+  testWidgets('a refusal that arrives after reconnecting is shown as an error', (tester) async {
+    final r = await _rig(tester);
+    expect(await r.controller.accept(await r.invite(), body: false), isTrue);
+    r.links.offline = true;
+    final share = r.controller.setShareBody(true);
+    await tester.pump(const Duration(seconds: 2));
+    expect(await share, isTrue);
+
+    r.links.reconnect(rejectWith: StateError('permission-denied'));
+    await tester.pump();
+    expect(r.controller.error, CoachApiError.server);
+  });
+
+  testWidgets('a failed accept puts back the body consent it turned on', (tester) async {
+    final r = await _rig(tester);
+    final code = await r.invite();
+    r.api.offline = true;
+    expect(await r.controller.accept(code, body: true), isFalse);
+    expect(r.app.account.consent!.includesBodyData, isFalse);
+
+    // Consent the lifter already had is theirs: left alone.
+    await r.app.account.setBodyDataConsent(true);
+    expect(await r.controller.accept(code, body: true), isFalse);
+    expect(r.app.account.consent!.includesBodyData, isTrue);
   });
 
   testWidgets('end ends the link through the client\'s own write', (tester) async {
@@ -139,7 +187,7 @@ void main() {
     expect(messageFor(CoachApiError.used), 'This invite was already used.');
     expect(messageFor(CoachApiError.ownCode), "That's your own invite.");
     expect(messageFor(CoachApiError.alreadyCoached),
-        'You already have a coach. End that first in Settings › Coach.');
+        'You already have a coach. End that first in Settings › Account › Coach.');
     expect(messageFor(CoachApiError.coachFull), "Your coach's plan is full.");
     expect(messageFor(CoachApiError.offline), "You're offline. Connect and try again.");
     for (final e in [
