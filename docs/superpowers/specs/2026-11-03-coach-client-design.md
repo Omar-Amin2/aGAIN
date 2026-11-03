@@ -182,8 +182,10 @@ routine-share JSON format of `lib/services/routine_share.dart`) to send to other
 
 A new **Profile** screen (from the avatar/drawer and from Account) edits:
 
-- **Photo**: camera or gallery (`PhotoService`), cropped square, 512×512 JPEG, uploaded to
-  `users/{uid}/avatar/{version}.jpg` in Storage; the path and version sit on `users/{uid}.profile`.
+- **Photo**: camera or gallery (`PhotoService`), at most 512 px on its longest side as JPEG, shown
+  in a circle (cover), uploaded to `users/{uid}/avatar/{version}.jpg` in Storage; the version sits
+  on the public profile document `profiles/{uid}` (plan 1: a document of its own, so a linked
+  account can read it without reading the account head, which holds consent).
   Anyone linked to the account (coach or client) may read it.
 - **Name** (the existing display name, `AccountName`).
 - **Contact**: WhatsApp number, phone, Instagram handle, all optional. Shown only to accounts
@@ -363,8 +365,8 @@ coachLinks/{coachUid}_{clientUid}
 coach_invites/{sha256(code)}          coachUid, expiresAt, usedAt   (Admin SDK only)
 coaches/{coachUid}                    plan, clientLimit, usage {imports, videoBytes, month}
 coaches/{coachUid}/templates/{id}     routine-share JSON
-users/{uid}.profile                   photoPath, photoVersion, whatsapp?, phone?, instagram?,
-                                      bio?, gym?
+profiles/{uid}                        name, photoVersion?, whatsapp?, phone?, instagram?, bio?, gym?
+coach_access/{uid}                    exists = coach features on for this account (Admin SDK only)
 users/{client}/checkinRequests/{id}   parts, dueAt, repeat?, from coach (via function)
 users/{client}/checkins/{id}          requestId?, weight?, note?, photoIds[], measurementIds[]
 users/{client}/photos/{id}            existing record, plus sharedWithLink?, checkinId?, pose?
@@ -397,7 +399,9 @@ New synced collections (`checkins`, `checkinRequests`, `comments`, `videos`, `co
 `requestCheckin`, `addComment`, `setNutritionTargets`, `setPaidUntil`, `pinVideo`; Firestore
 triggers that push on check-in submitted, client reply, video sent, workout finished/PR; scheduled
 jobs for check-in repeats and reminders, paid-until reminders, video retention, and monthly usage
-reset. All are callable functions authenticated by Firebase Auth with App Check, in `europe-west1`,
+reset. The app-facing ones are one REST API (`coach` HTTP function at `againgym.web.app/api/coach/…`,
+JSON, `Authorization: Bearer <Firebase ID token>`, the same pattern as the MCP pairing call, so no
+new client package), in `europe-west1`,
 checking the link and the coach entitlement (`revenueCatPro(uid, 'coach')`, which already takes the
 entitlement), with tests beside the MCP ones. `deleteUserData` also ends the account's links and
 deletes its invites, templates and avatar.
@@ -413,8 +417,10 @@ passes about $100 a month. Not before launch.
 ## 14. Release and order of work
 
 **Demo first, behind a switch** (Omar, 3 Nov). Everything coach-related is hidden unless the Remote
-Config flag `coach_enabled` is on for the account (a Remote Config condition on a user property set
-from an allow-list of uids; the app already reads Remote Config in `AppUpdateCheck`). It is on for
+Config flag `coach_enabled` is on (the fleet switch; the app already reads Remote Config in
+`AppUpdateCheck`) **and** the account has a `coach_access/{uid}` document, written by hand in the
+console for the demo and beta accounts (plan 1: the app has no Analytics, so a Remote Config user
+property isn't available). It is on for
 the demo accounts and off for store users until a closed beta with real trainers. Functions and
 rules deploy to the production project but refuse coach calls from accounts without the flag.
 Store builds such as 1.0.1 are unaffected.
