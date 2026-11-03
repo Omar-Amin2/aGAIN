@@ -12,7 +12,10 @@ import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, setDoc, setLogLevel } from 'firebase/firestore';
 import { deleteObject, getBytes, listAll, ref, uploadBytes } from 'firebase/storage';
+
+setLogLevel('silent');
 
 let env;
 
@@ -21,6 +24,10 @@ before(async () => {
     projectId: 'demo-workout-tracker',
     storage: {
       rules: readFileSync(new URL('../../storage.rules', import.meta.url), 'utf8'),
+    },
+    // The avatar rules read coachLinks through firestore.get.
+    firestore: {
+      rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'),
     },
   });
 });
@@ -31,6 +38,7 @@ after(async () => {
 
 beforeEach(async () => {
   await env.clearStorage();
+  await env.clearFirestore();
 });
 
 const alice = () => env.authenticatedContext('alice').storage();
@@ -119,5 +127,51 @@ describe('profile photos', () => {
     await assertFails(uploadBytes(ref(s, 'users/alice/avatar/1.jpg'), new Uint8Array(1024 * 1024), asJpeg));
     await assertSucceeds(uploadBytes(ref(s, 'users/alice/avatar/1.jpg'), new Uint8Array(1024 * 1024 - 1), asJpeg));
     await assertFails(uploadBytes(ref(s, 'users/alice/avatar/1/deeper.jpg'), jpeg, asJpeg));
+  });
+});
+
+describe('profile photos and links', () => {
+  const carol = () => env.authenticatedContext('carol').storage();
+
+  /** bob coaches alice. */
+  async function seedLink(status) {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'coachLinks/bob_alice'), {
+        coachUid: 'bob', clientUid: 'alice', status, scopes: { body: false },
+      });
+    });
+  }
+
+  test('the other side of an active link reads the photo, either way round', async () => {
+    await seed('users/alice/avatar/1.jpg');
+    await seed('users/bob/avatar/1.jpg');
+    await seedLink('active');
+    await assertSucceeds(getBytes(ref(bob(), 'users/alice/avatar/1.jpg')));
+    await assertSucceeds(getBytes(ref(alice(), 'users/bob/avatar/1.jpg')));
+    await assertFails(getBytes(ref(carol(), 'users/alice/avatar/1.jpg')));
+    await assertFails(getBytes(ref(guest(), 'users/alice/avatar/1.jpg')));
+  });
+
+  test("a linked account reads only: it can't upload, replace or delete", async () => {
+    await seed('users/alice/avatar/1.jpg');
+    await seedLink('active');
+    await assertFails(uploadBytes(ref(bob(), 'users/alice/avatar/2.jpg'), jpeg, asJpeg));
+    await assertFails(uploadBytes(ref(bob(), 'users/alice/avatar/1.jpg'), jpeg, asJpeg));
+    await assertFails(deleteObject(ref(bob(), 'users/alice/avatar/1.jpg')));
+  });
+
+  test('not after the link ends, and not without one', async () => {
+    await seed('users/alice/avatar/1.jpg');
+    await assertFails(getBytes(ref(bob(), 'users/alice/avatar/1.jpg')));
+    await seedLink('ended');
+    await assertFails(getBytes(ref(bob(), 'users/alice/avatar/1.jpg')));
+    await assertFails(getBytes(ref(alice(), 'users/bob/avatar/1.jpg')));
+  });
+
+  test('progress photos stay owner-only for a linked coach', async () => {
+    await seed('users/alice/photos/p1');
+    await seedLink('active');
+    await assertFails(getBytes(ref(bob(), 'users/alice/photos/p1')));
+    await assertFails(listAll(ref(bob(), 'users/alice/photos')));
   });
 });

@@ -14,8 +14,8 @@ rules_version = '2';
 //   function deletes users/{uid}/ for an account deleted any other way.
 // * Profile photos (coach-1): users/{uid}/avatar/{version}.jpg, one JPEG of
 //   at most 512 px under 1 MB (AvatarStorage.maxBytes), a new version per
-//   photo. Only the owner reads and writes; linked readers come with the
-//   link rules (coach-1 T8).
+//   photo. Only the owner writes; the other side of an active coach link
+//   (coachLinks/{coach}_{client} in Firestore) also reads.
 // * Images only (the types the app sends: PhotoStorage.contentTypeFor), under
 //   10 MB (PhotoStorage.maxBytes); the picker's photos are a few hundred KB.
 //
@@ -25,6 +25,11 @@ service firebase.storage {
   match /b/{bucket}/o {
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
+    }
+
+    function activeLink(coach, client) {
+      return firestore.exists(/databases/(default)/documents/coachLinks/$(coach + '_' + client))
+        && firestore.get(/databases/(default)/documents/coachLinks/$(coach + '_' + client)).data.status == 'active';
     }
 
     match /users/{userId}/photos/{photoId} {
@@ -39,7 +44,9 @@ service firebase.storage {
     }
 
     match /users/{userId}/avatar/{file} {
-      allow read: if isOwner(userId);
+      allow read: if isOwner(userId)
+        || (request.auth != null
+            && (activeLink(request.auth.uid, userId) || activeLink(userId, request.auth.uid)));
       allow delete: if isOwner(userId);
       allow create, update: if isOwner(userId)
         && file.matches('^[0-9]{1,13}\\.jpg$')

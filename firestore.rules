@@ -194,11 +194,55 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // ---- coachLinks/{coach}_{client}: who coaches whom -----------------------
+    //
+    // Created, accepted and ended by the coach functions (Admin SDK, which
+    // ignores rules). Either side reads its own links. The client may switch
+    // scopes.body while the link is active and may end it; the coach never
+    // writes (ending from the coach's side goes through the function).
+    // Reactivation is the accept function's only.
+
+    function activeLink(coach, client) {
+      return exists(/databases/$(database)/documents/coachLinks/$(coach + '_' + client))
+        && get(/databases/$(database)/documents/coachLinks/$(coach + '_' + client)).data.status == 'active';
+    }
+    function linked(a, b) {
+      return activeLink(a, b) || activeLink(b, a);
+    }
+
+    // Reads must be provable from resource.data, so a list has to filter on
+    // coachUid or clientUid == the caller.
+    function isLinkParty() {
+      return request.auth != null
+        && (request.auth.uid == resource.data.coachUid
+            || request.auth.uid == resource.data.clientUid);
+    }
+
+    function linkUpdateAllowed() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return request.auth != null
+        && request.auth.uid == before.clientUid
+        && before.status == 'active'
+        && after.diff(before).affectedKeys().hasOnly(['scopes', 'status', 'endedAt'])
+        && after.scopes is map
+        && after.scopes.keys().hasOnly(['body'])
+        && after.scopes.body is bool
+        && ((after.status == 'active' && after.get('endedAt', null) == before.get('endedAt', null))
+            || (after.status == 'ended' && after.endedAt == request.time));
+    }
+
+    match /coachLinks/{linkId} {
+      allow get, list: if isLinkParty();
+      allow update: if linkUpdateAllowed();
+      allow create, delete: if false;
+    }
+
     // ---- profiles/{uid}: what a linked account may see of this one -----------
     //
     // Its own top-level document so a linked account can read it without
-    // reading the account head, which holds consent. For now only the owner
-    // reads it; linked readers come with the links (coach-1 T8).
+    // reading the account head, which holds consent. The owner and the other
+    // side of an active link read it; only the owner writes.
 
     function optMatch(data, key, pattern) {
       return !(key in data) || (data[key] is string && data[key].matches(pattern));
@@ -215,7 +259,7 @@ service cloud.firestore {
     }
 
     match /profiles/{uid} {
-      allow read: if isOwner(uid);
+      allow read: if isOwner(uid) || (request.auth != null && linked(request.auth.uid, uid));
       allow create, update: if isOwner(uid) && validProfile(request.resource.data);
       allow delete: if isOwner(uid);
     }

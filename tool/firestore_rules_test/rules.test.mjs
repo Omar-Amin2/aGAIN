@@ -548,4 +548,142 @@ describe('profiles/{uid}', () => {
     await assertFails(setDoc(doc(bob(), 'profiles/alice'), profile({ name: 'Mallory' })));
     await assertFails(deleteDoc(doc(bob(), 'profiles/alice')));
   });
+
+  test('the other side of an active link reads it, either way round; not after it ends', async () => {
+    await seed('profiles/alice', profile());
+    await seed('profiles/bob', profile({ name: 'Bob' }));
+    await seed('coachLinks/bob_alice', link());
+    await assertSucceeds(getDoc(doc(bob(), 'profiles/alice')));
+    await assertSucceeds(getDoc(doc(alice(), 'profiles/bob')));
+    await assertFails(getDoc(doc(carol(), 'profiles/alice')));
+    await assertFails(getDoc(doc(guest(), 'profiles/alice')));
+    // Reading is all a linked account may do.
+    await assertFails(setDoc(doc(bob(), 'profiles/alice'), profile({ name: 'Mallory' })));
+    await assertFails(deleteDoc(doc(bob(), 'profiles/alice')));
+    await seed('coachLinks/bob_alice', link({ status: 'ended', endedAt: Timestamp.now() }));
+    await assertFails(getDoc(doc(bob(), 'profiles/alice')));
+    await assertFails(getDoc(doc(alice(), 'profiles/bob')));
+  });
+
+  test('a link to someone else, or none at all, opens nothing', async () => {
+    await seed('profiles/alice', profile());
+    await seed('coachLinks/bob_dave', link({ clientUid: 'dave' }));
+    await assertFails(getDoc(doc(bob(), 'profiles/alice')));
+  });
+});
+
+const carol = () => env.authenticatedContext('carol').firestore();
+
+/** A link as the coach functions write it: bob coaches alice. */
+function link(overrides = {}) {
+  return {
+    coachUid: 'bob', clientUid: 'alice', status: 'active', scopes: { body: false },
+    createdAt: Timestamp.now(), endedAt: null, notifyWorkouts: true, notifyPRs: true,
+    ...overrides,
+  };
+}
+
+describe('coachLinks/{coach}_{client}', () => {
+  test('the coach and the client get and list their own, by the two queries the app runs', async () => {
+    await seed('coachLinks/bob_alice', link());
+    await seed('coachLinks/bob_dave', link({ clientUid: 'dave' }));
+    await seed('coachLinks/erin_alice', link({ coachUid: 'erin' }));
+    await assertSucceeds(getDoc(doc(bob(), 'coachLinks/bob_alice')));
+    await assertSucceeds(getDoc(doc(alice(), 'coachLinks/bob_alice')));
+    const mine = await assertSucceeds(
+      getDocs(query(collection(bob(), 'coachLinks'), where('coachUid', '==', 'bob'))));
+    if (mine.size !== 2) throw new Error(`coach listed ${mine.size}`);
+    const theirs = await assertSucceeds(
+      getDocs(query(collection(alice(), 'coachLinks'), where('clientUid', '==', 'alice'))));
+    if (theirs.size !== 2) throw new Error(`client listed ${theirs.size}`);
+  });
+
+  test("a stranger can't get or list them, and an unfiltered list is refused", async () => {
+    await seed('coachLinks/bob_alice', link());
+    await assertFails(getDoc(doc(carol(), 'coachLinks/bob_alice')));
+    await assertFails(getDoc(doc(guest(), 'coachLinks/bob_alice')));
+    await assertFails(getDocs(query(collection(carol(), 'coachLinks'), where('coachUid', '==', 'bob'))));
+    await assertFails(getDocs(query(collection(carol(), 'coachLinks'), where('clientUid', '==', 'alice'))));
+    await assertFails(getDocs(collection(alice(), 'coachLinks')));
+    await assertFails(getDocs(collection(bob(), 'coachLinks')));
+    await assertFails(getDocs(query(collection(guest(), 'coachLinks'), where('clientUid', '==', 'alice'))));
+  });
+
+  test('nobody creates or deletes one from a phone', async () => {
+    await assertFails(setDoc(doc(bob(), 'coachLinks/bob_alice'), link()));
+    await assertFails(setDoc(doc(alice(), 'coachLinks/bob_alice'), link()));
+    await seed('coachLinks/bob_alice', link());
+    await assertFails(deleteDoc(doc(bob(), 'coachLinks/bob_alice')));
+    await assertFails(deleteDoc(doc(alice(), 'coachLinks/bob_alice')));
+  });
+
+  test('the client ends an active link with endedAt == request time', async () => {
+    await seed('coachLinks/bob_alice', link());
+    const ref = doc(alice(), 'coachLinks/bob_alice');
+    await assertFails(updateDoc(ref, { status: 'ended' }));
+    await assertFails(updateDoc(ref, { status: 'ended', endedAt: Timestamp.fromMillis(1000) }));
+    await assertFails(updateDoc(ref, { status: 'revoked', endedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { status: 'ended', endedAt: serverTimestamp() }));
+  });
+
+  test('the client toggles scopes.body while active, and only that', async () => {
+    await seed('coachLinks/bob_alice', link());
+    const ref = doc(alice(), 'coachLinks/bob_alice');
+    await assertSucceeds(updateDoc(ref, { scopes: { body: true } }));
+    await assertSucceeds(updateDoc(ref, { scopes: { body: false } }));
+    await assertFails(updateDoc(ref, { scopes: { body: 'yes' } }));
+    await assertFails(updateDoc(ref, { scopes: { body: true, workouts: true } }));
+    await assertFails(updateDoc(ref, { scopes: {} }));
+    await assertFails(updateDoc(ref, { scopes: { body: true }, notifyPRs: false }));
+    await assertFails(updateDoc(ref, { coachUid: 'carol' }));
+    await assertFails(updateDoc(ref, { clientUid: 'carol' }));
+    await assertFails(updateDoc(ref, { createdAt: Timestamp.now() }));
+    await assertFails(updateDoc(ref, { endedAt: serverTimestamp() }));
+  });
+
+  test('an ended link stays ended: no scope change, no reactivation', async () => {
+    await seed('coachLinks/bob_alice', link({ status: 'ended', endedAt: Timestamp.fromMillis(5000) }));
+    const ref = doc(alice(), 'coachLinks/bob_alice');
+    await assertFails(updateDoc(ref, { scopes: { body: true } }));
+    await assertFails(updateDoc(ref, { status: 'active', endedAt: null }));
+    await assertFails(updateDoc(ref, { status: 'active' }));
+    await assertFails(updateDoc(ref, { status: 'ended', endedAt: serverTimestamp() }));
+  });
+
+  test("the coach can't update anything", async () => {
+    await seed('coachLinks/bob_alice', link());
+    const ref = doc(bob(), 'coachLinks/bob_alice');
+    await assertFails(updateDoc(ref, { status: 'ended', endedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { scopes: { body: true } }));
+    await assertFails(updateDoc(ref, { notifyPRs: false }));
+    await assertFails(updateDoc(doc(carol(), 'coachLinks/bob_alice'), { scopes: { body: true } }));
+  });
+});
+
+describe('coach_invites/{hash}', () => {
+  test('is for the functions alone: no client reads, lists or writes it', async () => {
+    await seed('coach_invites/abc123', { coachUid: 'bob', expiresAt: Timestamp.now() });
+    for (const db of [alice(), bob(), guest()]) {
+      await assertFails(getDoc(doc(db, 'coach_invites/abc123')));
+      await assertFails(getDocs(collection(db, 'coach_invites')));
+      await assertFails(setDoc(doc(db, 'coach_invites/zzz'), { coachUid: 'bob' }));
+      await assertFails(updateDoc(doc(db, 'coach_invites/abc123'), { coachUid: 'alice' }));
+      await assertFails(deleteDoc(doc(db, 'coach_invites/abc123')));
+    }
+  });
+});
+
+describe('a coach with an active link, under users/{client}', () => {
+  test('still reads and writes nothing there (plan 2 adds the reads)', async () => {
+    await seed('coachLinks/bob_alice', link({ scopes: { body: true } }));
+    await seed('users/alice', { displayName: 'Alice' });
+    await seed('users/alice/sets/x', { updatedAt: 1, deviceId: 'a', deleted: false });
+    await seed('users/alice/measurements/m', { updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertFails(getDoc(doc(bob(), 'users/alice')));
+    await assertFails(getDoc(doc(bob(), 'users/alice/sets/x')));
+    await assertFails(getDoc(doc(bob(), 'users/alice/measurements/m')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/sets')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/sets/y'), aSet()));
+    await assertFails(deleteDoc(doc(bob(), 'users/alice/sets/x')));
+  });
 });
