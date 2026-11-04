@@ -10,11 +10,15 @@ import '../../state/account_controller.dart';
 import '../../state/client_coach_controller.dart';
 import '../../state/coach_gate.dart';
 import '../../state/coach_streams.dart';
+import '../../state/history_store.dart';
+import '../../state/live_workout.dart';
+import '../../state/sync_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
+import '../../widgets/coach_program_card.dart';
 import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
@@ -44,6 +48,11 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
       account: context.read<AccountController>(),
       linkId: () => _linkId,
       linkCreatedAt: () => _linkCreatedAt,
+      workoutInProgress: () {
+        final live = context.read<LiveWorkout?>();
+        return context.read<HistoryStore>().inProgress.isNotEmpty || (live?.keeping ?? false);
+      },
+      syncNow: context.read<SyncController>().syncNow,
     );
   }
 
@@ -185,6 +194,8 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
         ),
       ),
       const SizedBox(height: AppSpacing.md),
+      // What the coach sent and the client hasn't started, Not now or not.
+      const CoachProgramCard(),
       GlassPanel(
         child: Material(
           type: MaterialType.transparency,

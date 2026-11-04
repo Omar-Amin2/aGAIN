@@ -3,10 +3,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/coach_link.dart';
+import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/coach_programs.dart';
+import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 
@@ -37,6 +39,7 @@ class CoachRig {
     Map<String, Object> prefs = const {},
     int maxClients = 50,
     bool signedInWithBackup = true,
+    FakeSyncRemote? syncRemote,
     FakeCoachApi Function({
       required FakeCoachLinks links,
       required FakePublicProfiles profiles,
@@ -60,6 +63,7 @@ class CoachRig {
             maxClients: maxClients,
             programs: programs,
             templates: templates,
+            remote: syncRemote,
           );
     late CoachGate gate;
     final app = await pumpApp(
@@ -71,6 +75,7 @@ class CoachRig {
       coachLinks: links,
       coachPrograms: programs,
       coachTemplates: templates,
+      syncRemote: syncRemote,
       coachGate: (a) => gate = CoachGate(account: a, source: source),
     );
     addTearDown(gate.dispose);
@@ -95,6 +100,18 @@ class CoachRig {
     _caller[0] = 'coach-1';
     try {
       return (await api.createInvite()).code;
+    } finally {
+      _caller[0] = lifter;
+    }
+  }
+
+  /// [p] sent by coach-1 to the signed-in lifter, through the fake server as
+  /// the coach (their link must be active); the send's id.
+  Future<String> send(CoachProgramPayload p) async {
+    final lifter = _caller[0];
+    _caller[0] = 'coach-1';
+    try {
+      return await api.sendProgram(lifter!, p);
     } finally {
       _caller[0] = lifter;
     }

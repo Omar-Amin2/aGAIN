@@ -22,6 +22,7 @@ import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
+import '../widgets/coach_program_card.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
@@ -216,6 +217,8 @@ class _HomeScreenState extends State<HomeScreen> {
               // Pro in one line, not a card (owner, 18 Oct).
               const ProHomeRow(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               const HomeNudges(),
+              // A program a coach sent, until started or put off (Not now).
+              const CoachProgramCard(home: true),
               // Once per install, right after onboarding (ProOffers).
               const ProWelcomeOffer(),
               if (noData) ...[

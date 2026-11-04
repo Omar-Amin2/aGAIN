@@ -3532,4 +3532,12 @@ const arCatalog = <String, String>{
   'Sent {0} on {1}. Waiting for {2} to start it.': 'أُرسل {0} في {1}. بانتظار أن يبدأه {2}.',
   'Started on {0}.': 'بدأ في {0}.',
   'Clients who already have it keep it.': 'العملاء الذين لديهم البرنامج يحتفظون به.',
+  '{0} sent you {1}': 'أرسل لك {0} {1}',
+  'From Coach {0}': 'من المدرّب {0}',
+  'Start this program': 'ابدأ هذا البرنامج',
+  'Open': 'فتح',
+  'Use the new version': 'استخدم النسخة الجديدة',
+  'Finish your workout first. The new version starts with your next one.': 'أنهِ تمرينك أولًا. تبدأ النسخة الجديدة مع تمرينك التالي.',
+  'Coach updated {0}.': 'حدّث المدرّب {0}.',
+  "It's on its way. It shows when your phone syncs.": 'إنه في الطريق. سيظهر عند مزامنة هاتفك.',
 };

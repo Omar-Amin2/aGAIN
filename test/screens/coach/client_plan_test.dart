@@ -286,13 +286,15 @@ void main() {
   testWidgets('leaving the client page stops listening to sends', (tester) async {
     await FakeClock(_now).run(() async {
       final r = await _rig(tester);
+      // Home's own "sent you" card follows this account's pending sends.
+      final before = r.programs.listeners;
       await _open(tester);
-      expect(r.programs.listeners, 1);
+      expect(r.programs.listeners, before + 1);
 
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await tester.pumpAndSettle();
 
-      expect(r.programs.listeners, 0);
+      expect(r.programs.listeners, before);
     });
   });
 

@@ -22,6 +22,7 @@ import 'up_next_pick.dart';
 import 'plan_card.dart';
 import 'lift_chart_store.dart';
 import 'progress_segment_store.dart';
+import 'coach_program_seen.dart';
 import 'coach_send_memory.dart';
 import '../l10n/l10n.dart';
 
@@ -423,6 +424,10 @@ class SettingsController extends ChangeNotifier {
   /// What the coach last sent each client (the program editor's send
   /// mode). It reads prefs on each call.
   late final CoachSendMemory coachSent = CoachSendMemory(_prefs);
+
+  /// The coach's sends whose Home card was put off with Not now. It reads
+  /// prefs on each call and tells its listeners of a change.
+  late final CoachProgramSeen coachProgramSeen = CoachProgramSeen(_prefs);
 
   /// What the nutrition targets ask beyond the body profile (owner,
   /// 13 Oct). It reads prefs on each call; [reload] tells its listeners.

@@ -13,6 +13,7 @@ import 'screens/body_screen.dart';
 import 'screens/coach/accept_coach_screen.dart';
 import 'screens/coach/client_screen.dart';
 import 'screens/coach/clients_screen.dart';
+import 'screens/coach/coach_program_screen.dart';
 import 'screens/coach/my_coach_screen.dart';
 import 'screens/exercise_detail_screen.dart';
 import 'screens/exercise_library_screen.dart';
@@ -54,6 +55,7 @@ import 'widgets/route_guard.dart';
 /// | [acceptCoach] | `{'code': String}` (a scanned or typed invite code) | |
 /// | [clients] | none | |
 /// | [coachClient] | `{'linkId': String}` (the coach's link to the client) | |
+/// | [coachProgram] | `{'id': String}` (a program a coach sent this account) | |
 ///
 /// A route that needs an account, Back up & sync or the coach switch is
 /// wrapped with [guarded], so it shows the way to meet the need (or pops, for
@@ -114,6 +116,10 @@ abstract final class AppRoutes {
   /// [ClientLinkGate], so a link that ends lands back on [clients].
   static const coachClient = '/coach/client';
 
+  /// A program a coach sent the lifter, to preview and start; Home's and
+  /// Coach's "sent you" card opens it (and plan 3's notification).
+  static const coachProgram = '/coach/program';
+
   static final Map<String, WidgetBuilder> table = {
     home: (_) => const AppGate(),
     // Each page reads its question and the answers so far from the route.
@@ -169,6 +175,10 @@ abstract final class AppRoutes {
         {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
         (_) => ClientLinkGate(linkId: linkId, builder: (_, client) => ClientScreen(client: client)),
       );
+    },
+    coachProgram: (context) {
+      final id = _arguments(context)['id'] as String? ?? '';
+      return guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => CoachProgramScreen(id: id));
     },
     acceptCoach: (context) {
       final code = _arguments(context)['code'] as String? ?? '';

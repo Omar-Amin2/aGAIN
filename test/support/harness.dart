@@ -816,7 +816,9 @@ const testInstallId = 'install-test';
 /// [liveActivities] stands in for ActivityKit: the app then keeps the
 /// workout's iOS lock-screen card on it, as `main` does on iOS (the launch's
 /// clean-up included). [updates] is what the update modal reads (Remote
-/// Config in the app); without it the modal never shows.
+/// Config in the app); without it the modal never shows. [syncRemote] is the
+/// in-memory Firestore the app syncs with (a fresh one unless given), so a
+/// [FakeCoachApi] given the same one writes where this phone pulls.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
@@ -847,6 +849,7 @@ Future<AppHarness> pumpApp(
   CoachPrograms? coachPrograms,
   CoachTemplates? coachTemplates,
   ClientDataSource? clientData,
+  FakeSyncRemote? syncRemote,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
@@ -895,7 +898,7 @@ Future<AppHarness> pumpApp(
   // wall clock, as the v7 triggers do (SQLite's own time), so a test's
   // FakeClock can't put one phone's edits on two clocks; the controller's
   // timers and lines follow the test's clock.
-  final remote = FakeSyncRemote();
+  final remote = syncRemote ?? FakeSyncRemote();
   final installIds = MemoryInstallIdStore(testInstallId);
   final syncEngine = SyncEngine(
     store: SqliteSyncStore.forApp(db, library: () async => LibrarySeed.empty),

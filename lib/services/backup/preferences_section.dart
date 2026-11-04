@@ -76,7 +76,8 @@ class PreferencePolicy {
   ///   restore replaces.
   /// - `coach.*`: what a coach last sent each client from this phone
   ///   (`coach.sent.<linkId>`, `CoachSendMemory`), naming this phone's
-  ///   routines.
+  ///   routines, and the sends whose Home card a client put off on this
+  ///   phone (`coach.programSeen.<id>`, `CoachProgramSeen`).
   static const defaultPrefixes = ['settings.', 'training.', 'profile.'];
 
   final List<String> portablePrefixes;

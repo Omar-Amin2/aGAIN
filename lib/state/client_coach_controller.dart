@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../config/app_info.dart';
 import '../l10n/l10n.dart';
 import '../models/coach_link.dart';
+import '../models/coach_program.dart';
 import '../services/cloud/coach_api.dart';
 import '../services/cloud/coach_links.dart';
 import 'account_controller.dart';
@@ -40,7 +42,8 @@ String messageFor(CoachApiError e) => switch (e) {
 };
 
 /// The lifter's side of a coach link: look an invite up, accept it, choose
-/// whether the coach sees body data, and end it.
+/// whether the coach sees body data, end it, and start a program the coach
+/// sent.
 ///
 /// [setShareBody] and [end] are the client's own writes to the link (what
 /// firestore.rules allows them), so they also work from Firestore's offline
@@ -52,11 +55,15 @@ class ClientCoachController extends ChangeNotifier {
     required AccountController account,
     required String? Function() linkId,
     DateTime? Function()? linkCreatedAt,
+    bool Function()? workoutInProgress,
+    Future<void> Function()? syncNow,
   })  : _api = api,
         _links = links,
         _account = account,
         _linkId = linkId,
-        _linkCreatedAt = linkCreatedAt;
+        _linkCreatedAt = linkCreatedAt,
+        _workoutInProgress = workoutInProgress,
+        _syncNow = syncNow;
 
   final CoachApi _api;
   final CoachLinks _links;
@@ -70,6 +77,21 @@ class ClientCoachController extends ChangeNotifier {
   /// again reactivates the same document id (`coach_client`) and rewrites
   /// this, which is what tells the new link from the one that was ended.
   final DateTime? Function()? _linkCreatedAt;
+
+  /// Whether a workout is running on this phone: a program isn't started
+  /// under it (the new version starts with the next workout).
+  final bool Function()? _workoutInProgress;
+
+  /// Pulls what the server wrote, so the program is on this phone before
+  /// the screen says it's ready (`SyncController.syncNow`).
+  final Future<void> Function()? _syncNow;
+
+  /// The longest [acceptProgram] waits for [_syncNow]: after that the
+  /// program arrives with a later sync.
+  static const syncWait = Duration(seconds: 15);
+
+  /// The most characters of the folder a program's days are filed in.
+  static const maxFolder = 40;
 
   CoachApiError? _error;
   String? _endedLinkId;
@@ -146,6 +168,34 @@ class ClientCoachController extends ChangeNotifier {
       return true;
     });
     return ok ?? false;
+  }
+
+  /// Whether a workout running on this phone holds a program back.
+  bool get workoutInProgress => _workoutInProgress?.call() ?? false;
+
+  /// The folder [p]'s days go in, in the client's language: "From Coach
+  /// Karim", at most [maxFolder] characters.
+  static String folderFor(PendingProgram p) =>
+      tr('From Coach {0}', [p.coachName.trim()]).trim().characters.take(maxFolder).toString().trim();
+
+  /// Starts [p] on this account, then syncs for at most [syncWait] so its
+  /// routines are here; null when it was refused ([error] says why) or a
+  /// workout is running, when nothing is called.
+  Future<AcceptedProgram?> acceptProgram(PendingProgram p) async {
+    if (workoutInProgress) return null;
+    return _run(() async {
+      final result = await _api.acceptProgram(p.id, folder: folderFor(p));
+      final sync = _syncNow;
+      if (sync != null) {
+        try {
+          await sync().timeout(syncWait);
+        } on Object catch (e) {
+          // Accepted all the same: the next sync brings it.
+          debugPrint('Sync after starting a program did not finish: $e');
+        }
+      }
+      return result;
+    });
   }
 
   /// How long a write may take to be answered before it counts as made. The
