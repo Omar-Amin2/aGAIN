@@ -167,6 +167,18 @@ void main() {
         expect(got, CoachApiError.offline);
       });
     });
+
+    test('a token lookup that never answers is offline within 15 s', () {
+      fakeAsync((async) {
+        final api = apiOn(MockClient((_) async => fail('no call')), idToken: () => Completer<String?>().future);
+        CoachApiError? got;
+        errorOf(api.createInvite()).then((e) => got = e);
+        async.elapse(const Duration(seconds: 14));
+        expect(got, isNull);
+        async.elapse(const Duration(seconds: 2));
+        expect(got, CoachApiError.offline);
+      });
+    });
   });
 
   group('codeFrom', () {

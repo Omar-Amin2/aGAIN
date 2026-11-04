@@ -3,6 +3,7 @@ import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../cloud/cloud_bootstrap.dart';
+import 'remote_config_settings.dart';
 
 /// The two switches behind Coach (spec §14): one for everyone (the fleet) and
 /// one per account, so it can go to a few accounts before anyone else.
@@ -26,10 +27,9 @@ class FirebaseCoachAccessSource implements CoachAccessSource {
   Future<bool> fleetEnabled() async {
     if (!await _cloud.ready) return false;
     final config = FirebaseRemoteConfig.instance;
-    await config.setConfigSettings(RemoteConfigSettings(
-      fetchTimeout: const Duration(seconds: 10),
-      minimumFetchInterval: const Duration(hours: 1),
-    ));
+    // The shared setting, not a longer one of this class's own: see
+    // RemoteConfigFetch.
+    await config.setConfigSettings(RemoteConfigFetch.settings());
     await config.setDefaults(const {'coach_enabled': false});
     try {
       await config.fetchAndActivate();

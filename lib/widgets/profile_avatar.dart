@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -58,6 +59,13 @@ class _AvatarImage extends StatefulWidget {
 class _AvatarImageState extends State<_AvatarImage> {
   File? _file;
   var _started = false;
+  Timer? _retry;
+
+  /// A failed download is tried once more after this: a phone that comes
+  /// online a moment later, or a flaky first request, shouldn't leave the
+  /// initial showing until the screen is rebuilt. A new uid or version is a
+  /// new state (the widget is keyed on both) and starts afresh.
+  static const _retryAfter = Duration(seconds: 3);
 
   @override
   void didChangeDependencies() {
@@ -66,11 +74,24 @@ class _AvatarImageState extends State<_AvatarImage> {
     _started = true;
     final storage = context.read<AvatarStorage>();
     _file = storage.local(widget.uid, widget.version);
-    if (_file == null) {
-      storage.cached(widget.uid, widget.version).then((f) {
-        if (mounted && f != null) setState(() => _file = f);
-      });
-    }
+    if (_file == null) _fetch(storage, retry: true);
+  }
+
+  void _fetch(AvatarStorage storage, {required bool retry}) {
+    storage.cached(widget.uid, widget.version).then((f) {
+      if (!mounted) return;
+      if (f != null) {
+        setState(() => _file = f);
+      } else if (retry) {
+        _retry = Timer(_retryAfter, () => _fetch(storage, retry: false));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
   }
 
   @override

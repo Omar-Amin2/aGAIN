@@ -2518,8 +2518,11 @@ Nothing here is deployed yet (Omar runs these, in order). All commands use
 `-P workout-tracker-csen1114`. Coach is invisible to everyone until the last two switches.
 
 - [ ] **Tests first:** `npm --prefix functions test` and `npm --prefix tool/firestore_rules_test run test:emulator`.
-- [ ] **Deploy the `coach` function:** `firebase deploy --only functions:coach -P workout-tracker-csen1114`
-  (region europe-west1). The first deploy asks to enable APIs; say yes.
+- [ ] **Deploy the `coach` function:**
+  `firebase deploy --only functions:coach,functions:deleteUserData -P workout-tracker-csen1114`
+  (region europe-west1). `deleteUserData` is in the list because it changed too (it now ends the
+  account's coach links); `functions:coach` alone would skip it. The first deploy asks to enable
+  APIs; say yes.
 - [ ] **Firestore rules and indexes:**
   `firebase deploy --only firestore:rules,firestore:indexes -P workout-tracker-csen1114`. Wait until
   the console (Firestore → Indexes) shows the new indexes as Enabled, not Building.
@@ -2532,12 +2535,16 @@ Nothing here is deployed yet (Omar runs these, in order). All commands use
   `curl -i -X POST https://againgym.web.app/api/coach/invites/preview` answers 401 (the function, not the hosting 404 page) and
   https://againgym.web.app/c/K7Q2MPX4 opens the invite page.
 - [ ] **Remote Config:** Firebase console → Remote Config → add parameter `coach_enabled`, type
-  Boolean, value `true` → Publish changes.
+  Boolean, value `true` → Publish changes. **Publish it at least an hour before the demo:** a
+  phone fetches at most every few minutes in a release build, but an older build (or one that is
+  offline at launch) keeps its last value, so Coach may not appear at first. If it doesn't,
+  reinstall the app or clear its data, then sign in again.
 - [ ] **Allow the two demo accounts (both sides need it):** Firestore console → Start
   collection `coach_access` (then Add document) with the document ID set to the **UID** of the coach
   account (Authentication → Users → copy User UID), no fields needed (add `note`: string if you like).
   Add the second document for the client demo account the same way. Without the client's, the
-  client never sees Coach.
+  client never sees Coach. (The same list is the coach permission, so the client demo account also
+  shows the Clients row in Settings; that's expected, not a bug.)
 - [ ] **Try it on two phones** (coach account on phone A, client account on phone B, both signed in
   with Back up & sync on, both restarted once so Remote Config and the allow-list are read):
   1. A: Settings › Account › Profile: name, WhatsApp, gym, a photo; Save.

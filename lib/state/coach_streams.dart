@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
@@ -9,6 +8,7 @@ import '../models/public_profile.dart';
 import '../services/cloud/coach_links.dart';
 import '../services/cloud/public_profiles.dart';
 import 'account_controller.dart';
+import 'backoff.dart';
 import 'coach_gate.dart';
 
 /// The signed-in lifter's coach, for Settings › Account › Coach.
@@ -74,17 +74,6 @@ VoidCallback _follow(AccountController account, CoachGate gate, void Function(St
 Future<void> _cancelAll(Iterable<StreamSubscription<Object?>?> subs) =>
     Future.wait([for (final s in subs) ?s?.cancel()]);
 
-/// How long to wait before listening again after a stream ended or failed:
-/// FlutterFire's `snapshots()` delivers its error and then closes, so without
-/// this a failed listener stays dead until the account or gate changes.
-const _retryFirst = Duration(seconds: 2);
-const _retryCap = Duration(minutes: 5);
-
-/// A subscription that lived this long was healthy: the next failure starts
-/// the backoff over. (A link event alone proves nothing: its profile watch
-/// may be what keeps failing.)
-const _healthyFor = Duration(minutes: 1);
-
 /// The coach of the signed-in lifter and their profile. Sign-out and the gate
 /// going off emit [NoCoach] first and cancel the Firestore listener after
 /// (the controller is synchronous), so the screen never sees a permission
@@ -107,7 +96,7 @@ Stream<MyCoach> myCoachStream({
   String? profileFor;
   CoachLink? latest;
   Timer? timer;
-  var delay = _retryFirst;
+  final backoff = Backoff();
   DateTime? since;
 
   void cancelSubs() {
@@ -123,7 +112,7 @@ Stream<MyCoach> myCoachStream({
     profileFor = null;
     timer?.cancel();
     timer = null;
-    delay = _retryFirst;
+    backoff.reset();
   }
 
   late void Function(String uid) subscribe;
@@ -132,13 +121,10 @@ Stream<MyCoach> myCoachStream({
   // everything again for the same account.
   void retryLater(String uid) {
     if (timer != null) return;
-    final at = since;
-    if (at != null && clock.now().difference(at) >= _healthyFor) delay = _retryFirst;
-    timer = Timer(delay, () {
+    timer = Timer(backoff.next(since), () {
       timer = null;
       subscribe(uid);
     });
-    delay = Duration(milliseconds: math.min(delay.inMilliseconds * 2, _retryCap.inMilliseconds));
   }
 
   void onLink(String uid, CoachLink? link) {
@@ -230,7 +216,7 @@ Stream<List<ClientSummary>?> myClientsStream({
   final profileSubs = <String, StreamSubscription<PublicProfile?>>{};
   final known = <String, PublicProfile?>{};
   Timer? timer;
-  var delay = _retryFirst;
+  final backoff = Backoff();
   DateTime? since;
 
   void emit() {
@@ -252,20 +238,17 @@ Stream<List<ClientSummary>?> myClientsStream({
     current = const [];
     timer?.cancel();
     timer = null;
-    delay = _retryFirst;
+    backoff.reset();
   }
 
   late void Function(String uid) subscribe;
 
   void retryLater(String uid) {
     if (timer != null) return;
-    final at = since;
-    if (at != null && clock.now().difference(at) >= _healthyFor) delay = _retryFirst;
-    timer = Timer(delay, () {
+    timer = Timer(backoff.next(since), () {
       timer = null;
       subscribe(uid);
     });
-    delay = Duration(milliseconds: math.min(delay.inMilliseconds * 2, _retryCap.inMilliseconds));
   }
 
   void onLinks(String uid, List<CoachLink> list) {

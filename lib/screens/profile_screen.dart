@@ -150,7 +150,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               InlineError(error, textAlign: TextAlign.center),
               const SizedBox(height: AppSpacing.sm),
             ],
-            PrimaryButton(label: tr('Save'), loading: busy, onPressed: busy ? null : _save),
+            PrimaryButton(label: tr('Save'), loading: busy, onPressed: busy || !controller.loaded ? null : _save),
           ],
         ),
       ),

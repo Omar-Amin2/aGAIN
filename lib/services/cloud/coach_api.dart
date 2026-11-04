@@ -152,7 +152,8 @@ class CoachApi {
       [Map<String, Object?>? body, bool endsLink = false]) async {
     final String? token;
     try {
-      token = await _idToken();
+      // A token refresh can hang offline too: the same bound as the call.
+      token = await _idToken().timeout(timeout);
     } on AuthFailure catch (e) {
       // A token refresh that can't reach Google is offline, not signed out.
       throw CoachApiException(

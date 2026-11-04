@@ -3433,6 +3433,7 @@ const arCatalog = <String, String>{
   'What you changed is ticked. Weights from today\'s sets aren\'t, so a light day doesn\'t change your routine. Tick any you want.': 'ما غيّرته محدد. الأوزان المأخوذة من مجموعات اليوم غير محددة، حتى لا يغيّر يوم خفيف روتينك. حدّد ما تريده منها.',
   'Weights from today\'s sets aren\'t ticked, so a light day doesn\'t change your routine. Tick any you want.': 'الأوزان المأخوذة من مجموعات اليوم غير محددة، حتى لا يغيّر يوم خفيف روتينك. حدّد ما تريده منها.',
   'Sign in to save your profile.': 'سجّل الدخول لحفظ ملفك الشخصي.',
+  'Your profile is still loading. Try again in a moment.': 'ملفك الشخصي لا يزال يُحمَّل. حاول بعد لحظة.',
   'Enter your name.': 'أدخل اسمك.',
   'Enter the number with its country code, like +20 10…': 'أدخل الرقم مع رمز الدولة، مثل +20 10…',
   'Use letters, numbers, dots and underscores, up to 30.': 'استخدم حروفًا وأرقامًا ونقاطًا وشرطات سفلية، حتى 30.',

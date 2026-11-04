@@ -131,6 +131,7 @@ void main() {
     final controller = ProfileController(
         account: app.account, profiles: silent, avatars: FakeAvatarStorage(docs), settings: app.settings);
     addTearDown(controller.dispose);
+    await tester.pumpAndSettle();
 
     bool? result;
     unawaited(controller.save(name: 'Mona').then((v) => result = v));
@@ -159,6 +160,52 @@ void main() {
     expect(c.error, startsWith("Couldn't save the photo"));
     expect(profiles[uid]!.photoVersion, isNull, reason: 'the profile did not move');
     expect(avatars.objects, isNotEmpty, reason: 'the upload happened');
+  });
+
+  testWidgets('save and setPhoto write nothing before the stored profile has arrived', (tester) async {
+    final (app, _, profiles, avatars) = await _signedIn(tester);
+    final uid = app.account.user!.uid;
+    await profiles.save(PublicProfile(uid: uid, name: 'Mona', photoVersion: 7));
+    final gate = Completer<void>();
+    final slow = _SlowFirst(profiles, gate.future);
+    final c = ProfileController(account: app.account, profiles: slow, avatars: avatars, settings: app.settings);
+    addTearDown(c.dispose);
+    await tester.pump();
+    final jpeg = File('${Directory.systemTemp.createTempSync('pick3').path}/p.jpg')..writeAsBytesSync([1, 2, 3]);
+    addTearDown(() => jpeg.parent.deleteSync(recursive: true));
+
+    expect(c.loaded, isFalse);
+    expect(await _drive(tester, c.save(name: 'Mona')), isFalse);
+    expect(await _drive(tester, c.setPhoto(XFile(jpeg.path))), isFalse);
+    expect(c.error, isNotNull);
+    expect(profiles[uid]!.photoVersion, 7, reason: 'the stored photo is still named');
+    expect(avatars.uploads, 0);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(c.loaded, isTrue);
+    expect(await _drive(tester, c.save(name: 'Mona B')), isTrue);
+    expect(profiles[uid]!.photoVersion, 7, reason: 'kept by the save');
+  });
+
+  testWidgets('a profile watch that errors is listened to again', (tester) async {
+    final (app, _, profiles, avatars) = await _signedIn(tester);
+    final uid = app.account.user!.uid;
+    await profiles.save(PublicProfile(uid: uid, name: 'Mona'));
+    final flaky = _ErrorsOnce(profiles);
+    final c = ProfileController(account: app.account, profiles: flaky, avatars: avatars, settings: app.settings);
+    addTearDown(c.dispose);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(flaky.watches, 1);
+    expect(c.profile, isNull);
+
+    await tester.pump(const Duration(seconds: 3));
+    await profiles.save(PublicProfile(uid: uid, name: 'Mona', gym: 'Iron'));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(flaky.watches, 2);
+    expect(c.profile?.gym, 'Iron');
+    expect(c.loaded, isTrue);
   });
 
   testWidgets('signing out drops the profile', (tester) async {
@@ -214,4 +261,36 @@ class _FailsAfterUpload extends FakePublicProfiles {
     if (avatars.uploads > 0) throw StateError('offline');
     return inner.save(p);
   }
+}
+
+/// A profile store whose first snapshot waits for [_until].
+class _SlowFirst extends FakePublicProfiles {
+  _SlowFirst(this._inner, this._until);
+  final FakePublicProfiles _inner;
+  final Future<void> _until;
+
+  @override
+  Stream<PublicProfile?> watch(String uid) async* {
+    await _until;
+    yield* _inner.watch(uid);
+  }
+
+  @override
+  Future<void> save(PublicProfile p) => _inner.save(p);
+}
+
+/// A profile store whose first watch fails and closes, as FlutterFire's does.
+class _ErrorsOnce extends FakePublicProfiles {
+  _ErrorsOnce(this._inner);
+  final FakePublicProfiles _inner;
+  var watches = 0;
+
+  @override
+  Stream<PublicProfile?> watch(String uid) {
+    if (++watches == 1) return Stream.error(StateError('unavailable'));
+    return _inner.watch(uid);
+  }
+
+  @override
+  Future<void> save(PublicProfile p) => _inner.save(p);
 }

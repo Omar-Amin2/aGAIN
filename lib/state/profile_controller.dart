@@ -11,6 +11,7 @@ import '../services/cloud/avatar_storage.dart';
 import '../services/cloud/photo_storage.dart';
 import '../services/cloud/public_profiles.dart';
 import 'account_controller.dart';
+import 'backoff.dart';
 import 'settings_controller.dart';
 
 /// The signed-in account's own `profiles/{uid}` (spec §4), for the Profile
@@ -40,12 +41,20 @@ class ProfileController extends ChangeNotifier {
   String? _uid;
   StreamSubscription<PublicProfile?>? _watch;
   PublicProfile? _profile;
+  bool _loaded = false;
+  final _backoff = Backoff();
+  Timer? _retry;
   bool _busy = false;
   String? _error;
   bool _disposed = false;
 
   /// The profile as stored; null while there is none, or signed out.
   PublicProfile? get profile => _profile;
+
+  /// Whether the stored profile (or its absence) has been read since signing
+  /// in. Until then a save would be built from nothing and could drop the
+  /// stored photo, so [save] and [setPhoto] write nothing.
+  bool get loaded => _loaded;
 
   /// A save, photo upload or removal is running.
   bool get busy => _busy;
@@ -65,19 +74,45 @@ class ProfileController extends ChangeNotifier {
     _uid = uid;
     unawaited(_watch?.cancel());
     _watch = null;
+    _retry?.cancel();
+    _retry = null;
+    _backoff.reset();
     _profile = null;
+    _loaded = false;
     _error = null;
-    if (uid != null) {
-      _watch = profiles.watch(uid).listen(
-        (p) {
-          _profile = p;
-          _notify();
-        },
-        // A stream that fails (offline, rules) leaves the last profile on screen.
-        onError: (Object e) => debugPrint('Profile not read: $e'),
-      );
-    }
+    if (uid != null) _listen(uid);
     _notify();
+  }
+
+  DateTime? _since;
+
+  void _listen(String uid) {
+    _since = clock.now();
+    _watch = profiles.watch(uid).listen(
+      (p) {
+        _profile = p;
+        _loaded = true;
+        _notify();
+      },
+      // FlutterFire closes a watch after its error: without listening again,
+      // the profile would stay as it was (or unread) until the next sign-in.
+      // The last profile stays on screen meanwhile.
+      onError: (Object e) {
+        debugPrint('Profile not read: $e');
+        _retryLater(uid);
+      },
+      onDone: () => _retryLater(uid),
+    );
+  }
+
+  void _retryLater(String uid) {
+    if (_retry != null || _disposed || _uid != uid) return;
+    _retry = Timer(_backoff.next(_since), () {
+      _retry = null;
+      if (_disposed || _uid != uid) return;
+      unawaited(_watch?.cancel());
+      _listen(uid);
+    });
   }
 
   /// Writes the whole profile, [name] included, and the account's display
@@ -94,6 +129,7 @@ class ProfileController extends ChangeNotifier {
     final uid = _uid;
     final trimmed = name.trim();
     if (uid == null) return _fail(tr('Sign in to save your profile.'));
+    if (!_loaded) return _fail(_stillLoading());
     if (trimmed.isEmpty) return _fail(tr('Enter your name.'));
     final wa = _blankToNull(whatsapp);
     final ph = _blankToNull(phone);
@@ -128,6 +164,7 @@ class ProfileController extends ChangeNotifier {
   Future<bool> setPhoto(XFile file) async {
     final uid = _uid;
     if (uid == null) return _fail(tr('Sign in to save your profile.'));
+    if (!_loaded) return _fail(_stillLoading());
     final version = clock.now().millisecondsSinceEpoch;
     return _run(() async {
       await avatars.upload(uid, version, File(file.path));
@@ -156,6 +193,8 @@ class ProfileController extends ChangeNotifier {
       }
     }, tr('Couldn\'t remove the photo. Check your connection and try again.'));
   }
+
+  static String _stillLoading() => tr('Your profile is still loading. Try again in a moment.');
 
   /// A name for a first profile that starts with a photo, before the lifter
   /// has typed one: the profile needs one (firestore.rules).
@@ -204,6 +243,7 @@ class ProfileController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     account.removeListener(_onAccount);
+    _retry?.cancel();
     unawaited(_watch?.cancel());
     super.dispose();
   }

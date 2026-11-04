@@ -67,4 +67,38 @@ void main() {
     await tester.pump();
     expect(find.text('O'), findsOneWidget);
   });
+
+  testWidgets('ProfileAvatar tries once more a few seconds after a failed download', (tester) async {
+    storage
+      ..seed('u1', 2, _png)
+      ..offline = true;
+    await tester.pumpWidget(app(const ProfileAvatar(uid: 'u1', version: 2, name: 'Omar')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    expect(find.text('O'), findsOneWidget);
+
+    storage.offline = false;
+    await tester.pump(const Duration(seconds: 4));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+
+    expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('ProfileAvatar gives up after the one retry and leaves no timer behind', (tester) async {
+    storage
+      ..seed('u1', 2, _png)
+      ..offline = true;
+    await tester.pumpWidget(app(const ProfileAvatar(uid: 'u1', version: 2, name: 'Omar')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    storage.offline = false;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+
+    expect(find.text('O'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+  });
 }
