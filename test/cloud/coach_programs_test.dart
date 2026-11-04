@@ -68,6 +68,15 @@ void main() {
       expect(out.map((p) => p.id), ['good']);
     });
 
+    test('skips a document whose days are not a list, without throwing', () {
+      final out = FirestoreCoachPrograms.parsePrograms([
+        ('bad', _doc(sentAt: Timestamp.fromDate(DateTime(2026, 11, 2)), days: 'nope')),
+        ('worse', _doc(sentAt: Timestamp.fromDate(DateTime(2026, 11, 2)), days: [5, 'x'])),
+        ('good', _doc(sentAt: Timestamp.fromDate(DateTime(2026, 11, 2)))),
+      ]);
+      expect(out.map((p) => p.id), ['good']);
+    });
+
     test('skips a document that is not a send at all', () {
       expect(FirestoreCoachPrograms.parsePrograms([('x', <String, Object?>{'hello': 1})]), isEmpty);
     });
@@ -83,6 +92,7 @@ void main() {
       expect(out.map((t) => t.id), ['new', 'old']);
       expect(out.first.updatedAt.toUtc(), DateTime.utc(2026, 11, 3));
       expect(out.first.program.name, 'B');
+      expect(FirestoreCoachTemplates.parseTemplates([('x', {'name': 'A', 'days': 'nope', 'updatedAt': 1})]), isEmpty);
     });
   });
 }

@@ -320,14 +320,14 @@ Stream<List<ClientSummary>?> myClientsStream({
 /// listener is cancelled; resubscribes with [Backoff] after an error, keeping
 /// the last list meanwhile.
 ///
-/// With [links], only sends of the active link made since it began are kept
-/// (Ruling P8): no card from a coach the client has left, nor from before a
-/// re-link. Without an active link the list is empty.
+/// Only sends of the active link made since it began are kept (Ruling P8): no
+/// card from a coach the client has left, nor from before a re-link. Without
+/// an active link the list is empty.
 Stream<List<PendingProgram>> pendingProgramsStream({
   required AccountController account,
   required CoachGate gate,
   required CoachPrograms programs,
-  CoachLinks? links,
+  required CoachLinks links,
 }) {
   late final StreamController<List<PendingProgram>> out;
   VoidCallback? unfollow;
@@ -335,8 +335,7 @@ Stream<List<PendingProgram>> pendingProgramsStream({
   StreamSubscription<CoachLink?>? linkSub;
   var sends = const <PendingProgram>[];
   CoachLink? link;
-  // Without [links] there is nothing to wait for or filter by.
-  var linkKnown = links == null;
+  var linkKnown = false;
   var programsKnown = false;
   Timer? timer;
   final backoff = Backoff();
@@ -347,7 +346,7 @@ Stream<List<PendingProgram>> pendingProgramsStream({
     final l = link;
     out.add([
       for (final p in sends)
-        if (links == null || (l != null && p.linkId == l.id && !p.sentAt.isBefore(l.createdAt))) p,
+        if (l != null && p.linkId == l.id && !p.sentAt.isBefore(l.createdAt)) p,
     ]..sort((a, b) => b.sentAt.compareTo(a.sentAt)));
   }
 
@@ -360,7 +359,7 @@ Stream<List<PendingProgram>> pendingProgramsStream({
     cancelSubs();
     sends = const [];
     link = null;
-    linkKnown = links == null;
+    linkKnown = false;
     programsKnown = false;
     timer?.cancel();
     timer = null;
@@ -394,7 +393,7 @@ Stream<List<PendingProgram>> pendingProgramsStream({
       onDone: () => retryLater(uid),
       cancelOnError: false,
     );
-    linkSub = links?.coachOf(uid).listen(
+    linkSub = links.coachOf(uid).listen(
       (l) {
         link = l;
         linkKnown = true;

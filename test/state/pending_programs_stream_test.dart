@@ -58,11 +58,14 @@ PendingProgram _send(
 );
 
 class _Rig {
-  _Rig(this.app, this.source, this.gate, this.programs);
+  _Rig(this.app, this.source, this.gate, this.programs, this.links);
   final AppHarness app;
   final FakeCoachAccessSource source;
   final CoachGate gate;
   final FakeCoachPrograms programs;
+
+  /// Holds the one active link to coach-1 that the sends below belong to.
+  final FakeCoachLinks links;
   String get me => app.account.user!.uid;
 }
 
@@ -74,7 +77,15 @@ Future<_Rig> _rig(WidgetTester tester, {bool on = true}) async {
   app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
   app.auth.signInAs('mona@example.com');
   await tester.pumpAndSettle();
-  final rig = _Rig(app, source, gate, FakeCoachPrograms());
+  final rig = _Rig(app, source, gate, FakeCoachPrograms(), FakeCoachLinks());
+  rig.links.put(CoachLink(
+    id: 'coach-1_${rig.me}',
+    coachUid: 'coach-1',
+    clientUid: rig.me,
+    active: true,
+    shareBody: false,
+    createdAt: DateTime(2026, 10, 1),
+  ));
   if (on) {
     source
       ..fleet = true
@@ -85,17 +96,22 @@ Future<_Rig> _rig(WidgetTester tester, {bool on = true}) async {
   return rig;
 }
 
+extension on _Rig {
+  /// A send of the active link.
+  PendingProgram send(String id, {required DateTime at}) => _send(id, at: at, linkId: 'coach-1_$me');
+}
+
 List<String> _ids(List<PendingProgram> l) => [for (final p in l) p.id];
 
 void main() {
   testWidgets('pending sends of the signed-in client, newest first', (tester) async {
     final r = await _rig(tester);
     r.programs
-      ..put(r.me, _send('old', at: DateTime(2026, 11, 1)))
-      ..put(r.me, _send('new', at: DateTime(2026, 11, 3)))
-      ..put('someone-else', _send('theirs', at: DateTime(2026, 11, 4)));
+      ..put(r.me, r.send('old', at: DateTime(2026, 11, 1)))
+      ..put(r.me, r.send('new', at: DateTime(2026, 11, 3)))
+      ..put('someone-else', r.send('theirs', at: DateTime(2026, 11, 4)));
     final seen = <List<PendingProgram>>[];
-    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs).listen(seen.add);
+    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs, links: r.links).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pumpAndSettle();
     expect(_ids(seen.last), ['new', 'old']);
@@ -104,10 +120,10 @@ void main() {
   testWidgets('an accepted or replaced send leaves the list live', (tester) async {
     final r = await _rig(tester);
     r.programs
-      ..put(r.me, _send('a', at: DateTime(2026, 11, 1)))
-      ..put(r.me, _send('b', at: DateTime(2026, 11, 2)));
+      ..put(r.me, r.send('a', at: DateTime(2026, 11, 1)))
+      ..put(r.me, r.send('b', at: DateTime(2026, 11, 2)));
     final seen = <List<PendingProgram>>[];
-    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs).listen(seen.add);
+    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs, links: r.links).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pumpAndSettle();
     expect(_ids(seen.last), ['b', 'a']);
@@ -121,9 +137,9 @@ void main() {
 
   testWidgets('gate off -> []', (tester) async {
     final r = await _rig(tester, on: false);
-    r.programs.put(r.me, _send('a', at: DateTime(2026, 11, 1)));
+    r.programs.put(r.me, r.send('a', at: DateTime(2026, 11, 1)));
     final seen = <List<PendingProgram>>[];
-    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs).listen(seen.add);
+    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs, links: r.links).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pumpAndSettle();
     expect(seen.last, isEmpty);
@@ -132,10 +148,10 @@ void main() {
 
   testWidgets('sign-out -> [] before the fake listener is cancelled', (tester) async {
     final r = await _rig(tester);
-    r.programs.put(r.me, _send('a', at: DateTime(2026, 11, 1)));
+    r.programs.put(r.me, r.send('a', at: DateTime(2026, 11, 1)));
     int? listenersAtEmpty;
     final seen = <List<PendingProgram>>[];
-    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs).listen((l) {
+    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs, links: r.links).listen((l) {
       seen.add(l);
       if (l.isEmpty) listenersAtEmpty = r.programs.listeners;
     });
@@ -152,15 +168,15 @@ void main() {
 
   testWidgets('a stream error recovers on the next event', (tester) async {
     final r = await _rig(tester);
-    r.programs.put(r.me, _send('a', at: DateTime(2026, 11, 1)));
+    r.programs.put(r.me, r.send('a', at: DateTime(2026, 11, 1)));
     final seen = <List<PendingProgram>>[];
-    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs).listen(seen.add);
+    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs, links: r.links).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pumpAndSettle();
     r.programs.failWatchers(StateError('permission-denied'));
     await tester.pumpAndSettle();
     expect(_ids(seen.last), ['a'], reason: 'the last list stays');
-    r.programs.put(r.me, _send('b', at: DateTime(2026, 11, 2)));
+    r.programs.put(r.me, r.send('b', at: DateTime(2026, 11, 2)));
     await tester.pumpAndSettle();
     expect(_ids(seen.last), ['b', 'a']);
     // The retry timer the error started is still pending until the stream ends.
@@ -169,9 +185,9 @@ void main() {
 
   testWidgets('a terminal error resubscribes after the backoff', (tester) async {
     final r = await _rig(tester);
-    r.programs.put(r.me, _send('a', at: DateTime(2026, 11, 1)));
+    r.programs.put(r.me, r.send('a', at: DateTime(2026, 11, 1)));
     final seen = <List<PendingProgram>>[];
-    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs).listen(seen.add);
+    final sub = pendingProgramsStream(account: r.app.account, gate: r.gate, programs: r.programs, links: r.links).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pumpAndSettle();
     r.programs.failWatchers(StateError('x'), terminal: true);

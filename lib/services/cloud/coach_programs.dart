@@ -71,7 +71,8 @@ class FirestoreCoachPrograms implements CoachPrograms {
     for (final (id, data) in docs) {
       try {
         out.add(PendingProgram.fromJson(id, _plain(data)));
-      } on FormatException catch (e) {
+      } catch (e) {
+        // Anything a malformed document throws, so it never errors the stream.
         debugPrint('Skipping a coach program: $e');
       }
     }
@@ -110,7 +111,7 @@ class FirestoreCoachTemplates implements CoachTemplates {
           // A server timestamp not yet resolved in a local snapshot is now.
           updatedAt: updated is DateTime ? updated : DateTime.now(),
         ));
-      } on FormatException catch (e) {
+      } catch (e) {
         debugPrint('Skipping a coach template: $e');
       }
     }
