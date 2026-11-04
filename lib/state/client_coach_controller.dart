@@ -179,22 +179,25 @@ class ClientCoachController extends ChangeNotifier {
       tr('From Coach {0}', [p.coachName.trim()]).trim().characters.take(maxFolder).toString().trim();
 
   /// Starts [p] on this account, then syncs for at most [syncWait] so its
-  /// routines are here; null when it was refused ([error] says why) or a
-  /// workout is running, when nothing is called.
-  Future<AcceptedProgram?> acceptProgram(PendingProgram p) async {
+  /// routines are here. [synced] is whether that sync finished in time (false
+  /// without a [syncNow]). Null when it was refused ([error] says why) or a
+  /// workout is running ([error] null), when nothing is called.
+  Future<({AcceptedProgram accepted, bool synced})?> acceptProgram(PendingProgram p) async {
     if (workoutInProgress) return null;
     return _run(() async {
-      final result = await _api.acceptProgram(p.id, folder: folderFor(p));
+      final accepted = await _api.acceptProgram(p.id, folder: folderFor(p));
+      var synced = false;
       final sync = _syncNow;
       if (sync != null) {
         try {
           await sync().timeout(syncWait);
+          synced = true;
         } on Object catch (e) {
           // Accepted all the same: the next sync brings it.
           debugPrint('Sync after starting a program did not finish: $e');
         }
       }
-      return result;
+      return (accepted: accepted, synced: synced);
     });
   }
 

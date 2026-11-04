@@ -47,6 +47,9 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
   /// it, while the screen still waits for the sync.
   PendingProgram? _starting;
 
+  /// A start refused for a workout the screen didn't see yet.
+  var _workoutBlocked = false;
+
   @override
   void initState() {
     super.initState();
@@ -70,31 +73,45 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
   }
 
   Future<void> _start(PendingProgram send) async {
+    // A second tap in the same frame, before the button turns off.
+    if (_starting != null) return;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final routines = context.read<RoutineStore>();
     setState(() => _starting = send);
-    final result = await _controller.acceptProgram(send);
+    final started = await _controller.acceptProgram(send);
     if (!mounted) return;
-    if (result == null) {
-      setState(() => _starting = null);
+    if (started == null) {
+      setState(() {
+        _starting = null;
+        // Refused with no error: a workout began since this was drawn (one
+        // minimised before it shows in history included).
+        _workoutBlocked = _controller.error == null && _controller.workoutInProgress;
+      });
       return;
     }
     nav.popUntil((r) => r.isFirst);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(_startedLine(routines, send, result))));
+      ..showSnackBar(SnackBar(content: Text(_startedLine(routines, send, started.accepted, synced: started.synced))));
   }
 
   /// What Home says once [send] is started: the plan and its first day, or
   /// for an update the routines it changed; on its way when the sync didn't
-  /// bring it.
-  static String _startedLine(RoutineStore routines, PendingProgram send, AcceptedProgram result) {
+  /// finish or didn't bring it.
+  static String _startedLine(RoutineStore routines, PendingProgram send, AcceptedProgram result,
+      {required bool synced}) {
     final program = routines.findProgram(result.programId);
-    if (program == null) return tr("It's on its way. It shows when your phone syncs.");
+    if (!synced || program == null) return tr("It's on its way. It shows when your phone syncs.");
     if (send.update) {
       final names = {...result.updated, ...result.added}.toList();
-      return tr('Coach updated {0}.', [names.length == 1 ? names.single : plural(names.length, 'routine')]);
+      return tr('Coach updated {0}.', [
+        switch (names.length) {
+          0 => program.name,
+          1 => names.single,
+          final n => plural(n, 'routine'),
+        },
+      ]);
     }
     final first = routines.routinesIn(program.id).firstOrNull?.name ?? send.program.days.first.name;
     return tr('{0} is your plan. Up next: {1}.', [program.name, first]);
@@ -117,7 +134,10 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
         final send = _starting ?? pending;
         final busy = _controller.busy;
         final error = _controller.error;
-        final workout = history.inProgress.isNotEmpty || (context.read<LiveWorkout?>()?.keeping ?? false);
+        // Until that workout ends.
+        final workout = (_workoutBlocked && _controller.workoutInProgress) ||
+            history.inProgress.isNotEmpty ||
+            (context.read<LiveWorkout?>()?.keeping ?? false);
         return GlassScaffold(
           maxWidth: kFormMaxWidth,
           appBar: AppBar(title: Text(send?.program.name ?? tr('Coach'))),

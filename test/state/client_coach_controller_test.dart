@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/coach_program.dart';
@@ -337,6 +338,7 @@ void main() {
       final result = await c.acceptProgram(send());
 
       expect(result, isNotNull);
+      expect(result!.synced, isTrue);
       expect(api.accepted, ['send-1']);
       expect(folderWritten(), 'From Coach Karim');
       expect(syncs, 1);
@@ -360,11 +362,14 @@ void main() {
       expect(syncs, 0);
     });
 
-    test('waits at most 15 s for the sync', () {
+    test('waits at most 15 s for the sync, then says it did not finish', () {
+      final print = debugPrint;
+      debugPrint = (String? m, {int? wrapWidth}) {};
+      addTearDown(() => debugPrint = print);
       fakeAsync((async) {
         final never = Completer<void>();
         final c = controller(sync: () => never.future);
-        AcceptedProgram? result;
+        ({AcceptedProgram accepted, bool synced})? result;
         var done = false;
         c.acceptProgram(send()).then((r) {
           result = r;
@@ -375,6 +380,7 @@ void main() {
         async.elapse(const Duration(seconds: 1, milliseconds: 1));
         expect(done, isTrue);
         expect(result, isNotNull, reason: 'the program was accepted; only the sync is late');
+        expect(result!.synced, isFalse);
         expect(c.busy, isFalse);
       });
     });

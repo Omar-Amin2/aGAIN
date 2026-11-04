@@ -10,9 +10,6 @@ import '../../state/account_controller.dart';
 import '../../state/client_coach_controller.dart';
 import '../../state/coach_gate.dart';
 import '../../state/coach_streams.dart';
-import '../../state/history_store.dart';
-import '../../state/live_workout.dart';
-import '../../state/sync_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
@@ -48,11 +45,6 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
       account: context.read<AccountController>(),
       linkId: () => _linkId,
       linkCreatedAt: () => _linkCreatedAt,
-      workoutInProgress: () {
-        final live = context.read<LiveWorkout?>();
-        return context.read<HistoryStore>().inProgress.isNotEmpty || (live?.keeping ?? false);
-      },
-      syncNow: context.read<SyncController>().syncNow,
     );
   }
 

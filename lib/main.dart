@@ -552,12 +552,16 @@ List<SingleChildWidget> appProviders({
       // Programs sent to this account that wait to be started.
       StreamProvider<List<PendingProgram>>(
         initialData: const [],
+        // Each list with sends in it forgets the Not nows of sends gone since.
         create: (c) => pendingProgramsStream(
           account: account,
           gate: c.read<CoachGate>(),
           programs: c.read<CoachPrograms>(),
           links: c.read<CoachLinks>(),
-        ),
+        ).map((sends) {
+          if (sends.isNotEmpty) unawaited(settings.coachProgramSeen.keepOnly([for (final p in sends) p.id]));
+          return sends;
+        }),
       ),
       // Null until the first list arrives: Clients shows progress, not the
       // empty state, meanwhile.

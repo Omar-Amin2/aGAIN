@@ -1,5 +1,7 @@
 // The client's side of a coach's program (coach-2 T12): the "sent you" card on
 // Home and Coach, the preview, and starting it: synced before it says it's ready.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
@@ -16,6 +18,7 @@ import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/coach_program_card.dart';
 
 import '../../support/harness.dart';
@@ -83,6 +86,20 @@ Future<CoachRig> _linked(
 Future<void> _openCoach(WidgetTester tester) async {
   tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.myCoach);
   await tester.pumpAndSettle();
+}
+
+/// A workout running on this phone: open, with one set.
+Future<void> _openWorkout(CoachRig r) async {
+  await r.app.sessions.insertSession(WorkoutSession(id: 'open', date: DateTime.now(), durationSeconds: 0));
+  await r.app.sessions.insertSet(const SetEntry(
+    id: 'open-1',
+    sessionId: 'open',
+    exerciseId: 'seed-back-squat',
+    actualReps: 5,
+    actualWeight: 100,
+    setNumber: 1,
+  ));
+  await r.app.history.load();
 }
 
 Future<void> _openFromHome(WidgetTester tester) async {
@@ -183,16 +200,7 @@ void main() {
       'next one."', (tester) async {
     final r = await _linked(tester);
     await r.send(_ppl());
-    await r.app.sessions.insertSession(WorkoutSession(id: 'open', date: DateTime.now(), durationSeconds: 0));
-    await r.app.sessions.insertSet(const SetEntry(
-      id: 'open-1',
-      sessionId: 'open',
-      exerciseId: 'seed-back-squat',
-      actualReps: 5,
-      actualWeight: 100,
-      setNumber: 1,
-    ));
-    await r.app.history.load();
+    await _openWorkout(r);
     await tester.pumpAndSettle();
     expect(r.app.history.inProgress, isNotEmpty);
     await _openFromHome(tester);
@@ -227,6 +235,61 @@ void main() {
     await r.send(_program('Upper', [('Push A', _lift('seed-bench-press', 'Bench Press', 80))]));
     await tester.pumpAndSettle();
     expect(find.text('Karim sent you Upper'), findsOneWidget);
+    expect(r.app.prefs.getKeys().where((k) => k.startsWith('coach.programSeen.')), isEmpty,
+        reason: 'the Not now of a send no longer pending is forgotten');
+  });
+
+  testWidgets('an update whose sync never finishes says it is on its way', (tester) async {
+    final r = await _linked(tester);
+    await r.send(_program('Upper', [('Push A', _lift('seed-bench-press', 'Bench Press', 80))]));
+    await tester.pumpAndSettle();
+    await _openFromHome(tester);
+    await _start(tester);
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    await r.send(_program('Upper', [('Push A', _lift('seed-bench-press', 'Bench Press', 85))]));
+    await tester.pumpAndSettle();
+    await _openFromHome(tester);
+    // From here every sync waits on the server forever.
+    final hold = Completer<void>();
+    r.app.remote.beforeQuery = (_) => hold.future;
+    // The controller says the sync didn't finish: expected here.
+    final print = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) {};
+    await tester.tap(find.byKey(CoachProgramScreen.startKey));
+    await tester.pump();
+    expect(r.api.accepted, hasLength(2));
+    await tester.pump(const Duration(seconds: 14));
+    expect(find.byType(CoachProgramScreen), findsOneWidget, reason: 'still waiting for the sync');
+    await tester.pump(const Duration(seconds: 2));
+    // The pop's transition.
+    await tester.pump(const Duration(seconds: 1));
+    debugPrint = print;
+
+    expect(find.byType(CoachProgramScreen), findsNothing);
+    expect(find.text("It's on its way. It shows when your phone syncs."), findsOneWidget);
+    expect(find.text('Coach updated Push A.'), findsNothing);
+    r.app.remote.beforeQuery = null;
+    hold.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a workout started after the preview opened turns Start off', (tester) async {
+    final r = await _linked(tester);
+    await r.send(_ppl());
+    await tester.pumpAndSettle();
+    await _openFromHome(tester);
+    expect(tester.widget<PrimaryButton>(find.byKey(CoachProgramScreen.startKey)).onPressed, isNotNull);
+
+    await _openWorkout(r);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<PrimaryButton>(find.byKey(CoachProgramScreen.startKey)).onPressed, isNull);
+    expect(find.text('Finish your workout first. The new version starts with your next one.'), findsOneWidget);
+    await tester.tap(find.byKey(CoachProgramScreen.startKey), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(r.api.accepted, isEmpty);
   });
 
   testWidgets('programReplaced shows its line', (tester) async {
