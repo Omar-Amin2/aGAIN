@@ -89,7 +89,10 @@ class FirestoreDataEraser implements CloudDataEraser {
   /// Under `users/{uid}` too, outside sync: what a coach sent the account
   /// (`coachPrograms`, written by the coach function). The owner may delete
   /// them (Ruling P10), and turning backup off must not leave them behind.
-  static const coachCollections = ['coachPrograms'];
+  /// `pushTokens` (this phone's push registrations) and `coachEvents` (the
+  /// finished-workout events the phone wrote for the coach triggers) are the
+  /// phone's own writes; the owner reads and deletes both (firestore.rules).
+  static const coachCollections = ['coachPrograms', 'pushTokens', 'coachEvents'];
 
   /// Firestore commits at most 500 writes per batch; stay well under it.
   static const pageSize = 400;

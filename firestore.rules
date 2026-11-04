@@ -300,6 +300,57 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // The phone's push registration, one document per install, so the coach
+    // triggers (Admin SDK) know where and in which language to notify. The
+    // coach never reads it (it is not in coachReadable). Hard deletes are the
+    // generic match's (account erase, backup off, sign-out).
+    //   token      string, the FCM registration token
+    //   lang       'en' or 'ar'
+    //   platform   'android' or 'ios'
+    //   updatedAt  timestamp, always the server time of the write
+    function validPushToken(installId, data) {
+      return installId.size() <= 64
+        && data.keys().hasOnly(['token', 'lang', 'platform', 'updatedAt'])
+        && data.keys().size() == 4
+        && data.token is string
+        && data.token.size() >= 1
+        && data.token.size() <= 4096
+        && data.lang in ['en', 'ar']
+        && data.platform in ['android', 'ios']
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId}/pushTokens/{installId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && validPushToken(installId, request.resource.data);
+    }
+
+    // A finished workout, written once by the phone (id = the session id) for
+    // the coach trigger to turn into a push. The trigger checks the session
+    // itself, so nothing here is trusted beyond its shape. The owner reads it
+    // (the account eraser lists ids); the coach never does. No update.
+    //   kind        'workoutFinished'
+    //   finishedAt  int (ms)
+    //   prs         int 0..100
+    //   at          timestamp, always the server time of the write
+    function validCoachEvent(sessionId, data) {
+      return sessionId.size() <= 128
+        && data.keys().hasOnly(['kind', 'finishedAt', 'prs', 'at'])
+        && data.keys().size() == 4
+        && data.kind == 'workoutFinished'
+        && data.finishedAt is int
+        && notFromTheFuture(data.finishedAt)
+        && data.prs is int
+        && data.prs >= 0
+        && data.prs <= 100
+        && data.at == request.time;
+    }
+
+    match /users/{userId}/coachEvents/{sessionId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && validCoachEvent(sessionId, request.resource.data);
+    }
+
     match /users/{userId}/{collection}/{docId} {
       allow read: if isOwner(userId) && syncedCollection(collection)
         || coachOf(userId)

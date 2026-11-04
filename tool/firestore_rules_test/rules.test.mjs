@@ -626,6 +626,16 @@ describe('coachLinks/{coach}_{client}', () => {
     await assertSucceeds(updateDoc(ref, { status: 'ended', endedAt: serverTimestamp() }));
   });
 
+  test('the client ending cannot set endedBy', async () => {
+    await seed('coachLinks/bob_alice', link());
+    const ref = doc(alice(), 'coachLinks/bob_alice');
+    await assertFails(
+      updateDoc(ref, { status: 'ended', endedAt: serverTimestamp(), endedBy: 'client1' }));
+    await assertFails(
+      updateDoc(ref, { status: 'ended', endedAt: serverTimestamp(), endedBy: 'alice' }));
+    await assertSucceeds(updateDoc(ref, { status: 'ended', endedAt: serverTimestamp() }));
+  });
+
   test('the client toggles scopes.body while active, and only that', async () => {
     await seed('coachLinks/bob_alice', link());
     const ref = doc(alice(), 'coachLinks/bob_alice');
@@ -832,6 +842,118 @@ describe('users/{client}/coachPrograms/{id}', () => {
   test("nobody else reads another account's", async () => {
     await seedClientWorld();
     await assertFails(getDoc(doc(carol(), 'users/alice/coachPrograms/x')));
+  });
+});
+
+const aToken = (overrides = {}) => ({
+  token: 'fcm-token-1',
+  lang: 'en',
+  platform: 'android',
+  updatedAt: serverTimestamp(),
+  ...overrides,
+});
+
+describe('users/{uid}/pushTokens/{installId}', () => {
+  test('the owner writes a valid one and reads it', async () => {
+    const ref = doc(alice(), 'users/alice/pushTokens/install-1');
+    await assertSucceeds(setDoc(ref, aToken()));
+    await assertSucceeds(setDoc(ref, aToken({ lang: 'ar', platform: 'ios', token: 'second' })));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(getDocs(collection(alice(), 'users/alice/pushTokens')));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test("refused: lang 'fr', platform, extra key, missing key, size, stale time", async () => {
+    const ref = doc(alice(), 'users/alice/pushTokens/install-1');
+    await assertFails(setDoc(ref, aToken({ lang: 'fr' })));
+    await assertFails(setDoc(ref, aToken({ platform: 'web' })));
+    await assertFails(setDoc(ref, aToken({ extra: 1 })));
+    await assertFails(setDoc(ref, { token: 't', lang: 'en', platform: 'ios' }));
+    await assertFails(setDoc(ref, aToken({ token: '' })));
+    await assertFails(setDoc(ref, aToken({ token: 'x'.repeat(4097) })));
+    await assertFails(setDoc(ref, aToken({ token: 5 })));
+    await assertFails(setDoc(ref, aToken({ updatedAt: Timestamp.fromMillis(1000) })));
+    await assertFails(setDoc(ref, aToken({ updatedAt: Date.now() })));
+    await assertFails(setDoc(doc(alice(), `users/alice/pushTokens/${'i'.repeat(65)}`), aToken()));
+  });
+
+  test("another user can't write or read it, a guest neither", async () => {
+    await seed('users/alice/pushTokens/install-1', {
+      token: 't', lang: 'en', platform: 'ios', updatedAt: Timestamp.now(),
+    });
+    await assertFails(setDoc(doc(bob(), 'users/alice/pushTokens/install-2'), aToken()));
+    await assertFails(setDoc(doc(guest(), 'users/alice/pushTokens/install-2'), aToken()));
+    await assertFails(getDoc(doc(bob(), 'users/alice/pushTokens/install-1')));
+    await assertFails(deleteDoc(doc(bob(), 'users/alice/pushTokens/install-1')));
+  });
+
+  test("a linked coach can't read the client's tokens", async () => {
+    await seedClientWorld();
+    await seed('users/alice/pushTokens/install-1', {
+      token: 't', lang: 'en', platform: 'ios', updatedAt: Timestamp.now(),
+    });
+    await assertFails(getDoc(doc(bob(), 'users/alice/pushTokens/install-1')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/pushTokens')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/pushTokens/install-2'), aToken()));
+  });
+});
+
+const anEvent = (overrides = {}) => ({
+  kind: 'workoutFinished',
+  finishedAt: Date.now(),
+  prs: 2,
+  at: serverTimestamp(),
+  ...overrides,
+});
+
+describe('users/{uid}/coachEvents/{sessionId}', () => {
+  test('the owner creates one', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/coachEvents/s1'), anEvent()));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/coachEvents/s0'), anEvent({ prs: 0 })));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/coachEvents/s100'), anEvent({ prs: 100 })));
+  });
+
+  test('a second write to the same id is refused', async () => {
+    const ref = doc(alice(), 'users/alice/coachEvents/s1');
+    await assertSucceeds(setDoc(ref, anEvent()));
+    await assertFails(setDoc(ref, anEvent({ prs: 3 })));
+    await assertFails(updateDoc(ref, { prs: 3 }));
+  });
+
+  test("prs 101, kind 'other', extra or missing keys, bad times, long id are refused", async () => {
+    const ref = (id) => doc(alice(), `users/alice/coachEvents/${id}`);
+    await assertFails(setDoc(ref('a'), anEvent({ prs: 101 })));
+    await assertFails(setDoc(ref('b'), anEvent({ prs: -1 })));
+    await assertFails(setDoc(ref('c'), anEvent({ prs: 1.5 })));
+    await assertFails(setDoc(ref('d'), anEvent({ kind: 'other' })));
+    await assertFails(setDoc(ref('e'), anEvent({ extra: 1 })));
+    await assertFails(setDoc(ref('f'), { kind: 'workoutFinished', prs: 1, at: serverTimestamp() }));
+    await assertFails(setDoc(ref('g'), anEvent({ finishedAt: Date.now() + 2 * DAY_MS })));
+    await assertFails(setDoc(ref('h'), anEvent({ finishedAt: 'now' })));
+    await assertFails(setDoc(ref('i'), anEvent({ at: Timestamp.fromMillis(1000) })));
+    await assertFails(setDoc(ref('j'.repeat(129)), anEvent()));
+  });
+
+  test('the owner reads it (the eraser lists ids); the coach, another user and a guest do not', async () => {
+    await seedClientWorld();
+    await seed('users/alice/coachEvents/s1', {
+      kind: 'workoutFinished', finishedAt: 1, prs: 0, at: Timestamp.now(),
+    });
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice/coachEvents/s1')));
+    await assertSucceeds(getDocs(collection(alice(), 'users/alice/coachEvents')));
+    await assertFails(getDoc(doc(bob(), 'users/alice/coachEvents/s1')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/coachEvents')));
+    await assertFails(getDoc(doc(carol(), 'users/alice/coachEvents/s1')));
+    await assertFails(getDoc(doc(guest(), 'users/alice/coachEvents/s1')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/coachEvents/s2'), anEvent()));
+  });
+
+  test('the owner deletes it; nobody else does', async () => {
+    await seed('users/alice/coachEvents/s1', {
+      kind: 'workoutFinished', finishedAt: 1, prs: 0, at: Timestamp.now(),
+    });
+    await assertFails(deleteDoc(doc(bob(), 'users/alice/coachEvents/s1')));
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/coachEvents/s1')));
   });
 });
 

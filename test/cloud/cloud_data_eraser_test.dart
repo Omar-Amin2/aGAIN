@@ -87,6 +87,15 @@ void main() {
     expect(progress, orderedEquals([...progress]..sort()));
   });
 
+  test('eraseUserData deletes pushTokens and coachEvents', () async {
+    final docs = _Docs({'sessions': 1, 'pushTokens': 2, 'coachEvents': 4});
+    await FirestoreDataEraser(documents: docs).eraseUserData('u');
+    expect(docs.left, 0);
+    expect(docs.calls, contains('delete pushTokens 2'));
+    expect(docs.calls, contains('delete coachEvents 4'));
+    expect(docs.calls.last, 'head');
+  });
+
   test("what a coach sent the account is erased too (backup off leaves nothing behind)", () async {
     final docs = _Docs({'sessions': 2, 'coachPrograms': 3});
     await FirestoreDataEraser(documents: docs).eraseUserData('u');
