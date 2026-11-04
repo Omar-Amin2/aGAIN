@@ -16,6 +16,7 @@ import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/route_guard.dart';
 import 'client_body_tab.dart';
+import 'client_plan_tab.dart';
 import 'client_progress_tab.dart';
 import 'client_workouts_tab.dart';
 
@@ -132,8 +133,7 @@ class _ClientScreenState extends State<ClientScreen> {
               ClientWorkoutsTab(feed: _feed),
               ClientProgressTab(feed: _feed),
               ClientBodyTab(feed: _feed, link: widget.client.link, name: _name),
-              // Filled by the Plan task.
-              const SizedBox.shrink(),
+              ClientPlanTab(feed: _feed, client: widget.client, name: _name),
             ],
           ),
         ),

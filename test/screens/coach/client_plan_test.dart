@@ -1,0 +1,315 @@
+// The Plan tab of a client's page (coach-2 T11): the running program, what was
+// sent and whether it started, and sending a program: new, or from a template.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/models/coach_program.dart';
+import 'package:workout_tracker/models/program.dart';
+import 'package:workout_tracker/models/public_profile.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/screens/program_editor_screen.dart';
+import 'package:workout_tracker/services/cloud/sync_schema.dart';
+import 'package:workout_tracker/services/routine_share.dart';
+import 'package:workout_tracker/utils/units.dart';
+
+import '../../cloud/client_data_test.dart' show pushed;
+import '../../support/harness.dart' show FakeClock;
+import 'coach_rig.dart';
+
+// Wednesday 4 November 2026, 7 pm.
+final _now = DateTime(2026, 11, 4, 19);
+
+SharedExercise _lift(String name) =>
+    SharedExercise(name: name, muscleGroup: 'Chest', equipment: 'Barbell', sets: 3, reps: 8);
+
+/// A program of days named [days], each with one exercise.
+CoachProgramPayload _payload(String name, List<String> days) => CoachProgramPayload(
+  name: name,
+  days: [
+    for (var i = 0; i < days.length; i++)
+      SharedRoutine(
+        name: days[i],
+        exercises: [_lift('Bench Press')],
+        includesWeights: true,
+        program: SharedProgramDay(name: name, day: i),
+      ),
+  ],
+);
+
+PendingProgram _send(CoachRig r, PendingStatus status, {DateTime? acceptedAt}) => PendingProgram(
+  id: 'send-1',
+  linkId: '${r.me}_mona',
+  coachUid: r.me,
+  coachName: 'Karim',
+  program: _payload('Push Pull Legs', ['Push', 'Pull']),
+  status: status,
+  update: false,
+  sentAt: DateTime(2026, 11, 3),
+  acceptedAt: acceptedAt,
+);
+
+/// Mona's running "Push Pull Legs": Push (2 exercises) and Pull (1), [fromCoach]
+/// or her own.
+void _running(CoachRig r, {required bool fromCoach}) {
+  final extra = fromCoach ? {'coachLinkId': '${r.me}_mona', 'coachProgramId': 'send-1'} : <String, Object?>{};
+  RoutineExercise item(String routine, int n) => RoutineExercise(
+    id: '$routine-$n',
+    routineId: routine,
+    exerciseId: 'e$n',
+    targetSets: 3,
+    targetReps: 8,
+    targetWeight: 0,
+    orderInRoutine: n,
+  );
+  r.app.remote
+    ..seed(
+      'mona',
+      'programs',
+      'p1',
+      pushed(
+        SyncEntity.program,
+        Program(id: 'p1', templateId: 'custom', name: 'Push Pull Legs', startedAt: DateTime(2026, 11, 3)).toMap(),
+        extra: extra,
+      ),
+    )
+    ..seed(
+      'mona',
+      'routines',
+      'r1',
+      pushed(
+        SyncEntity.routine,
+        Routine(id: 'r1', name: 'Push', createdAt: DateTime(2026, 11, 3), programId: 'p1', programDay: 0).toMap(),
+        items: [item('r1', 0).toMap(), item('r1', 1).toMap()],
+        extra: extra,
+      ),
+    )
+    ..seed(
+      'mona',
+      'routines',
+      'r2',
+      pushed(
+        SyncEntity.routine,
+        Routine(id: 'r2', name: 'Pull', createdAt: DateTime(2026, 11, 3), programId: 'p1', programDay: 1).toMap(),
+        items: [item('r2', 0).toMap()],
+        extra: extra,
+      ),
+    );
+}
+
+Future<CoachRig> _rig(WidgetTester tester, {WeightUnit? unit}) async {
+  final r = await CoachRig.open(tester, size: const Size(390, 1000));
+  await r.profiles.save(PublicProfile(uid: 'mona', name: 'Mona', unit: unit));
+  await r.client('mona');
+  return r;
+}
+
+Future<void> _open(WidgetTester tester) async {
+  tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.clients);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Mona'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(Tab, 'Plan'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('shows the running coach program with its days', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      _running(r, fromCoach: true);
+      await _open(tester);
+
+      expect(find.text('Push Pull Legs'), findsOneWidget);
+      expect(find.text('From you'), findsOneWidget);
+      expect(find.text('Started Nov 3'), findsOneWidget);
+      expect(find.text('Push · 2 exercises'), findsOneWidget);
+      expect(find.text('Pull · 1 exercise'), findsOneWidget);
+      expect(find.text('No program running.'), findsNothing);
+    });
+  });
+
+  testWidgets("a program the client made is \"Mona's own\"", (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      _running(r, fromCoach: false);
+      await _open(tester);
+
+      expect(find.text("Mona's own"), findsOneWidget);
+      expect(find.text('From you'), findsNothing);
+    });
+  });
+
+  testWidgets('no program: "No program running." and no send line', (tester) async {
+    await FakeClock(_now).run(() async {
+      await _rig(tester);
+      await _open(tester);
+
+      expect(find.text('No program running.'), findsOneWidget);
+      expect(find.textContaining('Waiting for'), findsNothing);
+      expect(find.text('Send a program'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a pending send shows "Waiting for Mona to start it.", then "Started on Nov 5." after accept', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.programs.put('mona', _send(r, PendingStatus.pending));
+      await _open(tester);
+
+      expect(find.text('Sent Push Pull Legs on Nov 3. Waiting for Mona to start it.'), findsOneWidget);
+
+      r.programs.put('mona', _send(r, PendingStatus.accepted, acceptedAt: DateTime(2026, 11, 5)));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Waiting for'), findsNothing);
+      expect(find.text('Started on Nov 5.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a send of another link shows nothing', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.programs.put('mona', _send(r, PendingStatus.pending).copyWith(status: PendingStatus.replaced));
+      await _open(tester);
+
+      expect(find.textContaining('Waiting for'), findsNothing);
+      expect(find.textContaining('Started on'), findsNothing);
+    });
+  });
+
+  testWidgets("New program opens the editor for Mona in her unit", (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester, unit: WeightUnit.lb);
+      await _open(tester);
+
+      await _tap(tester, 'Send a program');
+      expect(find.text('Send a new version'), findsNothing);
+      await _tap(tester, 'New program');
+
+      final editor = tester.widget<ProgramEditorScreen>(find.byType(ProgramEditorScreen));
+      expect(editor.sendTo!.clientUid, 'mona');
+      expect(editor.sendTo!.clientName, 'Mona');
+      expect(editor.sendTo!.linkId, '${r.me}_mona');
+      expect(editor.sendTo!.unit, WeightUnit.lb);
+    });
+  });
+
+  testWidgets("a client without a unit gets the coach's own", (tester) async {
+    await FakeClock(_now).run(() async {
+      await CoachRig.open(tester, size: const Size(390, 1000), prefs: {'settings.unit': 'lb'}).then((r) async {
+        await r.client('mona', name: 'Mona');
+        await _open(tester);
+        await _tap(tester, 'Send a program');
+        await _tap(tester, 'New program');
+        expect(tester.widget<ProgramEditorScreen>(find.byType(ProgramEditorScreen)).sendTo!.unit, WeightUnit.lb);
+      });
+    });
+  });
+
+  testWidgets('with an earlier send it is "Send a new version"', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      await r.app.settings.coachSent.remember('${r.me}_mona', name: 'Push Pull Legs', dayIds: ['push']);
+      await _open(tester);
+
+      await _tap(tester, 'Send a program');
+
+      expect(find.text('Send a new version'), findsOneWidget);
+      expect(find.text('New program'), findsNothing);
+    });
+  });
+
+  testWidgets('a template sends from its preview', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.templates.put(
+        r.me,
+        CoachTemplate(id: 't1', program: _payload('Push Pull Legs', ['Push', 'Pull']), updatedAt: DateTime(2026, 11, 2)),
+      );
+      await _open(tester);
+
+      await _tap(tester, 'Send a program');
+      expect(find.text('Push Pull Legs'), findsOneWidget);
+      expect(find.text('2 days'), findsOneWidget);
+      await _tap(tester, 'Push Pull Legs');
+      // The preview lists its days.
+      expect(find.text('Push · 1 exercise'), findsOneWidget);
+      expect(find.text('Pull · 1 exercise'), findsOneWidget);
+      expect(r.api.sent, isEmpty);
+      await _tap(tester, 'Send to Mona');
+
+      expect(r.api.sent.single.clientUid, 'mona');
+      expect(r.api.sent.single.program.name, 'Push Pull Legs');
+      expect(r.api.sent.single.program.days.map((d) => d.name), ['Push', 'Pull']);
+      // The sheets are closed, and the Plan says it is waiting.
+      expect(find.text('Send to Mona'), findsNothing);
+      expect(find.text('Sent Push Pull Legs on Nov 4. Waiting for Mona to start it.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('deleting a template removes it live', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.templates.put(r.me, CoachTemplate(id: 't1', program: _payload('Upper', ['A']), updatedAt: DateTime(2026, 11, 2)));
+      r.templates.put(r.me, CoachTemplate(id: 't2', program: _payload('Lower', ['B']), updatedAt: DateTime(2026, 11, 1)));
+      await _open(tester);
+      await _tap(tester, 'Send a program');
+      expect(find.text('Upper'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Upper options'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Delete');
+
+      expect(find.text('Upper'), findsNothing);
+      expect(find.text('Lower'), findsOneWidget);
+      expect(r.templates['t1'], isNull);
+    });
+  });
+
+  testWidgets('no templates: says how to save one', (tester) async {
+    await FakeClock(_now).run(() async {
+      await _rig(tester);
+      await _open(tester);
+      await _tap(tester, 'Send a program');
+
+      expect(find.text('No templates yet. Save one from the program editor.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('backupOff shows its line and sends nothing', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.api.backupOff.add('mona');
+      r.templates.put(r.me, CoachTemplate(id: 't1', program: _payload('Upper', ['A']), updatedAt: DateTime(2026, 11, 2)));
+      await _open(tester);
+
+      await _tap(tester, 'Send a program');
+      await _tap(tester, 'Upper');
+      await _tap(tester, 'Send to Mona');
+
+      expect(
+        find.text('Their Back up & sync is off, so nothing can reach their phone. Ask them to turn it on.'),
+        findsOneWidget,
+      );
+      expect(r.api.sent, isEmpty);
+      // Still on the preview, to try again.
+      expect(find.text('Send to Mona'), findsOneWidget);
+    });
+  });
+
+  testWidgets('there is no Import a PDF entry', (tester) async {
+    await FakeClock(_now).run(() async {
+      await _rig(tester);
+      await _open(tester);
+      await _tap(tester, 'Send a program');
+
+      expect(find.textContaining('PDF'), findsNothing);
+    });
+  });
+}

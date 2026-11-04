@@ -3522,4 +3522,13 @@ const arCatalog = <String, String>{
   "It hasn't been sent.": 'لم يُرسل بعد.',
   'A program has at most {0} days.': 'للبرنامج {0} يومًا على الأكثر.',
   "They're sent as its next days. Yours stay where they are.": 'تُرسل كأيامه التالية. روتيناتك تبقى في مكانها.',
+  'Send a program': 'إرسال برنامج',
+  'Send a new version': 'إرسال نسخة جديدة',
+  'From my templates': 'من قوالبي',
+  'No templates yet. Save one from the program editor.': 'لا قوالب بعد. احفظ واحدًا من محرر البرنامج.',
+  'No program running.': 'لا برنامج قيد التنفيذ.',
+  'From you': 'منك',
+  "{0}'s own": 'برنامج {0} الخاص',
+  'Sent {0} on {1}. Waiting for {2} to start it.': 'أُرسل {0} في {1}. بانتظار أن يبدأه {2}.',
+  'Started on {0}.': 'بدأ في {0}.',
 };

@@ -6,18 +6,24 @@ import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/coach_programs.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 
 import '../../support/harness.dart';
 
 class CoachRig {
-  CoachRig._(this.app, this.links, this.profiles, this.api, this.gate, this.source, this._caller);
+  CoachRig._(this.app, this.links, this.profiles, this.api, this.gate, this.source, this._caller, this.programs,
+      this.templates);
 
   final AppHarness app;
   final FakeCoachLinks links;
   final FakePublicProfiles profiles;
   final FakeCoachApi api;
+
+  /// The sends and templates the fake server keeps (coach-2 T11).
+  final FakeCoachPrograms programs;
+  final FakeCoachTemplates templates;
   final CoachGate gate;
   final FakeCoachAccessSource source;
   final List<String?> _caller;
@@ -43,8 +49,18 @@ class CoachRig {
     final source = FakeCoachAccessSource()..fleet = true;
     // Who the fake server thinks is calling; slot 0.
     final caller = <String?>[null];
-    final api = (apiBuilder ?? FakeCoachApi.new)(
-        links: links, profiles: profiles, uid: () => caller[0], maxClients: maxClients);
+    final programs = FakeCoachPrograms();
+    final templates = FakeCoachTemplates();
+    final api = apiBuilder != null
+        ? apiBuilder(links: links, profiles: profiles, uid: () => caller[0], maxClients: maxClients)
+        : FakeCoachApi(
+            links: links,
+            profiles: profiles,
+            uid: () => caller[0],
+            maxClients: maxClients,
+            programs: programs,
+            templates: templates,
+          );
     late CoachGate gate;
     final app = await pumpApp(
       tester,
@@ -53,6 +69,8 @@ class CoachRig {
       profiles: profiles,
       coachApi: api,
       coachLinks: links,
+      coachPrograms: programs,
+      coachTemplates: templates,
       coachGate: (a) => gate = CoachGate(account: a, source: source),
     );
     addTearDown(gate.dispose);
@@ -66,7 +84,7 @@ class CoachRig {
       await tester.pumpAndSettle();
       caller[0] = app.account.user!.uid;
     }
-    return CoachRig._(app, links, profiles, api, gate, source, caller);
+    return CoachRig._(app, links, profiles, api, gate, source, caller, programs, templates);
   }
 
   /// An invite from coach-1 (named Karim), as the coach would hand it over.
