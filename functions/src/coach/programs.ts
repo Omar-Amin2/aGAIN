@@ -1,16 +1,48 @@
 // Programs a coach sends: checked against the app's limits, then stored as a
 // pending document in the client's account (users/{client}/coachPrograms/{id}),
-// never under routines: the client's phone accepts it (accept, next task) and
+// never under routines: the client's phone accepts it ([acceptProgram]) and
 // only then do routines appear. A send replaces the link's earlier pending one.
+//
+// Accept writes into the client's synced copy as one more device, 'coach',
+// under the same contract as the MCP tools (src/mcp/routines.ts): stamped
+// documents, final bookkeeping-only tombstones, the head moved.
 
 import { randomUUID } from 'node:crypto';
 
-import { type Exercise } from '../mcp/library.ts';
-import { Account, type ItemInput, ToolError, resolveItems, routineName } from '../mcp/routines.ts';
+import { type Exercise, customExercises } from '../mcp/library.ts';
+import {
+  Account,
+  type Item,
+  type ItemInput,
+  ToolError,
+  exerciseDoc,
+  folderName,
+  foldersOf,
+  itemDocs,
+  newExercises,
+  put,
+  resolveItems,
+  routineName,
+  tombstone,
+  touchHead,
+} from '../mcp/routines.ts';
 import { type Data, type Store, serverTime } from '../mcp/store.ts';
 import { CoachError } from './invites.ts';
 
 export const maxDays = 28;
+
+/** The device id accept writes as (firestore.rules: 1–64 characters). */
+export const coachDevice = 'coach';
+
+/** A server time's ms, as either store gives it back ({millis}); 0 for none. */
+const millis = (v: unknown): number =>
+  typeof v === 'number' ? v : typeof (v as { millis?: unknown } | null)?.millis === 'number' ? (v as { millis: number }).millis : 0;
+
+/**
+ * Whether [send] belongs to [link]'s current generation: an ended and re-made
+ * link has a new `createdAt`, and what was sent before it is history (P7, P8).
+ */
+const ofGeneration = (send: Data, link: Data) => millis(send.sentAt) >= millis(link.createdAt);
 
 export interface ProgramPayload {
   name: string;
@@ -113,7 +145,7 @@ export async function sendProgram(
   const id = randomUUID();
   await store.transact(async (t) => {
     const sends = await t.query(account.path('coachPrograms'), { where: [['linkId', '==', linkId]] });
-    const update = sends.some(([, d]) => d.status === 'accepted');
+    const update = sends.some(([, d]) => d.status === 'accepted' && ofGeneration(d, link));
     for (const [other, d] of sends) {
       if (d.status === 'pending') t.set(account.path('coachPrograms', other), { status: 'replaced' }, ['status']);
     }
@@ -127,9 +159,140 @@ export async function sendProgram(
       status: 'pending',
       update,
       sentAt: serverTime,
-      // Set by accept (the next task).
+      // Set by accept.
       acceptedAt: null,
     });
   });
   return { id };
+}
+
+export interface Accepted {
+  programId: string;
+  /** New days named (in any case) as a day of the version they replace. */
+  updated: string[];
+  added: string[];
+}
+
+/**
+ * Starts send [id] for [clientUid]: the program and its days under new ids
+ * (fresh item ids), filed in [folder], as the only running program; every
+ * live routine and program of an earlier accepted send of this link's
+ * generation tombstoned; any new exercise made once. One transaction, every
+ * read before any write. An accepted send returns what it returned then.
+ */
+export async function acceptProgram(
+  store: Store,
+  clientUid: string,
+  id: string,
+  folder: unknown,
+  library: Exercise[],
+  now: number,
+): Promise<Accepted> {
+  if (id === '' || id.includes('/')) throw new CoachError(404, 'notFound');
+  const account = new Account(store, clientUid);
+  const sendPath = account.path('coachPrograms', id);
+  return store.transact(async (t) => {
+    const send = await t.get(sendPath);
+    if (send === null) throw new CoachError(404, 'notFound');
+    if (send.status === 'accepted' && send.result != null) return send.result as Accepted;
+    if (send.status === 'replaced') throw new CoachError(410, 'replaced');
+    const linkId = send.linkId;
+    const link = typeof linkId === 'string' && !linkId.includes('/') ? await t.get(`coachLinks/${linkId}`) : null;
+    if (link === null || link.status !== 'active' || link.clientUid !== clientUid || !ofGeneration(send, link)) {
+      throw new CoachError(403, 'notLinked');
+    }
+    const head = await t.get(`users/${clientUid}`);
+    const consent = head?.consent as Data | undefined;
+    if (typeof consent?.version !== 'number' || typeof consent?.cloudAt !== 'number') throw new CoachError(409, 'backupOff');
+
+    const routines = (await t.query(account.path('routines'))).filter(([, d]) => d.deleted !== true);
+    const programs = (await t.query(account.path('programs'))).filter(([, d]) => d.deleted !== true);
+    const sends = await t.query(account.path('coachPrograms'), { where: [['linkId', '==', linkId]] });
+    const own = customExercises(await t.query(account.path('exercises'), { where: [['isCustom', '==', true]] }));
+
+    let fileIn: string | null;
+    try {
+      fileIn = folderName(folder, foldersOf(routines));
+    } catch (e) {
+      if (e instanceof ToolError) throw new CoachError(400, 'badRequest');
+      throw e;
+    }
+    // Each day resolves against the library, the client's own exercises and
+    // what the days before it add, so a new exercise is made once.
+    const known = [...own, ...library];
+    const days: { name: string; items: Item[] }[] = [];
+    try {
+      for (const raw of Array.isArray(send.days) ? (send.days as Data[]) : []) {
+        const items = resolveItems(itemInputs(raw), known);
+        for (const it of items) {
+          if (it.isNew) known.push({ ...(it.exercise as Omit<Exercise, 'custom'>), custom: true });
+        }
+        days.push({ name: routineName(raw.name), items });
+      }
+    } catch (e) {
+      if (e instanceof ToolError) throw new CoachError(400, 'invalidProgram');
+      throw e;
+    }
+    if (days.length === 0) throw new CoachError(400, 'invalidProgram');
+
+    const generation = new Set(sends.filter(([, d]) => d.status === 'accepted' && ofGeneration(d, link)).map(([s]) => s));
+    const earlier = (d: Data) => d.coachLinkId === linkId && typeof d.coachProgramId === 'string' && generation.has(d.coachProgramId);
+    const oldRoutines = routines.filter(([, d]) => earlier(d));
+    const oldPrograms = programs.filter(([, d]) => earlier(d));
+    const oldNames = new Set(oldRoutines.map(([, d]) => String(d.name).toLowerCase()));
+
+    const programId = randomUUID();
+    const perWeek = send.daysPerWeek;
+    for (const e of newExercises(days.flatMap((d) => d.items))) {
+      put(t, account.path('exercises', e.id), exerciseDoc(e), null, now, coachDevice);
+    }
+    put(
+      t,
+      account.path('programs', programId),
+      {
+        templateId: typeof perWeek === 'number' ? `custom:${perWeek}` : 'custom',
+        name: send.name,
+        startedAt: now,
+        archivedAt: null,
+        coachLinkId: linkId,
+        coachProgramId: id,
+      },
+      null,
+      now,
+      coachDevice,
+    );
+    days.forEach((d, i) => {
+      put(
+        t,
+        account.path('routines', randomUUID()),
+        {
+          name: d.name,
+          createdAt: now,
+          position: i,
+          folder: fileIn,
+          programId,
+          programDay: i,
+          items: itemDocs(d.items),
+          coachLinkId: linkId,
+          coachProgramId: id,
+        },
+        null,
+        now,
+        coachDevice,
+      );
+    });
+    for (const [r, d] of oldRoutines) tombstone(t, account.path('routines', r), d, now, coachDevice);
+    for (const [p, d] of oldPrograms) tombstone(t, account.path('programs', p), d, now, coachDevice);
+    for (const [p, d] of programs) {
+      if (!earlier(d) && d.archivedAt == null) put(t, account.path('programs', p), { archivedAt: now }, d, now, coachDevice);
+    }
+    const result: Accepted = {
+      programId,
+      updated: days.filter((d) => oldNames.has(d.name.toLowerCase())).map((d) => d.name),
+      added: days.filter((d) => !oldNames.has(d.name.toLowerCase())).map((d) => d.name),
+    };
+    t.set(sendPath, { status: 'accepted', acceptedAt: serverTime, result }, ['status', 'acceptedAt', 'result']);
+    touchHead(t, account, coachDevice);
+    return result;
+  });
 }

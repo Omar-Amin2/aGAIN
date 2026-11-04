@@ -9,6 +9,9 @@ import type { ProgramPayload } from './programs.ts';
 
 export const maxTemplates = 100;
 
+/** A Firestore document id: not '.', '..' or '__…__', no '/', at most 128 characters. */
+const validId = (id: string) => id !== '' && id.length <= 128 && !id.includes('/') && id !== '.' && id !== '..' && !/^__.*__$/.test(id);
+
 /** Saves a template: [id] overwrites that one, none makes a new one. */
 export async function saveTemplate(
   store: Store,
@@ -16,7 +19,7 @@ export async function saveTemplate(
   id: string | undefined,
   payload: ProgramPayload,
 ): Promise<{ id: string }> {
-  if (id !== undefined && (id === '' || id.length > 128 || id.includes('/'))) throw new CoachError(400, 'badRequest');
+  if (id !== undefined && !validId(id)) throw new CoachError(400, 'badRequest');
   const collection = `coaches/${coachUid}/templates`;
   return store.transact(async (t) => {
     const all = await t.query(collection);

@@ -3,15 +3,16 @@
 // and the tests both wrap it. Served at /api/coach/** through Hosting.
 //
 // Every route needs a valid Firebase ID token (401 signedOut). Only coach-only
-// routes also need coach_access/{uid} (403 notAllowed); preview, accept and end
-// are open to any signed-in account, because any client can accept an invite.
+// routes also need coach_access/{uid} (403 notAllowed); preview, accept, end and
+// accepting a program are open to any signed-in account, because any client can
+// accept an invite (and a program is accepted by its client).
 
 import type { Request, Response } from '../mcp/server.ts';
 import type { Exercise } from '../mcp/library.ts';
 import type { Store } from '../mcp/store.ts';
 import { CoachError, createInvite } from './invites.ts';
 import { acceptInvite, endLink, previewInvite } from './links.ts';
-import { parseProgram, sendProgram } from './programs.ts';
+import { acceptProgram, parseProgram, sendProgram } from './programs.ts';
 import { deleteTemplate, saveTemplate } from './templates.ts';
 
 export type { Request, Response };
@@ -108,6 +109,12 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
     const client = decodeId(send[1]);
     const payload = parseProgram(programBody(req.body), deps.library);
     return json(201, await sendProgram(deps.store, uid, client, payload, deps.now()));
+  }
+  const start = /^\/api\/coach\/programs\/([^/]+)\/accept$/.exec(path);
+  if (start) {
+    post();
+    const id = decodeId(start[1]);
+    return json(200, await acceptProgram(deps.store, uid, id, parseBody(req.body).folder, deps.library, deps.now()));
   }
   if (path === '/api/coach/templates') {
     post();
