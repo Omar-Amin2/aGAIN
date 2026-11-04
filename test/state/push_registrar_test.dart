@@ -58,6 +58,7 @@ Future<_Rig> _rig(
     settings: app.settings,
     messaging: messaging,
     tokens: tokens,
+    prefs: app.prefs,
     installId: installId,
     platform: 'android',
   );
@@ -129,9 +130,45 @@ void main() {
 
   testWidgets('sign-out deletes the FCM token', (tester) async {
     final r = await _rig(tester);
+    final uid = r.uid;
     await drive(tester, r.app.account.signOut());
     await r.settle(tester);
     expect(r.messaging.log, contains('deleteToken'));
+    // Signed out, the rules let no one delete the document: it stays, with a
+    // token FCM no longer knows, which the server drops on its next send.
+    expect(r.tokens.byUid[uid]!['install1']!.token, 'tok1');
+    expect(r.app.prefs.getString(PushRegistrar.fcmOnKey), isNull);
+  });
+
+  testWidgets('switching straight to another account: its own fresh token, none under the first', (tester) async {
+    final r = await _rig(tester);
+    final a = r.uid;
+    r.app.auth.addAccount(email: 'sara@example.com', password: 'secret123');
+    r.messaging.onDeleteToken = () => r.messaging.nextToken = 'tokB';
+    r.app.auth.signInAs('sara@example.com');
+    await r.settle(tester);
+    final b = r.uid;
+    expect(b, isNot(a));
+    await r.app.account.recordConsent(bodyData: false);
+    r.source.allowed.add(b);
+    await r.gate.refresh();
+    await r.settle(tester);
+    expect(r.tokens.byUid[a]!['install1']!.token, 'tok1', reason: 'nothing written under A after the switch');
+    expect(r.tokens.byUid[b]!['install1']!.token, 'tokB');
+    expect(r.messaging.log, ['enable', 'nameChannel Coach', 'deleteToken', 'enable']);
+    expect(r.app.prefs.getString(PushRegistrar.fcmOnKey), b);
+  });
+
+  testWidgets('a refresh during the off path is never written', (tester) async {
+    final r = await _rig(tester);
+    r.messaging.onDeleteToken = () => r.messaging.refreshToken('stale');
+    await r.setGate(tester, false);
+    expect(r.entry, isNull);
+    r.messaging
+      ..onDeleteToken = null
+      ..nextToken = 'fresh';
+    await r.setGate(tester, true);
+    expect(r.entry!.token, 'fresh');
   });
 
   testWidgets('gate off while signed in deletes the document and the token', (tester) async {
@@ -175,5 +212,66 @@ void main() {
     final r = await _rig(tester, installId: null);
     expect(r.tokens.byUid, isEmpty);
     expect(r.messaging.log, isEmpty);
+  });
+
+  group('FCM left on by an earlier run', () {
+    // Signed in with backup on, then a new gate and registrar as at launch,
+    // with FCM remembered on for this account.
+    Future<_Rig> relaunch(WidgetTester tester, {required bool gateOn, bool offline = false}) async {
+      final first = await _rig(tester, gateOn: false);
+      final uid = first.uid;
+      first.registrar.dispose();
+      await first.app.prefs.setString(PushRegistrar.fcmOnKey, uid);
+      final tokens = FakePushTokens();
+      await tokens.put(uid, 'install1', const PushTokenEntry(token: 'old', lang: 'en', platform: 'android'));
+      final source = FakeCoachAccessSource()
+        ..fleet = gateOn
+        ..fails = offline
+        ..allowed.add(uid);
+      final gate = CoachGate(account: first.app.account, source: source);
+      addTearDown(gate.dispose);
+      expect(gate.settled, isFalse, reason: 'its first check is in flight');
+      final messaging = FakePushMessaging()..nextToken = 'tok1';
+      final registrar = PushRegistrar(
+        account: first.app.account,
+        gate: gate,
+        settings: first.app.settings,
+        messaging: messaging,
+        tokens: tokens,
+        prefs: first.app.prefs,
+        installId: 'install1',
+        platform: 'android',
+      );
+      addTearDown(registrar.dispose);
+      final r = _Rig(first.app, source, gate, messaging, tokens, registrar);
+      final saved = debugPrint;
+      if (offline) debugPrint = (String? m, {int? wrapWidth}) {};
+      try {
+        await r.settle(tester);
+      } finally {
+        debugPrint = saved;
+      }
+      expect(gate.settled, !offline);
+      return r;
+    }
+
+    testWidgets('the gate settles off: the token and the document go', (tester) async {
+      final r = await relaunch(tester, gateOn: false);
+      expect(r.messaging.log, ['deleteToken']);
+      expect(r.entry, isNull);
+      expect(r.app.prefs.getString(PushRegistrar.fcmOnKey), isNull);
+    });
+
+    testWidgets('the gate settles on: no delete, registered again', (tester) async {
+      final r = await relaunch(tester, gateOn: true);
+      expect(r.messaging.log, isNot(contains('deleteToken')));
+      expect(r.entry!.token, 'tok1');
+    });
+
+    testWidgets('the first check fails (offline): nothing turned off yet', (tester) async {
+      final r = await relaunch(tester, gateOn: false, offline: true);
+      expect(r.messaging.log, isEmpty);
+      expect(r.entry!.token, 'old');
+    });
   });
 }

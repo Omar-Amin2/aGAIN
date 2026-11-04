@@ -33,6 +33,15 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get enabled => _enabled;
 
+  /// The account checked last; [settled] waits for it to be [_uid].
+  String? _checkedUid;
+
+  /// Whether [enabled] is a real answer for the account now: not while the
+  /// account is still starting, nor until a signed-in account's first check
+  /// succeeds (the gate fails closed meanwhile, offline too). Notifies when
+  /// it turns.
+  bool get settled => account.status != AccountStatus.starting && (_uid == null || _checkedUid == _uid);
+
   void _onAccount() {
     final uid = account.status == AccountStatus.signedIn ? account.user?.uid : null;
     if (uid == _uid) return;
@@ -60,10 +69,20 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     } catch (e) {
       // A failed re-check (offline on resume) keeps what this account already
       // had; a first check or a new account is already off, so it fails closed.
+      // Nor is it an answer: [settled] waits for one that succeeds.
       debugPrint("Couldn't check the coach switch: $e");
       return;
     }
-    if (check == _check) _set(on);
+    if (check != _check) return;
+    _checked(uid);
+    _set(on);
+  }
+
+  void _checked(String uid) {
+    if (_disposed || _checkedUid == uid) return;
+    _checkedUid = uid;
+    // Only [settled] may have changed: say so even when [enabled] didn't.
+    if (_uid == uid) notifyListeners();
   }
 
   void _set(bool value) {

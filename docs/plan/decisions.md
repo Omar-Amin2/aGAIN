@@ -14020,3 +14020,16 @@ Source: `docs/superpowers/plans/2026-11-05-coach-3-notifications.md` Task 4; rul
 - iOS: `aps-environment` `development` in `Runner.entitlements` (the App Store export signs it as
   production) and `remote-notification` in `UIBackgroundModes`. The APNs key upload to Firebase is
   an owner step.
+- **iOS swizzling stays on** (no `FirebaseAppDelegateProxyEnabled` in `Info.plist`, so the Firebase
+  default, true): Firebase's proxy hands the APNs token to FCM, and FlutterFire's plugin, registered
+  through `FlutterAppDelegate`, gets the remote-notification callbacks. `AppDelegate` already sets
+  `UNUserNotificationCenter.current().delegate` (for the rest alerts) to the `FlutterAppDelegate`,
+  which forwards to every plugin, so the rest alerts and the pushes share it; `SceneDelegate` plays no
+  part (remote notifications reach the application delegate, not the scene). No Swift changed. Turning
+  swizzling off later would mean passing the APNs token to `Messaging.messaging().apnsToken` in
+  `AppDelegate` by hand.
+- **FCM on is remembered** (`push.fcmOn`, the account it is on for): set before `enable()`, removed
+  after `deleteToken()`. An app closed while Coach was on and opened after the account left the
+  allow-list (or the fleet switch went off) turns FCM off and deletes this install's document, but
+  only once `CoachGate.settled` (account past `starting`, its first check answered), since the gate
+  is off until it knows.

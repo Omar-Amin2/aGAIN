@@ -1048,6 +1048,7 @@ Future<AppHarness> pumpApp(
       dbHelper: dbHelper,
       cloud: cloud,
       coachGate: coachGate?.call(account),
+      prefs: sharedPrefs,
       push: push,
       pushTokens: pushTokens,
       profiles: profiles,

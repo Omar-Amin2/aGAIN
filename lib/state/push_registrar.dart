@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
 import '../services/push/push_messaging.dart';
@@ -20,7 +21,10 @@ import 'settings_controller.dart';
 ///
 /// When any of the three goes off, the document goes (while the account is
 /// still signed in, as the rules need) and the FCM token with it, so no
-/// push reaches this phone after a sign-out.
+/// push reaches this phone after a sign-out. FCM being on is remembered
+/// ([fcmOnKey]), so an app closed while Coach was on and opened after it went
+/// off (the allow-list, the fleet switch) turns it off once the gate has
+/// [CoachGate.settled]: the gate fails closed until then.
 class PushRegistrar {
   PushRegistrar({
     required AccountController account,
@@ -28,6 +32,7 @@ class PushRegistrar {
     required SettingsController settings,
     required PushMessaging messaging,
     required PushTokens tokens,
+    required SharedPreferences prefs,
     required String? installId,
     required String platform,
   })  : _account = account,
@@ -35,19 +40,26 @@ class PushRegistrar {
         _settings = settings,
         _messaging = messaging,
         _tokens = tokens,
+        _prefs = prefs,
         _installId = installId,
-        _platform = platform {
+        _platform = platform,
+        _fcmUid = prefs.getString(fcmOnKey) {
     _account.addListener(_onChange);
     _gate.addListener(_onChange);
     _settings.addListener(_onChange);
     _schedule();
   }
 
+  /// The account FCM was enabled for on this install, kept until its token
+  /// is deleted.
+  static const fcmOnKey = 'push.fcmOn';
+
   final AccountController _account;
   final CoachGate _gate;
   final SettingsController _settings;
   final PushMessaging _messaging;
   final PushTokens _tokens;
+  final SharedPreferences _prefs;
   final String? _installId;
   final String _platform;
 
@@ -59,11 +71,12 @@ class PushRegistrar {
   bool _queued = false;
   bool _disposed = false;
 
-  /// The account this phone is registered for; null while none.
-  String? _activeUid;
+  /// The account FCM is on for (enabled, its token not deleted since), on
+  /// this run or an earlier one; null while it is off.
+  String? _fcmUid;
 
-  /// FCM was enabled and its token not deleted since.
-  bool _fcmOn = false;
+  /// The account registered on this run; null while none.
+  String? _activeUid;
 
   /// The language the channel was last named in.
   String? _channelLang;
@@ -84,8 +97,9 @@ class PushRegistrar {
     return uid;
   }
 
-  /// What the work depends on: the account to register for, and the language.
-  String get _inputs => '$_wantedUid|${L10n.isArabic}';
+  /// What the work depends on: the account to register for, whether the gate
+  /// has an answer yet, and the language.
+  String get _inputs => '$_wantedUid|${_gate.settled}|${L10n.isArabic}';
   String? _seen;
 
   /// The account, the gate and Settings tick for much else; only a change
@@ -111,14 +125,10 @@ class PushRegistrar {
     _retry = null;
     try {
       final uid = _wantedUid;
-      if (_activeUid != null && _activeUid != uid) await _forget(_activeUid!);
+      // Off only on a real answer: at launch the gate is off until it knows.
+      if (uid == null && !_gate.settled) return;
       // Off, or another account next: this token must not reach it.
-      if (_fcmOn && _activeUid == null) {
-        unawaited(_refreshes?.cancel());
-        _refreshes = null;
-        await _messaging.deleteToken();
-        _fcmOn = false;
-      }
+      if (_fcmUid != null && _fcmUid != uid) await _turnOff(_fcmUid!);
       if (uid != null) await _register(uid);
     } catch (e) {
       debugPrint("Couldn't register for coach pushes: $e");
@@ -128,8 +138,9 @@ class PushRegistrar {
 
   Future<void> _register(String uid) async {
     if (_activeUid != uid) {
-      _fcmOn = true;
+      await _prefs.setString(fcmOnKey, uid);
       await _messaging.enable();
+      _fcmUid = uid;
       _refreshes ??= _messaging.tokenRefresh.listen((token) {
         _refreshed = token;
         _schedule();
@@ -158,16 +169,24 @@ class PushRegistrar {
   /// The document goes while its account is still signed in (only it may
   /// delete it); failing that, the FCM token's deletion still stops the
   /// pushes (the server drops a dead token when a send fails).
-  Future<void> _forget(String uid) async {
+  Future<void> _turnOff(String uid) async {
     _activeUid = null;
     _written = null;
+    // Nothing FCM says from here on belongs to the next registration.
+    unawaited(_refreshes?.cancel());
+    _refreshes = null;
     _refreshed = null;
-    if (_account.status != AccountStatus.signedIn || _account.user?.uid != uid) return;
-    try {
-      await _tokens.delete(uid, _installId!);
-    } catch (e) {
-      debugPrint("Couldn't remove this phone's push token: $e");
+    if (_account.status == AccountStatus.signedIn && _account.user?.uid == uid && _installId != null) {
+      try {
+        await _tokens.delete(uid, _installId);
+      } catch (e) {
+        debugPrint("Couldn't remove this phone's push token: $e");
+      }
     }
+    await _messaging.deleteToken();
+    _refreshed = null;
+    _fcmUid = null;
+    await _prefs.remove(fcmOnKey);
   }
 
   void _retryLater() {

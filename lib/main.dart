@@ -269,7 +269,12 @@ Future<void> main() async {
   // Coach shows for allow-listed accounts while the fleet switch is on.
   final coachGate = CoachGate(account: account, source: FirebaseCoachAccessSource(cloud));
   // Coach pushes reach Android and iOS only (PushRegistrar).
-  final pushes = defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+  final pushPlatform = switch (defaultTargetPlatform) {
+    TargetPlatform.android => 'android',
+    TargetPlatform.iOS => 'ios',
+    _ => null,
+  };
+  final pushes = pushPlatform != null;
   // Live sync between several phones is Pro; free backs up one phone.
   linkSyncToPro(pro, sync);
   await Future.wait([
@@ -366,6 +371,8 @@ Future<void> main() async {
         coachGate: coachGate,
         push: pushes ? FirebasePushMessaging(cloud, prefs) : null,
         pushTokens: pushes ? FirestorePushTokens(cloud) : null,
+        pushPlatform: pushPlatform ?? 'android',
+        prefs: prefs,
         profiles: FirestorePublicProfiles(cloud),
         coachLinks: FirestoreCoachLinks(cloud),
         coachPrograms: FirestoreCoachPrograms(cloud),
@@ -454,8 +461,10 @@ List<SingleChildWidget> appProviders({
   CoachPrograms? coachPrograms,
   CoachTemplates? coachTemplates,
   ClientDataSource? clientData,
+  required SharedPreferences prefs,
   PushMessaging? push,
   PushTokens? pushTokens,
+  String pushPlatform = 'android',
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -619,8 +628,9 @@ List<SingleChildWidget> appProviders({
                 settings: settings,
                 messaging: push,
                 tokens: pushTokens ?? FakePushTokens(),
+                prefs: prefs,
                 installId: sync.installId,
-                platform: defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+                platform: pushPlatform,
               ),
         dispose: (_, registrar) => registrar?.dispose(),
       ),

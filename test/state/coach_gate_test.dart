@@ -4,7 +4,7 @@
 import 'dart:async';
 import 'dart:ui' show AppLifecycleState;
 
-import 'package:flutter/widgets.dart' show WidgetsBinding;
+import 'package:flutter/widgets.dart' show WidgetsBinding, debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
@@ -162,6 +162,26 @@ void main() {
     WidgetsBinding.instance.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(gate.enabled, isTrue, reason: 'a failed check at launch is retried on resume');
+  });
+
+  testWidgets('settled: signed out at once; signed in only after a check succeeds', (tester) async {
+    final (app, source, gate) = await _app(tester);
+    expect(gate.settled, isTrue, reason: 'signed out is an answer');
+    source.fails = true;
+    final saved = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) {};
+    try {
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      expect(gate.settled, isFalse, reason: 'a failed first check is no answer');
+      source.fails = false;
+      await gate.refresh();
+      await tester.pumpAndSettle();
+    } finally {
+      debugPrint = saved;
+    }
+    expect(gate.settled, isTrue);
+    expect(gate.enabled, isFalse);
   });
 }
 

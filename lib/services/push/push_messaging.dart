@@ -213,6 +213,9 @@ class FakePushMessaging implements PushMessaging {
   /// `enable`, `deleteToken`, `requestPermission`, `nameChannel <name>`.
   final log = <String>[];
 
+  /// Runs inside [deleteToken] (a test's view of what happens meanwhile).
+  void Function()? onDeleteToken;
+
   final _refresh = StreamController<String>.broadcast(sync: true);
   final _foreground = StreamController<PushPayload>.broadcast(sync: true);
   final _opened = StreamController<PushPayload>.broadcast(sync: true);
@@ -239,7 +242,10 @@ class FakePushMessaging implements PushMessaging {
   Stream<String> get tokenRefresh => _refresh.stream;
 
   @override
-  Future<void> deleteToken() async => log.add('deleteToken');
+  Future<void> deleteToken() async {
+    log.add('deleteToken');
+    onDeleteToken?.call();
+  }
 
   @override
   Future<PushPermission> permission() async => state;
