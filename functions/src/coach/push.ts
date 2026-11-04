@@ -122,24 +122,38 @@ export async function notify(
   data: { linkId: string; targetId?: string },
   group: string,
 ): Promise<number> {
-  const tokens: [string, Data][] = await deps.store.query(`users/${uid}/pushTokens`);
-  const entries = tokens.filter(([, d]) => typeof d.token === 'string' && d.token !== '');
-  if (entries.length === 0) return 0;
+  let entries: [string, Data][];
+  let messages: PushMessage[];
+  let results: SendResult[];
+  try {
+    const tokens: [string, Data][] = await deps.store.query(`users/${uid}/pushTokens`);
+    entries = tokens.filter(([, d]) => typeof d.token === 'string' && d.token !== '');
+    if (entries.length === 0) return 0;
 
-  const tag = pushTag(group, data.linkId);
-  const messages: PushMessage[] = entries.map(([, d]) => ({
-    token: d.token as string,
-    ...pushCopy(kind, langOf(d.lang), args),
-    data: { type: kind, linkId: data.linkId, targetId: data.targetId ?? '' },
-    tag,
-  }));
+    const tag = pushTag(group, data.linkId);
+    messages = entries.map(([, d]) => ({
+      token: d.token as string,
+      ...pushCopy(kind, langOf(d.lang), args),
+      data: { type: kind, linkId: data.linkId, targetId: data.targetId ?? '' },
+      tag,
+    }));
+    results = await deps.messenger.send(messages);
+  } catch (e) {
+    console.error(`notify ${kind} to ${uid} failed`, e);
+    return 0;
+  }
 
-  const results = await deps.messenger.send(messages);
   let accepted = 0;
   for (let i = 0; i < entries.length; i++) {
     const r = results[i];
     if (r?.ok) accepted++;
-    else if (r && deadCodes.has(r.code)) await deps.store.delete(`users/${uid}/pushTokens/${entries[i][0]}`);
+    else if (r && deadCodes.has(r.code)) {
+      try {
+        await deps.store.delete(`users/${uid}/pushTokens/${entries[i][0]}`);
+      } catch (e) {
+        console.error(`notify: could not delete dead token of ${uid}`, e);
+      }
+    }
   }
   return accepted;
 }

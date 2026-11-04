@@ -129,3 +129,33 @@ test('toFcm puts the tag on both platforms and the channel coach', () => {
     apns: { headers: { 'apns-collapse-id': 'abc' }, payload: { aps: { sound: 'default', 'thread-id': 'c1_u1' } } },
   });
 });
+
+test('notify never throws: a throwing messenger gives 0', async () => {
+  const { store, messenger, deps } = setup();
+  putToken(store, 'a', 'en');
+  messenger.send = async () => { throw new Error('fcm down'); };
+  assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 0);
+  assert.equal(store.docs.has('users/u1/pushTokens/a'), true);
+});
+
+test('notify never throws: a throwing query gives 0', async () => {
+  const { store, deps } = setup();
+  store.query = async () => { throw new Error('firestore down'); };
+  assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 0);
+});
+
+test('a failing delete keeps the count and the other deletes', async () => {
+  const { store, messenger, deps } = setup();
+  for (const id of ['a', 'b', 'c']) putToken(store, id, 'en');
+  const dead = { ok: false, code: 'messaging/registration-token-not-registered' } as const;
+  messenger.results.set('a', dead);
+  messenger.results.set('b', dead);
+  const del = store.delete.bind(store);
+  store.delete = async (p: string) => {
+    if (p.endsWith('/a')) throw new Error('boom');
+    return del(p);
+  };
+  assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 1);
+  assert.equal(store.docs.has('users/u1/pushTokens/b'), false);
+  assert.equal(store.docs.has('users/u1/pushTokens/c'), true);
+});
