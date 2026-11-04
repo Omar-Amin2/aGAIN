@@ -2606,3 +2606,12 @@ commands use `-P workout-tracker-csen1114`.
       (only the head's `consent` record, which says backup was turned off).
 
 **Owner STOP:** deploy the function, rules and index, then try the flow on two phones before plan 3.
+
+## Coach notifications (plan 3)
+
+- [ ] **TTL on push claims:** in the Firebase console (Firestore › Time-to-live), add a policy on the
+  `coach_pushes` collection group, field `expireAt` (or
+  `gcloud firestore fields ttls update expireAt --collection-group=coach_pushes --enable-ttl
+  --project=workout-tracker-csen1114`). Each push the coach triggers send writes one small claim
+  there (no names, only the link id), so a retried trigger never pushes twice; the policy deletes
+  each one 30 days on. Account deletion already removes a deleted account's claims.

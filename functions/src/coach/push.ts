@@ -62,7 +62,8 @@ export function pushCopy(kind: PushKind, lang: Lang, args: CopyArgs): Copy {
       case 'linkEndedByCoach':
         return { title: `أنهى ${n.coach} التدريب`, body: 'تبقى روتيناتك وتمارينك لك.' };
       case 'linkEndedByClient':
-        return { title: `أنهى ${n.client} التدريب`, body: 'لم يعد ضمن عملائك.' };
+        // No name once their account is deleted: "one of your clients", not "your client".
+        return { title: `أنهى ${args.client ? n.client : 'أحد عملائك'} التدريب`, body: 'لم يعد ضمن عملائك.' };
     }
   }
   switch (kind) {
@@ -79,7 +80,8 @@ export function pushCopy(kind: PushKind, lang: Lang, args: CopyArgs): Copy {
     case 'linkEndedByCoach':
       return { title: `${n.coach} ended coaching`, body: 'Your routines and workouts stay yours.' };
     case 'linkEndedByClient':
-      return { title: `${n.client} ended coaching`, body: "They're no longer in your Clients." };
+      // No name once their account is deleted: "A client", not "Your client".
+      return { title: `${args.client ? n.client : 'A client'} ended coaching`, body: "They're no longer in your Clients." };
   }
 }
 
@@ -158,8 +160,23 @@ export async function notify(
   return accepted;
 }
 
+/**
+ * A firebase-admin `Message` (a TokenMessage), declared here so this file
+ * imports nothing from Firebase; index.ts passes it to sendEach as is.
+ */
+export interface FcmMessage {
+  token: string;
+  notification: { title: string; body: string };
+  data: { [key: string]: string };
+  android: { priority: 'high'; notification: { channelId: string; tag: string } };
+  apns: {
+    headers: { [key: string]: string };
+    payload: { aps: { sound: string; 'thread-id': string } };
+  };
+}
+
 /** The firebase-admin Message for [m]. */
-export function toFcm(m: PushMessage): object {
+export function toFcm(m: PushMessage): FcmMessage {
   return {
     token: m.token,
     notification: { title: m.title, body: m.body },

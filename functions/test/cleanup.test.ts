@@ -123,6 +123,18 @@ test('deleting a coach ends links and deletes invites and profile', async () => 
   assert.equal(store.docs.has('profiles/client1'), true);
 });
 
+test("deleting a client or a coach removes their links' coach_pushes", async () => {
+  const store = coachWorld();
+  store.docs.set('coach_pushes/p1', { linkId: 'coach1_client1', at: { millis: 1 } });
+  store.docs.set('coach_pushes/p2', { linkId: 'coach2_client1', at: { millis: 1 } });
+  store.docs.set('coach_pushes/p3', { linkId: 'coach1_client3', at: { millis: 1 } });
+  store.docs.set('coach_pushes/p4', { linkId: 'coach2_client4', at: { millis: 1 } });
+  await cleanUpCoachData(store, 'client1');
+  assert.deepEqual([...store.docs.keys()].filter((k) => k.startsWith('coach_pushes/')).sort(), ['coach_pushes/p3', 'coach_pushes/p4']);
+  await cleanUpCoachData(store, 'coach1');
+  assert.deepEqual([...store.docs.keys()].filter((k) => k.startsWith('coach_pushes/')), ['coach_pushes/p4']);
+});
+
 test('deleting a coach ends links with endedBy = the coach', async () => {
   const store = coachWorld();
   await cleanUpCoachData(store, 'coach1');

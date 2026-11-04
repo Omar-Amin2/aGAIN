@@ -246,6 +246,46 @@ test('at most 10 workout pushes per link per day', async () => {
   assert.equal(sent().length, 10);
 });
 
+test('a session capped today never pushes on a later day', async () => {
+  const w = workoutWorld({ workouts: true });
+  const late = Date.UTC(2026, 10, 5, 23, 30);
+  const lateDeps = { ...w.deps, now: () => late };
+  for (let i = 0; i < 11; i++) {
+    w.store.docs.set(`users/client1/sessions/s${i}`, { date: late - hour, finishedAt: late - 10 * 60_000 });
+    await onWorkoutEvent(lateDeps, 'client1', `s${i}`, event());
+  }
+  assert.equal(w.sent().length, 10);
+  // Delivered again after midnight, still inside the 12 h window.
+  await onWorkoutEvent({ ...w.deps, now: () => late + hour }, 'client1', 's10', event());
+  assert.equal(w.sent().length, 10);
+});
+
+test('a session finished more than 5 min in the future → nothing', async () => {
+  const { deps, sent } = workoutWorld({ workouts: true, finishedAt: t0 + 6 * 60_000 });
+  await onWorkoutEvent(deps, 'client1', 'w1', event());
+  assert.equal(sent().length, 0);
+  const ok = workoutWorld({ workouts: true, finishedAt: t0 + 4 * 60_000 });
+  await onWorkoutEvent(ok.deps, 'client1', 'w1', event());
+  assert.equal(ok.sent().length, 1);
+});
+
+test('every claim carries its linkId and expires in 30 days, and holds no names', async () => {
+  const day = 86_400_000;
+  const { store, deps } = workoutWorld({ workouts: true });
+  await onLinkWritten(deps, id, null, link('active'));
+  store.docs.set('users/client1/coachPrograms/s1', {});
+  await onProgramCreated(deps, 'client1', 's1', send());
+  await onWorkoutEvent(deps, 'client1', 'w1', event());
+  const claims = [...store.docs].filter(([k]) => k.startsWith('coach_pushes/'));
+  assert.equal(claims.length, 3);
+  for (const [k, d] of claims) {
+    assert.equal(d.linkId, id, k);
+    assert.ok(d.expireAt instanceof Date, k);
+    assert.equal((d.expireAt as Date).getTime(), t0 + 30 * day, k);
+    assert.ok(!JSON.stringify(d).includes('Mona') && !JSON.stringify(d).includes('Karim'), k);
+  }
+});
+
 test('the daily cap starts over the next day', async () => {
   const w = workoutWorld({ workouts: true });
   for (let i = 0; i < 10; i++) {

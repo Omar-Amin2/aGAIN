@@ -9,7 +9,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { type Message, getMessaging } from 'firebase-admin/messaging';
+import { getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
 
 import { cleanUpUser } from './cleanup.ts';
@@ -164,7 +164,7 @@ function pushDeps(): PushDeps {
     messenger: {
       send: async (messages) => {
         if (messages.length === 0) return [];
-        const out = await getMessaging().sendEach(messages.map(toFcm) as Message[]);
+        const out = await getMessaging().sendEach(messages.map(toFcm));
         return out.responses.map((r): SendResult => (r.success ? { ok: true } : { ok: false, code: r.error?.code ?? 'unknown' }));
       },
     },

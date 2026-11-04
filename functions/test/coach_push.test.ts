@@ -12,6 +12,19 @@ function setup() {
   return { store, messenger, deps: { store, messenger, now: () => 1000 } };
 }
 
+/** Runs [body] with console.error captured (notify logs what it contains); answers the lines. */
+async function quiet(body: () => Promise<void>): Promise<unknown[][]> {
+  const logged: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => void logged.push(a);
+  try {
+    await body();
+  } finally {
+    console.error = orig;
+  }
+  return logged;
+}
+
 const putToken = (store: MemoryStore, id: string, lang: string) =>
   store.docs.set(`users/u1/pushTokens/${id}`, { token: id, lang, platform: 'android' });
 
@@ -134,14 +147,20 @@ test('notify never throws: a throwing messenger gives 0', async () => {
   const { store, messenger, deps } = setup();
   putToken(store, 'a', 'en');
   messenger.send = async () => { throw new Error('fcm down'); };
-  assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 0);
+  const logged = await quiet(async () => {
+    assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 0);
+  });
+  assert.equal(logged.length, 1);
   assert.equal(store.docs.has('users/u1/pushTokens/a'), true);
 });
 
 test('notify never throws: a throwing query gives 0', async () => {
   const { store, deps } = setup();
   store.query = async () => { throw new Error('firestore down'); };
-  assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 0);
+  const logged = await quiet(async () => {
+    assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 0);
+  });
+  assert.equal(logged.length, 1);
 });
 
 test('a failing delete keeps the count and the other deletes', async () => {
@@ -155,7 +174,20 @@ test('a failing delete keeps the count and the other deletes', async () => {
     if (p.endsWith('/a')) throw new Error('boom');
     return del(p);
   };
-  assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 1);
+  const logged = await quiet(async () => {
+    assert.equal(await notify(deps, 'u1', 'newRecord', {}, { linkId: 'l' }, 'pr'), 1);
+  });
+  assert.equal(logged.length, 1);
   assert.equal(store.docs.has('users/u1/pushTokens/b'), false);
   assert.equal(store.docs.has('users/u1/pushTokens/c'), true);
+});
+
+test('copy: a client ended coaching without a name (their account was deleted) says "A client"', () => {
+  assert.deepEqual(pushCopy('linkEndedByClient', 'en', { client: null }), {
+    title: 'A client ended coaching',
+    body: "They're no longer in your Clients.",
+  });
+  assert.equal(pushCopy('linkEndedByClient', 'ar', { client: '' }).title, 'أنهى أحد عملائك التدريب');
+  assert.equal(pushCopy('linkEndedByClient', 'en', { client: 'Mona' }).title, 'Mona ended coaching');
+  assert.equal(pushCopy('linkEndedByCoach', 'en', { coach: null }).title, 'Your coach ended coaching');
 });

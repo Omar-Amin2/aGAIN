@@ -141,12 +141,17 @@ export async function setNotify(
 
 /**
  * Account deletion: ends every active link where [uid] is coach or client,
- * deletes their invites, templates and profile. Safe to run twice.
+ * deletes those links' push claims, their invites, templates and profile. Safe to run twice.
  */
 export async function cleanUpCoachData(store: Store, uid: string): Promise<void> {
   for (const field of ['coachUid', 'clientUid']) {
     for (const [id, d] of await store.query('coachLinks', { where: [[field, '==', uid]] })) {
       if (d.status === 'active') await store.set(`coachLinks/${id}`, ended(uid), endedFields);
+      // The push claims of the link (coach/triggers.ts). The end just written
+      // may still add one; the TTL on expireAt removes that one.
+      for (const [claim] of await store.query('coach_pushes', { where: [['linkId', '==', id]] })) {
+        await store.delete(`coach_pushes/${claim}`);
+      }
     }
   }
   for (const [id] of await store.query('coach_invites', { where: [['coachUid', '==', uid]] })) {
