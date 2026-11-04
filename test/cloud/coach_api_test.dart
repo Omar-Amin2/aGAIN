@@ -7,6 +7,10 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:workout_tracker/models/coach_program.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/services/cloud/auth_service.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 
@@ -208,6 +212,112 @@ void main() {
       ]) {
         expect(CoachApi.codeFrom(s), isNull, reason: s);
       }
+    });
+  });
+
+  group('programs and templates', () {
+    final program = CoachProgramPayload.fromRoutines(
+      name: 'Strength',
+      daysPerWeek: 3,
+      library: {
+        'seed-bench-press': const Exercise(
+          id: 'seed-bench-press',
+          name: 'Barbell Bench Press',
+          muscleGroup: 'Chest',
+          equipmentType: 'Barbell',
+        ),
+      },
+      days: [
+        (
+          Routine(id: 'r1', name: 'Push A', createdAt: DateTime(2026)),
+          [
+            const RoutineExercise(
+              id: 'i1',
+              routineId: 'r1',
+              exerciseId: 'seed-bench-press',
+              targetSets: 3,
+              targetReps: 8,
+              targetWeight: 60,
+              orderInRoutine: 0,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    test('sendProgram posts /api/coach/clients/c1/programs with the payload and returns the id', () async {
+      late http.Request seen;
+      final api = apiOn(MockClient((req) async {
+        seen = req;
+        return json({'id': 'send-1'}, 201);
+      }));
+      expect(await api.sendProgram('c1', program), 'send-1');
+      expect(seen.method, 'POST');
+      expect(seen.url.path, '/api/coach/clients/c1/programs');
+      expect(seen.headers['authorization'], 'Bearer tok');
+      expect(jsonDecode(seen.body), jsonDecode(jsonEncode(program.toJson())));
+    });
+
+    test('acceptProgram posts {folder} and parses updated/added', () async {
+      late http.Request seen;
+      final api = apiOn(MockClient((req) async {
+        seen = req;
+        return json({'programId': 'p1', 'updated': ['Push A'], 'added': ['Pull A']}, 200);
+      }));
+      final r = await api.acceptProgram('send-1', folder: 'From Coach Karim');
+      expect(seen.url.path, '/api/coach/programs/send-1/accept');
+      expect(jsonDecode(seen.body), {'folder': 'From Coach Karim'});
+      expect(r.programId, 'p1');
+      expect(r.updated, ['Push A']);
+      expect(r.added, ['Pull A']);
+    });
+
+    test('saveTemplate posts the payload with the id when given, deleteTemplate posts its delete', () async {
+      final seen = <http.Request>[];
+      final api = apiOn(MockClient((req) async {
+        seen.add(req);
+        return req.url.path.endsWith('/delete') ? json({}, 200) : json({'id': 't1'}, 201);
+      }));
+      expect(await api.saveTemplate(program), 't1');
+      expect((jsonDecode(seen.last.body) as Map).containsKey('id'), isFalse);
+      expect(await api.saveTemplate(program, id: 't1'), 't1');
+      expect((jsonDecode(seen.last.body) as Map)['id'], 't1');
+      expect(seen.last.url.path, '/api/coach/templates');
+      await api.deleteTemplate('t1');
+      expect(seen.last.url.path, '/api/coach/templates/t1/delete');
+    });
+
+    Future<CoachApiError> failing(String code, int status, Future<Object?> Function(CoachApi) call) =>
+        errorOf(call(apiOn(MockClient((_) async => json({'error': code}, status)))));
+
+    test('send and template codes map', () async {
+      Future<Object?> send(CoachApi a) => a.sendProgram('c1', program);
+      expect(await failing('notLinked', 403, send), CoachApiError.notLinked);
+      expect(await failing('backupOff', 409, send), CoachApiError.backupOff);
+      expect(await failing('invalidProgram', 400, send), CoachApiError.invalidProgram);
+      expect(await failing('tooManyTemplates', 409, (a) => a.saveTemplate(program)), CoachApiError.tooManyTemplates);
+      expect(await failing('internal', 500, send), CoachApiError.server);
+    });
+
+    test('on accept: replaced is programReplaced, notFound and notLinked are programGone, backupOff is backupOffSelf',
+        () async {
+      Future<Object?> accept(CoachApi a) => a.acceptProgram('s1', folder: 'F');
+      expect(await failing('replaced', 410, accept), CoachApiError.programReplaced);
+      expect(await failing('notFound', 404, accept), CoachApiError.programGone);
+      expect(await failing('notLinked', 403, accept), CoachApiError.programGone);
+      expect(await failing('backupOff', 409, accept), CoachApiError.backupOffSelf);
+      expect(await failing('invalidProgram', 400, accept), CoachApiError.invalidProgram);
+    });
+
+    test('a timeout is offline', () {
+      fakeAsync((async) {
+        final api = apiOn(MockClient((_) => Completer<http.Response>().future));
+        CoachApiError? got;
+        errorOf(api.sendProgram('c1', program)).then((e) => got = e);
+        async.elapse(CoachApi.timeout + const Duration(seconds: 1));
+        async.flushMicrotasks();
+        expect(got, CoachApiError.offline);
+      });
     });
   });
 }

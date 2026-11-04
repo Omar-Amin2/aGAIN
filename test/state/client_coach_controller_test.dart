@@ -249,5 +249,14 @@ void main() {
       expect(messageFor(e), 'Something went wrong. Try again.', reason: e.name);
     }
     expect(messageFor(CoachApiError.tooManyInvites), 'You have 20 unused invites. Use or wait for one to expire.');
+    expect(messageFor(CoachApiError.notLinked), 'You no longer coach this client.');
+    expect(messageFor(CoachApiError.backupOff),
+        'Their Back up & sync is off, so nothing can reach their phone. Ask them to turn it on.');
+    expect(messageFor(CoachApiError.backupOffSelf), 'Turn on Back up & sync to start this program.');
+    expect(messageFor(CoachApiError.invalidProgram),
+        "This program can't be sent. Every day needs an exercise, and a program has at most 28 days.");
+    expect(messageFor(CoachApiError.programReplaced), 'Your coach sent a newer version. Open that one instead.');
+    expect(messageFor(CoachApiError.programGone), "This program isn't available any more.");
+    expect(messageFor(CoachApiError.tooManyTemplates), 'You have 100 templates. Delete one to save another.');
   });
 }

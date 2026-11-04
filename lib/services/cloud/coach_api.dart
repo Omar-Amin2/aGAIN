@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../models/coach_program.dart';
 import 'auth_service.dart';
 import 'mcp_pairing.dart';
 
@@ -26,6 +27,23 @@ enum CoachApiError {
   tooManyInvites,
   notYourLink,
   server,
+
+  /// The coach no longer coaches this client.
+  notLinked,
+
+  /// The client's Back up & sync is off, so nothing can reach their phone.
+  backupOff,
+
+  /// On accept, the client's own Back up & sync is off.
+  backupOffSelf,
+  invalidProgram,
+
+  /// The send was replaced by a newer one.
+  programReplaced,
+
+  /// The send isn't there, or isn't this client's any more.
+  programGone,
+  tooManyTemplates,
 }
 
 class CoachApiException implements Exception {
@@ -128,6 +146,45 @@ class CoachApi {
     await _post('/api/coach/links/${Uri.encodeComponent(linkId)}/end', null, true);
   }
 
+  /// Sends [p] to client [clientUid]; the send's id.
+  Future<String> sendProgram(String clientUid, CoachProgramPayload p) async {
+    final res = await _post('/api/coach/clients/${Uri.encodeComponent(clientUid)}/programs', p.toJson());
+    final id = res['id'];
+    if (id is String) return id;
+    throw const CoachApiException(CoachApiError.server);
+  }
+
+  /// Starts send [id] for the signed-in lifter, filing its days in [folder].
+  Future<AcceptedProgram> acceptProgram(String id, {required String folder}) async {
+    final res = await _post(
+      '/api/coach/programs/${Uri.encodeComponent(id)}/accept',
+      {'folder': folder},
+      false,
+      true,
+    );
+    final programId = res['programId'], updated = res['updated'], added = res['added'];
+    if (programId is String && updated is List && added is List) {
+      return AcceptedProgram(
+        programId: programId,
+        updated: [for (final n in updated) if (n is String) n],
+        added: [for (final n in added) if (n is String) n],
+      );
+    }
+    throw const CoachApiException(CoachApiError.server);
+  }
+
+  /// Saves [p] as a template, overwriting [id] when given; the template's id.
+  Future<String> saveTemplate(CoachProgramPayload p, {String? id}) async {
+    final res = await _post('/api/coach/templates', {...p.toJson(), 'id': ?id});
+    final saved = res['id'];
+    if (saved is String) return saved;
+    throw const CoachApiException(CoachApiError.server);
+  }
+
+  Future<void> deleteTemplate(String id) async {
+    await _post('/api/coach/templates/${Uri.encodeComponent(id)}/delete');
+  }
+
   /// The 8 raw characters of a scanned or typed invite: "K7Q2-MPX4",
   /// "k7q2mpx4" or "https://againgym.web.app/c/K7Q2MPX4"; null for anything
   /// else. An MCP pairing code has the same shape, so the server's
@@ -149,7 +206,7 @@ class CoachApi {
   }
 
   Future<Map<String, Object?>> _post(String path,
-      [Map<String, Object?>? body, bool endsLink = false]) async {
+      [Map<String, Object?>? body, bool endsLink = false, bool accepts = false]) async {
     final String? token;
     try {
       // A token refresh can hang offline too: the same bound as the call.
@@ -193,13 +250,13 @@ class CoachApi {
       json = null;
     }
     if (res.statusCode >= 200 && res.statusCode < 300) return json ?? <String, Object?>{};
-    final coded = _errorFor(json?['error'], endsLink: endsLink);
+    final coded = _errorFor(json?['error'], endsLink: endsLink, accepts: accepts);
     // A 401 from in front of the function carries no code of ours.
     throw CoachApiException(
         coded == CoachApiError.server && res.statusCode == 401 ? CoachApiError.signedOut : coded);
   }
 
-  static CoachApiError _errorFor(Object? code, {required bool endsLink}) => switch (code) {
+  static CoachApiError _errorFor(Object? code, {required bool endsLink, bool accepts = false}) => switch (code) {
         'signedOut' => CoachApiError.signedOut,
         'notAllowed' => CoachApiError.notAllowed,
         'invalidCode' => CoachApiError.invalidCode,
@@ -213,6 +270,14 @@ class CoachApi {
         // To the lifter a link that doesn't exist and one that isn't theirs
         // are the same: "this link isn't yours any more".
         'notFound' when endsLink => CoachApiError.notYourLink,
+        // Accepting is the client's call: the coach-voiced lines don't fit.
+        'notFound' || 'notLinked' when accepts => CoachApiError.programGone,
+        'backupOff' when accepts => CoachApiError.backupOffSelf,
+        'notLinked' => CoachApiError.notLinked,
+        'backupOff' => CoachApiError.backupOff,
+        'invalidProgram' => CoachApiError.invalidProgram,
+        'replaced' => CoachApiError.programReplaced,
+        'tooManyTemplates' => CoachApiError.tooManyTemplates,
         _ => CoachApiError.server,
       };
 }

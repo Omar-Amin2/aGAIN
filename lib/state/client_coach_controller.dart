@@ -26,6 +26,17 @@ String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.server ||
   CoachApiError.signedOut => tr('Something went wrong. Try again.'),
   CoachApiError.tooManyInvites => tr('You have 20 unused invites. Use or wait for one to expire.'),
+  CoachApiError.notLinked => tr('You no longer coach this client.'),
+  CoachApiError.backupOff => tr(
+    'Their Back up & sync is off, so nothing can reach their phone. Ask them to turn it on.',
+  ),
+  CoachApiError.backupOffSelf => tr('Turn on Back up & sync to start this program.'),
+  CoachApiError.invalidProgram => tr(
+    "This program can't be sent. Every day needs an exercise, and a program has at most 28 days.",
+  ),
+  CoachApiError.programReplaced => tr('Your coach sent a newer version. Open that one instead.'),
+  CoachApiError.programGone => tr("This program isn't available any more."),
+  CoachApiError.tooManyTemplates => tr('You have 100 templates. Delete one to save another.'),
 };
 
 /// The lifter's side of a coach link: look an invite up, accept it, choose

@@ -39,12 +39,12 @@ void main() {
 
   /// What the MCP server's delete_routine writes: a tombstone, as device
   /// "mcp", and the head moved.
-  Future<void> aiDeletes(String uid, String id) async {
+  Future<void> aiDeletes(String uid, String id, {String device = 'mcp'}) async {
     final doc = remote.doc(uid, 'routines', id)!;
     await remote.commit(
       uid,
-      [RemoteWrite.tombstone(collection: 'routines', id: id, updatedAt: (doc['updatedAt']! as int) + 1000, deviceId: 'mcp')],
-      HeadUpdate(deviceId: 'mcp', consent: consentOf(uid)),
+      [RemoteWrite.tombstone(collection: 'routines', id: id, updatedAt: (doc['updatedAt']! as int) + 1000, deviceId: device)],
+      HeadUpdate(deviceId: device, consent: consentOf(uid)),
     );
   }
 
@@ -97,6 +97,8 @@ void main() {
       expect((deleted.id, deleted.name, deleted.exerciseCount), (push.id, 'Push', 2));
       expect(deleted.deletedBy, 'mcp');
       expect(deleted.deletedByAiApp, isTrue);
+      expect(deleted.deletedByCoach, isFalse);
+      expect(deleted.deletedNote, 'Deleted by an AI app');
       // The sync pushed after it pulled: the workout, its routine cleared
       // (the delete's own rule), but nothing for the routine.
       expect(remote.doc(uid, 'routines', push.id)!['deviceId'], 'mcp', reason: 'a pulled delete sends nothing back');
@@ -117,6 +119,24 @@ void main() {
       await pull(tester, a);
       expect(remote.doc(uid, 'routines', back.id)?['name'], 'Push', reason: 'the copy is uploaded');
       expect(remote.doc(uid, 'routines', push.id)!['deleted'], isTrue, reason: 'the old id stays deleted');
+    });
+  });
+
+  testWidgets('a routine replaced by a coach reads "Replaced by your coach", not the AI app label', (tester) async {
+    await withPhone(tester, (a) async {
+      final uid = a.account.user!.uid;
+      final push = await a.saveRoutine('Push', exercises: ['seed-bench-press']);
+      final workout = await a.startWorkout(routineId: push.id);
+      await a.finishWorkout(workout);
+      await pull(tester, a);
+
+      await aiDeletes(uid, push.id, device: 'coach');
+      await pull(tester, a);
+      final deleted = a.routines.recentlyDeleted.single;
+      expect(deleted.deletedBy, 'coach');
+      expect(deleted.deletedByCoach, isTrue);
+      expect(deleted.deletedByAiApp, isFalse);
+      expect(deleted.deletedNote, 'Replaced by your coach');
     });
   });
 

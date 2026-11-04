@@ -250,10 +250,7 @@ class _DeletedRoutineTile extends StatelessWidget {
           Text(
             [
               plural(routine.exerciseCount, 'exercise'),
-              if (routine.deletedByAiApp)
-                tr('Deleted by an AI app')
-              else if (routine.deletedBy != null)
-                tr('Deleted on another device'),
+              ?routine.deletedNote,
               _DeletedTile._countdown(routine.deletedAt, clock.now()),
             ].join(' · '),
             style: TextStyle(color: p.textSecondary, fontSize: 12.5),

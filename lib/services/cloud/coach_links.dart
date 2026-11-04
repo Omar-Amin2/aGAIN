@@ -3,10 +3,15 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../cloud/cloud_bootstrap.dart';
 import '../../models/coach_link.dart';
+import '../../models/coach_program.dart';
+import 'backup_phone.dart' show coachDevice;
 import 'coach_api.dart';
+import 'coach_programs.dart';
+import 'fake_sync_remote.dart';
 import 'public_profiles.dart';
 
 /// The live view of `coachLinks` (spec §4). Creating, accepting and the
@@ -220,7 +225,31 @@ class FakeCoachApi implements CoachApi {
     this.isCoach = true,
     this.maxClients = 50,
     this.avatarOf,
+    this.programs,
+    this.templates,
+    this.remote,
   });
+
+  /// Where sends and templates are kept, for the screens that read them.
+  final FakeCoachPrograms? programs;
+  final FakeCoachTemplates? templates;
+
+  /// The clients' synced accounts: accept writes the program there as the
+  /// device `coach` (functions/src/coach/programs.ts), so the client's own
+  /// sync engine pulls it. Without it, accept only changes the send.
+  final FakeSyncRemote? remote;
+
+  /// Clients whose Back up & sync is off, besides what [remote] says.
+  final backupOff = <String>{};
+
+  /// What the test's calls did.
+  final sent = <({String clientUid, CoachProgramPayload program})>[];
+  final accepted = <String>[];
+  final savedTemplates = <CoachProgramPayload>[];
+
+  static const maxDays = 28;
+  static const maxTemplates = 100;
+  final _results = <String, AcceptedProgram>{};
 
   final FakeCoachLinks links;
   final FakePublicProfiles profiles;
@@ -340,6 +369,228 @@ class FakeCoachApi implements CoachApi {
     }
     if (!l.active) return;
     links.put(l.copyWith(active: false, endedAt: clock.now()));
+  }
+
+  // ---- programs and templates --------------------------------------------
+
+  /// Mirrors parseProgram: 1 to 28 days, each with an exercise.
+  void _checkProgram(CoachProgramPayload p) {
+    if (p.name.trim().isEmpty ||
+        p.days.isEmpty ||
+        p.days.length > maxDays ||
+        p.days.any((d) => d.exercises.isEmpty)) {
+      throw const CoachApiException(CoachApiError.invalidProgram);
+    }
+  }
+
+  bool _backedUp(String clientUid) {
+    if (backupOff.contains(clientUid)) return false;
+    final r = remote;
+    if (r == null) return true;
+    final consent = r.headData(clientUid)?['consent'];
+    return consent is Map && consent['cloudAt'] is int && consent['version'] is int;
+  }
+
+  @override
+  Future<String> sendProgram(String clientUid, CoachProgramPayload p) async {
+    final me = _caller();
+    _checkProgram(p);
+    final linkId = '${me}_$clientUid';
+    final link = links[linkId];
+    if (link == null || !link.active) throw const CoachApiException(CoachApiError.notLinked);
+    if (!_backedUp(clientUid)) throw const CoachApiException(CoachApiError.backupOff);
+    final id = 'send-${++_n}';
+    final store = programs;
+    if (store != null) {
+      var update = false;
+      for (final s in store.of(clientUid).where((s) => s.linkId == linkId)) {
+        if (s.status == PendingStatus.accepted && !s.sentAt.isBefore(link.createdAt)) update = true;
+        if (s.status == PendingStatus.pending) store.put(clientUid, s.copyWith(status: PendingStatus.replaced));
+      }
+      store.put(
+        clientUid,
+        PendingProgram(
+          id: id,
+          linkId: linkId,
+          coachUid: me,
+          coachName: profiles[me]?.name ?? '',
+          program: p,
+          status: PendingStatus.pending,
+          update: update,
+          sentAt: clock.now(),
+        ),
+      );
+    }
+    sent.add((clientUid: clientUid, program: p));
+    return id;
+  }
+
+  @override
+  Future<AcceptedProgram> acceptProgram(String id, {required String folder}) async {
+    final me = _caller();
+    final store = programs;
+    final send = store?[id];
+    if (store == null || send == null || store.clientOf(id) != me) {
+      throw const CoachApiException(CoachApiError.programGone);
+    }
+    final done = _results[id];
+    if (send.status == PendingStatus.accepted && done != null) return done;
+    if (send.status == PendingStatus.replaced) throw const CoachApiException(CoachApiError.programReplaced);
+    final link = links[send.linkId];
+    if (link == null || !link.active || link.clientUid != me || send.sentAt.isBefore(link.createdAt)) {
+      throw const CoachApiException(CoachApiError.programGone);
+    }
+    if (!_backedUp(me)) throw const CoachApiException(CoachApiError.backupOffSelf);
+
+    final result = _write(me, send, link, folder.trim().isEmpty ? null : folder.trim());
+    store.put(me, send.copyWith(status: PendingStatus.accepted, acceptedAt: clock.now()));
+    _results[id] = result;
+    accepted.add(id);
+    return result;
+  }
+
+  /// accept's documents, written into [remote] as the device `coach`: new
+  /// ids, stamped past what they replace, the earlier versions' routines
+  /// tombstoned, the head moved last.
+  AcceptedProgram _write(String uid, PendingProgram send, CoachLink link, String? folder) {
+    final r = remote;
+    final days = send.program.days;
+    final programId = const Uuid().v4();
+    if (r == null) return AcceptedProgram(programId: programId, added: [for (final d in days) d.name]);
+
+    final generation = {
+      for (final s in programs!.of(uid))
+        if (s.linkId == link.id && s.status == PendingStatus.accepted && !s.sentAt.isBefore(link.createdAt)) s.id,
+    };
+    bool earlier(Map<String, Object?> d) =>
+        d['deleted'] != true && d['coachLinkId'] == link.id && generation.contains(d['coachProgramId']);
+    final routines = r.docs(uid, 'routines');
+    final progs = r.docs(uid, 'programs');
+    final oldRoutines = {for (final e in routines.entries) if (earlier(e.value)) e.key: e.value};
+    final oldPrograms = {for (final e in progs.entries) if (earlier(e.value)) e.key: e.value};
+    final oldNames = {for (final d in oldRoutines.values) (d['name'] as String).toLowerCase()};
+
+    final nowMs = clock.now().millisecondsSinceEpoch;
+    int stampPast(Map<String, Object?>? before) {
+      final was = (before?['updatedAt'] as int?) ?? 0;
+      return nowMs > was ? nowMs : was + 1;
+    }
+
+    void put(String collection, String id, Map<String, Object?> data, [Map<String, Object?>? before]) =>
+        r.seed(uid, collection, id, {
+          if (before != null) ...{...before}..remove('serverUpdatedAt'),
+          ...data,
+          'updatedAt': stampPast(before),
+          'deviceId': coachDevice,
+          'deleted': false,
+        });
+
+    final customs = <String, String>{
+      for (final e in r.docs(uid, 'exercises').entries)
+        if (e.value['isCustom'] == true && e.value['deleted'] != true) (e.value['name'] as String).toLowerCase(): e.key,
+    };
+    final dayItems = <List<Map<String, Object?>>>[];
+    for (final d in days) {
+      final items = <Map<String, Object?>>[];
+      for (final (i, e) in d.exercises.indexed) {
+        var exerciseId = e.exerciseId;
+        if (exerciseId == null || !_isLibraryId(exerciseId)) {
+          exerciseId = customs[e.name.toLowerCase()];
+          if (exerciseId == null) {
+            exerciseId = const Uuid().v4();
+            customs[e.name.toLowerCase()] = exerciseId;
+            put('exercises', exerciseId, {
+              'name': e.name,
+              'muscleGroup': e.muscleGroup,
+              'equipmentType': e.equipment,
+              'isCustom': true,
+              'tracking': e.tracking.dbName,
+            });
+          }
+        }
+        items.add({
+          'id': const Uuid().v4(),
+          'exerciseId': exerciseId,
+          'exerciseName': e.name,
+          'muscleGroup': e.muscleGroup,
+          'equipmentType': e.equipment,
+          'targetSets': e.sets,
+          'targetReps': e.reps,
+          'targetRepsMax': e.repsMax,
+          'targetWeightKg': e.weightKg ?? 0,
+          'order': i,
+          'restSeconds': e.restSeconds,
+          'warmupSets': e.warmupSets,
+          'targetRpe': e.rpe,
+          'supersetGroup': e.supersetGroup,
+          'targetDurationSeconds': e.durationSeconds,
+          'targetDistanceM': e.distanceM,
+        });
+      }
+      dayItems.add(items);
+    }
+    put('programs', programId, {
+      'templateId': send.program.daysPerWeek == null ? 'custom' : 'custom:${send.program.daysPerWeek}',
+      'name': send.program.name,
+      'startedAt': nowMs,
+      'archivedAt': null,
+      'coachLinkId': link.id,
+      'coachProgramId': send.id,
+    });
+    for (final (i, d) in days.indexed) {
+      put('routines', const Uuid().v4(), {
+        'name': d.name,
+        'createdAt': nowMs,
+        'position': i,
+        'folder': folder,
+        'programId': programId,
+        'programDay': i,
+        'items': dayItems[i],
+        'coachLinkId': link.id,
+        'coachProgramId': send.id,
+      });
+    }
+    void tombstone(String collection, String id, Map<String, Object?> before) =>
+        r.seed(uid, collection, id, {'updatedAt': stampPast(before), 'deviceId': coachDevice, 'deleted': true});
+    oldRoutines.forEach((id, d) => tombstone('routines', id, d));
+    oldPrograms.forEach((id, d) => tombstone('programs', id, d));
+    for (final e in progs.entries) {
+      if (!oldPrograms.containsKey(e.key) && e.value['deleted'] != true && e.value['archivedAt'] == null) {
+        put('programs', e.key, {'archivedAt': nowMs}, e.value);
+      }
+    }
+    r.seedHead(uid, {
+      ...?r.headData(uid),
+      'lastWriteAt': r.nowMicros,
+      'lastWriteDevice': coachDevice,
+    });
+    return AcceptedProgram(
+      programId: programId,
+      updated: [for (final d in days) if (oldNames.contains(d.name.toLowerCase())) d.name],
+      added: [for (final d in days) if (!oldNames.contains(d.name.toLowerCase())) d.name],
+    );
+  }
+
+  static bool _isLibraryId(String id) => id.startsWith('seed-') || id.startsWith('fedb-') || id.startsWith('again-');
+
+  @override
+  Future<String> saveTemplate(CoachProgramPayload p, {String? id}) async {
+    final me = _caller();
+    _checkProgram(p);
+    final store = templates;
+    if (store != null && (id == null || store[id] == null) && store.count(me) >= maxTemplates) {
+      throw const CoachApiException(CoachApiError.tooManyTemplates);
+    }
+    final saved = id ?? 'template-${++_n}';
+    store?.put(me, CoachTemplate(id: saved, program: p, updatedAt: clock.now()));
+    savedTemplates.add(p);
+    return saved;
+  }
+
+  @override
+  Future<void> deleteTemplate(String id) async {
+    _caller();
+    templates?.remove(id);
   }
 }
 
