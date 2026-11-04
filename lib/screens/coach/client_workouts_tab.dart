@@ -7,6 +7,7 @@ import '../../models/workout_session.dart';
 import '../../services/cloud/client_data.dart';
 import '../../services/stats/volume_rules.dart' show VolumeRules;
 import '../../services/stats_service.dart';
+import '../../state/active_session_controller.dart' show ActiveSessionController;
 import '../../state/client_data_store.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
@@ -25,8 +26,20 @@ String clientWorkoutName(ClientSnapshot s, WorkoutSession w) {
   return w.name ?? tr('Workout');
 }
 
-/// A client's workouts, live: the one they are doing now first, then the
-/// finished ones, newest first, each opening its sets
+/// The workout [s]'s client is doing now: their newest unfinished one, if it
+/// started within a workout's longest length
+/// ([ActiveSessionController.maxLength], Ruling P23). An older one was left
+/// unfinished, not being trained.
+WorkoutSession? trainingNow(ClientSnapshot s, DateTime now) {
+  for (final w in s.sessions) {
+    if (w.isDeleted || w.isFinished) continue;
+    return now.difference(w.date) <= ActiveSessionController.maxLength ? w : null;
+  }
+  return null;
+}
+
+/// A client's workouts, live: the one they are doing now ([trainingNow])
+/// first, then the rest, newest first, each opening its sets
 /// ([ClientWorkoutScreen]).
 class ClientWorkoutsTab extends StatelessWidget {
   const ClientWorkoutsTab({super.key, required this.feed});
@@ -40,24 +53,20 @@ class ClientWorkoutsTab extends StatelessWidget {
       return const Center(child: CircularProgressIndicator.adaptive());
     }
     final data = feed.data;
-    WorkoutSession? live;
-    final finished = <WorkoutSession>[];
-    for (final w in data.sessions) {
-      if (w.isDeleted) continue;
-      if (w.isFinished) {
-        finished.add(w);
-      } else {
-        live ??= w;
-      }
-    }
     final now = clock.now();
+    final live = trainingNow(data, now);
+    // Newest first; an unfinished one that isn't [live] is listed as any other.
+    final listed = [
+      for (final w in data.sessions)
+        if (!w.isDeleted && w.id != live?.id) w,
+    ];
     return ListView(
       padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xl),
       children: [
         if (live != null) _live(context, live),
-        for (final w in finished) _finished(context, data, w, now),
+        for (final w in listed) _row(context, data, w, now),
         // Offline before anything loaded isn't "no workouts".
-        if (live == null && finished.isEmpty && state == ClientFeedState.ready)
+        if (live == null && listed.isEmpty && state == ClientFeedState.ready)
           Padding(
             padding: const EdgeInsetsDirectional.only(top: AppSpacing.xl),
             child: Text(tr('No workouts yet'), textAlign: TextAlign.center, style: context.secondaryText),
@@ -96,7 +105,7 @@ class ClientWorkoutsTab extends StatelessWidget {
     );
   }
 
-  Widget _finished(BuildContext context, ClientSnapshot data, WorkoutSession w, DateTime now) {
+  Widget _row(BuildContext context, ClientSnapshot data, WorkoutSession w, DateTime now) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final sets = data.setsBySession[w.id] ?? const [];

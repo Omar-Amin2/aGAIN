@@ -37,6 +37,25 @@ void main() {
     expect(find.text(_gone), findsNothing);
   });
 
+  testWidgets('a list that never comes says offline after 15 s, not a spinner forever', (tester) async {
+    await CoachRig.open(tester);
+    _nav(tester).push(MaterialPageRoute<void>(
+      builder: (_) => Provider<List<ClientSummary>?>.value(
+        value: null,
+        child: ClientLinkGate(linkId: 'x', builder: (_, _) => const SizedBox(key: Key('page'))),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 14));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+  });
+
   testWidgets('unknown link id lands on Clients with "You no longer coach this client."', (tester) async {
     final r = await CoachRig.open(tester);
     await r.client('mona', name: 'Mona');

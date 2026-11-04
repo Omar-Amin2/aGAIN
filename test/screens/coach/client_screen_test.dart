@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -67,10 +69,18 @@ Map<String, Object?> _set(
   extra: {'exerciseName': name},
 );
 
+Map<String, Object?> _exercise(String id, String name, ExerciseTracking tracking) => pushed(
+  SyncEntity.exercise,
+  Exercise(id: id, name: name, muscleGroup: 'Chest', equipmentType: 'Barbell', isCustom: true, tracking: tracking).toMap(),
+);
+
 /// Mona's Tuesday workout: a warm-up and two bench sets, a plank, a run.
 void _tuesday(CoachRig r) {
   final at = DateTime(2026, 11, 3, 18);
   r.app.remote
+    ..seed('mona', 'exercises', 'c-bench', _exercise('c-bench', 'Bench press', ExerciseTracking.weightReps))
+    ..seed('mona', 'exercises', 'c-plank', _exercise('c-plank', 'Plank', ExerciseTracking.duration))
+    ..seed('mona', 'exercises', 'c-run', _exercise('c-run', 'Run', ExerciseTracking.cardio))
     ..seed('mona', 'sessions', 'b', _session('b', at))
     ..seed('mona', 'sets', 'b1', _set('b1', 'b', 'c-bench', 'Bench press', 1, kg: 40, reps: 10, type: SetType.warmup, at: at))
     ..seed('mona', 'sets', 'b2', _set('b2', 'b', 'c-bench', 'Bench press', 2, kg: 80, reps: 8, rpe: 8, at: at.add(const Duration(minutes: 3))))
@@ -195,9 +205,9 @@ void main() {
         'Set 1 · 80 kg × 8 @8',
         'Set 2 · 80 kg × 8',
         'Plank',
-        'Set 1 · 45 s',
+        'Set 1 · 0:45',
         'Run',
-        'Set 1 · 2 000 m in 600 s',
+        'Set 1 · 2 km · 10:00',
       ];
       final tops = [
         for (final l in lines) tester.getTopLeft(find.text(l)).dy,
@@ -205,6 +215,83 @@ void main() {
       for (var i = 1; i < tops.length; i++) {
         expect(tops[i], greaterThan(tops[i - 1]), reason: '${lines[i]} after ${lines[i - 1]}');
       }
+    });
+  });
+
+  testWidgets("the workout page shows sets in a lb coach's unit", (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester, prefs: {'settings.unit': 'lb'});
+      _tuesday(r);
+      await _open(tester);
+
+      await tester.tap(find.text('Workout'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Warm-up · 88.2 lb × 10'), findsOneWidget);
+      expect(find.text('Set 1 · 176.4 lb × 8 @8'), findsOneWidget);
+      expect(find.text('Set 1 · 1.24 mi · 10:00'), findsOneWidget);
+    });
+  });
+
+  testWidgets('tapping Training now opens that workout', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.app.remote
+        ..seed('mona', 'sessions', 'live', _session('live', DateTime(2026, 11, 4, 18, 5), finished: false))
+        ..seed('mona', 'sets', 'l1', _set('l1', 'live', 'c-bench', 'Bench press', 1, kg: 70, reps: 5, at: DateTime(2026, 11, 4, 18, 10)));
+      await _open(tester);
+
+      await tester.tap(find.text('Training now · started 18:05'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ClientWorkoutScreen), findsOneWidget);
+      expect(find.text('Training now'), findsOneWidget);
+      expect(find.text('Set 1 · 70 kg × 5'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a 2-day-old unfinished workout is listed, not Training now', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.app.remote.seed('mona', 'sessions', 'old', _session('old', DateTime(2026, 11, 2, 18), name: 'Leg day', finished: false));
+      await _open(tester);
+
+      expect(find.textContaining('Training now'), findsNothing);
+      expect(find.text('Leg day'), findsOneWidget);
+      expect(find.text('Monday · 18:00'), findsOneWidget);
+
+      await tester.tap(find.text('Leg day'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ClientWorkoutScreen), findsOneWidget);
+      expect(find.text('Training now'), findsNothing);
+    });
+  });
+
+  testWidgets('two unfinished workouts both appear', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.app.remote
+        ..seed('mona', 'sessions', 'old', _session('old', DateTime(2026, 11, 2, 18), name: 'Leg day', finished: false))
+        ..seed('mona', 'sessions', 'live', _session('live', DateTime(2026, 11, 4, 18, 5), finished: false));
+      await _open(tester);
+
+      expect(find.text('Training now · started 18:05'), findsOneWidget);
+      expect(find.text('Leg day'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a workout deleted on their phone says so', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      _tuesday(r);
+      await _open(tester);
+      await tester.tap(find.text('Workout'));
+      await tester.pumpAndSettle();
+
+      r.app.remote.seed('mona', 'sessions', 'b', {'updatedAt': 3, 'deviceId': 'phone-1', 'deleted': true});
+      await tester.pumpAndSettle();
+
+      expect(find.text('This workout was deleted.'), findsOneWidget);
     });
   });
 

@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../screens/account_screen.dart';
 import '../screens/backup_screen.dart';
 import '../state/account_controller.dart';
+import '../state/client_data_store.dart';
 import '../state/coach_gate.dart';
 import '../state/coach_streams.dart';
 import 'buttons.dart';
@@ -99,7 +100,8 @@ class _PopBackState extends State<_PopBack> {
 
 /// Stands in front of a client's page (`AppRoutes.coachClient`): builds it
 /// with [linkId]'s client while that link is one of the coach's active ones.
-/// Progress while the list loads; once the link isn't there, at open or
+/// Progress while the list loads (a line instead after
+/// [ClientDataStore.timeout]); once the link isn't there, at open or
 /// later, [ClientLinkEnded].
 class ClientLinkGate extends StatelessWidget {
   const ClientLinkGate({super.key, required this.linkId, required this.builder});
@@ -110,14 +112,53 @@ class ClientLinkGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clients = context.watch<List<ClientSummary>?>();
-    if (clients == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator.adaptive()));
-    }
+    if (clients == null) return const _ClientsLoading();
     for (final c in clients) {
       if (c.link.id == linkId && c.link.active) return builder(context, c);
     }
     return const ClientLinkEnded();
   }
+}
+
+/// Progress, then after [ClientDataStore.timeout] the offline line rather
+/// than an endless spinner. The list arriving replaces it either way.
+class _ClientsLoading extends StatefulWidget {
+  const _ClientsLoading();
+
+  @override
+  State<_ClientsLoading> createState() => _ClientsLoadingState();
+}
+
+class _ClientsLoadingState extends State<_ClientsLoading> {
+  late final Timer _timer;
+  bool _late = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(ClientDataStore.timeout, () {
+      if (mounted) setState(() => _late = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: _late
+              ? Padding(
+                  padding: const EdgeInsetsDirectional.all(24),
+                  child: Text(tr("You're offline. Connect and try again."), textAlign: TextAlign.center),
+                )
+              : const CircularProgressIndicator.adaptive(),
+        ),
+      );
 }
 
 /// The coach no longer coaches this client: back to Clients (the one

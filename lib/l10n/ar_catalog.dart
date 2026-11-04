@@ -3506,9 +3506,6 @@ const arCatalog = <String, String>{
   'Offline: showing what loaded before.': 'غير متصل: يظهر ما حُمّل من قبل.',
   'Training now · started {0}': 'يتمرّن الآن · بدأ {0}',
   'Training now': 'يتمرّن الآن',
-  '{0} m in {1} s': '{0} م في {1} ث',
-  '{0} m': '{0} م',
-  '{0} s': '{0} ث',
   'This workout was deleted.': 'حُذف هذا التمرين.',
   'Plan': 'الخطة',
 };

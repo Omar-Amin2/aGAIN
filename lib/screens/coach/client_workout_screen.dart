@@ -1,8 +1,9 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
-import '../../models/exercise_tracking.dart';
+import '../../models/exercise.dart';
 import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
 import '../../models/workout_session.dart';
@@ -15,11 +16,13 @@ import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/date_grouping.dart';
+import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/route_guard.dart';
 import '../../widgets/session/set_labels.dart' show formatRating;
-import 'client_workouts_tab.dart' show clientWorkoutName;
+import 'client_screen.dart' show ClientScreen;
+import 'client_workouts_tab.dart' show clientWorkoutName, trainingNow;
 
 /// One of a client's workouts on the coach's phone, live: its day, length
 /// and notes, then each exercise in the order it was done with its sets.
@@ -29,40 +32,23 @@ class ClientWorkoutScreen extends StatefulWidget {
   final String clientUid;
   final String sessionId;
 
-  /// "Warm-up · 40 kg × 10", "Set 1 · 80 kg × 8 @8", "Set 1 · 45 s",
-  /// "Set 1 · 2 000 m in 600 s": one set of a card, [number] its place
-  /// among the card's normal sets (warm-ups, drops and failures go by
-  /// name, as the set table's letters do).
-  static String setLine(SetEntry s, int number, ExerciseTracking tracking, WeightUnit unit) {
+  /// "Warm-up · 40 kg × 10", "Set 1 · 80 kg × 8 @8", "Set 1 · 0:45",
+  /// "Set 1 · 2 km · 10:00": one set of a card in the coach's [unit], as
+  /// the client's own history words it ([setSummary], Ruling P22).
+  /// [number] is its place among the card's normal sets (warm-ups, drops
+  /// and failures go by name, as the set table's letters do).
+  static String setLine(SetEntry s, int number, Exercise? exercise, WeightUnit unit) {
     final name = s.setType == SetType.normal ? tr('Set {0}', [number]) : s.setType.label;
     final side = s.side;
     final label = side == null ? name : tr('{0}, {1}', [name, side.sideName]);
-    final w = s.actualWeight;
-    final time = s.durationSeconds ?? 0;
-    final distance = s.distanceM ?? 0;
-    final String value;
-    if (s.actualReps > 0) {
-      final load = switch (tracking) {
-        ExerciseTracking.weightReps => unit.format(w),
-        ExerciseTracking.assisted => '−${unit.format(w)}',
-        _ => '+${unit.format(w)}',
-      };
-      value = w > 0.01 ? '$load × ${s.actualReps}' : plural(s.actualReps, 'rep');
-    } else if (distance > 0 && time > 0) {
-      value = tr('{0} m in {1} s', [_meters(distance), time]);
-    } else if (distance > 0) {
-      value = tr('{0} m', [_meters(distance)]);
-    } else {
-      value = tr('{0} s', [time]);
-    }
+    // Without the exercise its tracking isn't known: weight × reps, as
+    // History shows a set of an exercise it can't find.
+    final value =
+        exercise == null ? '${unit.format(s.actualWeight)} × ${s.actualReps}' : setSummary(s, exercise, unit);
     final rating = formatRating(s);
     final rated = rating == null ? value : (rating.startsWith('@') ? '$value $rating' : '$value · $rating');
     return '$label · $rated';
   }
-
-  /// 2000 → "2 000".
-  static String _meters(double m) =>
-      m.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ');
 
   @override
   State<ClientWorkoutScreen> createState() => _ClientWorkoutScreenState();
@@ -107,15 +93,20 @@ class _ClientWorkoutScreenState extends State<ClientWorkoutScreen> {
     }
     if (session == null) {
       return GlassScaffold(
+        maxWidth: ClientScreen.maxWidth,
         appBar: AppBar(),
         body: Center(
-          child: state == ClientFeedState.loading
-              ? const CircularProgressIndicator.adaptive()
-              : Text(tr('This workout was deleted.')),
+          child: switch (state) {
+            ClientFeedState.ready => Text(tr('This workout was deleted.')),
+            // Not loaded yet, or not there in what did: it may still come.
+            ClientFeedState.offline => Text(tr('Offline: showing what loaded before.')),
+            _ => const CircularProgressIndicator.adaptive(),
+          },
         ),
       );
     }
     return GlassScaffold(
+      maxWidth: ClientScreen.maxWidth,
       appBar: AppBar(title: Text(clientWorkoutName(data, session))),
       body: _body(context, data, session),
     );
@@ -139,7 +130,7 @@ class _ClientWorkoutScreenState extends State<ClientWorkoutScreen> {
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         Text(
-          w.isFinished ? formatWorkoutLength(w.durationSeconds) : tr('Training now'),
+          trainingNow(data, clock.now())?.id == w.id ? tr('Training now') : formatWorkoutLength(w.durationSeconds),
           style: TextStyle(color: p.textSecondary),
         ),
         if (notes.isNotEmpty) ...[
@@ -158,7 +149,6 @@ class _ClientWorkoutScreenState extends State<ClientWorkoutScreen> {
 
   Widget _card(ClientSnapshot data, String exerciseId, List<SetEntry> sets, LibraryStore library, WeightUnit unit) {
     final exercise = data.exercises[exerciseId] ?? library.find(exerciseId);
-    final tracking = exercise?.tracking ?? ExerciseTracking.weightReps;
     final ordered = [...sets]..sort((a, b) {
       final n = a.setNumber.compareTo(b.setNumber);
       return n != 0 ? n : (a.side?.index ?? -1).compareTo(b.side?.index ?? -1);
@@ -180,7 +170,7 @@ class _ClientWorkoutScreenState extends State<ClientWorkoutScreen> {
           ),
           const SizedBox(height: AppSpacing.xs),
           for (final s in ordered)
-            Text(ClientWorkoutScreen.setLine(s, numbers[s.setNumber] ?? 0, tracking, unit)),
+            Text(ClientWorkoutScreen.setLine(s, numbers[s.setNumber] ?? 0, exercise, unit)),
         ],
       ),
     );
