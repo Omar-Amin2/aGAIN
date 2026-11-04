@@ -33,6 +33,7 @@ class MyCoachScreen extends StatefulWidget {
 class _MyCoachScreenState extends State<MyCoachScreen> {
   late final ClientCoachController _controller;
   String? _linkId;
+  DateTime? _linkCreatedAt;
 
   @override
   void initState() {
@@ -42,6 +43,7 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
       links: context.read<CoachLinks>(),
       account: context.read<AccountController>(),
       linkId: () => _linkId,
+      linkCreatedAt: () => _linkCreatedAt,
     );
   }
 
@@ -81,6 +83,7 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
   Widget build(BuildContext context) {
     final coach = context.watch<MyCoach>();
     _linkId = coach is HasCoach ? coach.link.id : null;
+    _linkCreatedAt = coach is HasCoach ? coach.link.createdAt : null;
     return GlassScaffold(
       maxWidth: kFormMaxWidth,
       appBar: AppBar(title: Text(tr('Coach'))),
@@ -90,7 +93,7 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
           // Unlinked at once after End, without waiting for the stream; linked
           // again if the end is refused later.
           final shown = switch (coach) {
-            HasCoach(:final link) when link.id == _controller.endedLinkId => const NoCoach(),
+            HasCoach(:final link) when _controller.hides(link) => const NoCoach(),
             _ => coach,
           };
           return ListView(

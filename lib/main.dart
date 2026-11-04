@@ -535,8 +535,10 @@ List<SingleChildWidget> appProviders({
           profiles: c.read<PublicProfiles>(),
         ),
       ),
-      StreamProvider<List<ClientSummary>>(
-        initialData: const [],
+      // Null until the first list arrives: Clients shows progress, not the
+      // empty state, meanwhile.
+      StreamProvider<List<ClientSummary>?>(
+        initialData: null,
         create: (c) => myClientsStream(
           account: account,
           gate: c.read<CoachGate>(),

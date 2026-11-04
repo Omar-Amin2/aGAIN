@@ -97,6 +97,25 @@ void main() {
     expect(find.text('Enter code'), findsOneWidget);
   });
 
+  testWidgets('linking the same coach again after End shows the coach, not "no coach"', (tester) async {
+    final r = await _linked(tester);
+    await _open(tester);
+
+    await tester.tap(find.text('End coaching'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('End coaching')));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan code'), findsOneWidget);
+
+    // The same coach invites again: the server reactivates the same document.
+    final code = await r.invite();
+    await r.api.accept(code, body: false);
+    await tester.pumpAndSettle();
+
+    expect(find.text('End coaching'), findsOneWidget);
+    expect(find.text('Scan code'), findsNothing);
+  });
+
   testWidgets('the coach ending the link while open shows the unlinked state', (tester) async {
     final r = await _linked(tester);
     await _open(tester);

@@ -35,7 +35,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
   late final CoachController _controller;
 
   /// Links being removed: gone from the list at once, back if the server
-  /// refuses.
+  /// refuses. Forgotten once the list no longer has them, because a client who
+  /// accepts again gets the same link id and must show up.
   final _hidden = <String>{};
   CoachApiError? _error;
 
@@ -60,6 +61,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
       confirmLabel: tr('Remove'),
     );
     if (!ok || !mounted) return;
+    if (_controller.busy) return;
     final id = c.link.id;
     setState(() {
       _hidden.add(id);
@@ -86,8 +88,10 @@ class _ClientsScreenState extends State<ClientsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final all = context.watch<List<ClientSummary>?>();
+    if (all != null) _hidden.retainAll({for (final c in all) c.link.id});
     final clients = [
-      for (final c in context.watch<List<ClientSummary>>())
+      for (final c in all ?? const <ClientSummary>[])
         if (!_hidden.contains(c.link.id)) c,
     ];
     return GlassScaffold(
@@ -106,7 +110,12 @@ class _ClientsScreenState extends State<ClientsScreen> {
         padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
         children: [
           if (_error != null) ...[InlineError(messageFor(_error!)), const SizedBox(height: AppSpacing.md)],
-          if (clients.isEmpty)
+          if (all == null)
+            const Padding(
+              padding: EdgeInsetsDirectional.only(top: AppSpacing.xxl),
+              child: Center(child: CircularProgressIndicator.adaptive()),
+            )
+          else if (clients.isEmpty)
             _empty(context)
           else
             for (final c in clients) ...[_row(context, c), const SizedBox(height: AppSpacing.md)],
@@ -167,10 +176,15 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   ],
                 ),
               ),
-              PopupMenuButton<_RowAction>(
+              // Off while a remove runs: a second one would only fail.
+              ListenableBuilder(
+                listenable: _controller,
+                builder: (_, _) => PopupMenuButton<_RowAction>(
+                enabled: !_controller.busy,
                 tooltip: tr('More for {0}', [name]),
                 onSelected: (_) => _remove(c),
                 itemBuilder: (_) => [PopupMenuItem(value: _RowAction.remove, child: Text(tr('Remove')))],
+                ),
               ),
             ],
           ),

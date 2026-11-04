@@ -213,15 +213,17 @@ Stream<MyCoach> myCoachStream({
   return out.stream;
 }
 
-/// The coach's active clients with their profiles, newest link first. Empty at
-/// once on sign-out or the gate going off, before the listener is cancelled.
-Stream<List<ClientSummary>> myClientsStream({
+/// The coach's active clients with their profiles, newest link first. Null
+/// while the first snapshot of an account is awaited (so the screen shows
+/// progress, not "Invite your first client"); empty at once on sign-out or the
+/// gate going off, before the listener is cancelled.
+Stream<List<ClientSummary>?> myClientsStream({
   required AccountController account,
   required CoachGate gate,
   required CoachLinks links,
   required PublicProfiles profiles,
 }) {
-  late final StreamController<List<ClientSummary>> out;
+  late final StreamController<List<ClientSummary>?> out;
   VoidCallback? unfollow;
   StreamSubscription<List<CoachLink>>? linkSub;
   var current = const <CoachLink>[];
@@ -305,7 +307,7 @@ Stream<List<ClientSummary>> myClientsStream({
     );
   };
 
-  out = StreamController<List<ClientSummary>>(
+  out = StreamController<List<ClientSummary>?>(
     sync: true,
     onListen: () {
       unfollow = _follow(account, gate, (uid) {
@@ -316,7 +318,7 @@ Stream<List<ClientSummary>> myClientsStream({
         }
         stop();
         // A direct switch of account must not leave the last one's clients.
-        out.add(const []);
+        out.add(null);
         subscribe(uid);
       });
     },

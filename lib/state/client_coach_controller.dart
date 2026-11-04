@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/app_info.dart';
 import '../l10n/l10n.dart';
+import '../models/coach_link.dart';
 import '../services/cloud/coach_api.dart';
 import '../services/cloud/coach_links.dart';
 import 'account_controller.dart';
@@ -39,10 +40,12 @@ class ClientCoachController extends ChangeNotifier {
     required CoachLinks links,
     required AccountController account,
     required String? Function() linkId,
+    DateTime? Function()? linkCreatedAt,
   })  : _api = api,
         _links = links,
         _account = account,
-        _linkId = linkId;
+        _linkId = linkId,
+        _linkCreatedAt = linkCreatedAt;
 
   final CoachApi _api;
   final CoachLinks _links;
@@ -52,8 +55,14 @@ class ClientCoachController extends ChangeNotifier {
   /// current coach.
   final String? Function() _linkId;
 
+  /// When that link was made, read when it is ended. Accepting the same coach
+  /// again reactivates the same document id (`coach_client`) and rewrites
+  /// this, which is what tells the new link from the one that was ended.
+  final DateTime? Function()? _linkCreatedAt;
+
   CoachApiError? _error;
   String? _endedLinkId;
+  DateTime? _endedCreatedAt;
 
   /// Counts the calls, so a late refusal can tell it is no longer the latest.
   var _calls = 0;
@@ -68,6 +77,15 @@ class ClientCoachController extends ChangeNotifier {
   /// come long after, once the phone is back online) says it is still on.
   String? get endedLinkId => _endedLinkId;
 
+  /// Whether [link] is the one this controller ended and should be shown as
+  /// gone. Only that instance: the same coach linked again has the same id
+  /// but a newer `createdAt`, and is live.
+  bool hides(CoachLink link) {
+    if (link.id != _endedLinkId) return false;
+    final ended = _endedCreatedAt;
+    return ended == null || !link.createdAt.isAfter(ended);
+  }
+
   Future<CoachPreview?> preview(String code) => _run(() => _api.preview(code));
 
   /// Links to the coach whose invite [code] is. With [body], body-data consent
@@ -79,6 +97,7 @@ class ClientCoachController extends ChangeNotifier {
       if (body) turnedOn = await _ensureBodyConsent();
       try {
         await _api.accept(code, body: body);
+        _endedLinkId = null;
       } on Object {
         // No link, so nothing to share with: put the consent back as it was.
         if (turnedOn) {
@@ -111,7 +130,8 @@ class ClientCoachController extends ChangeNotifier {
     final ok = await _run(() async {
       final id = _linkId();
       if (id == null) throw const CoachApiException(CoachApiError.notYourLink);
-      await _queued(_links.endAsClient(id), id, ends: true);
+      final madeAt = _linkCreatedAt?.call();
+      await _queued(_links.endAsClient(id), id, ends: true, madeAt: madeAt);
       return true;
     });
     return ok ?? false;
@@ -127,13 +147,13 @@ class ClientCoachController extends ChangeNotifier {
   /// a refusal that comes later is shown as an error, unless a newer call has
   /// started since (its state is the one to keep). [linkId] is the link written;
   /// an end that was refused leaves it linked again whatever else happened.
-  Future<void> _queued(Future<void> write, String linkId, {bool ends = false}) async {
+  Future<void> _queued(Future<void> write, String linkId, {bool ends = false, DateTime? madeAt}) async {
     final call = _calls;
     try {
       await write.timeout(_answerWait);
-      if (ends) _endedLinkId = linkId;
+      if (ends) _markEnded(linkId, madeAt);
     } on TimeoutException {
-      if (ends) _endedLinkId = linkId;
+      if (ends) _markEnded(linkId, madeAt);
       unawaited(write.then<void>((_) {}, onError: (Object e) {
         debugPrint('Coach link write was refused: $e');
         if (ends && _endedLinkId == linkId) _endedLinkId = null;
@@ -141,6 +161,11 @@ class ClientCoachController extends ChangeNotifier {
         _notify();
       }));
     }
+  }
+
+  void _markEnded(String linkId, DateTime? madeAt) {
+    _endedLinkId = linkId;
+    _endedCreatedAt = madeAt;
   }
 
   static CoachApiError _errorFor(Object e) => e is CoachApiException

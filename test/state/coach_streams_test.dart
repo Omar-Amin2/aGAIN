@@ -128,12 +128,22 @@ void main() {
       ..put(_link(r.me, 'c-old', at: DateTime(2026, 10, 1)))
       ..put(_link(r.me, 'c-new', at: DateTime(2026, 11, 1)))
       ..put(_link(r.me, 'c-gone', at: DateTime(2026, 11, 2), active: false));
-    final seen = <List<ClientSummary>>[];
+    final seen = <List<ClientSummary>?>[];
     final sub = myClientsStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pumpAndSettle();
-    expect(seen.last.map((c) => c.link.clientUid), ['c-new', 'c-old']);
-    expect(seen.last.map((c) => c.profile?.name), ['New', 'Old']);
+    expect(seen.last!.map((c) => c.link.clientUid), ['c-new', 'c-old']);
+    expect(seen.last!.map((c) => c.profile?.name), ['New', 'Old']);
+  });
+
+  testWidgets('clients: null while the first snapshot is awaited, then the list', (tester) async {
+    final r = await _rig(tester);
+    final seen = <List<ClientSummary>?>[];
+    final sub = myClientsStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(seen.add);
+    addTearDown(sub.cancel);
+    await tester.pumpAndSettle();
+    expect(seen.first, isNull);
+    expect(seen.last, isEmpty);
   });
 
   testWidgets('gate off -> [] and NoCoach', (tester) async {
@@ -142,7 +152,7 @@ void main() {
       ..put(_link('coach-1', r.me))
       ..put(_link(r.me, 'c-1'));
     final mine = <MyCoach>[];
-    final clients = <List<ClientSummary>>[];
+    final clients = <List<ClientSummary>?>[];
     final a = myCoachStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(mine.add);
     final b = myClientsStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(clients.add);
     addTearDown(a.cancel);
@@ -162,7 +172,7 @@ void main() {
     final r = await _rig(tester, on: false);
     r.links.put(_link('coach-1', r.me));
     final mine = <MyCoach>[];
-    final clients = <List<ClientSummary>>[];
+    final clients = <List<ClientSummary>?>[];
     final a = myCoachStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(mine.add);
     final b = myClientsStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(clients.add);
     addTearDown(a.cancel);
@@ -248,7 +258,7 @@ void main() {
     final links = FakeCoachLinks()..put(_link(a, 'c-1'));
     final gate = _OnGate(app.account);
     addTearDown(gate.dispose);
-    final seen = <List<ClientSummary>>[];
+    final seen = <List<ClientSummary>?>[];
     final sub = myClientsStream(account: app.account, gate: gate, links: links, profiles: FakePublicProfiles()).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pump(const Duration(milliseconds: 10));
@@ -262,7 +272,7 @@ void main() {
   testWidgets('the clients list recovers after a terminal error', (tester) async {
     final r = await _rig(tester);
     r.links.put(_link(r.me, 'c-1'));
-    final seen = <List<ClientSummary>>[];
+    final seen = <List<ClientSummary>?>[];
     final sub = myClientsStream(account: r.app.account, gate: r.gate, links: r.links, profiles: r.profiles).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pump(const Duration(milliseconds: 10));
@@ -273,7 +283,7 @@ void main() {
     r.links.put(_link(r.me, 'c-2', at: DateTime(2026, 11, 2)));
     await tester.pump(const Duration(seconds: 2));
     expect(r.links.listeners, 1);
-    expect(seen.last.map((c) => c.link.clientUid), ['c-2', 'c-1']);
+    expect(seen.last!.map((c) => c.link.clientUid), ['c-2', 'c-1']);
   });
 
   testWidgets('cancelling during a pending backoff leaves no timer or subscription', (tester) async {
@@ -294,7 +304,7 @@ void main() {
     final flaky = _FlakyProfiles(r.profiles);
     await r.profiles.save(const PublicProfile(uid: 'c-1', name: 'One'));
     r.links.put(_link(r.me, 'c-1'));
-    final seen = <List<ClientSummary>>[];
+    final seen = <List<ClientSummary>?>[];
     final sub = myClientsStream(account: r.app.account, gate: r.gate, links: r.links, profiles: flaky).listen(seen.add);
     addTearDown(sub.cancel);
     await tester.pump(const Duration(milliseconds: 10));
@@ -302,7 +312,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await r.profiles.save(const PublicProfile(uid: 'c-1', name: 'Uno'));
     await tester.pump(const Duration(seconds: 2));
-    expect(seen.last.single.profile?.name, 'Uno');
+    expect(seen.last!.single.profile?.name, 'Uno');
   });
 
   test('CoachLink.fromJson tolerates a pending createdAt and refuses a stranger document', () {

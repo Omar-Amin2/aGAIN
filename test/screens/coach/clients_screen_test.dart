@@ -1,5 +1,7 @@
 // Settings › Account › Clients and the invite sheet (coach-1 T12): the list,
 // removing, and the code, QR, Share and Copy.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +10,9 @@ import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/coach/clients_screen.dart';
 import 'package:workout_tracker/screens/coach/invite_sheet.dart';
+import 'package:provider/provider.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/state/coach_streams.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/contact_buttons.dart';
 import 'package:workout_tracker/widgets/profile_avatar.dart';
@@ -30,6 +34,18 @@ void main() {
     expect(find.byType(ClientsScreen), findsOneWidget);
     expect(find.text('Invite your first client'), findsOneWidget);
     expect(find.text('Invite'), findsWidgets);
+  });
+
+  testWidgets('shows progress, not the empty state, until the list is known', (tester) async {
+    await CoachRig.open(tester);
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(
+      builder: (_) => Provider<List<ClientSummary>?>.value(value: null, child: const ClientsScreen()),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Invite your first client'), findsNothing);
   });
 
   testWidgets('rows show avatar, name and "Since Nov 3"', (tester) async {
@@ -88,6 +104,51 @@ void main() {
       expect(find.text('Mona'), findsNothing);
       expect(r.links[link.id]!.active, isFalse);
       expect(find.text('Invite your first client'), findsOneWidget);
+    });
+
+    testWidgets('a removed client who accepts again reappears with Clients still open', (tester) async {
+      final r = await CoachRig.open(tester);
+      await r.client('mona', name: 'Mona');
+      await _open(tester);
+
+      await tester.tap(find.byTooltip('More for Mona'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Mona'), findsNothing);
+
+      // Same document id, active again.
+      await r.client('mona', name: 'Mona');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mona'), findsOneWidget);
+    });
+
+    testWidgets('Remove is off while another remove is running', (tester) async {
+      final gate = Completer<void>();
+      final r = await CoachRig.open(tester, apiBuilder: ({required links, required profiles, required uid, maxClients = 50}) =>
+          _SlowEnd(gate.future, links: links, profiles: profiles, uid: uid, maxClients: maxClients));
+      await r.client('mona', name: 'Mona');
+      await r.client('sam', name: 'Sam');
+      await _open(tester);
+
+      await tester.tap(find.byTooltip('More for Mona'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove').last);
+      await tester.pump();
+
+      final menus = tester.widgetList<PopupMenuButton<Object?>>(find.byWidgetPredicate((w) => w is PopupMenuButton));
+      expect(menus, isNotEmpty);
+      expect(menus.every((m) => !m.enabled), isTrue);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Something went wrong. Try again.'), findsNothing);
+      expect(find.text('Sam'), findsOneWidget);
     });
 
     testWidgets('Cancel keeps the row', (tester) async {
@@ -238,4 +299,16 @@ void main() {
       expect(r.app.sharer.sharedText, hasLength(1));
     });
   });
+}
+
+/// A server whose end call waits for [_until], so a remove stays running.
+class _SlowEnd extends FakeCoachApi {
+  _SlowEnd(this._until, {required super.links, required super.profiles, required super.uid, super.maxClients});
+  final Future<void> _until;
+
+  @override
+  Future<void> end(String linkId) async {
+    await _until;
+    return super.end(linkId);
+  }
 }
