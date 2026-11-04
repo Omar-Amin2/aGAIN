@@ -248,14 +248,15 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].matches(pattern));
     }
     function validProfile(data) {
-      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym'])
+      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym', 'unit'])
         && 'name' in data && data.name is string && data.name.size() <= 100
         && optInt(data, 'photoVersion')
         && optMatch(data, 'whatsapp', '^\\+[1-9][0-9]{7,14}$')
         && optMatch(data, 'phone', '^\\+[1-9][0-9]{7,14}$')
         && optMatch(data, 'instagram', '^[A-Za-z0-9._]{1,30}$')
         && optString(data, 'bio', 140)
-        && optString(data, 'gym', 60);
+        && optString(data, 'gym', 60)
+        && (!('unit' in data) || data.unit in ['kg', 'lb']);
     }
 
     match /profiles/{uid} {
@@ -264,8 +265,41 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
+    // ---- the linked coach's reads (coach spec §11) ----------------------------
+    //
+    // While the link is active the coach reads the client's training data,
+    // never the head, devices, meta or photos. Body measurements need the
+    // client's scopes.body switch. The coach never writes under users/{client}:
+    // the coach function does, as the Admin SDK, which ignores rules.
+
+    function coachOf(client) {
+      return request.auth != null && activeLink(request.auth.uid, client);
+    }
+    function coachReadable(collection) {
+      return collection in ['sessions', 'sets', 'routines', 'programs', 'exercises', 'goals'];
+    }
+    function bodyShared(client) {
+      return get(/databases/$(database)/documents/coachLinks/$(request.auth.uid + '_' + client))
+        .data.scopes.body == true;
+    }
+
+    // What the coach function sent this client. Admin writes only (a client
+    // can still delete one, through the match below, for account erase).
+    match /users/{userId}/coachPrograms/{id} {
+      allow read: if isOwner(userId) || coachOf(userId);
+    }
+
+    // A coach's saved templates. Read by the owner; the function writes.
+    match /coaches/{uid}/templates/{id} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
     match /users/{userId}/{collection}/{docId} {
-      allow read: if isOwner(userId) && syncedCollection(collection);
+      allow read: if isOwner(userId) && syncedCollection(collection)
+        || coachOf(userId)
+           && (coachReadable(collection)
+               || collection == 'measurements' && bodyShared(userId));
 
       // Hard deletes are for account deletion only (the app deletes every
       // document under users/{uid}); sync itself writes tombstones.

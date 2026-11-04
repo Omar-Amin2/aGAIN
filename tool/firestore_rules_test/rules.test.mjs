@@ -673,17 +673,140 @@ describe('coach_invites/{hash}', () => {
   });
 });
 
+const READABLE = ['sessions', 'sets', 'routines', 'programs', 'exercises', 'goals'];
+const eve = () => env.authenticatedContext('eve').firestore();
+
+/** Alice has data in every collection and bob coaches her (body off unless said). */
+async function seedClientWorld({ body = false } = {}) {
+  await seed('coachLinks/bob_alice', link({ scopes: { body } }));
+  await seed('users/alice', { displayName: 'Alice' });
+  for (const c of [...READABLE, 'measurements', 'meta', 'photos', 'coachPrograms']) {
+    await seed(`users/alice/${c}/x`, { updatedAt: 1, deviceId: 'a', deleted: false });
+  }
+  await seed('users/alice/devices/d1', { name: 'Pixel', platform: 'android' });
+}
+
 describe('a coach with an active link, under users/{client}', () => {
-  test('still reads and writes nothing there (plan 2 adds the reads)', async () => {
-    await seed('coachLinks/bob_alice', link({ scopes: { body: true } }));
-    await seed('users/alice', { displayName: 'Alice' });
-    await seed('users/alice/sets/x', { updatedAt: 1, deviceId: 'a', deleted: false });
-    await seed('users/alice/measurements/m', { updatedAt: 1, deviceId: 'a', deleted: false });
+  test('gets and lists sessions, sets, routines, programs, exercises, goals and coachPrograms', async () => {
+    await seedClientWorld();
+    for (const c of [...READABLE, 'coachPrograms']) {
+      await assertSucceeds(getDoc(doc(bob(), `users/alice/${c}/x`)));
+      await assertSucceeds(getDocs(collection(bob(), `users/alice/${c}`)));
+    }
+    // The cursor query and the latest-one query the coach's live view runs.
+    const sets = collection(bob(), 'users/alice/sets');
+    await assertSucceeds(getDocs(query(sets,
+      where('serverUpdatedAt', '>', Timestamp.fromMillis(1)),
+      orderBy('serverUpdatedAt'), orderBy(documentId()), limit(50))));
+    await assertSucceeds(getDocs(query(sets, orderBy('serverUpdatedAt', 'desc'), limit(1))));
+  });
+
+  test('measurements only with scopes.body; not after the client turns it off', async () => {
+    await seedClientWorld({ body: false });
+    await assertFails(getDoc(doc(bob(), 'users/alice/measurements/x')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/measurements')));
+    await updateDoc(doc(alice(), 'coachLinks/bob_alice'), { scopes: { body: true } });
+    await assertSucceeds(getDoc(doc(bob(), 'users/alice/measurements/x')));
+    await assertSucceeds(getDocs(collection(bob(), 'users/alice/measurements')));
+    await updateDoc(doc(alice(), 'coachLinks/bob_alice'), { scopes: { body: false } });
+    await assertFails(getDoc(doc(bob(), 'users/alice/measurements/x')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/measurements')));
+  });
+
+  test('never the head, devices, meta or photos, even with body on', async () => {
+    await seedClientWorld({ body: true });
     await assertFails(getDoc(doc(bob(), 'users/alice')));
-    await assertFails(getDoc(doc(bob(), 'users/alice/sets/x')));
-    await assertFails(getDoc(doc(bob(), 'users/alice/measurements/m')));
-    await assertFails(getDocs(collection(bob(), 'users/alice/sets')));
+    await assertFails(getDoc(doc(bob(), 'users/alice/devices/d1')));
+    for (const c of ['meta', 'photos']) {
+      await assertFails(getDoc(doc(bob(), `users/alice/${c}/x`)));
+      await assertFails(getDocs(collection(bob(), `users/alice/${c}`)));
+    }
+  });
+
+  test('reads nothing after the link ends', async () => {
+    await seedClientWorld({ body: true });
+    await updateDoc(doc(alice(), 'coachLinks/bob_alice'),
+      { status: 'ended', endedAt: serverTimestamp() });
+    for (const c of [...READABLE, 'measurements', 'coachPrograms']) {
+      await assertFails(getDoc(doc(bob(), `users/alice/${c}/x`)));
+      await assertFails(getDocs(collection(bob(), `users/alice/${c}`)));
+    }
+  });
+
+  test('a stranger and a coach of someone else read nothing', async () => {
+    await seedClientWorld({ body: true });
+    await seed('coachLinks/eve_dave', link({ coachUid: 'eve', clientUid: 'dave' }));
+    for (const db of [carol(), eve(), guest()]) {
+      for (const c of [...READABLE, 'measurements', 'coachPrograms']) {
+        await assertFails(getDoc(doc(db, `users/alice/${c}/x`)));
+        await assertFails(getDocs(collection(db, `users/alice/${c}`)));
+      }
+    }
+  });
+
+  test('the client is not a coach of the coach: alice reads nothing of bob', async () => {
+    await seedClientWorld();
+    await seed('users/bob/sets/x', { updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertFails(getDoc(doc(alice(), 'users/bob/sets/x')));
+  });
+
+  test('the coach writes nothing under users/{client}', async () => {
+    await seedClientWorld({ body: true });
     await assertFails(setDoc(doc(bob(), 'users/alice/sets/y'), aSet()));
+    await assertFails(updateDoc(doc(bob(), 'users/alice/sets/x'), aSet()));
     await assertFails(deleteDoc(doc(bob(), 'users/alice/sets/x')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/sets/x'),
+      synced({}, { deleted: true })));
+    await assertFails(setDoc(doc(bob(), 'users/alice/routines/y'), synced({ name: 'R' })));
+    await assertFails(setDoc(doc(bob(), 'users/alice/coachPrograms/y'), { name: 'P' }));
+    await assertFails(updateDoc(doc(bob(), 'users/alice/coachPrograms/x'), { name: 'P' }));
+    await assertFails(deleteDoc(doc(bob(), 'users/alice/coachPrograms/x')));
+    await assertFails(setDoc(doc(bob(), 'users/alice'), { displayName: 'Mallory' }));
+  });
+});
+
+describe('users/{client}/coachPrograms/{id}', () => {
+  test("the client reads and lists its own and can't create or update them", async () => {
+    await seedClientWorld();
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice/coachPrograms/x')));
+    await assertSucceeds(getDocs(collection(alice(), 'users/alice/coachPrograms')));
+    await assertFails(setDoc(doc(alice(), 'users/alice/coachPrograms/new'), synced({ name: 'P' })));
+    await assertFails(updateDoc(doc(alice(), 'users/alice/coachPrograms/x'), synced({ name: 'P' })));
+  });
+
+  test('the client may still delete one (account erase)', async () => {
+    await seedClientWorld();
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/coachPrograms/x')));
+  });
+
+  test("nobody else reads another account's", async () => {
+    await seedClientWorld();
+    await assertFails(getDoc(doc(carol(), 'users/alice/coachPrograms/x')));
+  });
+});
+
+describe('coaches/{uid}/templates/{id}', () => {
+  test('the owner reads, nobody writes, another coach cannot read', async () => {
+    await seed('coaches/bob/templates/t1', { name: 'PPL' });
+    await assertSucceeds(getDoc(doc(bob(), 'coaches/bob/templates/t1')));
+    await assertSucceeds(getDocs(collection(bob(), 'coaches/bob/templates')));
+    await assertFails(getDoc(doc(carol(), 'coaches/bob/templates/t1')));
+    await assertFails(getDocs(collection(carol(), 'coaches/bob/templates')));
+    await assertFails(getDoc(doc(guest(), 'coaches/bob/templates/t1')));
+    await assertFails(setDoc(doc(bob(), 'coaches/bob/templates/t2'), { name: 'x' }));
+    await assertFails(updateDoc(doc(bob(), 'coaches/bob/templates/t1'), { name: 'x' }));
+    await assertFails(deleteDoc(doc(bob(), 'coaches/bob/templates/t1')));
+    await assertFails(setDoc(doc(carol(), 'coaches/bob/templates/t2'), { name: 'x' }));
+  });
+});
+
+describe('profiles/{uid}.unit', () => {
+  test("'kg' and 'lb' are fine, 'stone' and a non-string are refused, absent is fine", async () => {
+    const ref = doc(alice(), 'profiles/alice');
+    await assertSucceeds(setDoc(ref, { name: 'Alice', unit: 'lb' }));
+    await assertSucceeds(setDoc(ref, { name: 'Alice', unit: 'kg' }));
+    await assertSucceeds(setDoc(ref, { name: 'Alice' }));
+    await assertFails(setDoc(ref, { name: 'Alice', unit: 'stone' }));
+    await assertFails(setDoc(ref, { name: 'Alice', unit: 5 }));
   });
 });
