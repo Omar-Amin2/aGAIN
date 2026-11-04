@@ -8,21 +8,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/program.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/coach/clients_screen.dart';
 import 'package:workout_tracker/screens/coach/invite_sheet.dart';
 import 'package:provider/provider.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/sync_schema.dart';
 import 'package:workout_tracker/state/coach_streams.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/contact_buttons.dart';
 import 'package:workout_tracker/widgets/profile_avatar.dart';
 
+import '../../cloud/client_data_test.dart' show pushed;
+import '../../support/harness.dart' show FakeClock;
 import 'coach_rig.dart';
 
 Future<void> _open(WidgetTester tester) async {
   tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.clients);
   await tester.pumpAndSettle();
 }
+
+// Wednesday 4 November 2026, noon.
+final _now = DateTime(2026, 11, 4, 12);
+
+Map<String, Object?> _workout(String id, DateTime at) => pushed(
+  SyncEntity.session,
+  WorkoutSession(id: id, date: at, durationSeconds: 3600, finishedAt: at.add(const Duration(hours: 1)), deviceId: 'p').toMap(),
+);
+
+Map<String, Object?> _program(String template) => pushed(
+  SyncEntity.program,
+  Program(id: 'p1', templateId: template, name: 'Plan', startedAt: DateTime(2026, 10, 1)).toMap(),
+);
 
 final _code = RegExp(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$');
 
@@ -82,6 +100,69 @@ void main() {
 
     expect(find.text('Mona'), findsOneWidget);
     expect(find.text('Invite your first client'), findsNothing);
+  });
+
+  group('the week line', () {
+    testWidgets('the row shows "2/4 workouts this week · Last workout Yesterday"', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await CoachRig.open(tester);
+        await r.client('mona', name: 'Mona');
+        r.app.remote
+          ..seed('mona', 'sessions', 'a', _workout('a', DateTime(2026, 11, 2, 18)))
+          ..seed('mona', 'sessions', 'b', _workout('b', DateTime(2026, 11, 3, 18)))
+          ..seed('mona', 'programs', 'p1', _program('custom:4'));
+        await _open(tester);
+
+        expect(find.text('2/4 workouts this week · Last workout Yesterday'), findsOneWidget);
+      });
+    });
+
+    testWidgets('a new finished workout updates the line live', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await CoachRig.open(tester);
+        await r.client('mona', name: 'Mona');
+        r.app.remote.seed('mona', 'sessions', 'a', _workout('a', DateTime(2026, 11, 2, 18)));
+        await _open(tester);
+        expect(find.text('1 workout this week · Last workout Monday'), findsOneWidget);
+
+        r.app.remote.seed('mona', 'sessions', 'b', _workout('b', DateTime(2026, 11, 4, 9)));
+        await tester.pumpAndSettle();
+
+        expect(find.text('2 workouts this week · Last workout Today'), findsOneWidget);
+      });
+    });
+
+    testWidgets('a client with no finished workout says "No workouts yet"', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await CoachRig.open(tester);
+        await r.client('mona', name: 'Mona');
+        await _open(tester);
+
+        expect(find.text('No workouts yet'), findsOneWidget);
+      });
+    });
+
+    testWidgets('Arabic at text scale 2.0 on 320×568: the row doesn\'t overflow', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await FakeClock(_now).run(() async {
+        final r = await CoachRig.open(
+          tester,
+          size: const Size(320, 568),
+          prefs: {SettingsController.languageKey: 'arabic'},
+        );
+        await r.client('mona', name: 'Mona', phone: '+201012345678');
+        r.app.remote
+          ..seed('mona', 'sessions', 'b', _workout('b', DateTime(2026, 11, 3, 18)))
+          ..seed('mona', 'programs', 'p1', _program('custom:4'));
+        await _open(tester);
+
+        expect(L10n.isArabic, isTrue);
+        expect(find.textContaining('هذا الأسبوع'), findsOneWidget);
+        expect(find.textContaining('أمس'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    });
   });
 
   group('Remove', () {

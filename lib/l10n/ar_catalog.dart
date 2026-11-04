@@ -3500,4 +3500,7 @@ const arCatalog = <String, String>{
   'QR code for your invite link': 'رمز QR لرابط دعوتك',
   'They scan the QR code in {0}, or type the code, under Settings › Account › Coach.': 'يمسح العميل رمز QR في {0}، أو يكتب الرمز، من الإعدادات › الحساب › المدرّب.',
   'You have 20 unused invites. Use or wait for one to expire.': 'لديك 20 دعوة غير مستخدمة. استخدم إحداها أو انتظر حتى تنتهي صلاحية واحدة.',
+  '{0} this week': '{0} هذا الأسبوع',
+  '{0}/{1} this week': '{0}/{1} هذا الأسبوع',
+  'Last workout {0}': 'آخر تمرين {0}',
 };

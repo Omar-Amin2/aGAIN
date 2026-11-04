@@ -11,6 +11,7 @@ import '../../state/coach_streams.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/buttons.dart';
+import '../../widgets/client_week_line.dart';
 import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
@@ -173,6 +174,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                       tr('Since {0}', [DateFormat.MMMd().format(c.link.createdAt)]),
                       style: TextStyle(color: p.textSecondary),
                     ),
+                    ClientWeekLine(clientUid: c.link.clientUid),
                   ],
                 ),
               ),
