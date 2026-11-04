@@ -1,0 +1,292 @@
+// The coach's live, in-memory view of one client (coach-2 T6): what a feed
+// reads, when it reads again, and what it says when the link, body sharing
+// or the network goes.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/coach_link.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/services/cloud/client_data.dart';
+import 'package:workout_tracker/services/cloud/coach_access.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
+import 'package:workout_tracker/services/cloud/sync_schema.dart';
+import 'package:workout_tracker/state/client_data_store.dart';
+import 'package:workout_tracker/state/coach_gate.dart';
+
+import '../cloud/client_data_test.dart' show pushed, sessionDoc, setDoc;
+import '../support/harness.dart';
+import '../support/sync_phone.dart' show drive;
+
+const client = 'client-1';
+
+class _Rig {
+  _Rig(this.app, this.source, this.gate, this.links, this.remote, this.store);
+  final AppHarness app;
+  final FakeCoachAccessSource source;
+  final CoachGate gate;
+  final FakeCoachLinks links;
+  final FakeSyncRemote remote;
+  final ClientDataStore store;
+  String get me => app.account.user!.uid;
+
+  CoachLink link({bool active = true, bool body = false, DateTime? at}) => CoachLink(
+    id: '${me}_$client',
+    coachUid: me,
+    clientUid: client,
+    active: active,
+    shareBody: body,
+    createdAt: at ?? DateTime(2026, 11, 1),
+  );
+}
+
+Future<_Rig> _rig(WidgetTester tester, {bool body = false}) async {
+  final app = await pumpApp(tester);
+  final source = FakeCoachAccessSource();
+  final gate = CoachGate(account: app.account, source: source);
+  addTearDown(gate.dispose);
+  app.auth.addAccount(email: 'karim@example.com', password: 'secret123');
+  app.auth.signInAs('karim@example.com');
+  await tester.pumpAndSettle();
+  final me = app.account.user!.uid;
+  source
+    ..fleet = true
+    ..allowed.add(me);
+  await gate.refresh();
+  await tester.pumpAndSettle();
+  final links = FakeCoachLinks();
+  final remote = FakeSyncRemote();
+  final store = ClientDataStore(
+    source: FakeClientData(remote, links: links, coachUid: () => app.account.user?.uid),
+    account: app.account,
+    gate: gate,
+    links: links,
+  );
+  addTearDown(store.dispose);
+  final rig = _Rig(app, source, gate, links, remote, store);
+  links.put(rig.link(body: body));
+  remote.seed(client, 'sessions', 's1', sessionDoc('s1'));
+  remote.seed(client, 'sets', 'a', setDoc('a', 's1', 1, 80));
+  remote.seed(client, 'measurements', 'm1', {
+    'measuredAt': DateTime(2026, 11, 2).millisecondsSinceEpoch,
+    'kind': 'weight',
+    'value': 81.5,
+    'updatedAt': 1,
+    'deviceId': 'phone-1',
+    'deleted': false,
+  });
+  return rig;
+}
+
+const _workouts = {ClientCollection.sessions, ClientCollection.sets};
+
+void main() {
+  testWidgets('watch loads only what it needs', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    expect(feed.state, ClientFeedState.loading);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    expect(feed.data.sessions, hasLength(1));
+    expect(feed.data.setsBySession['s1'], hasLength(1));
+    expect(r.remote.queriesBy, {'sessions': 1, 'sets': 1});
+  });
+
+  testWidgets('a new finished session shows without a refresh', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.data.sessions, hasLength(1));
+    var notified = 0;
+    feed.addListener(() => notified++);
+    r.remote.seed(client, 'sets', 'b', setDoc('b', 's2', 1, 90));
+    r.remote.seed(client, 'sessions', 's2', sessionDoc('s2'));
+    await tester.pumpAndSettle();
+    expect(feed.data.sessions, hasLength(2));
+    expect(feed.data.setsBySession['s2']!.single.actualWeight, 90);
+    expect(notified, greaterThan(0));
+  });
+
+  testWidgets('a routine edit shows without a refresh (Ruling P13)', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, {ClientCollection.routines});
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.data.routines, isEmpty);
+    r.remote.seed(
+      client,
+      'routines',
+      'r1',
+      pushed(SyncEntity.routine, Routine(id: 'r1', name: 'Push', createdAt: DateTime(2026, 11, 3)).toMap(), items: const []),
+    );
+    await tester.pumpAndSettle();
+    expect(feed.data.routines.single.name, 'Push');
+  });
+
+  testWidgets('two watches share one feed and one listener', (tester) async {
+    final r = await _rig(tester);
+    final a = r.store.watch(client, _workouts);
+    final b = r.store.watch(client, _workouts);
+    await tester.pumpAndSettle();
+    expect(identical(a, b), isTrue);
+    expect(r.remote.newestListeners(client, 'sessions'), 1);
+    expect(r.remote.newestListeners(client, 'programs'), 1);
+    expect(r.remote.newestListeners(client, 'routines'), 1);
+    expect(r.remote.queriesBy['sessions'], 1);
+    a.release();
+    await tester.pumpAndSettle();
+    expect(r.remote.newestListeners(client, 'sessions'), 1, reason: 'b still holds it');
+    b.release();
+    await tester.pumpAndSettle();
+    expect(r.remote.newestListeners(client, 'sessions'), 0);
+    final c = r.store.watch(client, _workouts);
+    addTearDown(c.release);
+    expect(identical(c, a), isFalse);
+  });
+
+  testWidgets('body on → measurements load and stay live', (tester) async {
+    final r = await _rig(tester, body: true);
+    final feed = r.store.watch(client, {ClientCollection.measurements});
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.data.measurements.single.value, 81.5);
+    expect(feed.data.bodyHidden, isFalse);
+    expect(r.remote.newestListeners(client, 'measurements'), 1);
+    r.remote.seed(client, 'measurements', 'm2', {
+      'measuredAt': DateTime(2026, 11, 3).millisecondsSinceEpoch,
+      'kind': 'weight',
+      'value': 81.0,
+      'updatedAt': 1,
+      'deviceId': 'phone-1',
+      'deleted': false,
+    });
+    await tester.pumpAndSettle();
+    expect(feed.data.measurements, hasLength(2));
+  });
+
+  testWidgets('body off → bodyHidden, sessions still load', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, {..._workouts, ClientCollection.measurements});
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    expect(feed.data.bodyHidden, isTrue);
+    expect(feed.data.measurements, isEmpty);
+    expect(feed.data.sessions, hasLength(1));
+    expect(r.remote.queriesBy['measurements'], isNull);
+    expect(r.remote.newestListeners(client, 'measurements'), 0);
+  });
+
+  testWidgets('body sharing turning off while open hides body data, no error', (tester) async {
+    final r = await _rig(tester, body: true);
+    final feed = r.store.watch(client, {..._workouts, ClientCollection.measurements});
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.data.measurements, hasLength(1));
+    r.links.put(r.link());
+    await tester.pumpAndSettle();
+    expect(feed.data.bodyHidden, isTrue);
+    expect(feed.data.measurements, isEmpty);
+    expect(feed.state, ClientFeedState.ready);
+    expect(feed.data.sessions, hasLength(1));
+  });
+
+  testWidgets('the link ends → ended', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    r.links.put(r.link(active: false));
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ended);
+    expect(feed.data.sessions, isEmpty, reason: 'nothing kept once they are no longer a client');
+    expect(r.remote.newestListeners(client, 'sessions'), 0);
+  });
+
+  testWidgets('the link ends, seen only as a refused listener → ended', (tester) async {
+    final r = await _rig(tester);
+    // Without the links: the rules refusing the live listener is all it sees.
+    final store = ClientDataStore(
+      source: FakeClientData(r.remote, links: r.links, coachUid: () => r.app.account.user?.uid),
+      account: r.app.account,
+      gate: r.gate,
+    );
+    addTearDown(store.dispose);
+    final feed = store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    r.links.put(r.link(active: false));
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ended);
+    expect(r.remote.newestListeners(client, 'sessions'), 0);
+  });
+
+  testWidgets('no link at open → ended', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch('someone-else', _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ended);
+  });
+
+  testWidgets('offline → offline with the last data kept, ready again after', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    r.remote.offline = true;
+    await drive(tester, feed.refresh());
+    expect(feed.state, ClientFeedState.offline);
+    expect(feed.data.sessions, hasLength(1));
+    r.remote.offline = false;
+    r.remote.seed(client, 'sessions', 's2', sessionDoc('s2'));
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    expect(feed.data.sessions, hasLength(2));
+  });
+
+  testWidgets('offline at open → offline, then ready on refresh', (tester) async {
+    final r = await _rig(tester);
+    r.remote.offline = true;
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.offline);
+    r.remote.offline = false;
+    await drive(tester, feed.refresh());
+    expect(feed.state, ClientFeedState.ready);
+    expect(feed.data.sessions, hasLength(1));
+  });
+
+  testWidgets('sign-out drops every feed', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.data.sessions, hasLength(1));
+    await drive(tester, r.app.account.signOut());
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ended);
+    expect(feed.data.sessions, isEmpty);
+    expect(r.remote.newestListeners(client, 'sessions'), 0);
+    final again = r.store.watch(client, _workouts);
+    addTearDown(again.release);
+    expect(identical(again, feed), isFalse);
+    expect(again.state, ClientFeedState.ended);
+  });
+
+  testWidgets('the gate going off drops every feed', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    r.source.fleet = false;
+    await r.gate.refresh();
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ended);
+    expect(feed.data.sessions, isEmpty);
+    expect(r.remote.newestListeners(client, 'sessions'), 0);
+  });
+}

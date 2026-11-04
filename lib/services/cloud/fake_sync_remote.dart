@@ -79,6 +79,9 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
   int commits = 0;
   int queries = 0;
 
+  /// [queries] per collection.
+  final queriesBy = <String, int>{};
+
   /// Server time now, in microseconds; strictly increasing.
   int get nowMicros => _serverMicros();
 
@@ -102,6 +105,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
   /// Writes a document directly, bypassing the rules (existing server state).
   void seed(String uid, String collection, String id, Map<String, Object?> data, {int? serverMicros}) {
     _user(uid).docs(collection)[id] = _Doc(Map.of(data), serverMicros ?? _serverMicros());
+    _collectionChanged(uid, collection);
   }
 
   /// Writes the head document directly.
@@ -196,6 +200,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     _gate(uid);
     if (!syncedCollections.contains(collection)) throw _refused();
     queries++;
+    queriesBy.update(collection, (n) => n + 1, ifAbsent: () => 1);
     final all = [
       for (final MapEntry(key: id, value: d) in (_users[uid]?.cols[collection] ?? const <String, _Doc>{}).entries)
         if (d.serverMicros > sinceMicros) (id, d),
@@ -268,6 +273,9 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     user.head = newHead;
     commits++;
     this.writes += writes.length + 1;
+    for (final collection in {for (final (c, _) in next.keys) c}) {
+      _collectionChanged(uid, collection);
+    }
     if (failure != null) throw SyncRemoteException(failure.$1, 'injected after applying');
   }
 
@@ -355,6 +363,59 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     _gate(uid);
     for (final (collection, id) in docs) {
       if (_users[uid]?.cols[collection]?.remove(id) != null) writes++;
+    }
+    for (final collection in {for (final (c, _) in docs) c}) {
+      _collectionChanged(uid, collection);
+    }
+  }
+
+  // ---- newest change (the coach's live view, ClientDataSource) ------------------------
+
+  final _newestWatchers = <(String, String), Set<StreamController<int?>>>{};
+
+  /// How many [newestChange] listeners [uid]'s [collection] has now.
+  int newestListeners(String uid, String collection) => _newestWatchers[(uid, collection)]?.length ?? 0;
+
+  /// The newest `serverUpdatedAt` in [uid]'s [collection] (null when it is
+  /// empty), now and after every [commit], [seed] and [hardDelete] there,
+  /// as `orderBy('serverUpdatedAt', descending: true).limit(1).snapshots()`
+  /// would see it. One read each. Fails with [SyncRemoteException] and ends.
+  Stream<int?> newestChange(String uid, String collection) {
+    late final StreamController<int?> c;
+    c = StreamController<int?>(
+      onListen: () {
+        try {
+          _gate(uid);
+          if (!syncedCollections.contains(collection)) throw _refused();
+        } on SyncRemoteException catch (e) {
+          c.addError(e);
+          c.close();
+          return;
+        }
+        _newestWatchers.putIfAbsent((uid, collection), () => {}).add(c);
+        reads++;
+        c.add(_newest(uid, collection));
+      },
+      onCancel: () => _newestWatchers[(uid, collection)]?.remove(c),
+    );
+    return c.stream;
+  }
+
+  int? _newest(String uid, String collection) {
+    int? newest;
+    for (final d in _users[uid]?.cols[collection]?.values ?? const <_Doc>[]) {
+      if (newest == null || d.serverMicros > newest) newest = d.serverMicros;
+    }
+    return newest;
+  }
+
+  void _collectionChanged(String uid, String collection) {
+    final watchers = _newestWatchers[(uid, collection)];
+    if (watchers == null || watchers.isEmpty) return;
+    final newest = _newest(uid, collection);
+    for (final c in [...watchers]) {
+      reads++;
+      c.add(newest);
     }
   }
 

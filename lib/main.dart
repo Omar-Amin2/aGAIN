@@ -29,12 +29,14 @@ import 'services/app_update.dart';
 import 'services/backup/backup_exclusion.dart';
 import 'services/backup/backup_service.dart';
 import 'services/cloud/backup_phone.dart';
+import 'services/cloud/client_data.dart';
 import 'services/cloud/coach_access.dart';
 import 'services/cloud/firestore_sync_remote.dart';
 import 'services/cloud/avatar_storage.dart';
 import 'services/cloud/coach_api.dart';
 import 'services/cloud/coach_links.dart';
 import 'services/cloud/coach_programs.dart';
+import 'services/cloud/fake_sync_remote.dart';
 import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
 import 'services/cloud/photo_backup.dart';
@@ -64,6 +66,7 @@ import 'state/account_name.dart';
 import 'state/account_return.dart';
 import 'state/account_links.dart';
 import 'state/body_store.dart';
+import 'state/client_data_store.dart';
 import 'state/coach_gate.dart';
 import 'state/coach_streams.dart';
 import 'state/profile_controller.dart';
@@ -360,6 +363,7 @@ Future<void> main() async {
         coachLinks: FirestoreCoachLinks(cloud),
         coachPrograms: FirestoreCoachPrograms(cloud),
         coachTemplates: FirestoreCoachTemplates(cloud),
+        clientData: FirestoreClientData(),
         avatars: FirebaseAvatarStorage(cloud, photos.documents),
         photos: photos,
         demos: demos,
@@ -442,6 +446,7 @@ List<SingleChildWidget> appProviders({
   CoachLinks? coachLinks,
   CoachPrograms? coachPrograms,
   CoachTemplates? coachTemplates,
+  ClientDataSource? clientData,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -564,6 +569,25 @@ List<SingleChildWidget> appProviders({
           links: c.read<CoachLinks>(),
           profiles: c.read<PublicProfiles>(),
         ),
+      ),
+      // The coach's in-memory view of each client's synced data; an empty
+      // in-memory Firestore unless a source is given.
+      Provider<ClientDataStore>(
+        create: (c) {
+          final links = c.read<CoachLinks>();
+          return ClientDataStore(
+            source: clientData ??
+                FakeClientData(
+                  FakeSyncRemote(),
+                  links: links is FakeCoachLinks ? links : FakeCoachLinks(),
+                  coachUid: () => account.user?.uid,
+                ),
+            account: account,
+            gate: c.read<CoachGate>(),
+            links: links,
+          );
+        },
+        dispose: (_, store) => store.dispose(),
       ),
       // Owned by the tree, so its timers end with the app (a test's too).
       ChangeNotifierProvider<SyncController>(create: (_) => sync, lazy: false),

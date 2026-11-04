@@ -60,6 +60,7 @@ import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
 import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
+import 'package:workout_tracker/services/cloud/client_data.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/network_watch.dart';
 import 'package:workout_tracker/services/cloud/sync_engine.dart';
@@ -845,6 +846,7 @@ Future<AppHarness> pumpApp(
   CoachLinks? coachLinks,
   CoachPrograms? coachPrograms,
   CoachTemplates? coachTemplates,
+  ClientDataSource? clientData,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
@@ -1032,6 +1034,13 @@ Future<AppHarness> pumpApp(
       coachLinks: coachLinks,
       coachPrograms: coachPrograms,
       coachTemplates: coachTemplates,
+      // The coach reads other accounts in the same in-memory Firestore.
+      clientData: clientData ??
+          FakeClientData(
+            remote,
+            links: coachLinks is FakeCoachLinks ? coachLinks : FakeCoachLinks(),
+            coachUid: () => account.user?.uid,
+          ),
       photos: photos,
       demos: demos,
       restAlerts: alerts,
