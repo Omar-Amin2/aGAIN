@@ -7,9 +7,12 @@
 // are open to any signed-in account, because any client can accept an invite.
 
 import type { Request, Response } from '../mcp/server.ts';
+import type { Exercise } from '../mcp/library.ts';
 import type { Store } from '../mcp/store.ts';
 import { CoachError, createInvite } from './invites.ts';
 import { acceptInvite, endLink, previewInvite } from './links.ts';
+import { parseProgram, sendProgram } from './programs.ts';
+import { deleteTemplate, saveTemplate } from './templates.ts';
 
 export type { Request, Response };
 
@@ -18,9 +21,14 @@ export interface CoachDeps {
   /** The uid of a Firebase ID token, or null. */
   verifyIdToken(token: string): Promise<string | null>;
   now(): number;
+  /** The bundled exercise library, which a sent program's exercises must come from or add to. */
+  library: Exercise[];
   /** The coach's avatar file (users/{uid}/avatar/{version}.jpg), or null if there is none. */
   readAvatar(uid: string, version: number): Promise<Buffer | null>;
 }
+
+/** The largest program or template body, in bytes. */
+const maxProgramBytes = 256_000;
 
 const base = 'https://againgym.web.app';
 
@@ -93,5 +101,41 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
     await endLink(deps.store, uid, id);
     return json(200, {});
   }
+  const send = /^\/api\/coach\/clients\/([^/]+)\/programs$/.exec(path);
+  if (send) {
+    post();
+    await requireCoach(deps.store, uid);
+    const client = decodeId(send[1]);
+    const payload = parseProgram(programBody(req.body), deps.library);
+    return json(201, await sendProgram(deps.store, uid, client, payload, deps.now()));
+  }
+  if (path === '/api/coach/templates') {
+    post();
+    await requireCoach(deps.store, uid);
+    const b = programBody(req.body);
+    if (b.id !== undefined && typeof b.id !== 'string') throw new CoachError(400, 'badRequest');
+    return json(201, await saveTemplate(deps.store, uid, b.id, parseProgram(b, deps.library)));
+  }
+  const del = /^\/api\/coach\/templates\/([^/]+)\/delete$/.exec(path);
+  if (del) {
+    post();
+    await requireCoach(deps.store, uid);
+    await deleteTemplate(deps.store, uid, decodeId(del[1]));
+    return json(200, {});
+  }
   return fail(404, 'notFound');
+}
+
+function decodeId(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw new CoachError(404, 'notFound');
+  }
+}
+
+/** A program route's body: too big is a 400 invalidProgram, not JSON a 400 badRequest. */
+function programBody(raw: string): Record<string, unknown> {
+  if (Buffer.byteLength(raw) > maxProgramBytes) throw new CoachError(400, 'invalidProgram');
+  return parseBody(raw);
 }

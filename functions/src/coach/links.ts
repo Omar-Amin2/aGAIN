@@ -103,7 +103,7 @@ export async function endLink(store: Store, uid: string, id: string): Promise<vo
 
 /**
  * Account deletion: ends every active link where [uid] is coach or client,
- * deletes their invites and profile. Safe to run twice.
+ * deletes their invites, templates and profile. Safe to run twice.
  */
 export async function cleanUpCoachData(store: Store, uid: string): Promise<void> {
   for (const field of ['coachUid', 'clientUid']) {
@@ -113,6 +113,9 @@ export async function cleanUpCoachData(store: Store, uid: string): Promise<void>
   }
   for (const [id] of await store.query('coach_invites', { where: [['coachUid', '==', uid]] })) {
     await store.delete(`coach_invites/${id}`);
+  }
+  for (const [id] of await store.query(`coaches/${uid}/templates`)) {
+    await store.delete(`coaches/${uid}/templates/${id}`);
   }
   await store.delete(`profiles/${uid}`);
 }

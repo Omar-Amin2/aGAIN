@@ -92,6 +92,8 @@ function coachWorld() {
   store.docs.set('coach_invites/a', { coachUid: 'coach1', createdAt: 0, expiresAt: 5 });
   store.docs.set('coach_invites/b', { coachUid: 'coach1', createdAt: 0, expiresAt: 5, usedAt: 2 });
   store.docs.set('coach_invites/c', { coachUid: 'coach2', createdAt: 0, expiresAt: 5 });
+  store.docs.set('coaches/coach1/templates/t1', { name: 'PPL' });
+  store.docs.set('coaches/coach2/templates/t2', { name: 'Other' });
   store.docs.set('coachLinks/coach1_client1', active('coach1', 'client1'));
   store.docs.set('coachLinks/coach1_client3', active('coach1', 'client3'));
   store.docs.set('coachLinks/coach2_client1', { ...active('coach2', 'client1'), status: 'ended', endedAt: { millis: 9 } });
@@ -107,6 +109,8 @@ test('deleting a coach ends links and deletes invites and profile', async () => 
     cleanUpCoachData: (uid) => cleanUpCoachData(store, uid),
   }, () => {});
   assert.equal(store.docs.has('profiles/coach1'), false);
+  assert.equal(store.docs.has('coaches/coach1/templates/t1'), false);
+  assert.equal(store.docs.has('coaches/coach2/templates/t2'), true);
   assert.equal(store.docs.has('coach_invites/a'), false);
   assert.equal(store.docs.has('coach_invites/b'), false);
   assert.equal(store.docs.has('coach_invites/c'), true);

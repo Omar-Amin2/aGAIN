@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 import { handle, type CoachDeps } from '../src/coach/server.ts';
 import { alphabet, sha256 } from '../src/mcp/oauth.ts';
+import { seedExercises } from '../src/mcp/library.ts';
 import { MemoryStore } from '../src/mcp/store.ts';
 
 const day = 86_400_000;
@@ -16,6 +17,7 @@ function setup(allowed = true) {
     store,
     verifyIdToken: async (t) => (t === 'good' ? 'coach1' : null),
     now: () => t0,
+    library: seedExercises,
   };
   return { store, deps };
 }
@@ -117,6 +119,7 @@ function world(opts: { avatar?: Buffer | null; now?: () => number } = {}) {
     store,
     verifyIdToken: async (t) => (t === 'coach' ? 'coach1' : t === 'client' ? 'client1' : t === 'other' ? 'client2' : t === 'stranger' ? 'zed' : null),
     now: opts.now ?? (() => t0),
+    library: seedExercises,
     readAvatar: async (uid, version) => {
       reads.push(`${uid}/${version}`);
       return opts.avatar === undefined ? null : opts.avatar;

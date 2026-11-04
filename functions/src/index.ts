@@ -71,6 +71,9 @@ const revenueCatKey = defineSecret('REVENUECAT_SECRET_KEY');
 /** The bundled exercise library, copied in by `npm run build`. */
 let library: Exercise[] | undefined;
 
+const loadLibrary = (): Exercise[] =>
+  (library ??= bundledLibrary(JSON.parse(readFileSync(new URL('../data/exercises.json', import.meta.url), 'utf8'))));
+
 /**
  * The MCP server for AI apps (Claude, ChatGPT, …): OAuth with a pairing code
  * from the app, then tools that read and write the lifter's routines in
@@ -79,7 +82,6 @@ let library: Exercise[] | undefined;
  * MCP_BASE_URL overrides the public origin.
  */
 export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances: 10, secrets: [revenueCatKey] }, async (req, res) => {
-  library ??= bundledLibrary(JSON.parse(readFileSync(new URL('../data/exercises.json', import.meta.url), 'utf8')));
   const out = await handle(
     {
       method: req.method,
@@ -92,7 +94,7 @@ export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances
     },
     {
       store: new FirestoreStore(getFirestore()),
-      library,
+      library: loadLibrary(),
       base: process.env.MCP_BASE_URL ?? 'https://againgym.web.app',
       verifyIdToken: async (token) => {
         try {
@@ -136,6 +138,7 @@ export const coach = onRequest({ region: 'europe-west1', cors: false, maxInstanc
         }
       },
       now: () => Date.now(),
+      library: loadLibrary(),
       // Read with the Admin SDK so a client who is not linked yet can see it.
       readAvatar: async (uid, version) => {
         const file = getStorage().bucket().file(`users/${uid}/avatar/${version}.jpg`);
