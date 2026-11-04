@@ -14,6 +14,10 @@ import 'routine_exercise.dart';
 class CoachProgramPayload {
   const CoachProgramPayload({required this.name, this.daysPerWeek, required this.days});
 
+  /// The most days a program sends (functions/src/coach/programs.ts'
+  /// parseProgram refuses more as `invalidProgram`).
+  static const maxDays = 28;
+
   final String name;
   final int? daysPerWeek;
   final List<SharedRoutine> days;

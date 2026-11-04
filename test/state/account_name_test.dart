@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/account_name.dart';
+import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart';
 import '../support/sync_phone.dart' show drive;
@@ -90,6 +91,37 @@ void main() {
     final profiles = Provider.of<PublicProfiles>(tester.element(find.byType(MaterialApp)), listen: false)
         as FakePublicProfiles;
     await app.settings.setDisplayName('Omar');
+    await _settle(tester);
+    expect(profiles.isEmpty, isTrue);
+  });
+
+  testWidgets('AccountName mirrors a unit change to the profile while signed in', (tester) async {
+    final app = await pumpApp(tester);
+    final profiles = Provider.of<PublicProfiles>(tester.element(find.byType(MaterialApp)), listen: false)
+        as FakePublicProfiles;
+    final mona = app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+    app.auth.signInAs('mona@example.com');
+    await _settle(tester);
+    expect(profiles[mona.uid]?.unit, WeightUnit.kg, reason: "signing in puts the phone's unit up");
+
+    await app.settings.setUnit(WeightUnit.lb);
+    await _settle(tester);
+    expect(profiles[mona.uid]?.unit, WeightUnit.lb);
+    expect(profiles[mona.uid]?.name, 'Mona');
+
+    // A Profile save replaces the whole document: the unit stays.
+    await profiles.save(profiles[mona.uid]!.copyWith(bio: 'Lifts'));
+    expect(profiles[mona.uid]?.unit, WeightUnit.lb);
+  });
+
+  testWidgets('without a name no unit is written (there is no profile to hold it)', (tester) async {
+    final app = await pumpApp(tester, prefs: {'profile.displayName': ''});
+    final profiles = Provider.of<PublicProfiles>(tester.element(find.byType(MaterialApp)), listen: false)
+        as FakePublicProfiles;
+    app.auth.addAccount(email: 'sam@example.com', password: 'secret123');
+    app.auth.signInAs('sam@example.com');
+    await _settle(tester);
+    await app.settings.setUnit(WeightUnit.lb);
     await _settle(tester);
     expect(profiles.isEmpty, isTrue);
   });

@@ -1,6 +1,8 @@
 // The coach's side of a link (coach-1 T12): making invites and removing clients.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/coach_link.dart';
+import 'package:workout_tracker/models/coach_program.dart';
+import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
@@ -77,5 +79,56 @@ void main() {
     final pending = c.invite();
     c.dispose();
     expect(await pending, isNotNull);
+  });
+
+  group('programs', () {
+    // One day of one exercise, as the editor builds it.
+    const program = CoachProgramPayload(name: 'PPL', daysPerWeek: 3, days: [
+      SharedRoutine(name: 'Push', exercises: [
+        SharedExercise(
+          exerciseId: 'seed-bench-press',
+          name: 'Bench Press',
+          muscleGroup: 'Chest',
+          equipment: 'Barbell',
+          sets: 3,
+          reps: 8,
+        ),
+      ]),
+    ]);
+
+    setUp(() => links.put(CoachLink(
+          id: 'coach-1_mona',
+          coachUid: 'coach-1',
+          clientUid: 'mona',
+          active: true,
+          shareBody: false,
+          createdAt: DateTime(2026, 11, 3),
+        )));
+
+    test('sendProgram returns the id; offline sets offline', () async {
+      final id = await controller.sendProgram('mona', program);
+      expect(id, isNotNull);
+      expect(controller.error, isNull);
+      expect(api.sent.single.clientUid, 'mona');
+      expect(api.sent.single.program.name, 'PPL');
+
+      api.offline = true;
+      expect(await controller.sendProgram('mona', program), isNull);
+      expect(controller.error, CoachApiError.offline);
+      expect(controller.busy, isFalse);
+      expect(api.sent, hasLength(1), reason: 'nothing more was sent');
+    });
+
+    test('saveTemplate returns the id; deleteTemplate says whether it worked', () async {
+      final id = await controller.saveTemplate(program);
+      expect(id, isNotNull);
+      expect(api.savedTemplates.single.name, 'PPL');
+      expect(await controller.deleteTemplate(id!), isTrue);
+
+      api.offline = true;
+      expect(await controller.saveTemplate(program), isNull);
+      expect(controller.error, CoachApiError.offline);
+      expect(await controller.deleteTemplate(id), isFalse);
+    });
   });
 }

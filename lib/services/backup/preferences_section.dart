@@ -74,6 +74,9 @@ class PreferencePolicy {
   ///   `routines.deleted`: the routines deleted in the last 30 days
   ///   (`RoutineStore.recentlyDeleted`). Both are this phone's, about rows a
   ///   restore replaces.
+  /// - `coach.*`: what a coach last sent each client from this phone
+  ///   (`coach.sent.<linkId>`, `CoachSendMemory`), naming this phone's
+  ///   routines.
   static const defaultPrefixes = ['settings.', 'training.', 'profile.'];
 
   final List<String> portablePrefixes;

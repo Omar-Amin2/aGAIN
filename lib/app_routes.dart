@@ -2,10 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'models/coach_program.dart';
 import 'models/program.dart';
 import 'models/routine.dart';
 import 'state/builder_draft_store.dart';
 import 'state/program_draft_store.dart';
+import 'utils/units.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
 import 'screens/coach/accept_coach_screen.dart';
@@ -43,8 +45,8 @@ import 'widgets/route_guard.dart';
 /// | [trainingSettings] | `{'focus': Feature?}` (the switch to scroll to and mark) | |
 /// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'added': Set<String>, 'holder': ExerciseHolder, 'single': bool?, 'title': String?, 'action': String?}` | `List<Exercise>` in pick mode |
 /// | [exerciseDetail] | `{'exerciseId': String, 'tab': ExerciseDetailTab?, 'holder': ExerciseHolder?}` | |
-/// | [routineBuilder] | `{'routine': Routine?, 'name': String?, 'draft': BuilderDraft?}` (no routine for a new one, which is called `name` until named; `draft`, the work kept when the app left it) | |
-/// | [programEditor] | `{'program': Program?, 'draft': ProgramDraft?}` (none for a new one; `draft`, the work kept when the app left it) | |
+/// | [routineBuilder] | `{'routine': Routine?, 'name': String?, 'draft': BuilderDraft?, 'unit': WeightUnit?}` (no routine for a new one, which is called `name` until named; `draft`, the work kept when the app left it; `unit`, the weights' unit when not Settings', a coach's client's) | |
+/// | [programEditor] | `{'program': Program?, 'draft': ProgramDraft?, 'sendTo': SendTarget?}` (none for a new one; `draft`, the work kept when the app left it; `sendTo`, a coach's client the program is made for and sent to) | |
 /// | [progressPhotos] | none | |
 /// | [body] | `{'kind': MeasurementKind?}` (the chart to open on; body weight by default) | |
 /// | [nutrition] | `{'onboarding': bool?}` (onboarding's optional last step) | |
@@ -142,11 +144,17 @@ abstract final class AppRoutes {
       return RoutineBuilderScreen(
           routine: args['routine'] as Routine?,
           suggestedName: args['name'] as String?,
-          draft: args['draft'] as BuilderDraft?);
+          draft: args['draft'] as BuilderDraft?,
+          unit: args['unit'] as WeightUnit?);
     },
     // As the builder: the editor reads its program once, in initState.
-    programEditor: (context) => ProgramEditorScreen(
-        program: _arguments(context)['program'] as Program?, draft: _arguments(context)['draft'] as ProgramDraft?),
+    programEditor: (context) {
+      final args = _arguments(context);
+      return ProgramEditorScreen(
+          program: args['program'] as Program?,
+          draft: args['draft'] as ProgramDraft?,
+          sendTo: args['sendTo'] as SendTarget?);
+    },
     progressPhotos: (_) => const ProgressPhotosScreen(),
     body: (context) => BodyScreen.fromArguments(_arguments(context)),
     nutrition: (context) => NutritionScreen.fromArguments(_arguments(context)),

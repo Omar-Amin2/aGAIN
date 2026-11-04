@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/coach_program.dart';
 import '../services/cloud/coach_api.dart';
 
-/// The coach's side of a link: make an invite, remove a client. Both go
-/// through the server (a coach never writes under a client's account or to
-/// the link itself), so both need the network and fail within the API's
-/// timeout with [error] set. Later coach plans add to this.
+/// The coach's side of a link: make an invite, remove a client, send a
+/// program, keep templates. All go through the server (a coach never writes
+/// under a client's account or to the link itself), so all need the network
+/// and fail within the API's timeout with [error] set.
 class CoachController extends ChangeNotifier {
   CoachController({required CoachApi api}) : _api = api;
 
@@ -25,6 +26,22 @@ class CoachController extends ChangeNotifier {
   Future<bool> remove(String linkId) async {
     final ok = await _run(() async {
       await _api.end(linkId);
+      return true;
+    });
+    return ok ?? false;
+  }
+
+  /// Sends [p] to client [clientUid]; the send's id, null if it failed.
+  Future<String?> sendProgram(String clientUid, CoachProgramPayload p) =>
+      _run(() => _api.sendProgram(clientUid, p));
+
+  /// Saves [p] as a template (over template [id] when given); its id, null
+  /// if it failed.
+  Future<String?> saveTemplate(CoachProgramPayload p, {String? id}) => _run(() => _api.saveTemplate(p, id: id));
+
+  Future<bool> deleteTemplate(String id) async {
+    final ok = await _run(() async {
+      await _api.deleteTemplate(id);
       return true;
     });
     return ok ?? false;

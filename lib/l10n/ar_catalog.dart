@@ -3513,4 +3513,12 @@ const arCatalog = <String, String>{
   "{0} hasn't shared body data.": 'لم يشارك {0} بيانات الجسم.',
   'No body data yet.': 'لا بيانات للجسم بعد.',
   'Estimated one-rep max over {0}: from {1} to {2}': 'أقصى تكرار تقديري خلال {0}: من {1} إلى {2}',
+  'Program for {0}': 'برنامج لـ {0}',
+  'For {0}': 'لـ {0}',
+  'Send to {0}': 'أرسل إلى {0}',
+  'Save as template': 'حفظ كقالب',
+  'Sent {0} to {1}. It starts when they accept it.': 'أُرسل {0} إلى {1}. يبدأ عندما يقبله.',
+  'Saved {0} as a template.': 'حُفظ {0} كقالب.',
+  "It hasn't been sent.": 'لم يُرسل بعد.',
+  'A program has at most {0} days.': 'للبرنامج {0} يومًا على الأكثر.',
 };

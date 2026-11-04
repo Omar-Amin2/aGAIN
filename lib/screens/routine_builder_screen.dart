@@ -53,9 +53,17 @@ const kCreateRoutineLabel = 'Create a routine';
 /// new routine is called [name] until the lifter names it ("Day 3" from
 /// the program editor), else "Routine N" ([RoutineNames.suggest]). With
 /// [draft], it opens on the work kept when the app last left it (F69).
-Future<void> openRoutineBuilder(BuildContext context, {Routine? routine, String? name, BuilderDraft? draft}) =>
+/// With [unit], weights are shown and typed in it rather than Settings'
+/// (a coach making a day for a client in theirs).
+Future<void> openRoutineBuilder(
+  BuildContext context, {
+  Routine? routine,
+  String? name,
+  BuilderDraft? draft,
+  WeightUnit? unit,
+}) =>
     Navigator.of(context).pushNamed(AppRoutes.routineBuilder,
-        arguments: {'routine': routine, 'name': ?name, 'draft': ?draft});
+        arguments: {'routine': routine, 'name': ?name, 'draft': ?draft, 'unit': ?unit});
 
 /// The builder's kept work ([BuilderDraftStore]) opened again (Home's and
 /// the Routines tab's [UnsavedRoutineCard]): over its routine as it is now,
@@ -184,8 +192,11 @@ class UnsavedRoutineCard extends StatelessWidget {
 /// all, or a Beginner's "Rest between sets". There is no "One for all /
 /// Per exercise" mode any more: it overwrote each exercise's rest.
 class RoutineBuilderScreen extends StatefulWidget {
-  const RoutineBuilderScreen({super.key, this.routine, this.suggestedName, this.draft});
+  const RoutineBuilderScreen({super.key, this.routine, this.suggestedName, this.draft, this.unit});
   final Routine? routine;
+
+  /// The unit weights are shown and typed in; Settings' when null.
+  final WeightUnit? unit;
 
   /// The work kept when the app last left the builder (F69), to open on.
   final BuilderDraft? draft;
@@ -284,7 +295,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   void initState() {
     super.initState();
     final training = context.read<TrainingProfile>();
-    _unit = context.read<SettingsController>().unit;
+    _unit = widget.unit ?? context.read<SettingsController>().unit;
     final name = widget.routine?.name ??
         widget.suggestedName ??
         RoutineNames.suggest(

@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/public_profile.dart';
+import 'package:workout_tracker/services/cloud/public_profiles.dart';
+import 'package:workout_tracker/utils/units.dart';
 
 void main() {
   test('an Egyptian mobile number becomes E.164', () {
@@ -44,5 +46,24 @@ void main() {
     expect(p.copyWith(bio: 'Yo').bio, 'Yo');
     expect(p.copyWith(bio: 'Yo').gym, 'Iron');
     expect(p.without(gym: true).gym, isNull);
+  });
+
+  test('unit round-trips; a fake refuses anything else', () async {
+    for (final u in WeightUnit.values) {
+      final p = PublicProfile(uid: 'u1', name: 'Mona', unit: u);
+      expect(p.toJson()['unit'], u.name);
+      expect(PublicProfile.fromJson('u1', p.toJson()), p);
+    }
+    // Only 'kg' and 'lb' are a unit (firestore.rules' validProfile).
+    expect(PublicProfile.fromJson('u1', {'name': 'Mona', 'unit': 'stone'}).unit, isNull);
+    expect(const PublicProfile(uid: 'u1', name: 'Mona').toJson().containsKey('unit'), isFalse);
+
+    final fake = FakePublicProfiles();
+    await fake.save(const PublicProfile(uid: 'u1', name: 'Mona', bio: 'Hi'));
+    await fake.saveUnit('u1', WeightUnit.lb);
+    expect(fake['u1']!.unit, WeightUnit.lb);
+    expect(fake['u1']!.bio, 'Hi', reason: 'saveUnit leaves the rest');
+    expect(() => fake.saveRaw('u1', {'name': 'Mona', 'unit': 'stone'}), throwsStateError);
+    expect(fake['u1']!.unit, WeightUnit.lb);
   });
 }

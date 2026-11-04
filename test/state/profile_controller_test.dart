@@ -8,6 +8,7 @@ import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/services/cloud/avatar_storage.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/profile_controller.dart';
+import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart';
 
@@ -60,6 +61,14 @@ void main() {
     expect(app.account.user!.displayName, 'Mona', reason: 'the account name follows');
     expect(app.settings.displayName, 'Mona', reason: 'and the phone');
     expect(controller.error, isNull);
+  });
+
+  testWidgets('a save, which replaces the document, keeps the unit (P11)', (tester) async {
+    final (app, controller, profiles, _) = await _signedIn(tester);
+    await app.settings.setUnit(WeightUnit.lb);
+
+    expect(await _drive(tester, controller.save(name: 'Mona', gym: 'Iron')), isTrue);
+    expect(profiles[app.account.user!.uid]!.unit, WeightUnit.lb);
   });
 
   testWidgets('save refuses a blank name and a number that is not one', (tester) async {

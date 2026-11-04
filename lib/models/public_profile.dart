@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../utils/units.dart';
+
 /// What a linked coach or client may see of an account (spec §4): a name, how
 /// to reach them and a line about them. It lives in its own document,
 /// `profiles/{uid}`, so a linked account can read it without reading the
@@ -15,6 +17,7 @@ class PublicProfile {
     this.instagram,
     this.bio,
     this.gym,
+    this.unit,
   });
 
   final String uid;
@@ -34,6 +37,11 @@ class PublicProfile {
   final String? bio;
   final String? gym;
 
+  /// The unit the lifter trains in, mirrored from Settings
+  /// ([AccountName]): a coach builds their programs in it. Stored `'kg'` or
+  /// `'lb'`; anything else reads as none.
+  final WeightUnit? unit;
+
   /// Empty fields are left out, which is what firestore.rules' `validProfile`
   /// accepts (an absent key, never a null).
   Map<String, Object?> toJson() => {
@@ -44,6 +52,7 @@ class PublicProfile {
     'instagram': ?instagram,
     'bio': ?bio,
     'gym': ?gym,
+    'unit': ?unit?.name,
   };
 
   factory PublicProfile.fromJson(String uid, Map<String, Object?> json) => PublicProfile(
@@ -55,6 +64,7 @@ class PublicProfile {
     instagram: json['instagram'] as String?,
     bio: json['bio'] as String?,
     gym: json['gym'] as String?,
+    unit: WeightUnit.values.where((u) => u.name == json['unit']).firstOrNull,
   );
 
   /// A field passed as null keeps its value; use [without] to clear one.
@@ -66,6 +76,7 @@ class PublicProfile {
     String? instagram,
     String? bio,
     String? gym,
+    WeightUnit? unit,
   }) => PublicProfile(
     uid: uid,
     name: name ?? this.name,
@@ -75,6 +86,7 @@ class PublicProfile {
     instagram: instagram ?? this.instagram,
     bio: bio ?? this.bio,
     gym: gym ?? this.gym,
+    unit: unit ?? this.unit,
   );
 
   /// This profile with the contact and about fields given cleared.
@@ -94,6 +106,7 @@ class PublicProfile {
     instagram: instagram ? null : this.instagram,
     bio: bio ? null : this.bio,
     gym: gym ? null : this.gym,
+    unit: unit,
   );
 
   @override

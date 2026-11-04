@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../cloud/cloud_bootstrap.dart';
 import '../../models/public_profile.dart';
+import '../../utils/units.dart';
 
 /// `profiles/{uid}`: the one document a linked account may read about
 /// another (spec §4). Only its owner writes it (firestore.rules).
@@ -14,6 +15,11 @@ abstract interface class PublicProfiles {
   /// Sets only the name, leaving every other field as it is: the account's
   /// display name is mirrored here without knowing the rest.
   Future<void> saveName(String uid, String name);
+
+  /// Sets only the unit, as [saveName] the name. The profile must have a
+  /// name already (firestore.rules' `validProfile`), so a caller mirrors the
+  /// unit only after the name.
+  Future<void> saveUnit(String uid, WeightUnit unit);
 
   /// The profile as it changes; null while there is none.
   Stream<PublicProfile?> watch(String uid);
@@ -39,6 +45,10 @@ class FirestorePublicProfiles implements PublicProfiles {
   @override
   Future<void> saveName(String uid, String name) async =>
       (await _doc(uid)).set({'name': name}, SetOptions(merge: true));
+
+  @override
+  Future<void> saveUnit(String uid, WeightUnit unit) async =>
+      (await _doc(uid)).set({'unit': unit.name}, SetOptions(merge: true));
 
   @override
   Stream<PublicProfile?> watch(String uid) async* {
@@ -91,6 +101,22 @@ class FakePublicProfiles implements PublicProfiles {
   @override
   Future<void> saveName(String uid, String name) async =>
       _put((_profiles[uid] ?? PublicProfile(uid: uid, name: name)).copyWith(name: name));
+
+  @override
+  Future<void> saveUnit(String uid, WeightUnit unit) async {
+    final p = _profiles[uid];
+    // A merge into no document makes one without a name, which the rules refuse.
+    if (p == null) throw StateError('permission-denied: not a valid profile');
+    _put(p.copyWith(unit: unit));
+  }
+
+  /// A write of [json] as it reaches Firestore, from any client: refused
+  /// as the rules refuse it (a unit other than `'kg'` or `'lb'` too).
+  Future<void> saveRaw(String uid, Map<String, Object?> json) async {
+    final unit = json['unit'];
+    if (unit != null && unit != 'kg' && unit != 'lb') throw StateError('permission-denied: not a valid profile');
+    _put(PublicProfile.fromJson(uid, json));
+  }
 
   @override
   Stream<PublicProfile?> watch(String uid) async* {

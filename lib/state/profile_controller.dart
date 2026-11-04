@@ -147,6 +147,8 @@ class ProfileController extends ChangeNotifier {
       instagram: handle,
       bio: _blankToNull(bio),
       gym: _blankToNull(gym),
+      // The save replaces the document: the unit AccountName mirrors stays.
+      unit: settings?.unit ?? _profile?.unit,
     );
     return _run(() async {
       await profiles.save(next);
