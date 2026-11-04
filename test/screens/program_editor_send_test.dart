@@ -12,6 +12,8 @@ import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/utils/units.dart';
 
+import '../support/builder.dart';
+import '../support/workouts.dart' show logFinished;
 import 'coach/coach_rig.dart';
 
 /// Brings [f] on screen: the editor's list builds its footer only near it.
@@ -86,6 +88,18 @@ Future<void> _addDays(WidgetTester tester, List<String> names) async {
   await tester.pumpAndSettle();
 }
 
+/// New routine › named [name] › Back Squat added; the builder stays open.
+Future<void> _newSquatDay(WidgetTester tester, String name) async {
+  await _tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
+  await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), name);
+  await _tap(tester, find.text('Add exercises'));
+  // Listed under Recent too once done.
+  await tester.tap(find.text('Back Squat').first);
+  await tester.pump();
+  await tester.tap(find.text('Add 1 exercise'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('send mode posts the days in order with weights and days a week', (tester) async {
     final r = await _rig(tester);
@@ -125,6 +139,72 @@ void main() {
 
     expect(find.text('LB'), findsWidgets);
     expect(find.text('KG'), findsNothing);
+  });
+
+  testWidgets("the client's unit is fixed: the exercise's own unit is neither shown nor switched", (tester) async {
+    final r = await _rig(tester);
+    await r.app.library.setUnitOverride('seed-back-squat', WeightUnit.kg);
+    await r.app.settings.setUnit(WeightUnit.lb);
+    await _openEditor(tester, r, unit: WeightUnit.lb);
+    await _newSquatDay(tester, 'Legs B');
+
+    // Shown in the client's lb, not the squat's own kg.
+    expect(find.text('LB'), findsWidgets);
+    expect(find.text('KG'), findsNothing);
+    // The header's ⇄ does nothing; the ⋮ sheet has no unit row.
+    await tester.tap(find.text('LB').first);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byTooltip('Options for Back Squat'));
+    expect(find.textContaining('for this exercise'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(r.app.library.find('seed-back-squat')!.unitOverride, WeightUnit.kg, reason: 'nothing written');
+  });
+
+  testWidgets("a lb client's 225 is sent as 102.06 kg and opens again as 225", (tester) async {
+    final r = await _rig(tester);
+    await _openEditor(tester, r, unit: WeightUnit.lb);
+    await _newSquatDay(tester, 'Legs B');
+    await tapInCard(tester, 'Back Squat', 'Set 1 weight');
+    await enterNumber(tester, '225');
+    await _tap(tester, find.text('Save routine'));
+    await _tap(tester, find.text('Send to Mona'));
+
+    expect(r.api.sent.single.program.days.single.exercises.single.weightKg, closeTo(102.06, 0.01));
+
+    await _openEditor(tester, r, unit: WeightUnit.lb);
+    await _tap(tester, find.text('Legs B'));
+    expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+    expect(find.descendant(of: builderCard('Back Squat'), matching: find.text('225')), findsWidgets);
+  });
+
+  testWidgets("a client's new exercise doesn't take the coach's own last weight", (tester) async {
+    final r = await _rig(tester);
+    // The coach squatted 100 kg yesterday.
+    await logFinished(r.app, null, ago: const Duration(days: 1));
+    await _openEditor(tester, r);
+    await _newSquatDay(tester, 'Legs B');
+    await _tap(tester, find.text('Save routine'));
+    await _tap(tester, find.text('Send to Mona'));
+
+    expect(r.api.sent.single.program.days.single.exercises.single.weightKg, isNot(100));
+  });
+
+  testWidgets('Add routines says nothing of the coach\'s moves; a discard names "For Mona"', (tester) async {
+    final r = await _rig(tester);
+    await _openEditor(tester, r);
+    await _tap(tester, find.text('Add routines'));
+    expect(find.text("They're sent as its next days. Yours stay where they are."), findsOneWidget);
+    expect(find.text('They move into the program, as its next days.'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await _newSquatDay(tester, 'Legs B');
+    await _tap(tester, find.text('Save routine'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Legs B stays in For Mona.'), findsOneWidget);
+    expect(find.textContaining("It hasn't been sent."), findsOneWidget);
   });
 
   testWidgets('a day made here lands in "For Mona"', (tester) async {

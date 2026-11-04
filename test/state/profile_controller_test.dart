@@ -82,6 +82,20 @@ void main() {
     expect(profiles[app.account.user!.uid]?.name, isNot('Mona'), reason: 'nothing written');
   });
 
+  testWidgets("a first photo, with no profile yet, carries the phone's unit (P11)", (tester) async {
+    final (app, controller, profiles, _) = await _signedIn(tester);
+    // The name mirror made one; without it the photo builds a new profile.
+    await profiles.delete(app.account.user!.uid);
+    await tester.pumpAndSettle();
+    await app.settings.setUnit(WeightUnit.lb);
+    final jpeg = File('${Directory.systemTemp.createTempSync('pick').path}/p.jpg')..writeAsBytesSync([1, 2, 3]);
+    addTearDown(() => jpeg.parent.deleteSync(recursive: true));
+
+    expect(controller.profile, isNull);
+    expect(await _drive(tester, controller.setPhoto(XFile(jpeg.path))), isTrue);
+    expect(profiles[app.account.user!.uid]!.unit, WeightUnit.lb);
+  });
+
   testWidgets('setPhoto uploads then writes photoVersion', (tester) async {
     final (app, controller, profiles, avatars) = await _signedIn(tester);
     final uid = app.account.user!.uid;

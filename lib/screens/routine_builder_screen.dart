@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../app_routes.dart';
 import '../models/exercise.dart';
+import '../models/experience_level.dart';
 import '../models/feature.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
@@ -274,6 +275,18 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
   bool get _isEdit => widget.routine != null;
 
+  /// Made for someone else, in their unit ([RoutineBuilderScreen.unit]):
+  /// one unit for every exercise, and new exercises' targets from the
+  /// plain defaults, not this phone's level and history.
+  bool get _forClient => widget.unit != null;
+
+  /// What [e]'s weights are shown and typed in.
+  WeightUnit _unitOf(Exercise e) => _forClient ? _unit : (e.unitOverride ?? _unit);
+
+  /// The level a new exercise's targets are for.
+  ExperienceLevel _itemLevel(TrainingProfile training) =>
+      _forClient ? ExperienceLevel.intermediate : training.effectiveLevel;
+
   /// Leaving for another app goes through hidden and paused before the
   /// system may end the process: the edits are kept then ([_keepDraft]).
   late final AppLifecycleListener _lifecycle;
@@ -475,7 +488,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     // range to set or clear), at the weight of the last top set when the
     // exercise was done before: History is in memory, so nothing waits.
     final training = context.read<TrainingProfile>();
-    final level = training.effectiveLevel;
+    final level = _itemLevel(training);
     final advancedTargets = training.isOn(Feature.builderAdvanced);
     final history = context.read<HistoryStore>();
     final first = _drafts.length;
@@ -487,12 +500,14 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           restSeconds: _newRest(e),
           level: level,
           advancedTargets: advancedTargets,
-          lastTopSet: TrainingDefaults.lastTopSet(
-            sessions: history.sessions,
-            setsBySession: history.setsBySession,
-            exerciseId: e.id,
-          ),
-          unit: e.unitOverride ?? _unit,
+          lastTopSet: _forClient
+              ? null
+              : TrainingDefaults.lastTopSet(
+                  sessions: history.sessions,
+                  setsBySession: history.setsBySession,
+                  exerciseId: e.id,
+                ),
+          unit: _unitOf(e),
         );
         _track(RoutineItemDraft(item, isNew: true));
       }
@@ -582,14 +597,16 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final fresh = newRoutineItem(
       to,
       restSeconds: _newRest(to),
-      level: training.effectiveLevel,
+      level: _itemLevel(training),
       advancedTargets: training.isOn(Feature.builderAdvanced),
-      lastTopSet: TrainingDefaults.lastTopSet(
-        sessions: history.sessions,
-        setsBySession: history.setsBySession,
-        exerciseId: to.id,
-      ),
-      unit: to.unitOverride ?? _unit,
+      lastTopSet: _forClient
+          ? null
+          : TrainingDefaults.lastTopSet(
+              sessions: history.sessions,
+              setsBySession: history.setsBySession,
+              exerciseId: to.id,
+            ),
+      unit: _unitOf(to),
     );
     final item = d.toItem(routineId: d.base.routineId, order: d.base.orderInRoutine, newId: () => '');
     final n = RoutineItemDraft(replacedRoutineItem(item, to, fresh: fresh), isNew: d.isNew)
@@ -1185,9 +1202,11 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                                         key: d.cardKey,
                                         draft: d,
                                         exercise: exercise,
-                                        // The exercise's own unit, as its workout card's.
-                                        unit: exercise.unitOverride ?? _unit,
+                                        // The exercise's own unit, as its workout card's
+                                        // (a client's routine: theirs, fixed).
+                                        unit: _unitOf(exercise),
                                         settingsUnit: _unit,
+                                        unitFixed: _forClient,
                                         routineRest: shownRest,
                                         keepsOwnRest: beginner && _keepsOwnRest(d, shownRest),
                                         onRemove: () => _remove(d),

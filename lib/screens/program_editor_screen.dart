@@ -383,7 +383,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
   Future<void> _pickDays() async {
     final picked = await showGlassSheet<List<String>>(
       context,
-      builder: (_) => _PickDaysSheet(program: widget.program, chosen: _days.toSet()),
+      builder: (_) => _PickDaysSheet(program: widget.program, chosen: _days.toSet(), sending: _sending),
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     final room = _sending
@@ -579,6 +579,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     }
     final store = context.read<RoutineStore>();
     final made = [for (final id in _made) ?store.find(id)];
+    // Where the days made here are: a client's in "For Mona".
+    final kept = _sending ? _clientFolder(store) : tr(RoutineSection.mineTitle);
     final discard = await confirmDialog(
       context,
       title: _isEdit ? tr('Discard changes?') : tr('Discard this program?'),
@@ -588,8 +590,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
             : _sending
             ? tr("It hasn't been sent.")
             : tr('It hasn\'t been started.'),
-        if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, tr(RoutineSection.mineTitle)]),
-        if (made.length > 1) tr('The routines you made stay in {0}.', [tr(RoutineSection.mineTitle)]),
+        if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, kept]),
+        if (made.length > 1) tr('The routines you made stay in {0}.', [kept]),
       ].join(' '),
       // Not "Discard": in Arabic both it and Cancel are إلغاء, two buttons alike.
       confirmLabel: _isEdit ? tr('Discard changes') : tr('Discard program'),
@@ -1039,10 +1041,13 @@ class _DayTile extends StatelessWidget {
 /// where it is now (a routine moves into the program; a day of another
 /// program leaves that one).
 class _PickDaysSheet extends StatefulWidget {
-  const _PickDaysSheet({required this.program, required this.chosen});
+  const _PickDaysSheet({required this.program, required this.chosen, this.sending = false});
 
   final Program? program;
   final Set<String> chosen;
+
+  /// For a client (send mode): nothing moves here.
+  final bool sending;
 
   @override
   State<_PickDaysSheet> createState() => _PickDaysSheetState();
@@ -1086,7 +1091,9 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
           const SizedBox(height: 4),
           Text(
             others.isNotEmpty
-                ? tr('They move into the program, as its next days.')
+                ? widget.sending
+                      ? tr("They're sent as its next days. Yours stay where they are.")
+                      : tr('They move into the program, as its next days.')
                 : store.routines.isEmpty
                 ? tr('You have no routines yet. Make a new one instead.')
                 : tr('Every routine you have is a day already. Make a new one instead.'),

@@ -3521,4 +3521,5 @@ const arCatalog = <String, String>{
   'Saved {0} as a template.': 'حُفظ {0} كقالب.',
   "It hasn't been sent.": 'لم يُرسل بعد.',
   'A program has at most {0} days.': 'للبرنامج {0} يومًا على الأكثر.',
+  "They're sent as its next days. Yours stay where they are.": 'تُرسل كأيامه التالية. روتيناتك تبقى في مكانها.',
 };

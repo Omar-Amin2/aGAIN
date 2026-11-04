@@ -170,7 +170,7 @@ class ProfileController extends ChangeNotifier {
     final version = clock.now().millisecondsSinceEpoch;
     return _run(() async {
       await avatars.upload(uid, version, File(file.path));
-      final base = _profile ?? PublicProfile(uid: uid, name: _fallbackName());
+      final base = _profile ?? PublicProfile(uid: uid, name: _fallbackName(), unit: settings?.unit);
       final next = base.copyWith(photoVersion: version);
       await profiles.save(next);
       _profile = next;
