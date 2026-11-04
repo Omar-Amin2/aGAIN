@@ -2524,7 +2524,7 @@ Nothing here is deployed yet (Omar runs these, in order). All commands use
   `firebase deploy --only firestore:rules,firestore:indexes -P workout-tracker-csen1114`. Wait until
   the console (Firestore → Indexes) shows the new indexes as Enabled, not Building.
 - [ ] **Storage rules:** `firebase deploy --only storage -P workout-tracker-csen1114`. The CLI asks to
-  grant the Storage service agent access to Firestore (the rules read `coach_links` across services):
+  grant the Storage service agent access to Firestore (the rules read `coachLinks` across services):
   **approve it**, otherwise linked avatars are denied and the coach and client see initials only.
 - [ ] **Hosting, both sites:** `firebase deploy --only hosting -P workout-tracker-csen1114` publishes
   `againgym` and `workout-tracker-csen1114` with the `/api/coach/**` rewrite (to `coach`) and the
@@ -2533,7 +2533,7 @@ Nothing here is deployed yet (Omar runs these, in order). All commands use
   https://againgym.web.app/c/K7Q2MPX4 opens the invite page.
 - [ ] **Remote Config:** Firebase console → Remote Config → add parameter `coach_enabled`, type
   Boolean, value `true` → Publish changes.
-- [ ] **Allow the two demo accounts (Ruling 7: both sides need it):** Firestore console → Start
+- [ ] **Allow the two demo accounts (both sides need it):** Firestore console → Start
   collection `coach_access` (then Add document) with the document ID set to the **UID** of the coach
   account (Authentication → Users → copy User UID), no fields needed (add `note`: string if you like).
   Add the second document for the client demo account the same way. Without the client's, the
