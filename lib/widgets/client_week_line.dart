@@ -84,10 +84,11 @@ class _ClientWeekLineState extends State<ClientWeekLine> {
     final state = _feed.state;
     final data = _feed.data;
     // Offline before anything loaded would read as "No workouts yet".
-    if (state == ClientFeedState.loading || state == ClientFeedState.ended)
-      return const SizedBox.shrink();
-    if (state == ClientFeedState.offline && data.sessions.isEmpty)
-      return const SizedBox.shrink();
+    final nothingToShow =
+        state == ClientFeedState.loading ||
+        state == ClientFeedState.ended ||
+        (state == ClientFeedState.offline && data.sessions.isEmpty);
+    if (nothingToShow) return const SizedBox.shrink();
     final now = clock.now();
     final week = ClientStats.week(data, now, firstWeekday: firstWeekday);
     return Text(
