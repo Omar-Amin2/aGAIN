@@ -13991,3 +13991,32 @@ Source: `docs/superpowers/specs/2026-11-03-coach-client-design.md` §2.
   link, on a white background so it scans in dark mode. The code is the other way in.
 - Why this one: the established pure-Dart, Flutter-only QR painter (no platform code, no camera, no
   network); the link never leaves the phone except through the share sheet the coach chooses.
+
+## `firebase_messaging` carries coach pushes (coach-3 T4, 5 Nov)
+
+Source: `docs/superpowers/plans/2026-11-05-coach-3-notifications.md` Task 4; rulings Q5, Q6.
+
+- **`firebase_messaging` 16.7.0 receives the coach pushes the Cloud Functions send** (coach-3 T1–T2):
+  `FirebasePushMessaging` behind the `PushMessaging` interface (`FakePushMessaging` in tests), and
+  `PushRegistrar` keeps this phone's token in `users/{uid}/pushTokens/{installId}`
+  (`{token, lang, platform, updatedAt}`) in the app's language.
+- Why this one: FCM is the only push service the Firebase project already has (Functions, Auth,
+  Firestore), and FlutterFire's plugin is the one that delivers to both Android and iOS (APNs
+  through FCM) from the Admin SDK the functions use. Nothing else was added: the Android channel
+  `coach` is made with `flutter_local_notifications`, which the rest timer already uses.
+- **Auto-init is off** (`firebase_messaging_auto_init_enabled` false in the manifest,
+  `FirebaseMessagingAutoInitEnabled` false in `Info.plist`): no FCM token exists, and nothing talks
+  to FCM, until the lifter is signed in with Coach (`CoachGate`) and backup on (Ruling Q6). Then
+  `enable()` turns auto-init on; when any of them goes off the token document is deleted (while
+  still signed in) and `deleteToken()` turns auto-init off again. People without a coach run
+  no FCM at all.
+- **No background handler**: a push is a notification message the OS shows by itself in the
+  background (Android on the `coach` channel with `ic_stat_rest`); its data is only
+  `{type, linkId, targetId}`, read when the app opens (`opened`, `initial`) or while it is open
+  (`foreground`, iOS's own banner off). Nothing runs Dart in the background for a push.
+- **Pinned exactly, 16.7.0**: its Swift package pins the Firebase iOS SDK at 12.19.0, the same
+  `firebase_remote_config` 6.7.0 and `firebase_storage` 13.6.0 pin (and `firebase_core` 4.15.0's);
+  16.7.1 needs `firebase_core` 4.15.1 and 17.x needs `firebase_core` 5.
+- iOS: `aps-environment` `development` in `Runner.entitlements` (the App Store export signs it as
+  production) and `remote-notification` in `UIBackgroundModes`. The APNs key upload to Firebase is
+  an owner step.

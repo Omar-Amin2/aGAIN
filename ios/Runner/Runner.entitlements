@@ -24,5 +24,9 @@
 	     a normal alert, and a Focus keeps it silent. -->
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
 	<true/>
+	<!-- Coach pushes through APNs (coach-3, FCM). Xcode signs a store
+	     build with production. -->
+	<key>aps-environment</key>
+	<string>development</string>
 </dict>
 </plist>

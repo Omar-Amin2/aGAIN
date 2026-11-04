@@ -178,7 +178,12 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>remote-notification</string>
 	</array>
+	<!-- Coach pushes (coach-3): no FCM token until Coach is on
+	     (PushRegistrar turns auto-init on). -->
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<false/>
 	<key>WTAppGroup</key>
 	<string>group.$(APP_BUNDLE_ID)</string>
 	<key>WTLinkScheme</key>

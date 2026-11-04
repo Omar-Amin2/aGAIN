@@ -1,0 +1,179 @@
+// This phone's FCM token in users/{uid}/pushTokens/{installId} (coach-3 T4):
+// only while signed in, Coach is on (CoachGate) and backup is on (Ruling Q6),
+// in the app's language; gone again when any of them goes off.
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/services/cloud/coach_access.dart';
+import 'package:workout_tracker/services/push/push_messaging.dart';
+import 'package:workout_tracker/services/push/push_tokens.dart';
+import 'package:workout_tracker/state/backoff.dart';
+import 'package:workout_tracker/state/coach_gate.dart';
+import 'package:workout_tracker/state/push_registrar.dart';
+
+import '../support/harness.dart';
+import '../support/sync_phone.dart' show drive;
+
+class _Rig {
+  _Rig(this.app, this.source, this.gate, this.messaging, this.tokens, this.registrar);
+  final AppHarness app;
+  final FakeCoachAccessSource source;
+  final CoachGate gate;
+  final FakePushMessaging messaging;
+  final FakePushTokens tokens;
+  final PushRegistrar registrar;
+
+  String get uid => app.account.user!.uid;
+  PushTokenEntry? get entry => tokens.byUid[uid]?['install1'];
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    await registrar.settled;
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> setGate(WidgetTester tester, bool on) async {
+    source.fleet = on;
+    await gate.refresh();
+    await settle(tester);
+  }
+}
+
+Future<_Rig> _rig(
+  WidgetTester tester, {
+  bool gateOn = true,
+  bool backup = true,
+  String? token = 'tok1',
+  String? installId = 'install1',
+}) async {
+  final app = await pumpApp(tester);
+  final source = FakeCoachAccessSource();
+  final gate = CoachGate(account: app.account, source: source);
+  addTearDown(gate.dispose);
+  final messaging = FakePushMessaging()..nextToken = token;
+  final tokens = FakePushTokens();
+  final registrar = PushRegistrar(
+    account: app.account,
+    gate: gate,
+    settings: app.settings,
+    messaging: messaging,
+    tokens: tokens,
+    installId: installId,
+    platform: 'android',
+  );
+  addTearDown(registrar.dispose);
+  app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
+  app.auth.signInAs('mona@example.com');
+  await tester.pumpAndSettle();
+  if (backup) await app.account.recordConsent(bodyData: false);
+  source.allowed.add(app.account.user!.uid);
+  final rig = _Rig(app, source, gate, messaging, tokens, registrar);
+  await rig.setGate(tester, gateOn);
+  return rig;
+}
+
+void main() {
+  testWidgets('gate off: nothing written, no enable', (tester) async {
+    final r = await _rig(tester, gateOn: false);
+    expect(r.messaging.log, isEmpty);
+    expect(r.tokens.byUid, isEmpty);
+  });
+
+  testWidgets('gate on: writes {token, lang:en, platform}', (tester) async {
+    final r = await _rig(tester);
+    expect(r.entry!.token, 'tok1');
+    expect(r.entry!.lang, 'en');
+    expect(r.entry!.platform, 'android');
+    expect(r.messaging.log, ['enable', 'nameChannel Coach']);
+  });
+
+  testWidgets('backup off: nothing written, no enable (Ruling Q6)', (tester) async {
+    final r = await _rig(tester, backup: false);
+    expect(r.messaging.log, isEmpty);
+    expect(r.tokens.byUid, isEmpty);
+  });
+
+  testWidgets('backup turned off deletes the document and the token; back on writes again', (tester) async {
+    final r = await _rig(tester);
+    expect(r.entry, isNotNull);
+
+    expect(await drive(tester, r.app.account.withdrawConsent()), isTrue);
+    await r.settle(tester);
+    expect(r.entry, isNull);
+    expect(r.messaging.log, contains('deleteToken'));
+
+    r.messaging.nextToken = 'tok2';
+    await r.app.account.recordConsent(bodyData: false);
+    await r.settle(tester);
+    expect(r.entry!.token, 'tok2');
+  });
+
+  testWidgets("switching to Arabic rewrites lang 'ar' and renames the channel", (tester) async {
+    final r = await _rig(tester);
+    await r.app.settings.setLanguage(AppLanguage.arabic);
+    await r.settle(tester);
+    expect(r.entry!.lang, 'ar');
+    expect(r.messaging.log.last, 'nameChannel ${tr('Coach')}');
+    expect(tr('Coach'), isNot('Coach'));
+    await r.app.settings.setLanguage(AppLanguage.english);
+    await r.settle(tester);
+  });
+
+  testWidgets('a refreshed token replaces the old', (tester) async {
+    final r = await _rig(tester);
+    r.messaging.refreshToken('tok2');
+    await r.settle(tester);
+    expect(r.entry!.token, 'tok2');
+    expect(r.tokens.byUid[r.uid]!.length, 1);
+  });
+
+  testWidgets('sign-out deletes the FCM token', (tester) async {
+    final r = await _rig(tester);
+    await drive(tester, r.app.account.signOut());
+    await r.settle(tester);
+    expect(r.messaging.log, contains('deleteToken'));
+  });
+
+  testWidgets('gate off while signed in deletes the document and the token', (tester) async {
+    final r = await _rig(tester);
+    expect(r.entry, isNotNull);
+    await r.setGate(tester, false);
+    expect(r.entry, isNull);
+    expect(r.messaging.log, contains('deleteToken'));
+  });
+
+  testWidgets('a null token retries after the backoff', (tester) async {
+    final r = await _rig(tester, token: null);
+    expect(r.tokens.byUid, isEmpty);
+    r.messaging.nextToken = 'tok1';
+    await r.registrar.settled;
+    expect(r.tokens.byUid, isEmpty, reason: 'nothing asks again before the backoff');
+    await tester.pump(Backoff.first);
+    await r.settle(tester);
+    expect(r.entry!.token, 'tok1');
+  });
+
+  testWidgets('a failed write retries after the backoff', (tester) async {
+    final r = await _rig(tester, gateOn: false);
+    final lines = <String?>[];
+    final saved = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) => lines.add(m);
+    r.tokens.failNext = 1;
+    try {
+      await r.setGate(tester, true);
+    } finally {
+      debugPrint = saved;
+    }
+    expect(r.entry, isNull);
+    expect(lines.single, contains('offline'));
+    await tester.pump(Backoff.first);
+    await r.settle(tester);
+    expect(r.entry!.token, 'tok1');
+  });
+
+  testWidgets('no install id: nothing written', (tester) async {
+    final r = await _rig(tester, installId: null);
+    expect(r.tokens.byUid, isEmpty);
+    expect(r.messaging.log, isEmpty);
+  });
+}

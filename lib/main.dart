@@ -55,6 +55,8 @@ import 'services/health_exporter.dart';
 import 'services/live_activity_service.dart';
 import 'services/opened_files.dart';
 import 'services/photo_service.dart';
+import 'services/push/push_messaging.dart';
+import 'services/push/push_tokens.dart';
 import 'services/rest_alert_service.dart';
 import 'services/rest_permission_flow.dart';
 import 'services/routine_sections.dart';
@@ -79,6 +81,7 @@ import 'state/live_workout.dart';
 import 'state/photo_backup_controller.dart';
 import 'state/pro_controller.dart';
 import 'state/progress_photo_store.dart';
+import 'state/push_registrar.dart';
 import 'state/rest_store.dart';
 import 'state/routine_sections_store.dart';
 import 'state/routine_store.dart';
@@ -265,6 +268,8 @@ Future<void> main() async {
   );
   // Coach shows for allow-listed accounts while the fleet switch is on.
   final coachGate = CoachGate(account: account, source: FirebaseCoachAccessSource(cloud));
+  // Coach pushes reach Android and iOS only (PushRegistrar).
+  final pushes = defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
   // Live sync between several phones is Pro; free backs up one phone.
   linkSyncToPro(pro, sync);
   await Future.wait([
@@ -359,6 +364,8 @@ Future<void> main() async {
         dbHelper: dbHelper,
         cloud: cloud,
         coachGate: coachGate,
+        push: pushes ? FirebasePushMessaging(cloud, prefs) : null,
+        pushTokens: pushes ? FirestorePushTokens(cloud) : null,
         profiles: FirestorePublicProfiles(cloud),
         coachLinks: FirestoreCoachLinks(cloud),
         coachPrograms: FirestoreCoachPrograms(cloud),
@@ -447,6 +454,8 @@ List<SingleChildWidget> appProviders({
   CoachPrograms? coachPrograms,
   CoachTemplates? coachTemplates,
   ClientDataSource? clientData,
+  PushMessaging? push,
+  PushTokens? pushTokens,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -595,6 +604,26 @@ List<SingleChildWidget> appProviders({
       ),
       // Owned by the tree, so its timers end with the app (a test's too).
       ChangeNotifierProvider<SyncController>(create: (_) => sync, lazy: false),
+      // FCM, behind an interface: null where there are no coach pushes
+      // (desktop), a fake in tests.
+      Provider<PushMessaging?>.value(value: push),
+      // This phone's push token, while signed in with Coach and backup on
+      // (coach-3); none without a PushMessaging.
+      Provider<PushRegistrar?>(
+        lazy: false,
+        create: (c) => push == null
+            ? null
+            : PushRegistrar(
+                account: account,
+                gate: c.read<CoachGate>(),
+                settings: settings,
+                messaging: push,
+                tokens: pushTokens ?? FakePushTokens(),
+                installId: sync.installId,
+                platform: defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+              ),
+        dispose: (_, registrar) => registrar?.dispose(),
+      ),
       // Null in tests that don't set it up: the photo screens then show no
       // backup row.
       ChangeNotifierProvider<PhotoBackupController?>.value(value: photoBackup),

@@ -98,6 +98,8 @@ import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/session_layout_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/services/push/push_messaging.dart';
+import 'package:workout_tracker/services/push/push_tokens.dart';
 import 'package:workout_tracker/state/tips.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
@@ -703,6 +705,8 @@ class AppHarness {
     required this.documents,
     required this.demos,
     required this.screenAwake,
+    required this.push,
+    required this.pushTokens,
     this.liveActivities,
     this.cards,
   });
@@ -773,6 +777,10 @@ class AppHarness {
   /// Whether the workout screen keeps the screen on (H22).
   final FakeScreenAwake screenAwake;
 
+  /// FCM and `users/{uid}/pushTokens`, in memory (coach-3).
+  final PushMessaging push;
+  final PushTokens pushTokens;
+
   /// The iOS lock-screen card's service, on [cards]; null unless
   /// [pumpApp] was given a [FakeLiveActivities] (Android, and most tests).
   final LiveActivityService? liveActivities;
@@ -818,7 +826,10 @@ const testInstallId = 'install-test';
 /// clean-up included). [updates] is what the update modal reads (Remote
 /// Config in the app); without it the modal never shows. [syncRemote] is the
 /// in-memory Firestore the app syncs with (a fresh one unless given), so a
-/// [FakeCoachApi] given the same one writes where this phone pulls.
+/// [FakeCoachApi] given the same one writes where this phone pulls. [push]
+/// and [pushTokens] are FCM and the token documents, a [FakePushMessaging]
+/// and a [FakePushTokens] unless given; the app registers on them only while
+/// Coach and backup are on.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
@@ -850,6 +861,8 @@ Future<AppHarness> pumpApp(
   CoachTemplates? coachTemplates,
   ClientDataSource? clientData,
   FakeSyncRemote? syncRemote,
+  PushMessaging? push,
+  PushTokens? pushTokens,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
@@ -1026,6 +1039,8 @@ Future<AppHarness> pumpApp(
   addTearDown(unlinkSound);
 
   startCloudAfterFirstFrame(pro: pro, account: account, sync: sync);
+  push ??= FakePushMessaging();
+  pushTokens ??= FakePushTokens();
   // One set of links for the app and the coach's reads of its clients.
   final links = coachLinks ?? FakeCoachLinks();
   await tester.pumpWidget(MultiProvider(
@@ -1033,6 +1048,8 @@ Future<AppHarness> pumpApp(
       dbHelper: dbHelper,
       cloud: cloud,
       coachGate: coachGate?.call(account),
+      push: push,
+      pushTokens: pushTokens,
       profiles: profiles,
       avatars: avatars,
       coachApi: coachApi,
@@ -1117,6 +1134,8 @@ Future<AppHarness> pumpApp(
     documents: documents,
     demos: demos,
     screenAwake: screenAwake,
+    push: push,
+    pushTokens: pushTokens,
     liveActivities: cardService,
     cards: liveActivities,
   );

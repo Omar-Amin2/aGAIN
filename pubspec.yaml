@@ -99,6 +99,10 @@ dependencies:
   # Scans a coach's invite QR code (Settings > Account > Coach > Scan code).
   mobile_scanner: ^7.5.0
   qr_flutter: ^4.1.0
+  # Coach pushes (coach-3): auto-init off until Coach is on (PushRegistrar).
+  # Exactly 16.7.0: its Firebase iOS SDK (12.19.0) is firebase_remote_config
+  # 6.7.0's and firebase_storage 13.6.0's.
+  firebase_messaging: 16.7.0
 
 dev_dependencies:
   flutter_test:
