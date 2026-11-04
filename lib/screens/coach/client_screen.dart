@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
+import 'package:provider/provider.dart';
+
+import '../../app_routes.dart';
+import '../../l10n/l10n.dart';
+import '../../models/public_profile.dart';
+import '../../services/cloud/client_data.dart';
+import '../../state/client_data_store.dart';
+import '../../state/coach_streams.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/common.dart';
+import '../../widgets/contact_buttons.dart';
+import '../../widgets/glass.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/route_guard.dart';
+import 'client_workouts_tab.dart';
+
+/// Opens the client page of the coach's link [linkId] ([AppRoutes.coachClient]).
+Future<void> openClient(BuildContext context, String linkId) =>
+    Navigator.of(context).pushNamed(AppRoutes.coachClient, arguments: {'linkId': linkId});
+
+/// One client on the coach's phone: who they are, a way to reach them, and
+/// their Workouts, Progress, Body and Plan, live from one [ClientFeed].
+/// Behind a [ClientLinkGate]; a feed that ends leaves the same way.
+class ClientScreen extends StatefulWidget {
+  const ClientScreen({super.key, required this.client});
+
+  final ClientSummary client;
+
+  /// Wide enough for a chart, narrow enough to read on a tablet.
+  static const maxWidth = 960.0;
+
+  @override
+  State<ClientScreen> createState() => _ClientScreenState();
+}
+
+class _ClientScreenState extends State<ClientScreen> {
+  static const _needs = {
+    ClientCollection.sessions,
+    ClientCollection.sets,
+    ClientCollection.routines,
+    ClientCollection.programs,
+    ClientCollection.exercises,
+  };
+
+  late final ClientFeed _feed;
+
+  @override
+  void initState() {
+    super.initState();
+    // The gate builds a page per link, and a link is one client: the feed
+    // stays this one for the page's life.
+    _feed = context.read<ClientDataStore>().watch(widget.client.link.clientUid, _needs)..addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _feed
+      ..removeListener(_changed)
+      ..release();
+    super.dispose();
+  }
+
+  String get _name {
+    final name = (widget.client.profile?.name ?? '').trim();
+    return name.isEmpty ? tr('Lifter') : name;
+  }
+
+  static bool _hasContact(PublicProfile p) =>
+      ContactButtons.whatsappUri(p.whatsapp) != null ||
+      ContactButtons.phoneUri(p.phone) != null ||
+      ContactButtons.instagramUri(p.instagram) != null;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_feed.state == ClientFeedState.ended) return const ClientLinkEnded();
+    final p = context.palette;
+    final tabs = TabBar(
+      // Large text would clip four fixed tabs on a phone.
+      isScrollable: isLargeText(context),
+      tabAlignment: isLargeText(context) ? TabAlignment.start : null,
+      tabs: [
+        Tab(text: tr('Workouts')),
+        Tab(text: tr('Progress')),
+        Tab(text: tr('Body')),
+        Tab(text: tr('Plan')),
+      ],
+    );
+    return DefaultTabController(
+      length: 4,
+      child: GlassScaffold(
+        maxWidth: ClientScreen.maxWidth,
+        appBar: AppBar(),
+        body: NestedScrollView(
+          headerSliverBuilder: (context, _) => [
+            SliverToBoxAdapter(child: _header(context)),
+            if (_feed.state == ClientFeedState.offline)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    AppSpacing.lg,
+                    0,
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.cloud_off_rounded, size: 18, color: p.textSecondary),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          tr('Offline: showing what loaded before.'),
+                          style: TextStyle(color: p.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            SliverPersistentHeader(pinned: true, delegate: _TabsHeader(tabs, p.base)),
+          ],
+          body: TabBarView(
+            children: [
+              ClientWorkoutsTab(feed: _feed),
+              // Filled by the Progress, Body and Plan tasks.
+              const SizedBox.shrink(),
+              const SizedBox.shrink(),
+              const SizedBox.shrink(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final c = widget.client;
+    final profile = c.profile;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              ProfileAvatar(uid: c.link.clientUid, version: profile?.photoVersion, name: _name, size: 56),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                    Text(
+                      tr('Since {0}', [DateFormat.MMMd().format(c.link.createdAt)]),
+                      style: context.secondaryText,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (profile != null && _hasContact(profile)) ...[
+            const SizedBox(height: AppSpacing.md),
+            ContactButtons(profile),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The tabs, pinned under the header as it scrolls away, on the page's own
+/// colour so the list doesn't show through.
+class _TabsHeader extends SliverPersistentHeaderDelegate {
+  _TabsHeader(this.tabs, this.background);
+
+  final TabBar tabs;
+  final Color background;
+
+  @override
+  double get minExtent => tabs.preferredSize.height;
+
+  @override
+  double get maxExtent => tabs.preferredSize.height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      ColoredBox(color: background, child: tabs);
+
+  @override
+  bool shouldRebuild(_TabsHeader old) => old.tabs != tabs || old.background != background;
+}

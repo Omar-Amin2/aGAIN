@@ -16,10 +16,11 @@ import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
+import 'client_screen.dart';
 import 'invite_sheet.dart';
 
 /// Settings › Account › Clients, the coach's side: who they coach, a way to
-/// reach each, Remove, and Invite.
+/// reach each, Remove, and Invite. A row opens the client's page.
 class ClientsScreen extends StatefulWidget {
   const ClientsScreen({super.key});
 
@@ -158,6 +159,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
     final p = context.palette;
     final name = _nameOf(c);
     return GlassPanel(
+      onTap: () => openClient(context, c.link.id),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../app_routes.dart';
 import '../l10n/l10n.dart';
 import '../screens/account_screen.dart';
 import '../screens/backup_screen.dart';
 import '../state/account_controller.dart';
 import '../state/coach_gate.dart';
+import '../state/coach_streams.dart';
 import 'buttons.dart';
 
 /// What a guarded route needs before it shows its screen.
@@ -87,6 +91,72 @@ class _PopBackState extends State<_PopBack> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.of(context).maybePop();
     });
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: SizedBox.shrink());
+}
+
+/// Stands in front of a client's page (`AppRoutes.coachClient`): builds it
+/// with [linkId]'s client while that link is one of the coach's active ones.
+/// Progress while the list loads; once the link isn't there, at open or
+/// later, [ClientLinkEnded].
+class ClientLinkGate extends StatelessWidget {
+  const ClientLinkGate({super.key, required this.linkId, required this.builder});
+
+  final String linkId;
+  final Widget Function(BuildContext, ClientSummary) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final clients = context.watch<List<ClientSummary>?>();
+    if (clients == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator.adaptive()));
+    }
+    for (final c in clients) {
+      if (c.link.id == linkId && c.link.active) return builder(context, c);
+    }
+    return const ClientLinkEnded();
+  }
+}
+
+/// The coach no longer coaches this client: back to Clients (the one
+/// underneath, else a new one), whatever was open over the page, with "You
+/// no longer coach this client.". Never an error from reads the rules now
+/// refuse. Blank until it leaves.
+class ClientLinkEnded extends StatefulWidget {
+  const ClientLinkEnded({super.key});
+
+  @override
+  State<ClientLinkEnded> createState() => _ClientLinkEndedState();
+}
+
+class _ClientLinkEndedState extends State<ClientLinkEnded> {
+  /// Routes already leaving: the gate and the page can both see the end.
+  static final _leaving = Expando<bool>();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _leave());
+  }
+
+  void _leave() {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || _leaving[route] == true || !route.isActive) return;
+    _leaving[route] = true;
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    var found = false;
+    nav.popUntil((r) {
+      if (r.settings.name == AppRoutes.clients && r != route) return found = true;
+      return r.isFirst;
+    });
+    if (!found) unawaited(nav.pushNamed(AppRoutes.clients));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(tr('You no longer coach this client.'))));
   }
 
   @override

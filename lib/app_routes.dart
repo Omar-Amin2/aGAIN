@@ -9,6 +9,7 @@ import 'state/program_draft_store.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
 import 'screens/coach/accept_coach_screen.dart';
+import 'screens/coach/client_screen.dart';
 import 'screens/coach/clients_screen.dart';
 import 'screens/coach/my_coach_screen.dart';
 import 'screens/exercise_detail_screen.dart';
@@ -50,6 +51,7 @@ import 'widgets/route_guard.dart';
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
 /// | [acceptCoach] | `{'code': String}` (a scanned or typed invite code) | |
 /// | [clients] | none | |
+/// | [coachClient] | `{'linkId': String}` (the coach's link to the client) | |
 ///
 /// A route that needs an account, Back up & sync or the coach switch is
 /// wrapped with [guarded], so it shows the way to meet the need (or pops, for
@@ -59,7 +61,7 @@ import 'widgets/route_guard.dart';
 /// [openProgramEditor],
 /// [pickExercises], [openTrainingSettings], [pickProgram], [openBodyScreen],
 /// [openNutrition],
-/// [openExerciseDetail],
+/// [openExerciseDetail], [openClient],
 /// [WorkoutSummaryScreen.arguments], `startOnboarding`) rather than
 /// building the maps themselves. The onboarding pages read their own
 /// arguments from the route. The workout screen isn't
@@ -106,6 +108,10 @@ abstract final class AppRoutes {
   static const acceptCoach = '/coach/accept';
   static const clients = '/coach/clients';
 
+  /// One client's page on the coach's phone ([openClient]): behind a
+  /// [ClientLinkGate], so a link that ends lands back on [clients].
+  static const coachClient = '/coach/client';
+
   static final Map<String, WidgetBuilder> table = {
     home: (_) => const AppGate(),
     // Each page reads its question and the answers so far from the route.
@@ -149,6 +155,13 @@ abstract final class AppRoutes {
     profile: (_) => guarded({RouteNeed.signedIn}, (_) => const ProfileScreen()),
     myCoach: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const MyCoachScreen()),
     clients: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const ClientsScreen()),
+    coachClient: (context) {
+      final linkId = _arguments(context)['linkId'] as String? ?? '';
+      return guarded(
+        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
+        (_) => ClientLinkGate(linkId: linkId, builder: (_, client) => ClientScreen(client: client)),
+      );
+    },
     acceptCoach: (context) {
       final code = _arguments(context)['code'] as String? ?? '';
       return guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => AcceptCoachScreen(code: code));
