@@ -66,9 +66,22 @@ class _SendProgramSheetState extends State<SendProgramSheet> {
     if (sent == true && mounted) Navigator.of(context).pop();
   }
 
+  var _deleting = false;
+
   Future<void> _delete(CoachTemplate t) async {
-    final ok = await _controller.deleteTemplate(t.id);
-    if (!ok && mounted) setState(() {});
+    if (_deleting) return;
+    _deleting = true;
+    try {
+      final sure = await confirmDialog(
+        context,
+        title: tr('Delete {0}?', [t.program.name]),
+        message: tr('Clients who already have it keep it.'),
+      );
+      if (!sure || !mounted) return;
+      await _controller.deleteTemplate(t.id);
+    } finally {
+      _deleting = false;
+    }
   }
 
   @override

@@ -3531,4 +3531,5 @@ const arCatalog = <String, String>{
   "{0}'s own": 'برنامج {0} الخاص',
   'Sent {0} on {1}. Waiting for {2} to start it.': 'أُرسل {0} في {1}. بانتظار أن يبدأه {2}.',
   'Started on {0}.': 'بدأ في {0}.',
+  'Clients who already have it keep it.': 'العملاء الذين لديهم البرنامج يحتفظون به.',
 };

@@ -265,10 +265,34 @@ void main() {
       await tester.tap(find.byTooltip('Upper options'));
       await tester.pumpAndSettle();
       await _tap(tester, 'Delete');
+      // Asked first: Cancel keeps it.
+      expect(find.text('Delete Upper?'), findsOneWidget);
+      await _tap(tester, 'Cancel');
+      expect(r.templates['t1'], isNotNull);
+
+      await tester.tap(find.byTooltip('Upper options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Delete')));
+      await tester.pumpAndSettle();
 
       expect(find.text('Upper'), findsNothing);
       expect(find.text('Lower'), findsOneWidget);
       expect(r.templates['t1'], isNull);
+    });
+  });
+
+  testWidgets('leaving the client page stops listening to sends', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      await _open(tester);
+      expect(r.programs.listeners, 1);
+
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      expect(r.programs.listeners, 0);
     });
   });
 
@@ -285,6 +309,8 @@ void main() {
   testWidgets('backupOff shows its line and sends nothing', (tester) async {
     await FakeClock(_now).run(() async {
       final r = await _rig(tester);
+      final print = debugPrint;
+      debugPrint = (String? m, {int? wrapWidth}) {};
       r.api.backupOff.add('mona');
       r.templates.put(r.me, CoachTemplate(id: 't1', program: _payload('Upper', ['A']), updatedAt: DateTime(2026, 11, 2)));
       await _open(tester);
@@ -300,6 +326,7 @@ void main() {
       expect(r.api.sent, isEmpty);
       // Still on the preview, to try again.
       expect(find.text('Send to Mona'), findsOneWidget);
+      debugPrint = print;
     });
   });
 
