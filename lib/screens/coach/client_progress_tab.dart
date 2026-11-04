@@ -1,6 +1,5 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
@@ -15,10 +14,7 @@ import '../../utils/units.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/lift_picker.dart';
-
-/// "Oct 5", or "Oct 5, 2025" from another year.
-String chartDate(DateTime d) =>
-    d.year == clock.now().year ? DateFormat.MMMd().format(d) : DateFormat.yMMMd().format(d);
+import 'chart_date.dart';
 
 /// A client's personal records, strongest lift first, and the estimated
 /// 1RM chart of the lift picked (the strongest at first). The chart has no
@@ -69,11 +65,14 @@ class _ClientProgressTabState extends State<ClientProgressTab> {
       return ListView(
         padding: padding,
         children: [
-          if (feed.state == ClientFeedState.ready)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(top: AppSpacing.xl),
-              child: Text(tr('No records yet.'), textAlign: TextAlign.center, style: context.secondaryText),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: AppSpacing.xl),
+            child: Text(
+              feed.state == ClientFeedState.ready ? tr('No records yet.') : tr("You're offline. Connect and try again."),
+              textAlign: TextAlign.center,
+              style: context.secondaryText,
             ),
+          ),
         ],
       );
     }

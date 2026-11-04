@@ -13,9 +13,9 @@ import '../../state/client_data_store.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
-import '../../utils/units.dart';
+import '../../utils/units.dart' show WeightUnit;
 import '../../widgets/charts.dart';
-import 'client_progress_tab.dart' show chartDate;
+import 'chart_date.dart';
 
 /// A client's body data, when they share it ([CoachLink.shareBody]): the
 /// body-weight chart and every kind's latest value with its change. The
@@ -128,9 +128,7 @@ class _ClientBodyTabState extends State<ClientBodyTab> {
     final text = '${kind.label} ${kind.format(latest.value, unit)}';
     if (list.length < 2) return text;
     final delta = latest.value - list[list.length - 2].value;
-    final shown = (kind.toDisplay(delta.abs(), unit) * 10).round() / 10;
-    final sign = shown == 0 ? '±' : (delta < 0 ? '−' : '+');
-    return '$text ($sign${formatNumber(shown)})';
+    return '$text (${kind.formatChange(delta, unit, withUnit: false)})';
   }
 
   Widget _weightChart(List<BodyMeasurement> weight, WeightUnit unit) {

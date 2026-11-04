@@ -186,4 +186,53 @@ void main() {
       expect(find.text('No body data yet.'), findsOneWidget);
     });
   });
+
+  testWidgets('offline with nothing loaded: Progress shows the offline line, not a blank list', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      _lifts(r);
+      r.app.remote.offline = true;
+      await _open(tester, 'Progress');
+
+      expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+      expect(find.text('No records yet.'), findsNothing);
+    });
+  });
+
+  testWidgets('turning body off releases the measurements watch and reads no more of them', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester, shareBody: true);
+      r.app.remote.seed('mona', 'measurements', 'm1', _measure('m1', MeasurementKind.weight, 80, DateTime(2026, 11, 1)));
+      await _open(tester, 'Body');
+      expect(r.app.remote.newestListeners('mona', 'measurements'), 1);
+      final reads = r.app.remote.queriesBy['measurements'];
+
+      r.links.put(r.links['${r.me}_mona']!.copyWith(shareBody: false));
+      await tester.pumpAndSettle();
+      expect(r.app.remote.newestListeners('mona', 'measurements'), 0);
+
+      // Other data still moves the page; measurements are not read again.
+      _lifts(r);
+      await tester.pumpAndSettle();
+      expect(r.app.remote.queriesBy['measurements'], reads);
+      expect(find.text("Mona hasn't shared body data."), findsOneWidget);
+    });
+  });
+
+  testWidgets('sharing back on reads the measurements again', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester, shareBody: true);
+      r.app.remote.seed('mona', 'measurements', 'm1', _measure('m1', MeasurementKind.weight, 80, DateTime(2026, 11, 1)));
+      await _open(tester, 'Body');
+      final id = '${r.me}_mona';
+      r.links.put(r.links[id]!.copyWith(shareBody: false));
+      await tester.pumpAndSettle();
+
+      r.links.put(r.links[id]!.copyWith(shareBody: true));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Body weight 80 kg'), findsOneWidget);
+      expect(r.app.remote.newestListeners('mona', 'measurements'), 1);
+    });
+  });
 }
