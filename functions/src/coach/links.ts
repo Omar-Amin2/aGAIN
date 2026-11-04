@@ -84,6 +84,7 @@ export async function acceptInvite(store: Store, clientUid: string, code: unknow
         scopes: { body },
         createdAt: serverTime,
         endedAt: null,
+        endedBy: null,
         notifyWorkouts: false,
         notifyPRs: false,
       });
@@ -92,13 +93,50 @@ export async function acceptInvite(store: Store, clientUid: string, code: unknow
   });
 }
 
-/** Ends a link for either of its two people. Ending an ended link changes nothing. */
+/** The write that ends a link, saying who ended it (the push names them). */
+const ended = (by: string) => ({ status: 'ended', endedAt: serverTime, endedBy: by });
+const endedFields = ['status', 'endedAt', 'endedBy'];
+
+/**
+ * Ends a link for either of its two people. Ending an ended link changes nothing.
+ * (A client's phone may also end it directly, leaving `endedBy` null.)
+ */
 export async function endLink(store: Store, uid: string, id: string): Promise<void> {
   const link = await store.get(`coachLinks/${id}`);
   if (link === null) throw new CoachError(404, 'notFound');
   if (link.coachUid !== uid && link.clientUid !== uid) throw new CoachError(403, 'notYourLink');
   if (link.status === 'ended') return;
-  await store.set(`coachLinks/${id}`, { status: 'ended', endedAt: serverTime }, ['status', 'endedAt']);
+  await store.set(`coachLinks/${id}`, ended(uid), endedFields);
+}
+
+/**
+ * The coach's push switches for one active client: [body] gives `workouts`
+ * and/or `prs` as booleans and nothing else. Answers both switches as stored.
+ */
+export async function setNotify(
+  store: Store,
+  coachUid: string,
+  linkId: string,
+  body: Record<string, unknown>,
+): Promise<{ notifyWorkouts: boolean; notifyPRs: boolean }> {
+  const keys = Object.keys(body);
+  if (keys.length === 0 || keys.some((k) => (k !== 'workouts' && k !== 'prs') || typeof body[k] !== 'boolean')) {
+    throw new CoachError(400, 'badRequest');
+  }
+  const path = `coachLinks/${linkId}`;
+  return store.transact(async (t) => {
+    const link = await t.get(path);
+    if (link === null) throw new CoachError(404, 'notFound');
+    if (link.coachUid !== coachUid) throw new CoachError(403, 'notYourLink');
+    if (link.status !== 'active') throw new CoachError(403, 'notLinked');
+    const out = {
+      notifyWorkouts: typeof body.workouts === 'boolean' ? body.workouts : link.notifyWorkouts === true,
+      notifyPRs: typeof body.prs === 'boolean' ? body.prs : link.notifyPRs === true,
+    };
+    const fields = [...(typeof body.workouts === 'boolean' ? ['notifyWorkouts'] : []), ...(typeof body.prs === 'boolean' ? ['notifyPRs'] : [])];
+    t.set(path, out, fields);
+    return out;
+  });
 }
 
 /**
@@ -108,7 +146,7 @@ export async function endLink(store: Store, uid: string, id: string): Promise<vo
 export async function cleanUpCoachData(store: Store, uid: string): Promise<void> {
   for (const field of ['coachUid', 'clientUid']) {
     for (const [id, d] of await store.query('coachLinks', { where: [[field, '==', uid]] })) {
-      if (d.status === 'active') await store.set(`coachLinks/${id}`, { status: 'ended', endedAt: serverTime }, ['status', 'endedAt']);
+      if (d.status === 'active') await store.set(`coachLinks/${id}`, ended(uid), endedFields);
     }
   }
   for (const [id] of await store.query('coach_invites', { where: [['coachUid', '==', uid]] })) {

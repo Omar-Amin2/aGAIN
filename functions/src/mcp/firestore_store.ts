@@ -11,7 +11,8 @@ function toFirestore(data: Data): Data {
   return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v === serverTime ? FieldValue.serverTimestamp() : v]));
 }
 
-function fromFirestore(data: Data | undefined): Data | null {
+/** A document's data as the [Store] gives it back: Timestamps become {millis}. */
+export function fromFirestore(data: Data | undefined): Data | null {
   if (data === undefined) return null;
   return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v instanceof Timestamp ? { millis: v.toMillis() } : v]));
 }

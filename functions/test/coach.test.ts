@@ -189,6 +189,7 @@ test('accept creates the link with body scope', async () => {
     scopes: { body: true },
     createdAt: { millis: t0 },
     endedAt: null,
+    endedBy: null,
     notifyWorkouts: false,
     notifyPRs: false,
   });
@@ -367,4 +368,93 @@ test('a body that is not JSON → 400 badRequest', async () => {
   const r = await handle({ method: 'POST', path: '/api/coach/links/accept', query: {}, headers: { authorization: 'Bearer client' }, body: '{nope' }, deps);
   assert.equal(r.status, 400);
   assert.deepEqual(JSON.parse(r.body), { error: 'badRequest' });
+});
+
+// ---- who ended a link, and the notify switches (coach-3 Task 2) ----
+
+test('end by coach writes endedBy coach1', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', link());
+  assert.equal((await call(deps, 'coach', '/api/coach/links/coach1_client1/end')).status, 200);
+  assert.equal(store.docs.get('coachLinks/coach1_client1')!.endedBy, 'coach1');
+});
+
+test('end by client writes endedBy client1', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', link());
+  assert.equal((await call(deps, 'client', '/api/coach/links/coach1_client1/end')).status, 200);
+  assert.equal(store.docs.get('coachLinks/coach1_client1')!.endedBy, 'client1');
+});
+
+test('accept after end clears endedBy', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', { ...link('ended'), endedAt: { millis: 7 }, endedBy: 'coach1' });
+  assert.equal((await accept(deps, shown)).status, 201);
+  const d = store.docs.get('coachLinks/coach1_client1')!;
+  assert.equal(d.status, 'active');
+  assert.equal(d.endedBy, null);
+});
+
+const notifyPath = '/api/coach/links/coach1_client1/notify';
+
+test('notify: sets notifyPRs only', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', { ...link(), notifyWorkouts: true });
+  const r = await call(deps, 'coach', notifyPath, { prs: true });
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(r.body), { notifyWorkouts: true, notifyPRs: true });
+  assert.deepEqual(store.docs.get('coachLinks/coach1_client1'), { ...link(), notifyWorkouts: true, notifyPRs: true });
+});
+
+test('notify: sets both', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', { ...link(), notifyPRs: true });
+  const r = await call(deps, 'coach', notifyPath, { workouts: true, prs: false });
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(r.body), { notifyWorkouts: true, notifyPRs: false });
+});
+
+test('notify by the client → 403 notYourLink', async () => {
+  const { store, deps } = world();
+  store.docs.set('coach_access/client1', { enabled: true });
+  store.docs.set('coachLinks/coach1_client1', link());
+  const r = await call(deps, 'client', notifyPath, { prs: true });
+  assert.equal(r.status, 403);
+  assert.deepEqual(JSON.parse(r.body), { error: 'notYourLink' });
+  assert.equal(store.docs.get('coachLinks/coach1_client1')!.notifyPRs, false);
+});
+
+test('notify on an ended link → 403 notLinked', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', link('ended'));
+  const r = await call(deps, 'coach', notifyPath, { prs: true });
+  assert.equal(r.status, 403);
+  assert.deepEqual(JSON.parse(r.body), { error: 'notLinked' });
+});
+
+test('notify on an unknown link → 404 notFound', async () => {
+  const { deps } = world();
+  const r = await call(deps, 'coach', notifyPath, { prs: true });
+  assert.equal(r.status, 404);
+  assert.deepEqual(JSON.parse(r.body), { error: 'notFound' });
+});
+
+test('notify {} → 400', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', link());
+  for (const body of [{}, { prs: 'yes' }, { prs: true, extra: 1 }, { workouts: null }]) {
+    const r = await call(deps, 'coach', notifyPath, body);
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.deepEqual(JSON.parse(r.body), { error: 'badRequest' });
+  }
+  assert.deepEqual(store.docs.get('coachLinks/coach1_client1'), link());
+});
+
+test('notify without coach_access → 403 notAllowed', async () => {
+  const { store, deps } = world();
+  store.docs.delete('coach_access/coach1');
+  store.docs.set('coachLinks/coach1_client1', link());
+  const r = await call(deps, 'coach', notifyPath, { prs: true });
+  assert.equal(r.status, 403);
+  assert.deepEqual(JSON.parse(r.body), { error: 'notAllowed' });
 });

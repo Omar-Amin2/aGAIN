@@ -11,7 +11,7 @@ import type { Request, Response } from '../mcp/server.ts';
 import type { Exercise } from '../mcp/library.ts';
 import type { Store } from '../mcp/store.ts';
 import { CoachError, createInvite } from './invites.ts';
-import { acceptInvite, endLink, previewInvite } from './links.ts';
+import { acceptInvite, endLink, previewInvite, setNotify } from './links.ts';
 import { acceptProgram, parseProgram, sendProgram } from './programs.ts';
 import { deleteTemplate, saveTemplate } from './templates.ts';
 
@@ -101,6 +101,12 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
     }
     await endLink(deps.store, uid, id);
     return json(200, {});
+  }
+  const switches = /^\/api\/coach\/links\/([^/]+)\/notify$/.exec(path);
+  if (switches) {
+    post();
+    await requireCoach(deps.store, uid);
+    return json(200, await setNotify(deps.store, uid, decodeId(switches[1]), parseBody(req.body)));
   }
   const send = /^\/api\/coach\/clients\/([^/]+)\/programs$/.exec(path);
   if (send) {

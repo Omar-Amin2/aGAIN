@@ -9,15 +9,18 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { type Message, getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
 
 import { cleanUpUser } from './cleanup.ts';
-import { FirestoreStore } from './mcp/firestore_store.ts';
+import { FirestoreStore, fromFirestore } from './mcp/firestore_store.ts';
 import { type Exercise, bundledLibrary } from './mcp/library.ts';
 import { revokeAll } from './mcp/oauth.ts';
 import { parseOpensAt, revenueCatPro } from './mcp/pro.ts';
 import { cleanUpCoachData } from './coach/links.ts';
+import { type PushDeps, type SendResult, toFcm } from './coach/push.ts';
 import { handle as handleCoach } from './coach/server.ts';
+import { onLinkWritten, onProgramCreated, onWorkoutEvent } from './coach/triggers.ts';
 import { handle } from './mcp/server.ts';
 
 initializeApp();
@@ -153,3 +156,35 @@ export const coach = onRequest({ region: 'europe-west1', cors: false, maxInstanc
   );
   res.status(out.status).set(out.headers).send(out.body);
 });
+
+/** What the push triggers send with: Firestore, FCM (Admin SDK) and the clock. */
+function pushDeps(): PushDeps {
+  return {
+    store: new FirestoreStore(getFirestore()),
+    messenger: {
+      send: async (messages) => {
+        if (messages.length === 0) return [];
+        const out = await getMessaging().sendEach(messages.map(toFcm) as Message[]);
+        return out.responses.map((r): SendResult => (r.success ? { ok: true } : { ok: false, code: r.error?.code ?? 'unknown' }));
+      },
+    },
+    now: () => Date.now(),
+  };
+}
+
+const coachTrigger = functions.region('europe-west1').firestore;
+
+/** A coach link accepted or ended: the other side hears it (src/coach/triggers.ts). */
+export const coachLinkPush = coachTrigger.document('coachLinks/{id}').onWrite((change, context) =>
+  onLinkWritten(pushDeps(), context.params.id, fromFirestore(change.before.data()), fromFirestore(change.after.data())),
+);
+
+/** A program a coach sent: the client hears it. */
+export const coachProgramPush = coachTrigger.document('users/{uid}/coachPrograms/{id}').onCreate((snap, context) =>
+  onProgramCreated(pushDeps(), context.params.uid, context.params.id, fromFirestore(snap.data()) ?? {}),
+);
+
+/** A client's finished workout (the phone's event): the coach hears it if they asked. */
+export const coachWorkoutPush = coachTrigger.document('users/{uid}/coachEvents/{id}').onCreate((snap, context) =>
+  onWorkoutEvent(pushDeps(), context.params.uid, context.params.id, fromFirestore(snap.data()) ?? {}),
+);

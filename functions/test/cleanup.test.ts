@@ -123,6 +123,13 @@ test('deleting a coach ends links and deletes invites and profile', async () => 
   assert.equal(store.docs.has('profiles/client1'), true);
 });
 
+test('deleting a coach ends links with endedBy = the coach', async () => {
+  const store = coachWorld();
+  await cleanUpCoachData(store, 'coach1');
+  for (const id of ['coach1_client1', 'coach1_client3']) assert.equal(store.docs.get(`coachLinks/${id}`)!.endedBy, 'coach1', id);
+  assert.equal(store.docs.get('coachLinks/coach2_client1')!.endedBy, undefined);
+});
+
 test('deleting a client ends its link and keeps ended ones as they were', async () => {
   const store = coachWorld();
   await cleanUpUser('client1', {
