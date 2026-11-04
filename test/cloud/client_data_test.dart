@@ -142,6 +142,27 @@ void main() {
       expect(records.snapshot().sessions.map((s) => s.id), ['s2']);
     });
 
+    test('a newer version that does not decode removes the older one', () async {
+      remote.seed(client, 'sessions', 's1', sessionDoc('s1'));
+      await pull(remote, records, ClientCollection.sessions);
+      expect(records.snapshot().sessions, hasLength(1));
+      final print = debugPrint;
+      debugPrint = (m, {wrapWidth}) {};
+      addTearDown(() => debugPrint = print);
+      records.apply(ClientCollection.sessions, [
+        RemoteDoc(
+          collection: 'sessions',
+          id: 's1',
+          data: {...sessionDoc('s1'), 'date': 'yesterday'},
+          updatedAt: 3,
+          deviceId: 'phone-1',
+          deleted: false,
+          serverMicros: remote.nowMicros,
+        ),
+      ]);
+      expect(records.snapshot().sessions, isEmpty);
+    });
+
     test('a document with a wrong type is skipped, the rest kept', () async {
       remote.seed(client, 'sessions', 'good', sessionDoc('good'));
       remote.seed(client, 'sessions', 'bad', {...sessionDoc('bad'), 'date': 'yesterday'});
@@ -194,6 +215,9 @@ void main() {
       await pull(remote, records, ClientCollection.programs);
       expect(records.snapshot().fromCoach, {'his', 'p1'});
       expect(records.snapshot().routines, hasLength(4));
+      // Before the link (and so its generation) is known, none counts.
+      records.linkSince = null;
+      expect(records.snapshot().fromCoach, isEmpty);
     });
   });
 

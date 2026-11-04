@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../cloud/cloud_bootstrap.dart';
 import '../../models/body_measurement.dart';
 import '../../models/exercise.dart';
 import '../../models/goal.dart';
@@ -66,16 +67,23 @@ abstract interface class ClientDataSource {
 }
 
 /// The real one: the same server reads as sync ([FirestoreSyncRemote]) and a
-/// one-document listener for liveness. Nothing is kept beyond Firestore's own
-/// cache (Ruling P12).
+/// one-document listener for liveness. Firebase is touched only once
+/// [CloudBootstrap] is ready; until then (or without it) every call fails as
+/// offline. Nothing is kept beyond Firestore's own cache (Ruling P12).
 class FirestoreClientData implements ClientDataSource {
-  FirestoreClientData({FirebaseFirestore? firestore})
+  FirestoreClientData(this._cloud, {FirebaseFirestore? firestore})
     : _override = firestore,
       _remote = FirestoreSyncRemote(firestore: firestore);
 
+  final CloudBootstrap _cloud;
   final FirebaseFirestore? _override;
   final FirestoreSyncRemote _remote;
   FirebaseFirestore get _db => _override ?? FirebaseFirestore.instance;
+
+  static const _unavailable = SyncRemoteException(SyncErrorKind.network, 'cloud unavailable');
+
+  static SyncRemoteException _mapped(FirebaseException e) =>
+      SyncRemoteException(FirestoreSyncFormat.kindFor(e.code), 'firestore/${e.code}');
 
   @override
   Future<RemotePage> changedSince(
@@ -84,27 +92,34 @@ class FirestoreClientData implements ClientDataSource {
     required int sinceMicros,
     PageToken? after,
     required int limit,
-  }) => _remote.changedSince(clientUid, collection, sinceMicros: sinceMicros, after: after, limit: limit);
+  }) async {
+    if (!await _cloud.ready) throw _unavailable;
+    return _remote.changedSince(clientUid, collection, sinceMicros: sinceMicros, after: after, limit: limit);
+  }
 
   @override
-  Stream<int?> newestChange(String clientUid, String collection) => _db
-      .collection('users')
-      .doc(clientUid)
-      .collection(collection)
-      .orderBy('serverUpdatedAt', descending: true)
-      .limit(1)
-      .snapshots()
-      .map((s) => s.docs.isEmpty ? null : FirestoreSyncFormat.micros(s.docs.first.data()['serverUpdatedAt']))
-      .transform(
-        StreamTransformer.fromHandlers(
-          handleError: (error, stack, sink) => sink.addError(
-            error is FirebaseException
-                ? SyncRemoteException(FirestoreSyncFormat.kindFor(error.code), 'firestore/${error.code}')
-                : error,
-            stack,
+  Stream<int?> newestChange(String clientUid, String collection) async* {
+    if (!await _cloud.ready) throw _unavailable;
+    final Stream<QuerySnapshot<Map<String, dynamic>>> snapshots;
+    try {
+      snapshots = _db
+          .collection('users')
+          .doc(clientUid)
+          .collection(collection)
+          .orderBy('serverUpdatedAt', descending: true)
+          .limit(1)
+          .snapshots();
+    } on FirebaseException catch (e) {
+      throw _mapped(e);
+    }
+    yield* snapshots
+        .map((s) => s.docs.isEmpty ? null : FirestoreSyncFormat.micros(s.docs.first.data()['serverUpdatedAt']))
+        .transform(
+          StreamTransformer.fromHandlers(
+            handleError: (error, stack, sink) => sink.addError(error is FirebaseException ? _mapped(error) : error, stack),
           ),
-        ),
-      );
+        );
+  }
 }
 
 /// [FakeSyncRemote] seen from the coach's phone, with the coach rules of
@@ -247,7 +262,8 @@ class ClientRecords {
   final String linkId;
 
   /// The link's `createdAt`: what this coach's accepted programs from an
-  /// earlier link are older than (null: not known, every one counts).
+  /// earlier link are older than. Null while it isn't known: then nothing
+  /// counts as from the coach yet.
   DateTime? linkSince;
 
   /// Columns a document may lack that the model reads as non-null.
@@ -266,6 +282,8 @@ class ClientRecords {
       }
       final r = _decode(c, doc);
       if (r == null) {
+        // Skipped: an older version that did decode is no longer the record.
+        into.remove(doc.id);
         debugPrint('Client data: skipped ${doc.collection}/${doc.id}, it does not decode');
         continue;
       }
@@ -324,7 +342,7 @@ class ClientRecords {
 
   bool _ofThisLink(_Record r, DateTime acceptedAt) {
     final since = linkSince;
-    return r.coachLink == linkId && (since == null || !acceptedAt.isBefore(since));
+    return since != null && r.coachLink == linkId && !acceptedAt.isBefore(since);
   }
 
   ClientSnapshot snapshot({bool bodyHidden = false}) {

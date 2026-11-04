@@ -1,6 +1,8 @@
 // The coach's live, in-memory view of one client (coach-2 T6): what a feed
 // reads, when it reads again, and what it says when the link, body sharing
 // or the network goes.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -8,7 +10,10 @@ import 'package:workout_tracker/services/cloud/client_data.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
+import 'package:workout_tracker/services/cloud/sync_models.dart';
+import 'package:workout_tracker/services/cloud/sync_remote.dart';
 import 'package:workout_tracker/services/cloud/sync_schema.dart';
+import 'package:workout_tracker/state/backoff.dart';
 import 'package:workout_tracker/state/client_data_store.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 
@@ -76,6 +81,49 @@ Future<_Rig> _rig(WidgetTester tester, {bool body = false}) async {
   return rig;
 }
 
+/// [inner] with a `sessions` listener the test drives: [fail] emits a
+/// network error and leaves it open, as a stream may.
+class _FlakySessions implements ClientDataSource {
+  _FlakySessions(this.inner);
+  final ClientDataSource inner;
+  final _controllers = <StreamController<int?>>[];
+  int listens = 0;
+  int get open => _controllers.length;
+
+  void fail() {
+    for (final c in [..._controllers]) {
+      c.addError(const SyncRemoteException(SyncErrorKind.network, 'flaky'));
+    }
+  }
+
+  /// The newest change, as a listener would hear of it.
+  void changed() {
+    for (final c in [..._controllers]) {
+      c.add(DateTime.now().microsecondsSinceEpoch * 2);
+    }
+  }
+
+  @override
+  Future<RemotePage> changedSince(String clientUid, String collection,
+          {required int sinceMicros, PageToken? after, required int limit}) =>
+      inner.changedSince(clientUid, collection, sinceMicros: sinceMicros, after: after, limit: limit);
+
+  @override
+  Stream<int?> newestChange(String clientUid, String collection) {
+    if (collection != 'sessions') return inner.newestChange(clientUid, collection);
+    late final StreamController<int?> c;
+    c = StreamController<int?>(
+      onListen: () {
+        listens++;
+        _controllers.add(c);
+        c.add(null);
+      },
+      onCancel: () => _controllers.remove(c),
+    );
+    return c.stream;
+  }
+}
+
 const _workouts = {ClientCollection.sessions, ClientCollection.sets};
 
 void main() {
@@ -139,6 +187,7 @@ void main() {
     b.release();
     await tester.pumpAndSettle();
     expect(r.remote.newestListeners(client, 'sessions'), 0);
+    expect(r.links.listeners, 0);
     final c = r.store.watch(client, _workouts);
     addTearDown(c.release);
     expect(identical(c, a), isFalse);
@@ -206,11 +255,13 @@ void main() {
 
   testWidgets('the link ends, seen only as a refused listener → ended', (tester) async {
     final r = await _rig(tester);
-    // Without the links: the rules refusing the live listener is all it sees.
+    // Its own links never change: the rules refusing the live listener is
+    // all it sees.
     final store = ClientDataStore(
       source: FakeClientData(r.remote, links: r.links, coachUid: () => r.app.account.user?.uid),
       account: r.app.account,
       gate: r.gate,
+      links: FakeCoachLinks(),
     );
     addTearDown(store.dispose);
     final feed = store.watch(client, _workouts);
@@ -221,6 +272,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(feed.state, ClientFeedState.ended);
     expect(r.remote.newestListeners(client, 'sessions'), 0);
+  });
+
+  testWidgets('a listener that errors without closing is replaced after the backoff', (tester) async {
+    final r = await _rig(tester);
+    final source = _FlakySessions(FakeClientData(r.remote, links: r.links, coachUid: () => r.app.account.user?.uid));
+    final store = ClientDataStore(source: source, account: r.app.account, gate: r.gate, links: r.links);
+    addTearDown(store.dispose);
+    final feed = store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(source.listens, 1);
+    source.fail();
+    await tester.pump();
+    expect(feed.state, ClientFeedState.offline);
+    expect(feed.data.sessions, hasLength(1));
+    expect(source.open, 0, reason: 'the failed listener is cancelled');
+    await tester.pump(Backoff.first);
+    expect(source.listens, 2);
+    expect(source.open, 1);
+    r.remote.seed(client, 'sessions', 's2', sessionDoc('s2'));
+    source.changed();
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    expect(feed.data.sessions, hasLength(2));
   });
 
   testWidgets('no link at open → ended', (tester) async {
@@ -271,6 +346,7 @@ void main() {
     expect(feed.state, ClientFeedState.ended);
     expect(feed.data.sessions, isEmpty);
     expect(r.remote.newestListeners(client, 'sessions'), 0);
+    expect(r.links.listeners, 0);
     final again = r.store.watch(client, _workouts);
     addTearDown(again.release);
     expect(identical(again, feed), isFalse);

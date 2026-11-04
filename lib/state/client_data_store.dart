@@ -39,8 +39,7 @@ enum ClientFeedState {
 class ClientFeed extends ChangeNotifier {
   ClientFeed._(this._store, String coachUid, this.clientUid)
     : _records = ClientRecords(linkId: '${coachUid}_$clientUid') {
-    final links = _store.links;
-    if (links != null) _linkSub = links.clientsOf(coachUid).listen(_onLinks, onError: (Object _) {});
+    _linkSub = _store.links.clientsOf(coachUid).listen(_onLinks, onError: (Object _) {});
   }
 
   /// A feed for no account: ended from the start.
@@ -229,19 +228,26 @@ class ClientFeed extends ChangeNotifier {
             }
             _state = ClientFeedState.offline;
             _changed();
+            // Firestore closes a failed listener, a stream need not: this one
+            // is done either way, and another listens after the backoff.
+            _relisten(c, began);
           },
+          // A listener that ends without an error is listened to again too.
           onDone: () {
             if (_closed || !identical(_subs[c], sub)) return;
-            _subs.remove(c);
-            _seen.remove(c);
-            final wait = _backoffs.putIfAbsent(c, Backoff.new).next(began);
-            _retries[c] = Timer(wait, () {
-              _retries.remove(c);
-              _follow();
-            });
+            _relisten(c, began);
           },
         );
     _subs[c] = sub;
+  }
+
+  void _relisten(ClientCollection c, DateTime began) {
+    _unlisten(c);
+    final wait = _backoffs.putIfAbsent(c, Backoff.new).next(began);
+    _retries[c] = Timer(wait, () {
+      _retries.remove(c);
+      _follow();
+    });
   }
 
   void _unlisten(ClientCollection c) {
@@ -318,11 +324,16 @@ class ClientFeed extends ChangeNotifier {
 /// is on. Everything is dropped when the followed account changes or the
 /// gate goes off.
 ///
-/// With [links], a feed also follows the coach's active links: the link's
+/// A feed also follows the coach's active [links]: the link's
 /// `createdAt` decides which programs count as [ClientSnapshot.fromCoach]
 /// (Ruling P7), and the link ending or body sharing going off shows at once.
 class ClientDataStore {
-  ClientDataStore({required this.source, required AccountController account, required CoachGate gate, this.links}) {
+  ClientDataStore({
+    required this.source,
+    required AccountController account,
+    required CoachGate gate,
+    required this.links,
+  }) {
     _unfollow = followCoachAccount(account, gate, _onUid);
   }
 
@@ -332,7 +343,7 @@ class ClientDataStore {
   static const timeout = Duration(seconds: 15);
 
   final ClientDataSource source;
-  final CoachLinks? links;
+  final CoachLinks links;
 
   late final VoidCallback _unfollow;
   String? _uid;

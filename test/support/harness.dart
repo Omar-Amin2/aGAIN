@@ -1023,6 +1023,8 @@ Future<AppHarness> pumpApp(
   addTearDown(unlinkSound);
 
   startCloudAfterFirstFrame(pro: pro, account: account, sync: sync);
+  // One set of links for the app and the coach's reads of its clients.
+  final links = coachLinks ?? FakeCoachLinks();
   await tester.pumpWidget(MultiProvider(
     providers: appProviders(
       dbHelper: dbHelper,
@@ -1031,14 +1033,15 @@ Future<AppHarness> pumpApp(
       profiles: profiles,
       avatars: avatars,
       coachApi: coachApi,
-      coachLinks: coachLinks,
+      coachLinks: links,
       coachPrograms: coachPrograms,
       coachTemplates: coachTemplates,
-      // The coach reads other accounts in the same in-memory Firestore.
+      // The coach reads other accounts in the same in-memory Firestore, by
+      // the links the app is given.
       clientData: clientData ??
           FakeClientData(
             remote,
-            links: coachLinks is FakeCoachLinks ? coachLinks : FakeCoachLinks(),
+            links: links is FakeCoachLinks ? links : FakeCoachLinks(),
             coachUid: () => account.user?.uid,
           ),
       photos: photos,

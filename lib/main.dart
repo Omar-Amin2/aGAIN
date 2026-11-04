@@ -363,7 +363,7 @@ Future<void> main() async {
         coachLinks: FirestoreCoachLinks(cloud),
         coachPrograms: FirestoreCoachPrograms(cloud),
         coachTemplates: FirestoreCoachTemplates(cloud),
-        clientData: FirestoreClientData(),
+        clientData: FirestoreClientData(cloud),
         avatars: FirebaseAvatarStorage(cloud, photos.documents),
         photos: photos,
         demos: demos,
