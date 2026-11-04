@@ -4,8 +4,10 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/coach_link.dart';
+import '../models/coach_program.dart';
 import '../models/public_profile.dart';
 import '../services/cloud/coach_links.dart';
+import '../services/cloud/coach_programs.dart';
 import '../services/cloud/public_profiles.dart';
 import 'account_controller.dart';
 import 'backoff.dart';
@@ -50,7 +52,7 @@ String? _followedUid(AccountController account, CoachGate gate) =>
 
 /// Runs [onUid] now and each time the followed uid changes. The returned
 /// function stops it.
-VoidCallback _follow(AccountController account, CoachGate gate, void Function(String? uid) onUid) {
+VoidCallback followCoachAccount(AccountController account, CoachGate gate, void Function(String? uid) onUid) {
   var started = false;
   String? current;
   void check() {
@@ -178,7 +180,7 @@ Stream<MyCoach> myCoachStream({
   out = StreamController<MyCoach>(
     sync: true,
     onListen: () {
-      unfollow = _follow(account, gate, (uid) {
+      unfollow = followCoachAccount(account, gate, (uid) {
         if (uid == null) {
           // First, so a listener that is about to lose its permission is
           // already unseen when it does.
@@ -293,7 +295,7 @@ Stream<List<ClientSummary>?> myClientsStream({
   out = StreamController<List<ClientSummary>?>(
     sync: true,
     onListen: () {
-      unfollow = _follow(account, gate, (uid) {
+      unfollow = followCoachAccount(account, gate, (uid) {
         if (uid == null) {
           out.add(const []);
           stop();
@@ -302,6 +304,123 @@ Stream<List<ClientSummary>?> myClientsStream({
         stop();
         // A direct switch of account must not leave the last one's clients.
         out.add(null);
+        subscribe(uid);
+      });
+    },
+    onCancel: () {
+      unfollow?.call();
+      stop();
+    },
+  );
+  return out.stream;
+}
+
+/// The programs coaches sent to the signed-in client that wait to be started,
+/// newest first. Empty at once on sign-out or the gate going off, before the
+/// listener is cancelled; resubscribes with [Backoff] after an error, keeping
+/// the last list meanwhile.
+///
+/// With [links], only sends of the active link made since it began are kept
+/// (Ruling P8): no card from a coach the client has left, nor from before a
+/// re-link. Without an active link the list is empty.
+Stream<List<PendingProgram>> pendingProgramsStream({
+  required AccountController account,
+  required CoachGate gate,
+  required CoachPrograms programs,
+  CoachLinks? links,
+}) {
+  late final StreamController<List<PendingProgram>> out;
+  VoidCallback? unfollow;
+  StreamSubscription<List<PendingProgram>>? programSub;
+  StreamSubscription<CoachLink?>? linkSub;
+  var sends = const <PendingProgram>[];
+  CoachLink? link;
+  // Without [links] there is nothing to wait for or filter by.
+  var linkKnown = links == null;
+  var programsKnown = false;
+  Timer? timer;
+  final backoff = Backoff();
+  DateTime? since;
+
+  void emit() {
+    if (!programsKnown || !linkKnown) return;
+    final l = link;
+    out.add([
+      for (final p in sends)
+        if (links == null || (l != null && p.linkId == l.id && !p.sentAt.isBefore(l.createdAt))) p,
+    ]..sort((a, b) => b.sentAt.compareTo(a.sentAt)));
+  }
+
+  void cancelSubs() {
+    unawaited(_cancelAll([programSub, linkSub]));
+    programSub = linkSub = null;
+  }
+
+  void stop() {
+    cancelSubs();
+    sends = const [];
+    link = null;
+    linkKnown = links == null;
+    programsKnown = false;
+    timer?.cancel();
+    timer = null;
+    backoff.reset();
+  }
+
+  late void Function(String uid) subscribe;
+
+  void retryLater(String uid) {
+    if (timer != null) return;
+    timer = Timer(backoff.next(since), () {
+      timer = null;
+      subscribe(uid);
+    });
+  }
+
+  subscribe = (uid) {
+    cancelSubs();
+    since = clock.now();
+    // The last list stays until the retry's first snapshot replaces it.
+    programSub = programs.pendingFor(uid).listen(
+      (l) {
+        sends = l;
+        programsKnown = true;
+        emit();
+      },
+      onError: (Object e) {
+        debugPrint("Couldn't read the pending programs: $e");
+        retryLater(uid);
+      },
+      onDone: () => retryLater(uid),
+      cancelOnError: false,
+    );
+    linkSub = links?.coachOf(uid).listen(
+      (l) {
+        link = l;
+        linkKnown = true;
+        emit();
+      },
+      onError: (Object e) {
+        debugPrint("Couldn't read the coach link: $e");
+        retryLater(uid);
+      },
+      onDone: () => retryLater(uid),
+      cancelOnError: false,
+    );
+  };
+
+  out = StreamController<List<PendingProgram>>(
+    sync: true,
+    onListen: () {
+      unfollow = followCoachAccount(account, gate, (uid) {
+        if (uid == null) {
+          out.add(const []);
+          stop();
+          return;
+        }
+        stop();
+        // A direct switch of account must not leave the last one's sends.
+        out.add(const []);
         subscribe(uid);
       });
     },

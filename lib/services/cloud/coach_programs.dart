@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../cloud/cloud_bootstrap.dart';
 import '../../models/coach_program.dart';
 
 /// The live view of the programs coaches send (`users/{client}/coachPrograms`).
@@ -18,10 +22,115 @@ abstract interface class CoachTemplates {
   Stream<List<CoachTemplate>> of(String coachUid);
 }
 
+/// [data] with its top-level Timestamps as DateTimes, which is what the models
+/// read (Ruling P20: left as Timestamps, `sentAt` would silently be "now").
+Map<String, Object?> _plain(Map<String, Object?> data) => {
+  for (final e in data.entries) e.key: e.value is Timestamp ? (e.value as Timestamp).toDate() : e.value,
+};
+
+/// The real one. Firebase is touched only once [CloudBootstrap] is ready;
+/// until then (or without it) a watch is empty.
+class FirestoreCoachPrograms implements CoachPrograms {
+  FirestoreCoachPrograms(this._cloud);
+
+  final CloudBootstrap _cloud;
+
+  Stream<QuerySnapshot<Map<String, dynamic>>?> _snapshots(
+    String clientUid,
+    Query<Map<String, dynamic>> Function(CollectionReference<Map<String, dynamic>> c) query,
+  ) async* {
+    if (!await _cloud.ready) {
+      yield null;
+      return;
+    }
+    yield* query(FirebaseFirestore.instance.collection('users/$clientUid/coachPrograms')).snapshots();
+  }
+
+  static List<PendingProgram> _parse(QuerySnapshot<Map<String, dynamic>>? s) =>
+      s == null ? const [] : parsePrograms(s.docs.map((d) => (d.id, d.data())));
+
+  @override
+  Stream<List<PendingProgram>> pendingFor(String clientUid) => _snapshots(
+    clientUid,
+    (c) => c.where('status', isEqualTo: 'pending'),
+  ).map((s) => _parse(s)..sort((a, b) => b.sentAt.compareTo(a.sentAt)));
+
+  // Filtered by link: the rules let a coach read a send only by its link
+  // (Ruling P19). Its index is firestore.indexes.json's (linkId, sentAt desc).
+  @override
+  Stream<PendingProgram?> latestSent(String clientUid, String linkId) => _snapshots(
+    clientUid,
+    (c) => c.where('linkId', isEqualTo: linkId).orderBy('sentAt', descending: true).limit(1),
+  ).map((s) => _parse(s).firstOrNull);
+
+  /// The documents that are sends, skipping (and logging) any that aren't:
+  /// one odd document shouldn't take the list down.
+  @visibleForTesting
+  static List<PendingProgram> parsePrograms(Iterable<(String, Map<String, Object?>)> docs) {
+    final out = <PendingProgram>[];
+    for (final (id, data) in docs) {
+      try {
+        out.add(PendingProgram.fromJson(id, _plain(data)));
+      } on FormatException catch (e) {
+        debugPrint('Skipping a coach program: $e');
+      }
+    }
+    return out;
+  }
+}
+
+class FirestoreCoachTemplates implements CoachTemplates {
+  FirestoreCoachTemplates(this._cloud);
+
+  final CloudBootstrap _cloud;
+
+  @override
+  Stream<List<CoachTemplate>> of(String coachUid) async* {
+    if (!await _cloud.ready) {
+      yield const [];
+      return;
+    }
+    yield* FirebaseFirestore.instance
+        .collection('coaches/$coachUid/templates')
+        .snapshots()
+        .map((s) => parseTemplates(s.docs.map((d) => (d.id, d.data()))));
+  }
+
+  /// The documents that are templates, newest first; odd ones are skipped and logged.
+  @visibleForTesting
+  static List<CoachTemplate> parseTemplates(Iterable<(String, Map<String, Object?>)> docs) {
+    final out = <CoachTemplate>[];
+    for (final (id, data) in docs) {
+      try {
+        final json = _plain(data);
+        final updated = json['updatedAt'];
+        out.add(CoachTemplate(
+          id: id,
+          program: CoachProgramPayload.fromJson(json),
+          // A server timestamp not yet resolved in a local snapshot is now.
+          updatedAt: updated is DateTime ? updated : DateTime.now(),
+        ));
+      } on FormatException catch (e) {
+        debugPrint('Skipping a coach template: $e');
+      }
+    }
+    return out..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  }
+}
+
 /// In memory. Live like [FakeCoachLinks]: a watch emits now and on each change.
 class FakeCoachPrograms implements CoachPrograms {
   final _sends = <String, (String, PendingProgram)>{};
   final _changes = StreamController<void>.broadcast(sync: true);
+  final _errors = StreamController<(Object, bool)>.broadcast(sync: true);
+
+  /// Open `pendingFor` and `latestSent` listeners, so a test can tell whether
+  /// a stream was still listening when something happened.
+  int listeners = 0;
+
+  /// Every open watch errors once. It keeps listening, unless [terminal]:
+  /// then it closes after the error, as FlutterFire's `snapshots()` does.
+  void failWatchers(Object error, {bool terminal = false}) => _errors.add((error, terminal));
 
   PendingProgram? operator [](String id) => _sends[id]?.$2;
 
@@ -42,13 +151,30 @@ class FakeCoachPrograms implements CoachPrograms {
 
   Stream<T> _watch<T>(T Function() read) {
     late StreamController<T> c;
+    var ended = false;
     StreamSubscription<void>? changes;
+    StreamSubscription<(Object, bool)>? errors;
     c = StreamController<T>(
       onListen: () {
+        listeners++;
         c.add(read());
         changes = _changes.stream.listen((_) => c.add(read()));
+        errors = _errors.stream.listen((e) {
+          c.addError(e.$1);
+          if (e.$2) {
+            c.close();
+            changes?.cancel();
+            errors?.cancel();
+            listeners--;
+            ended = true;
+          }
+        });
       },
-      onCancel: () => changes?.cancel(),
+      onCancel: () {
+        if (!ended) listeners--;
+        changes?.cancel();
+        errors?.cancel();
+      },
     );
     return c.stream;
   }

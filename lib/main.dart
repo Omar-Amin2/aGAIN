@@ -22,6 +22,7 @@ import 'db/repositories/profile_repository.dart';
 import 'db/repositories/routine_repository.dart';
 import 'db/repositories/session_repository.dart';
 import 'db/sqlite_sync_store.dart';
+import 'models/coach_program.dart';
 import 'services/block_weeks.dart';
 import 'services/app_storage.dart';
 import 'services/app_update.dart';
@@ -33,6 +34,7 @@ import 'services/cloud/firestore_sync_remote.dart';
 import 'services/cloud/avatar_storage.dart';
 import 'services/cloud/coach_api.dart';
 import 'services/cloud/coach_links.dart';
+import 'services/cloud/coach_programs.dart';
 import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
 import 'services/cloud/photo_backup.dart';
@@ -356,6 +358,8 @@ Future<void> main() async {
         coachGate: coachGate,
         profiles: FirestorePublicProfiles(cloud),
         coachLinks: FirestoreCoachLinks(cloud),
+        coachPrograms: FirestoreCoachPrograms(cloud),
+        coachTemplates: FirestoreCoachTemplates(cloud),
         avatars: FirebaseAvatarStorage(cloud, photos.documents),
         photos: photos,
         demos: demos,
@@ -436,6 +440,8 @@ List<SingleChildWidget> appProviders({
   AvatarStorage? avatars,
   CoachApi? coachApi,
   CoachLinks? coachLinks,
+  CoachPrograms? coachPrograms,
+  CoachTemplates? coachTemplates,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -450,6 +456,9 @@ List<SingleChildWidget> appProviders({
       Provider<CoachApi>.value(value: coachApi ?? CoachApi(idToken: account.idToken)),
       // `coachLinks`; in memory unless one is given.
       Provider<CoachLinks>.value(value: coachLinks ?? FakeCoachLinks()),
+      // The programs coaches send and the coach's templates; in memory unless given.
+      Provider<CoachPrograms>.value(value: coachPrograms ?? FakeCoachPrograms()),
+      Provider<CoachTemplates>.value(value: coachTemplates ?? FakeCoachTemplates()),
       Provider.value(value: photos),
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.
@@ -533,6 +542,16 @@ List<SingleChildWidget> appProviders({
           gate: c.read<CoachGate>(),
           links: c.read<CoachLinks>(),
           profiles: c.read<PublicProfiles>(),
+        ),
+      ),
+      // Programs sent to this account that wait to be started.
+      StreamProvider<List<PendingProgram>>(
+        initialData: const [],
+        create: (c) => pendingProgramsStream(
+          account: account,
+          gate: c.read<CoachGate>(),
+          programs: c.read<CoachPrograms>(),
+          links: c.read<CoachLinks>(),
         ),
       ),
       // Null until the first list arrives: Clients shows progress, not the
