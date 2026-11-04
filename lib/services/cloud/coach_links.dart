@@ -219,11 +219,16 @@ class FakeCoachApi implements CoachApi {
     required this.uid,
     this.isCoach = true,
     this.maxClients = 50,
+    this.avatarOf,
   });
 
   final FakeCoachLinks links;
   final FakePublicProfiles profiles;
   final String? Function() uid;
+
+  /// The stored photo of [uid] at [version], which the server inlines into a
+  /// preview as `avatarJpeg`; none by default.
+  final Uint8List? Function(String uid, int version)? avatarOf;
 
   /// Whether the caller is on `coach_access`; only creating an invite needs it.
   bool isCoach;
@@ -286,6 +291,7 @@ class FakeCoachApi implements CoachApi {
       name: p?.name ?? '',
       bio: (p?.bio ?? '').isEmpty ? null : p!.bio,
       gym: (p?.gym ?? '').isEmpty ? null : p!.gym,
+      avatarJpeg: p?.photoVersion == null ? null : avatarOf?.call(invite.coachUid, p!.photoVersion!),
     );
   }
 

@@ -2512,3 +2512,40 @@ backstop):
 - **Erase all data while signed in:** signed out, a fresh Welcome, nothing downloads back; signing in
   again restores the account.
 
+## Coach foundation (plan 1, 4 Nov)
+
+Nothing here is deployed yet (Omar runs these, in order). All commands use
+`-P workout-tracker-csen1114`. Coach is invisible to everyone until the last two switches.
+
+- [ ] **Tests first:** `npm --prefix functions test` and `npm --prefix tool/firestore_rules_test run test:emulator`.
+- [ ] **Deploy the `coach` function:** `firebase deploy --only functions:coach -P workout-tracker-csen1114`
+  (region europe-west1). The first deploy asks to enable APIs; say yes.
+- [ ] **Firestore rules and indexes:**
+  `firebase deploy --only firestore:rules,firestore:indexes -P workout-tracker-csen1114`. Wait until
+  the console (Firestore → Indexes) shows the new indexes as Enabled, not Building.
+- [ ] **Storage rules:** `firebase deploy --only storage -P workout-tracker-csen1114`. The CLI asks to
+  grant the Storage service agent access to Firestore (the rules read `coach_links` across services):
+  **approve it**, otherwise linked avatars are denied and the coach and client see initials only.
+- [ ] **Hosting, both sites:** `firebase deploy --only hosting -P workout-tracker-csen1114` publishes
+  `againgym` and `workout-tracker-csen1114` with the `/api/coach/**` rewrite (to `coach`) and the
+  `/c/**` rewrite (to `docs/site/c/index.html`, the invite landing page). Check
+  `curl -i -X POST https://againgym.web.app/api/coach/invites/preview` answers 401 (the function, not the hosting 404 page) and
+  https://againgym.web.app/c/K7Q2MPX4 opens the invite page.
+- [ ] **Remote Config:** Firebase console → Remote Config → add parameter `coach_enabled`, type
+  Boolean, value `true` → Publish changes.
+- [ ] **Allow the two demo accounts (Ruling 7: both sides need it):** Firestore console → Start
+  collection `coach_access` (then Add document) with the document ID set to the **UID** of the coach
+  account (Authentication → Users → copy User UID), no fields needed (add `note`: string if you like).
+  Add the second document for the client demo account the same way. Without the client's, the
+  client never sees Coach.
+- [ ] **Try it on two phones** (coach account on phone A, client account on phone B, both signed in
+  with Back up & sync on, both restarted once so Remote Config and the allow-list are read):
+  1. A: Settings › Account › Profile: name, WhatsApp, gym, a photo; Save.
+  2. A: Settings › Account › Clients › Invite: a code and QR show.
+  3. B: Settings › Account › Coach › Scan code (or Enter code): the coach's name and photo show.
+  4. B: Accept with body data off. B lands on Coach showing the coach and WhatsApp.
+  5. A: the client appears in Clients within a moment.
+  6. B: turn on "Body weight and InBody" (consent turns on with it).
+  7. A: Clients › the client's menu › Remove. B: Coach flips to Scan code / Enter code, no error.
+  8. Also: B ends coaching from Coach; a used or expired code shows its own line; airplane mode
+     on Invite shows the offline line with Try again.

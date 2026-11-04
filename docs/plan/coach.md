@@ -213,6 +213,8 @@ Recommended starting point (owner decides; section 4):
 
 ## 2. Human coach (P10)
 
+> Replaced by `docs/superpowers/specs/2026-11-03-coach-client-design.md` (coach and client in the phone app first; the web dashboard comes later). Read the spec; this section is the earlier idea.
+
 ### 2.1 Who uses what
 
 - **The coach** (a personal trainer, many in Egyptian gyms running clients over WhatsApp and PDFs
