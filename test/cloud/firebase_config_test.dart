@@ -104,13 +104,29 @@ void main() {
     // Every allow statement is gated on the owner check (coach_access/{uid} and
     // profiles/{uid} name it uid; coachLinks use isLinkParty() and
     // linkUpdateAllowed(), which check the caller themselves; coach_access
-    // closes list and write with `false`).
-    final allows = RegExp(r'allow [a-z, ]+:\s*if ([^;]+);').allMatches(rules).toList();
+    // closes list and write with `false`). The one other reader is the linked
+    // coach: the users/ read rules (the synced collections, coachPrograms) end
+    // in a `|| coachOf(userId)` branch, which is checked by the rules tests.
+    final allows = RegExp(r'allow ([a-z, ]+):\s*if ([^;]+);').allMatches(rules).toList();
     expect(allows, isNotEmpty);
     for (final m in allows) {
-      expect(m.group(1)!.trimLeft(), anyOf(startsWith('isOwner(userId)'), startsWith('isOwner(uid)'), startsWith('isLinkParty()'),
+      expect(m.group(2)!.trimLeft(), anyOf(startsWith('isOwner(userId)'), startsWith('isOwner(uid)'), startsWith('isLinkParty()'),
           startsWith('linkUpdateAllowed()'), 'false'),
           reason: m.group(0));
     }
+    // Under users/, nothing but the owner writes: every create/update/delete
+    // condition starts with isOwner( (or is false) and has no top-level `||`.
+    final usersRules = rules.substring(rules.indexOf('match /users/{userId}/{collection}/{docId}'));
+    var checkedWrites = 0;
+    for (final m in allows) {
+      final verbs = m.group(1)!;
+      if (!RegExp(r'create|update|delete|write').hasMatch(verbs)) continue;
+      if (!usersRules.contains(m.group(0)!)) continue;
+      checkedWrites++;
+      final cond = m.group(2)!.trim();
+      expect(cond == 'false' || cond.startsWith('isOwner('), isTrue, reason: m.group(0));
+      expect(cond.contains('||'), isFalse, reason: m.group(0));
+    }
+    expect(checkedWrites, greaterThanOrEqualTo(3));
   });
 }

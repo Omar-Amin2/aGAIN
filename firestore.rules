@@ -204,7 +204,9 @@ service cloud.firestore {
 
     function activeLink(coach, client) {
       return exists(/databases/$(database)/documents/coachLinks/$(coach + '_' + client))
-        && get(/databases/$(database)/documents/coachLinks/$(coach + '_' + client)).data.status == 'active';
+        && get(/databases/$(database)/documents/coachLinks/$(coach + '_' + client)).data.status == 'active'
+        && get(/databases/$(database)/documents/coachLinks/$(coach + '_' + client)).data.coachUid == coach
+        && get(/databases/$(database)/documents/coachLinks/$(coach + '_' + client)).data.clientUid == client;
     }
     function linked(a, b) {
       return activeLink(a, b) || activeLink(b, a);
@@ -286,7 +288,10 @@ service cloud.firestore {
     // What the coach function sent this client. Admin writes only (a client
     // can still delete one, through the match below, for account erase).
     match /users/{userId}/coachPrograms/{id} {
-      allow read: if isOwner(userId) || coachOf(userId);
+      // The coach reads only sends of their own link, so a query filters
+      // `linkId == '{coach}_{client}'`.
+      allow read: if isOwner(userId)
+        || coachOf(userId) && resource.data.linkId == request.auth.uid + '_' + userId;
     }
 
     // A coach's saved templates. Read by the owner; the function writes.

@@ -681,7 +681,8 @@ async function seedClientWorld({ body = false } = {}) {
   await seed('coachLinks/bob_alice', link({ scopes: { body } }));
   await seed('users/alice', { displayName: 'Alice' });
   for (const c of [...READABLE, 'measurements', 'meta', 'photos', 'coachPrograms']) {
-    await seed(`users/alice/${c}/x`, { updatedAt: 1, deviceId: 'a', deleted: false });
+    await seed(`users/alice/${c}/x`,
+      { updatedAt: 1, deviceId: 'a', deleted: false, ...(c === 'coachPrograms' ? { linkId: 'bob_alice' } : {}) });
   }
   await seed('users/alice/devices/d1', { name: 'Pixel', platform: 'android' });
 }
@@ -689,16 +690,33 @@ async function seedClientWorld({ body = false } = {}) {
 describe('a coach with an active link, under users/{client}', () => {
   test('gets and lists sessions, sets, routines, programs, exercises, goals and coachPrograms', async () => {
     await seedClientWorld();
-    for (const c of [...READABLE, 'coachPrograms']) {
+    for (const c of READABLE) {
       await assertSucceeds(getDoc(doc(bob(), `users/alice/${c}/x`)));
       await assertSucceeds(getDocs(collection(bob(), `users/alice/${c}`)));
     }
+    await assertSucceeds(getDoc(doc(bob(), 'users/alice/coachPrograms/x')));
+    await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/coachPrograms'),
+      where('linkId', '==', 'bob_alice'))));
+    await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/coachPrograms'),
+      where('linkId', '==', 'bob_alice'), orderBy('sentAt', 'desc'), limit(1))));
     // The cursor query and the latest-one query the coach's live view runs.
     const sets = collection(bob(), 'users/alice/sets');
     await assertSucceeds(getDocs(query(sets,
       where('serverUpdatedAt', '>', Timestamp.fromMillis(1)),
       orderBy('serverUpdatedAt'), orderBy(documentId()), limit(50))));
     await assertSucceeds(getDocs(query(sets, orderBy('serverUpdatedAt', 'desc'), limit(1))));
+  });
+
+  test("a coach reads only the coachPrograms of their own link", async () => {
+    await seedClientWorld();
+    await seed('users/alice/coachPrograms/old', { linkId: 'erin_alice', updatedAt: 1, deviceId: 'coach', deleted: false });
+    await assertFails(getDoc(doc(bob(), 'users/alice/coachPrograms/old')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/coachPrograms')));
+    await assertFails(getDocs(query(collection(bob(), 'users/alice/coachPrograms'),
+      where('linkId', '==', 'erin_alice'))));
+    await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/coachPrograms'),
+      where('linkId', '==', 'bob_alice'))));
+    await assertSucceeds(getDocs(collection(alice(), 'users/alice/coachPrograms')));
   });
 
   test('measurements only with scopes.body; not after the client turns it off', async () => {
@@ -717,6 +735,10 @@ describe('a coach with an active link, under users/{client}', () => {
     await seedClientWorld({ body: true });
     await assertFails(getDoc(doc(bob(), 'users/alice')));
     await assertFails(getDoc(doc(bob(), 'users/alice/devices/d1')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/devices')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/devices/d2'),
+      { name: 'x', platform: 'ios', lastSeenAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(bob(), 'users/alice/devices/d1'), { name: 'y', lastSeenAt: serverTimestamp() }));
     for (const c of ['meta', 'photos']) {
       await assertFails(getDoc(doc(bob(), `users/alice/${c}/x`)));
       await assertFails(getDocs(collection(bob(), `users/alice/${c}`)));
@@ -727,6 +749,15 @@ describe('a coach with an active link, under users/{client}', () => {
     await seedClientWorld({ body: true });
     await updateDoc(doc(alice(), 'coachLinks/bob_alice'),
       { status: 'ended', endedAt: serverTimestamp() });
+    for (const c of [...READABLE, 'measurements', 'coachPrograms']) {
+      await assertFails(getDoc(doc(bob(), `users/alice/${c}/x`)));
+      await assertFails(getDocs(collection(bob(), `users/alice/${c}`)));
+    }
+  });
+
+  test('reads nothing while the link is only pending', async () => {
+    await seedClientWorld({ body: true });
+    await seed('coachLinks/bob_alice', link({ status: 'pending', scopes: { body: true } }));
     for (const c of [...READABLE, 'measurements', 'coachPrograms']) {
       await assertFails(getDoc(doc(bob(), `users/alice/${c}/x`)));
       await assertFails(getDocs(collection(bob(), `users/alice/${c}`)));
@@ -757,6 +788,9 @@ describe('a coach with an active link, under users/{client}', () => {
     await assertFails(deleteDoc(doc(bob(), 'users/alice/sets/x')));
     await assertFails(setDoc(doc(bob(), 'users/alice/sets/x'),
       synced({}, { deleted: true })));
+    await assertFails(setDoc(doc(bob(), 'users/alice/measurements/y'), synced({ kind: 'weight' })));
+    await assertFails(updateDoc(doc(bob(), 'users/alice/measurements/x'), synced({ kind: 'weight' })));
+    await assertFails(deleteDoc(doc(bob(), 'users/alice/measurements/x')));
     await assertFails(setDoc(doc(bob(), 'users/alice/routines/y'), synced({ name: 'R' })));
     await assertFails(setDoc(doc(bob(), 'users/alice/coachPrograms/y'), { name: 'P' }));
     await assertFails(updateDoc(doc(bob(), 'users/alice/coachPrograms/x'), { name: 'P' }));
