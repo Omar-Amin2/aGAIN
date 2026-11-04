@@ -16,6 +16,7 @@ import 'package:uuid/uuid.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/exercise_tracking.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart' show replaceEarlierCoachVersions, seedCoachDoc;
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/sync_models.dart';
 import 'package:workout_tracker/state/routine_store.dart';
@@ -32,10 +33,10 @@ final _linkId = _programDoc['coachLinkId']! as String;
 
 /// The days of a send: the fixture's day ('Push A', bench press and the new
 /// face pull), then the same document as 'Pull A' and 'Legs' (squat first).
-List<(String, List<Map<String, Object?>>)> _days([List<String> names = const ['Push A', 'Pull A', 'Legs']]) {
+List<(String, List<Map<String, Object?>>)> _days() {
   final items = [for (final i in _routineDoc['items']! as List) _copy(i)];
   return [
-    for (final n in names)
+    for (final n in const ['Push A', 'Pull A', 'Legs'])
       (
         n,
         n == 'Legs'
@@ -48,44 +49,30 @@ List<(String, List<Map<String, Object?>>)> _days([List<String> names = const ['P
   ];
 }
 
-/// The server's accept (programs.ts `acceptProgram`) on [remote]: a new
-/// program and its days under new ids as the device `coach`, the new
-/// exercise made once, every live routine and program of the link's earlier
-/// accepted sends tombstoned, any other running program archived, the head
-/// moved last.
+/// The server's accept (programs.ts `acceptProgram`) on [remote]: the
+/// fixture-shaped program and its days under new ids as the device `coach`,
+/// the new exercise made once, then FakeCoachApi's own
+/// [replaceEarlierCoachVersions] for the link's current generation.
 class _Server {
   _Server(this.remote, this.clock);
 
   final FakeSyncRemote remote;
   final TestClock clock;
-  final _accepted = <String>{};
+
+  /// The accepted sends of the link's current generation (Ruling P7).
+  final _generation = <String>{};
   static const _exerciseId = 'd17d3e11-4303-4960-9874-915a9880b7d5';
 
-  int _past(Map<String, Object?>? before) {
-    final now = clock.ms;
-    final was = (before?['updatedAt'] as int?) ?? 0;
-    return now > was ? now : was + 1;
-  }
+  /// The coach ended the link and the client linked again: what was sent
+  /// before is history.
+  void relink() => _generation.clear();
 
-  void _put(String collection, String id, Map<String, Object?> data, [Map<String, Object?>? before]) =>
-      remote.seed(uid, collection, id, {
-        if (before != null) ...{...before}..remove('serverUpdatedAt'),
-        ...data,
-        'updatedAt': _past(before),
-        'deviceId': 'coach',
-        'deleted': false,
-      });
+  void _put(String collection, String id, Map<String, Object?> data) =>
+      seedCoachDoc(remote, uid, collection, id, data, nowMs: clock.ms);
 
-  /// Accepts send [sendId] ([_days] by default); returns the program id
-  /// and the new days' ids by name.
-  ({String programId, Map<String, String> days}) accept(String sendId, {List<String>? names}) {
-    final days = names == null ? _days() : _days(names);
-    bool earlier(Map<String, Object?> d) =>
-        d['deleted'] != true && d['coachLinkId'] == _linkId && _accepted.contains(d['coachProgramId']);
-    final oldRoutines = {for (final e in remote.docs(uid, 'routines').entries) if (earlier(e.value)) e.key: e.value};
-    final programs = remote.docs(uid, 'programs');
-    final oldPrograms = {for (final e in programs.entries) if (earlier(e.value)) e.key: e.value};
-
+  /// Accepts send [sendId]; returns the program id and the new days' ids by
+  /// name.
+  ({String programId, Map<String, String> days}) accept(String sendId) {
     if (remote.doc(uid, 'exercises', _exerciseId) == null) {
       _put('exercises', _exerciseId, {...(Map.of(_exerciseDoc)..remove('id'))});
     }
@@ -96,7 +83,7 @@ class _Server {
       'coachProgramId': sendId,
     });
     final ids = <String, String>{};
-    for (final (i, (name, items)) in days.indexed) {
+    for (final (i, (name, items)) in _days().indexed) {
       final id = const Uuid().v4();
       ids[name] = id;
       _put('routines', id, {
@@ -110,17 +97,9 @@ class _Server {
         'coachProgramId': sendId,
       });
     }
-    void tombstone(String collection, String id, Map<String, Object?> before) =>
-        remote.seed(uid, collection, id, {'updatedAt': _past(before), 'deviceId': 'coach', 'deleted': true});
-    oldRoutines.forEach((id, d) => tombstone('routines', id, d));
-    oldPrograms.forEach((id, d) => tombstone('programs', id, d));
-    for (final e in programs.entries) {
-      if (!oldPrograms.containsKey(e.key) && e.value['deleted'] != true && e.value['archivedAt'] == null) {
-        _put('programs', e.key, {'archivedAt': clock.ms}, e.value);
-      }
-    }
-    remote.seedHead(uid, {...?remote.headData(uid), 'lastWriteAt': remote.nowMicros, 'lastWriteDevice': 'coach'});
-    _accepted.add(sendId);
+    replaceEarlierCoachVersions(remote, uid,
+        linkId: _linkId, generation: _generation, newProgramId: programId, nowMs: clock.ms);
+    _generation.add(sendId);
     return (programId: programId, days: ids);
   }
 }
@@ -283,7 +262,7 @@ void main() {
 
     await later(db);
     final copy = await routines.duplicate(routines.find(first.days['Push A'])!, now: clock.now());
-    final own = await a.saveRoutine('My arms', ['seed-bench']);
+    final own = await a.saveRoutine('My arms', ['seed-bench-press']);
     await sync(a, routines);
     final copyDoc = remote.doc(uid, 'routines', copy.id)!;
     expect(copyDoc['coachProgramId'], isNull, reason: "a copy is the lifter's own");
@@ -314,7 +293,7 @@ void main() {
     await a.logSet(workout, exerciseId: 'seed-back-squat');
     await a.logSet(workout, exerciseId: 'seed-back-squat', setNumber: 2);
     await a.finishSession(workout);
-    final own = await a.saveRoutine('My arms', ['seed-bench']);
+    final own = await a.saveRoutine('My arms', ['seed-bench-press']);
     await sync(a, routines);
 
     // Pull A deleted, Legs edited, Push A copied, all synced.
@@ -328,6 +307,8 @@ void main() {
     final copyDoc = remote.doc(uid, 'routines', copy.id);
     final ownDoc = remote.doc(uid, 'routines', own);
     final setsBefore = remote.docs(uid, 'sets');
+    final localSetsBefore = {for (final e in (await a.allSets()).entries) e.key: {...e.value.fields, 'updatedAt': e.value.updatedAt}};
+    expect(localSetsBefore, hasLength(2));
     final sessionBefore = remote.doc(uid, 'sessions', workout);
     expect(sessionBefore!['routineId'], legs);
 
@@ -345,8 +326,36 @@ void main() {
     expect(remote.doc(uid, 'routines', copy.id), copyDoc);
     expect(remote.doc(uid, 'routines', own), ownDoc);
     expect(remote.docs(uid, 'sets'), setsBefore, reason: 'no set changes');
+    expect({for (final e in (await a.allSets()).entries) e.key: {...e.value.fields, 'updatedAt': e.value.updatedAt}}, localSetsBefore,
+        reason: 'nor on the phone');
     expect(remote.doc(uid, 'sessions', workout)!['finishedAt'], sessionBefore['finishedAt']);
     expect(routines.routinesIn(second.programId).map((r) => r.name), ['Push A', 'Pull A', 'Legs']);
     expect([for (final r in routines.routines) if (r.programId == null) r.name]..sort(), ['My arms', 'Push A (copy)']);
+  });
+
+  test("an earlier link generation's program is left alone by the new link's send (Ruling P7)", () async {
+    final (a, db, routines) = await phone('A');
+    final before = server.accept('send-0');
+    await sync(a, routines);
+
+    // Coaching ended and the client linked again: send-0 is history, its
+    // days the lifter's own.
+    server.relink();
+    clock.advance(const Duration(minutes: 1));
+    final oldDocs = {for (final id in before.days.values) id: remote.doc(uid, 'routines', id)};
+    final next = server.accept('send-1');
+    final report = await sync(a, routines);
+    expect(report.rejected, 0);
+    expect(report.routinesDeletedElsewhere, isEmpty);
+
+    for (final id in before.days.values) {
+      expect(remote.doc(uid, 'routines', id), oldDocs[id], reason: 'not tombstoned');
+      expect(routines.find(id), isNotNull);
+    }
+    expect(remote.doc(uid, 'programs', before.programId)!['deleted'], isFalse);
+    expect(remote.doc(uid, 'programs', before.programId)!['archivedAt'], clock.ms, reason: 'ended, not deleted');
+    expect(routines.activeProgram!.id, next.programId);
+    expect(routines.routines.where((r) => r.name == 'Push A'), hasLength(2));
+    expect(routines.recentlyDeleted, isEmpty);
   });
 }

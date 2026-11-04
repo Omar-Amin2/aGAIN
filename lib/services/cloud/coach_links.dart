@@ -458,32 +458,14 @@ class FakeCoachApi implements CoachApi {
     final programId = const Uuid().v4();
     if (r == null) return AcceptedProgram(programId: programId, added: [for (final d in days) d.name]);
 
+    // Ruling P7: only sends of the link's current generation are replaced.
     final generation = {
       for (final s in programs!.of(uid))
         if (s.linkId == link.id && s.status == PendingStatus.accepted && !s.sentAt.isBefore(link.createdAt)) s.id,
     };
-    bool earlier(Map<String, Object?> d) =>
-        d['deleted'] != true && d['coachLinkId'] == link.id && generation.contains(d['coachProgramId']);
-    final routines = r.docs(uid, 'routines');
-    final progs = r.docs(uid, 'programs');
-    final oldRoutines = {for (final e in routines.entries) if (earlier(e.value)) e.key: e.value};
-    final oldPrograms = {for (final e in progs.entries) if (earlier(e.value)) e.key: e.value};
-    final oldNames = {for (final d in oldRoutines.values) (d['name'] as String).toLowerCase()};
-
     final nowMs = clock.now().millisecondsSinceEpoch;
-    int stampPast(Map<String, Object?>? before) {
-      final was = (before?['updatedAt'] as int?) ?? 0;
-      return nowMs > was ? nowMs : was + 1;
-    }
-
-    void put(String collection, String id, Map<String, Object?> data, [Map<String, Object?>? before]) =>
-        r.seed(uid, collection, id, {
-          if (before != null) ...{...before}..remove('serverUpdatedAt'),
-          ...data,
-          'updatedAt': stampPast(before),
-          'deviceId': coachDevice,
-          'deleted': false,
-        });
+    void put(String collection, String id, Map<String, Object?> data) =>
+        seedCoachDoc(r, uid, collection, id, data, nowMs: nowMs);
 
     final customs = <String, String>{
       for (final e in r.docs(uid, 'exercises').entries)
@@ -550,20 +532,9 @@ class FakeCoachApi implements CoachApi {
         'coachProgramId': send.id,
       });
     }
-    void tombstone(String collection, String id, Map<String, Object?> before) =>
-        r.seed(uid, collection, id, {'updatedAt': stampPast(before), 'deviceId': coachDevice, 'deleted': true});
-    oldRoutines.forEach((id, d) => tombstone('routines', id, d));
-    oldPrograms.forEach((id, d) => tombstone('programs', id, d));
-    for (final e in progs.entries) {
-      if (!oldPrograms.containsKey(e.key) && e.value['deleted'] != true && e.value['archivedAt'] == null) {
-        put('programs', e.key, {'archivedAt': nowMs}, e.value);
-      }
-    }
-    r.seedHead(uid, {
-      ...?r.headData(uid),
-      'lastWriteAt': r.nowMicros,
-      'lastWriteDevice': coachDevice,
-    });
+    final oldRoutines = replaceEarlierCoachVersions(r, uid,
+        linkId: link.id, generation: generation, newProgramId: programId, nowMs: nowMs);
+    final oldNames = {for (final d in oldRoutines.values) (d['name'] as String).toLowerCase()};
     return AcceptedProgram(
       programId: programId,
       updated: [for (final d in days) if (oldNames.contains(d.name.toLowerCase())) d.name],
@@ -599,4 +570,58 @@ class _Invite {
   final String coachUid;
   final DateTime expiresAt;
   String? usedBy;
+}
+
+/// Writes [data] into [remote] as the device `coach` the way the server's
+/// accept does (programs.ts `put`): over [before]'s fields when given,
+/// stamped past [before], live.
+void seedCoachDoc(FakeSyncRemote remote, String uid, String collection, String id, Map<String, Object?> data,
+    {required int nowMs, Map<String, Object?>? before}) {
+  remote.seed(uid, collection, id, {
+    if (before != null) ...{...before}..remove('serverUpdatedAt'),
+    ...data,
+    'updatedAt': _stampPast(nowMs, before),
+    'deviceId': coachDevice,
+    'deleted': false,
+  });
+}
+
+int _stampPast(int nowMs, Map<String, Object?>? before) {
+  final was = (before?['updatedAt'] as int?) ?? 0;
+  return nowMs > was ? nowMs : was + 1;
+}
+
+/// The second half of the server's accept (functions/src/coach/programs.ts),
+/// run after the new program [newProgramId] and its days are in [remote]:
+/// every live routine and program of link [linkId] whose `coachProgramId`
+/// is in [generation] (the link's accepted sends of its current generation,
+/// Ruling P7: an earlier generation's are the lifter's own) gets a
+/// bookkeeping-only tombstone stamped past it as `coach`; anything already
+/// deleted is left as it is; any other running program but the new one is
+/// archived; the head moves last. Returns the tombstoned routines as they
+/// were.
+Map<String, Map<String, Object?>> replaceEarlierCoachVersions(
+  FakeSyncRemote remote,
+  String uid, {
+  required String linkId,
+  required Set<String> generation,
+  required String newProgramId,
+  required int nowMs,
+}) {
+  bool earlier(Map<String, Object?> d) =>
+      d['deleted'] != true && d['coachLinkId'] == linkId && generation.contains(d['coachProgramId']);
+  final oldRoutines = {for (final e in remote.docs(uid, 'routines').entries) if (earlier(e.value)) e.key: e.value};
+  final programs = remote.docs(uid, 'programs');
+  final oldPrograms = {for (final e in programs.entries) if (earlier(e.value)) e.key: e.value};
+  void tombstone(String collection, String id, Map<String, Object?> before) => remote.seed(
+      uid, collection, id, {'updatedAt': _stampPast(nowMs, before), 'deviceId': coachDevice, 'deleted': true});
+  oldRoutines.forEach((id, d) => tombstone('routines', id, d));
+  oldPrograms.forEach((id, d) => tombstone('programs', id, d));
+  for (final MapEntry(key: id, value: d) in programs.entries) {
+    if (id != newProgramId && !oldPrograms.containsKey(id) && d['deleted'] != true && d['archivedAt'] == null) {
+      seedCoachDoc(remote, uid, 'programs', id, {'archivedAt': nowMs}, nowMs: nowMs, before: d);
+    }
+  }
+  remote.seedHead(uid, {...?remote.headData(uid), 'lastWriteAt': remote.nowMicros, 'lastWriteDevice': coachDevice});
+  return oldRoutines;
 }
