@@ -109,6 +109,16 @@ class _FlakySessions implements ClientDataSource {
       inner.changedSince(clientUid, collection, sinceMicros: sinceMicros, after: after, limit: limit);
 
   @override
+  Future<List<RemoteDoc>> newestBy(String clientUid, String collection, String field,
+          {int? atLeast, RemoteDoc? after, required int limit}) =>
+      inner.newestBy(clientUid, collection, field, atLeast: atLeast, after: after, limit: limit);
+
+  @override
+  Future<List<RemoteDoc>> whereEquals(String clientUid, String collection, String field, Object value,
+          {required int limit}) =>
+      inner.whereEquals(clientUid, collection, field, value, limit: limit);
+
+  @override
   Stream<int?> newestChange(String clientUid, String collection) {
     if (collection != 'sessions') return inner.newestChange(clientUid, collection);
     late final StreamController<int?> c;
@@ -211,6 +221,29 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(feed.data.measurements, hasLength(2));
+  });
+
+  testWidgets("the Body tab's release stops the measurements listener; the page's feed stays", (tester) async {
+    final r = await _rig(tester, body: true);
+    final page = r.store.watch(client, _workouts);
+    addTearDown(page.release);
+    const body = {ClientCollection.measurements};
+    final tab = r.store.watch(client, body);
+    await tester.pumpAndSettle();
+    expect(r.remote.newestListeners(client, 'measurements'), 1);
+    tab.release(needs: body);
+    await tester.pumpAndSettle();
+    expect(r.remote.newestListeners(client, 'measurements'), 0);
+    expect(page.state, ClientFeedState.ready);
+    expect(r.remote.newestListeners(client, 'sessions'), 1);
+    // Opened again: reads only what changed, and listens again.
+    final reads = r.remote.queriesBy['measurements'];
+    final again = r.store.watch(client, body);
+    addTearDown(() => again.release(needs: body));
+    await tester.pumpAndSettle();
+    expect(r.remote.newestListeners(client, 'measurements'), 1);
+    expect(r.remote.queriesBy['measurements'], reads! + 1);
+    expect(again.data.measurements, hasLength(1));
   });
 
   testWidgets('body off → bodyHidden, sessions still load', (tester) async {
@@ -333,6 +366,56 @@ void main() {
     await drive(tester, feed.refresh());
     expect(feed.state, ClientFeedState.ready);
     expect(feed.data.sessions, hasLength(1));
+  });
+
+  testWidgets('offline at open → ready once a listener gets through, with no write and no refresh', (tester) async {
+    final r = await _rig(tester);
+    r.remote.offline = true;
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.offline);
+    r.remote.offline = false;
+    // The listeners' backoff, then their first value.
+    await tester.pump(Backoff.first);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    expect(feed.data.sessions, hasLength(1));
+  });
+
+  testWidgets('a listener whose first value comes while offline reads again', (tester) async {
+    final r = await _rig(tester);
+    final flaky = _FlakySessions(FakeClientData(r.remote, links: r.links, coachUid: () => r.me));
+    final store = ClientDataStore(source: flaky, account: r.app.account, gate: r.gate, links: r.links);
+    addTearDown(store.dispose);
+    final feed = store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    // Offline: a read fails, and the sessions listener fails and comes back
+    // after its backoff (Firestore's cache answers it, unchanged).
+    r.remote.offline = true;
+    await drive(tester, feed.refresh());
+    expect(feed.state, ClientFeedState.offline);
+    r.remote.offline = false;
+    flaky.fail();
+    await tester.pump(Backoff.first);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+  });
+
+  testWidgets('a links watch that fails is watched again: the link ending still shows', (tester) async {
+    final r = await _rig(tester);
+    final feed = r.store.watch(client, _workouts);
+    addTearDown(feed.release);
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ready);
+    r.links.failWatchers(const SyncRemoteException(SyncErrorKind.network, 'flaky'), terminal: true);
+    await tester.pump(Backoff.first);
+    await tester.pumpAndSettle();
+    r.links.put(r.link(active: false));
+    await tester.pumpAndSettle();
+    expect(feed.state, ClientFeedState.ended);
   });
 
   testWidgets('sign-out drops every feed', (tester) async {

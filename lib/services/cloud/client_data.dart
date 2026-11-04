@@ -64,6 +64,31 @@ abstract interface class ClientDataSource {
   /// it is empty), now and on every change. Fails with
   /// [SyncRemoteException] and ends.
   Stream<int?> newestChange(String clientUid, String collection);
+
+  /// A bounded read (Ruling P26): up to [limit] documents of [collection]
+  /// that have the integer [field], largest first (then by id, largest
+  /// first); with [atLeast], only those whose [field] is at least it; with
+  /// [after], those after that document of an earlier page. Tombstones,
+  /// which keep only bookkeeping, have no [field] and never come back. One
+  /// field's range and order: Firestore's automatic single-field index.
+  Future<List<RemoteDoc>> newestBy(
+    String clientUid,
+    String collection,
+    String field, {
+    int? atLeast,
+    RemoteDoc? after,
+    required int limit,
+  });
+
+  /// Up to [limit] documents of [collection] whose [field] is [value] (one
+  /// equality: the automatic index).
+  Future<List<RemoteDoc>> whereEquals(
+    String clientUid,
+    String collection,
+    String field,
+    Object value, {
+    required int limit,
+  });
 }
 
 /// The real one: the same server reads as sync ([FirestoreSyncRemote]) and a
@@ -95,6 +120,50 @@ class FirestoreClientData implements ClientDataSource {
   }) async {
     if (!await _cloud.ready) throw _unavailable;
     return _remote.changedSince(clientUid, collection, sinceMicros: sinceMicros, after: after, limit: limit);
+  }
+
+  CollectionReference<Map<String, dynamic>> _col(String clientUid, String collection) =>
+      _db.collection('users').doc(clientUid).collection(collection);
+
+  static const _server = GetOptions(source: Source.server);
+
+  Future<List<RemoteDoc>> _docs(String collection, Query<Map<String, dynamic>> q) async {
+    if (!await _cloud.ready) throw _unavailable;
+    try {
+      final snap = await q.get(_server);
+      return [for (final d in snap.docs) ?FirestoreSyncFormat.docFrom(collection, d.id, d.data())];
+    } on FirebaseException catch (e) {
+      throw _mapped(e);
+    }
+  }
+
+  @override
+  Future<List<RemoteDoc>> newestBy(
+    String clientUid,
+    String collection,
+    String field, {
+    int? atLeast,
+    RemoteDoc? after,
+    required int limit,
+  }) async {
+    if (!await _cloud.ready) throw _unavailable;
+    Query<Map<String, dynamic>> q = _col(clientUid, collection);
+    if (atLeast != null) q = q.where(field, isGreaterThanOrEqualTo: atLeast);
+    q = q.orderBy(field, descending: true).orderBy(FieldPath.documentId, descending: true).limit(limit);
+    if (after != null) q = q.startAfter([after.data[field], after.id]);
+    return _docs(collection, q);
+  }
+
+  @override
+  Future<List<RemoteDoc>> whereEquals(
+    String clientUid,
+    String collection,
+    String field,
+    Object value, {
+    required int limit,
+  }) async {
+    if (!await _cloud.ready) throw _unavailable;
+    return _docs(collection, _col(clientUid, collection).where(field, isEqualTo: value).limit(limit));
   }
 
   @override
@@ -152,6 +221,31 @@ class FakeClientData implements ClientDataSource {
   }) async {
     _check(clientUid, collection);
     return remote.changedSince(clientUid, collection, sinceMicros: sinceMicros, after: after, limit: limit);
+  }
+
+  @override
+  Future<List<RemoteDoc>> newestBy(
+    String clientUid,
+    String collection,
+    String field, {
+    int? atLeast,
+    RemoteDoc? after,
+    required int limit,
+  }) async {
+    _check(clientUid, collection);
+    return remote.newestBy(clientUid, collection, field, atLeast: atLeast, after: after, limit: limit);
+  }
+
+  @override
+  Future<List<RemoteDoc>> whereEquals(
+    String clientUid,
+    String collection,
+    String field,
+    Object value, {
+    required int limit,
+  }) async {
+    _check(clientUid, collection);
+    return remote.whereEquals(clientUid, collection, field, value, limit: limit);
   }
 
   @override

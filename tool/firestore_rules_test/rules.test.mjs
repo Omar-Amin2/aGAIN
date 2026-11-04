@@ -707,6 +707,22 @@ describe('a coach with an active link, under users/{client}', () => {
     await assertSucceeds(getDocs(query(sets, orderBy('serverUpdatedAt', 'desc'), limit(1))));
   });
 
+  test("the Clients row's bounded reads (Ruling P26): this week's sessions, the newest few, a program's days", async () => {
+    await seedClientWorld();
+    const sessions = collection(bob(), 'users/alice/sessions');
+    const week = [where('date', '>=', 1), orderBy('date', 'desc'), orderBy(documentId(), 'desc'), limit(50)];
+    await assertSucceeds(getDocs(query(sessions, ...week)));
+    await assertSucceeds(getDocs(query(sessions, ...week, startAfter(5, 'x'))));
+    await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/programs'),
+      orderBy('startedAt', 'desc'), orderBy(documentId(), 'desc'), limit(5))));
+    await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/routines'),
+      where('programId', '==', 'p1'), limit(50))));
+    // The same queries from someone who doesn't coach Alice.
+    await assertFails(getDocs(query(collection(carol(), 'users/alice/sessions'), ...week)));
+    await assertFails(getDocs(query(collection(carol(), 'users/alice/routines'),
+      where('programId', '==', 'p1'), limit(50))));
+  });
+
   test("a coach reads only the coachPrograms of their own link", async () => {
     await seedClientWorld();
     await seed('users/alice/coachPrograms/old', { linkId: 'erin_alice', updatedAt: 1, deviceId: 'coach', deleted: false });

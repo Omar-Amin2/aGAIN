@@ -62,6 +62,17 @@ class _ClientScreenState extends State<ClientScreen> {
     if (mounted) setState(() {});
   }
 
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    try {
+      await _feed.refresh();
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
+
   @override
   void dispose() {
     _feed
@@ -121,6 +132,12 @@ class _ClientScreenState extends State<ClientScreen> {
                           tr('Offline: showing what loaded before.'),
                           style: TextStyle(color: p.textSecondary),
                         ),
+                      ),
+                      // Firestore's listeners don't hear a reconnect when
+                      // nothing changed: this reads again now.
+                      TextButton(
+                        onPressed: _retrying ? null : _retry,
+                        child: Text(tr('Try again')),
                       ),
                     ],
                   ),

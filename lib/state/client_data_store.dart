@@ -37,18 +37,19 @@ enum ClientFeedState {
 /// `programs` and `routines` (and `measurements` while it is needed and
 /// shared, Ruling P13) read every loaded collection again since its cursor.
 class ClientFeed extends ChangeNotifier {
-  ClientFeed._(this._store, String coachUid, this.clientUid)
-    : _records = ClientRecords(linkId: '${coachUid}_$clientUid') {
-    _linkSub = _store.links.clientsOf(coachUid).listen(_onLinks, onError: (Object _) {});
+  ClientFeed._(this._store, this._coachUid, this.clientUid)
+    : _records = ClientRecords(linkId: '${_coachUid}_$clientUid') {
+    _followLinks();
   }
 
   /// A feed for no account: ended from the start.
-  ClientFeed._ended(this._store, this.clientUid) : _records = ClientRecords(linkId: '') {
+  ClientFeed._ended(this._store, this.clientUid) : _coachUid = '', _records = ClientRecords(linkId: '') {
     _state = ClientFeedState.ended;
     _closed = true;
   }
 
   final ClientDataStore _store;
+  final String _coachUid;
   final String clientUid;
   final ClientRecords _records;
 
@@ -77,6 +78,8 @@ class ClientFeed extends ChangeNotifier {
 
   StreamSubscription<List<CoachLink>>? _linkSub;
   bool _linkSeen = false;
+  Timer? _linkRetry;
+  final _linkBackoff = Backoff();
 
   bool _busy = false;
   bool _again = false;
@@ -105,8 +108,16 @@ class ClientFeed extends ChangeNotifier {
     }
   }
 
-  /// Gives back one [ClientDataStore.watch]. The last release stops it.
-  void release() {
+  /// Gives back one [ClientDataStore.watch], with the [needs] it asked for
+  /// beyond the page's own: the last watch needing `measurements` gone (the
+  /// Body tab closed), its listener stops (Ruling P13: while Body is loaded);
+  /// what loaded stays, and the next watch reads only what changed since.
+  /// The last release stops the feed.
+  void release({Set<ClientCollection> needs = const {}}) {
+    if (needs.contains(ClientCollection.measurements) && _bodyRefs > 0 && --_bodyRefs == 0 && !_closed) {
+      _needs.remove(ClientCollection.measurements);
+      _unlisten(ClientCollection.measurements);
+    }
     if (_refs > 0) _refs--;
     if (_refs > 0 || _closed) return;
     _close();
@@ -115,13 +126,18 @@ class ClientFeed extends ChangeNotifier {
     _store._forget(this);
   }
 
+  /// Watches that need `measurements`.
+  int _bodyRefs = 0;
+
   void _need(Set<ClientCollection> needs) {
+    if (needs.contains(ClientCollection.measurements)) _bodyRefs++;
     var more = !needs.every(_needs.contains) || _cursors.isEmpty && !_busy;
-    // Asked for again (the Body tab reopened): try again.
+    // Asked for again (the Body tab reopened): try again. Watches come from
+    // widgets being built, so the read's end tells the listeners, not this.
     if (needs.contains(ClientCollection.measurements) && _bodyHidden) {
       _bodyHidden = false;
+      _data = null;
       more = true;
-      _changed();
     }
     _needs.addAll(needs);
     if (more) unawaited(refresh());
@@ -213,9 +229,14 @@ class ClientFeed extends ChangeNotifier {
             final before = _seen[c];
             _seen[c] = v;
             if (first) {
-              // What changed between the read and this listener starting.
+              // What changed between the read and this listener starting; or
+              // a listener that got through after a failed read (Firestore
+              // doesn't hear a reconnect when nothing changed): read again.
               final cursor = _cursors[c];
-              if (cursor != null && v != null && v > cursor) unawaited(refresh());
+              final missed = cursor == null && _needs.contains(c);
+              if (missed || _state == ClientFeedState.offline || (cursor != null && v != null && v > cursor)) {
+                unawaited(refresh());
+              }
             } else if (v != before) {
               unawaited(refresh());
             }
@@ -254,6 +275,27 @@ class ClientFeed extends ChangeNotifier {
     unawaited(_subs.remove(c)?.cancel());
     _seen.remove(c);
     _retries.remove(c)?.cancel();
+  }
+
+  /// The coach's active links. A failed or closed watch is watched again
+  /// after a backoff, or the link ending and body sharing going off would
+  /// go unseen (refused reads still end the feed meanwhile).
+  void _followLinks() {
+    if (_closed) return;
+    final began = clock.now();
+    late final StreamSubscription<List<CoachLink>> sub;
+    void again() {
+      if (_closed || !identical(_linkSub, sub)) return;
+      unawaited(sub.cancel());
+      _linkSub = null;
+      _linkRetry = Timer(_linkBackoff.next(began), () {
+        _linkRetry = null;
+        _followLinks();
+      });
+    }
+
+    sub = _store.links.clientsOf(_coachUid).listen(_onLinks, onError: (Object e) => again(), onDone: again);
+    _linkSub = sub;
   }
 
   void _onLinks(List<CoachLink> links) {
@@ -312,6 +354,8 @@ class ClientFeed extends ChangeNotifier {
     _retries.clear();
     unawaited(_linkSub?.cancel());
     _linkSub = null;
+    _linkRetry?.cancel();
+    _linkRetry = null;
   }
 
   void _changed() {

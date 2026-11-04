@@ -2565,10 +2565,16 @@ commands use `-P workout-tracker-csen1114`.
 - [ ] **Tests first:** `npm --prefix functions test` and `npm --prefix tool/firestore_rules_test run test:emulator`.
 - [ ] **Deploy the function** (the new routes and the template cleanup on account delete):
   `firebase deploy --only functions:coach,functions:deleteUserData -P workout-tracker-csen1114`
+- [ ] **Optional: `functions:mcp`.** routines.ts and index.ts (`loadLibrary`) changed under it for
+  the coach routes, with no behaviour change for the AI app; redeploy it with
+  `firebase deploy --only functions:mcp -P workout-tracker-csen1114` when convenient, or leave it.
 - [ ] **Rules and indexes:**
   `firebase deploy --only firestore:rules,firestore:indexes -P workout-tracker-csen1114`. Wait until
   the console (Firestore › Indexes) shows the `coachPrograms` index as Enabled, not Building:
-  sends don't list until it is.
+  sends don't list until it is. The same deploy exempts the `days` field of `coachPrograms` and
+  `templates` from indexing (Indexes › Single field › Exemptions lists both). The Clients row's
+  reads (this week's sessions, the newest few sessions and programs, a program's days) use
+  Firestore's automatic single-field indexes: no other index to wait for.
 - [ ] **Check the route:** `curl -i -X POST https://againgym.web.app/api/coach/templates` answers 401
   (the function, not the hosting 404 page).
 - [ ] **Try it on two phones** (coach on phone A, client on phone B, both signed in with Back up &
@@ -2585,10 +2591,18 @@ commands use `-P workout-tracker-csen1114`.
   5. B: a new send, then Not now: the card goes away and the program doesn't start.
   6. B: with a workout in progress, Start is off ("Finish your workout first."); finish it and
      start works.
-  7. B: Settings › Account › Coach: turn body data off. A: the Body tab is gone.
-  8. A: airplane mode on the client's page shows the offline line, no endless spinner; sending
-     fails with "You're offline." and works after reconnecting.
+  7. B: Settings › Account › Coach: turn body data off. A: the Body tab stays and says "{name}
+     hasn't shared body data."; turn it back on and the body data shows again.
+  8. A: airplane mode on the client's page shows the offline line with Try again, no endless
+     spinner; sending fails with "You're offline.". Reconnect: the page comes back by itself once
+     a listener gets through, or at once with Try again, without the client doing anything.
   9. B: End coaching while A has the client's page open: A goes back to Clients with "You no longer
      coach this client.".
+  10. Both phones in Arabic (Settings › Language): repeat steps 1–3 and 7. The Clients row, the
+      client's page and its four tabs, the send sheet and the program card read in Arabic, right
+      to left, with nothing cut off.
+  11. B: Settings › Back up & sync off (erase the cloud copy). Then, in the Firebase console
+      (Firestore › users › B's uid), no collection is left under it, `coachPrograms` included
+      (only the head's `consent` record, which says backup was turned off).
 
 **Owner STOP:** deploy the function, rules and index, then try the flow on two phones before plan 3.

@@ -224,6 +224,61 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     );
   }
 
+  /// As `ClientDataSource.newestBy`: the documents with the integer
+  /// [field] (at least [atLeast]), largest first then by id, after [after].
+  /// Counted in [queries], [queriesBy] and [reads].
+  Future<List<RemoteDoc>> newestBy(
+    String uid,
+    String collection,
+    String field, {
+    int? atLeast,
+    RemoteDoc? after,
+    required int limit,
+  }) async {
+    int order((String, _Doc) a, (String, _Doc) b) {
+      final byField = (b.$2.data[field] as int).compareTo(a.$2.data[field] as int);
+      return byField != 0 ? byField : b.$1.compareTo(a.$1);
+    }
+
+    final all = _query(uid, collection, (d) {
+      final v = d.data[field];
+      return v is int && (atLeast == null || v >= atLeast);
+    })..sort(order);
+    var start = 0;
+    if (after != null) {
+      final cursor = (after.id, _Doc({field: after.data[field]}, 0));
+      start = all.indexWhere((e) => order(e, cursor) > 0);
+      if (start < 0) start = all.length;
+    }
+    return _billed(collection, all.skip(start).take(limit).toList());
+  }
+
+  /// As `ClientDataSource.whereEquals`. Counted like [newestBy].
+  Future<List<RemoteDoc>> whereEquals(
+    String uid,
+    String collection,
+    String field,
+    Object value, {
+    required int limit,
+  }) async =>
+      _billed(collection, _query(uid, collection, (d) => d.data[field] == value).take(limit).toList());
+
+  List<(String, _Doc)> _query(String uid, String collection, bool Function(_Doc d) where) {
+    _gate(uid);
+    if (!syncedCollections.contains(collection)) throw _refused();
+    queries++;
+    queriesBy.update(collection, (n) => n + 1, ifAbsent: () => 1);
+    return [
+      for (final MapEntry(key: id, value: d) in (_users[uid]?.cols[collection] ?? const <String, _Doc>{}).entries)
+        if (where(d)) (id, d),
+    ];
+  }
+
+  List<RemoteDoc> _billed(String collection, List<(String, _Doc)> page) {
+    reads += page.isEmpty ? 1 : page.length;
+    return [for (final (id, d) in page) _toRemote(collection, id, d)];
+  }
+
   @override
   Future<RemoteDoc?> fetch(String uid, String collection, String id) async {
     _gate(uid);

@@ -193,6 +193,20 @@ void main() {
     expect((await programs.latestSent('client1', 'coach1_client1').first)?.status, PendingStatus.accepted);
   });
 
+  test("send and templates need a coach (requireCoach); delete removes only the caller's template", () async {
+    final id = await api.saveTemplate(_program(['A']));
+    caller = 'coach2';
+    await api.deleteTemplate(id);
+    expect(templates[id], isNotNull, reason: "another coach's template is not theirs to delete");
+    caller = 'coach1';
+    api.isCoach = false;
+    expect(await errorOf(api.sendProgram('client1', _program(['A']))), CoachApiError.notAllowed);
+    expect(await errorOf(api.saveTemplate(_program(['A']))), CoachApiError.notAllowed);
+    expect(await errorOf(api.deleteTemplate(id)), CoachApiError.notAllowed);
+    expect(templates[id], isNotNull);
+    expect(api.sent, isEmpty);
+  });
+
   test('templates: save, overwrite, the 100 limit, delete', () async {
     final id = await api.saveTemplate(_program(['A']));
     expect(templates[id]!.program.days.single.name, 'A');

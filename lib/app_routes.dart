@@ -154,12 +154,18 @@ abstract final class AppRoutes {
           unit: args['unit'] as WeightUnit?);
     },
     // As the builder: the editor reads its program once, in initState.
+    // In send mode it is coach-only: behind the same guard as Clients, so
+    // it leaves when Coach goes off (spec §14).
     programEditor: (context) {
       final args = _arguments(context);
-      return ProgramEditorScreen(
+      final sendTo = args['sendTo'] as SendTarget?;
+      Widget editor(BuildContext _) => ProgramEditorScreen(
           program: args['program'] as Program?,
           draft: args['draft'] as ProgramDraft?,
-          sendTo: args['sendTo'] as SendTarget?);
+          sendTo: sendTo);
+      return sendTo == null
+          ? editor(context)
+          : guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, editor);
     },
     progressPhotos: (_) => const ProgressPhotosScreen(),
     body: (context) => BodyScreen.fromArguments(_arguments(context)),

@@ -315,6 +315,26 @@ void main() {
     });
   });
 
+  testWidgets('Try again on the offline line reads again once back online', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      _monday(r);
+      await _open(tester);
+      r.app.remote.offline = true;
+      _tuesday(r);
+      await tester.pumpAndSettle();
+      expect(find.text('Offline: showing what loaded before.'), findsOneWidget);
+
+      // Back online, and nothing new on their side for a listener to hear.
+      r.app.remote.offline = false;
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Offline: showing what loaded before.'), findsNothing);
+      expect(find.text('Try again'), findsNothing);
+    });
+  });
+
   testWidgets('Arabic at text scale 2.0 on 320×568', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

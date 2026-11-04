@@ -35,6 +35,8 @@ class ClientBodyTab extends StatefulWidget {
 }
 
 class _ClientBodyTabState extends State<ClientBodyTab> {
+  static const _needs = {ClientCollection.measurements};
+
   ClientFeed? _watching;
   bool _read = false;
 
@@ -54,7 +56,7 @@ class _ClientBodyTabState extends State<ClientBodyTab> {
   /// Watches `measurements` while shared; gives that back when it stops.
   void _sync() {
     if (widget.link.shareBody && _watching == null) {
-      final feed = context.read<ClientDataStore>().watch(widget.link.clientUid, {ClientCollection.measurements});
+      final feed = context.read<ClientDataStore>().watch(widget.link.clientUid, _needs);
       _watching = feed;
       // The read the watch started (or one more): body data is known after it.
       unawaited(
@@ -63,7 +65,7 @@ class _ClientBodyTabState extends State<ClientBodyTab> {
         }),
       );
     } else if (!widget.link.shareBody && _watching != null) {
-      _watching!.release();
+      _watching!.release(needs: _needs);
       _watching = null;
       _read = false;
     }
@@ -76,7 +78,7 @@ class _ClientBodyTabState extends State<ClientBodyTab> {
   @override
   void dispose() {
     widget.feed.removeListener(_changed);
-    _watching?.release();
+    _watching?.release(needs: _needs);
     super.dispose();
   }
 

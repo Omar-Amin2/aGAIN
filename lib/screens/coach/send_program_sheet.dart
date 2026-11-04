@@ -115,6 +115,13 @@ class _SendProgramSheetState extends State<SendProgramSheet> {
                 stream: _templates,
                 builder: (context, snap) {
                   final templates = snap.data;
+                  // A failed watch says so rather than spinning on.
+                  if (templates == null && snap.hasError) {
+                    return Text(
+                      tr("You're offline. Connect and try again."),
+                      style: TextStyle(color: p.textSecondary),
+                    );
+                  }
                   if (templates == null) {
                     return const Padding(
                       padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.lg),

@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/program.dart';
+import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/coach/clients_screen.dart';
 import 'package:workout_tracker/screens/coach/invite_sheet.dart';
@@ -129,6 +130,84 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('2 workouts this week · Last workout Today'), findsOneWidget);
+      });
+    });
+
+    testWidgets("the row reads this week, not the client's whole history, with one listener", (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await CoachRig.open(tester);
+        await r.client('mona', name: 'Mona');
+        final remote = r.app.remote;
+        // A year of training before this week, and an old finished program.
+        for (var i = 0; i < 150; i++) {
+          final at = DateTime(2025, 11, 1).add(Duration(days: i * 2));
+          remote.seed('mona', 'sessions', 'old$i', _workout('old$i', at));
+        }
+        remote
+          ..seed('mona', 'programs', 'p0', pushed(
+            SyncEntity.program,
+            Program(id: 'p0', templateId: 'custom:3', name: 'Old', startedAt: DateTime(2025, 11, 1), archivedAt: DateTime(2026, 3, 1)).toMap(),
+          ))
+          ..seed('mona', 'sessions', 'a', _workout('a', DateTime(2026, 11, 2, 18)))
+          ..seed('mona', 'sessions', 'b', _workout('b', DateTime(2026, 11, 3, 18)))
+          ..seed('mona', 'programs', 'p1', _program('custom:4'));
+        final before = remote.reads;
+        remote.queriesBy.clear();
+        await _open(tester);
+
+        expect(find.text('2/4 workouts this week · Last workout Yesterday'), findsOneWidget);
+        expect(remote.reads - before, lessThan(15), reason: 'a bounded read, not 150 old sessions');
+        expect(remote.queriesBy.keys, isNot(contains('sets')));
+        expect(remote.newestListeners('mona', 'sessions'), 1);
+        expect(remote.newestListeners('mona', 'programs'), 0);
+        expect(remote.newestListeners('mona', 'routines'), 0);
+      });
+    });
+
+    testWidgets('Last workout from an earlier week skips unfinished and deleted ones; a program without a '
+        'days-a-week counts its days', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await CoachRig.open(tester);
+        await r.client('mona', name: 'Mona');
+        final remote = r.app.remote;
+        for (var i = 0; i < 20; i++) {
+          remote.seed('mona', 'sessions', 'old$i', _workout('old$i', DateTime(2026, 9, 1 + i, 18)));
+        }
+        remote.seed('mona', 'sessions', 'last', _workout('last', DateTime(2026, 10, 20, 18)));
+        // Newer than it: one deleted, one never finished, one tombstone.
+        for (var i = 0; i < 6; i++) {
+          remote.seed('mona', 'sessions', 'gone$i', pushed(
+            SyncEntity.session,
+            WorkoutSession(
+              id: 'gone$i',
+              date: DateTime(2026, 10, 21 + i, 18),
+              durationSeconds: 60,
+              finishedAt: DateTime(2026, 10, 21 + i, 19),
+              deletedAt: DateTime(2026, 10, 22 + i),
+              deviceId: 'p',
+            ).toMap(),
+          ));
+        }
+        remote
+          ..seed('mona', 'sessions', 'open', pushed(
+            SyncEntity.session,
+            WorkoutSession(id: 'open', date: DateTime(2026, 10, 28, 18), durationSeconds: 0, deviceId: 'p').toMap(),
+          ))
+          ..seed('mona', 'sessions', 'tomb', {'updatedAt': 2, 'deviceId': 'p', 'deleted': true})
+          ..seed('mona', 'programs', 'p1', _program('custom'));
+        for (var d = 1; d <= 3; d++) {
+          remote.seed('mona', 'routines', 'd$d', pushed(
+            SyncEntity.routine,
+            Routine(id: 'd$d', name: 'Day $d', createdAt: DateTime(2026, 10, 1), programId: 'p1', programDay: d).toMap(),
+          ));
+        }
+        remote.seed('mona', 'routines', 'other', pushed(
+          SyncEntity.routine,
+          Routine(id: 'other', name: 'Mine', createdAt: DateTime(2026, 10, 1)).toMap(),
+        ));
+        await _open(tester);
+
+        expect(find.text('0/3 workouts this week · Last workout Oct 20'), findsOneWidget);
       });
     });
 

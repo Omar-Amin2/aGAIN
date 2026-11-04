@@ -3,15 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
-import '../services/cloud/client_data.dart';
 import '../services/coach/client_stats.dart';
 import '../state/client_data_store.dart';
+import '../state/client_week_watch.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../utils/date_grouping.dart';
 
 /// "2/4 workouts this week · Last workout Yesterday": a client's week at a
-/// glance, live from [ClientDataStore]. Nothing while it loads.
+/// glance, live from a [ClientWeekWatch] (a bounded read and one listener,
+/// Ruling P26; not the client page's whole-history feed). Nothing while it
+/// loads.
 class ClientWeekLine extends StatefulWidget {
   const ClientWeekLine({super.key, required this.clientUid});
 
@@ -22,29 +24,22 @@ class ClientWeekLine extends StatefulWidget {
 }
 
 class _ClientWeekLineState extends State<ClientWeekLine> {
-  static const _needs = {
-    ClientCollection.sessions,
-    ClientCollection.programs,
-    ClientCollection.routines,
-  };
-
-  late ClientFeed _feed;
+  late ClientWeekWatch _watch;
 
   @override
   void initState() {
     super.initState();
-    _watch();
+    _start();
   }
 
-  void _watch() {
-    _feed = context.read<ClientDataStore>().watch(widget.clientUid, _needs)
-      ..addListener(_changed);
+  void _start() {
+    _watch = ClientWeekWatch(context.read<ClientDataStore>().source, widget.clientUid)..addListener(_changed);
   }
 
-  void _unwatch() {
-    _feed
+  void _stop() {
+    _watch
       ..removeListener(_changed)
-      ..release();
+      ..dispose();
   }
 
   void _changed() {
@@ -55,14 +50,14 @@ class _ClientWeekLineState extends State<ClientWeekLine> {
   void didUpdateWidget(ClientWeekLine old) {
     super.didUpdateWidget(old);
     if (old.clientUid != widget.clientUid) {
-      _unwatch();
-      _watch();
+      _stop();
+      _start();
     }
   }
 
   @override
   void dispose() {
-    _unwatch();
+    _stop();
     super.dispose();
   }
 
@@ -81,8 +76,8 @@ class _ClientWeekLineState extends State<ClientWeekLine> {
     final firstWeekday = context.select<SettingsController, int>(
       (s) => s.weekStart,
     );
-    final state = _feed.state;
-    final data = _feed.data;
+    final state = _watch.state;
+    final data = _watch.data;
     // Offline before anything loaded would read as "No workouts yet".
     final nothingToShow =
         state == ClientFeedState.loading ||

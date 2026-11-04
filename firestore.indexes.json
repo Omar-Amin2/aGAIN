@@ -27,6 +27,16 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "coachPrograms",
+      "fieldPath": "days",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "templates",
+      "fieldPath": "days",
+      "indexes": []
+    },
+    {
       "collectionGroup": "mcp_deleted",
       "fieldPath": "expireAt",
       "ttl": true,

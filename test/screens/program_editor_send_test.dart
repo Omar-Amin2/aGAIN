@@ -124,6 +124,19 @@ void main() {
     expect(find.text('Sent Program for Mona to Mona. It starts when they accept it.'), findsOneWidget);
   });
 
+  testWidgets('Coach going off closes the editor in send mode, and nothing is sent', (tester) async {
+    final r = await _rig(tester);
+    await _openEditor(tester, r);
+    expect(find.byType(ProgramEditorScreen), findsOneWidget);
+
+    r.source.fleet = false;
+    await r.gate.refresh();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ProgramEditorScreen), findsNothing);
+    expect(r.api.sent, isEmpty);
+  });
+
   testWidgets("a lb client's builder shows lb", (tester) async {
     final r = await _rig(tester);
     expect(r.app.settings.unit, WeightUnit.kg, reason: "the coach's own unit is kg");

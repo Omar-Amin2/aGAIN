@@ -207,11 +207,16 @@ class FakeCoachTemplates implements CoachTemplates {
     _changes.add(null);
   }
 
-  void remove(String id) {
+  /// Removes [id]; with [coachUid], only when it is that coach's.
+  void remove(String id, {String? coachUid}) {
+    if (coachUid != null && _templates[id]?.$1 != coachUid) return;
     if (_templates.remove(id) != null) _changes.add(null);
   }
 
   int count(String coachUid) => _templates.values.where((e) => e.$1 == coachUid).length;
+
+  /// Watches opened from now on fail with this and close, as Firestore's do.
+  Object? failWatches;
 
   @override
   Stream<List<CoachTemplate>> of(String coachUid) {
@@ -223,6 +228,11 @@ class FakeCoachTemplates implements CoachTemplates {
     StreamSubscription<void>? changes;
     c = StreamController<List<CoachTemplate>>(
       onListen: () {
+        if (failWatches case final e?) {
+          c.addError(e);
+          c.close();
+          return;
+        }
         c.add(read());
         changes = _changes.stream.listen((_) => c.add(read()));
       },

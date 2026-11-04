@@ -308,6 +308,18 @@ void main() {
     });
   });
 
+  testWidgets("templates that can't load say so instead of spinning", (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.templates.failWatches = StateError('unavailable');
+      await _open(tester);
+      await _tap(tester, 'Send a program');
+
+      expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+  });
+
   testWidgets('backupOff shows its line and sends nothing', (tester) async {
     await FakeClock(_now).run(() async {
       final r = await _rig(tester);

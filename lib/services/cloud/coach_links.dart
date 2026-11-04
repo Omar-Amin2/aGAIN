@@ -259,7 +259,8 @@ class FakeCoachApi implements CoachApi {
   /// preview as `avatarJpeg`; none by default.
   final Uint8List? Function(String uid, int version)? avatarOf;
 
-  /// Whether the caller is on `coach_access`; only creating an invite needs it.
+  /// Whether the caller is on `coach_access`: creating an invite, sending a
+  /// program and saving or deleting a template need it (`requireCoach`).
   bool isCoach;
   final int maxClients;
 
@@ -279,10 +280,16 @@ class FakeCoachApi implements CoachApi {
     return uid() ?? (throw const CoachApiException(CoachApiError.signedOut));
   }
 
-  @override
-  Future<CoachInvite> createInvite() async {
+  /// [_caller], who must be a coach (server.ts `requireCoach`).
+  String _coach() {
     final me = _caller();
     if (!isCoach) throw const CoachApiException(CoachApiError.notAllowed);
+    return me;
+  }
+
+  @override
+  Future<CoachInvite> createInvite() async {
+    final me = _coach();
     final now = clock.now();
     final unused = _invites.values.where((i) => i.coachUid == me && i.usedBy == null && i.expiresAt.isAfter(now));
     if (unused.length >= maxUnusedInvites) throw const CoachApiException(CoachApiError.tooManyInvites);
@@ -393,7 +400,7 @@ class FakeCoachApi implements CoachApi {
 
   @override
   Future<String> sendProgram(String clientUid, CoachProgramPayload p) async {
-    final me = _caller();
+    final me = _coach();
     _checkProgram(p);
     final linkId = '${me}_$clientUid';
     final link = links[linkId];
@@ -546,7 +553,7 @@ class FakeCoachApi implements CoachApi {
 
   @override
   Future<String> saveTemplate(CoachProgramPayload p, {String? id}) async {
-    final me = _caller();
+    final me = _coach();
     _checkProgram(p);
     final store = templates;
     if (store != null && (id == null || store[id] == null) && store.count(me) >= maxTemplates) {
@@ -560,8 +567,9 @@ class FakeCoachApi implements CoachApi {
 
   @override
   Future<void> deleteTemplate(String id) async {
-    _caller();
-    templates?.remove(id);
+    // The server deletes coaches/{caller}/templates/{id}: only the caller's.
+    final me = _coach();
+    templates?.remove(id, coachUid: me);
   }
 }
 
