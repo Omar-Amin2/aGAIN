@@ -10,16 +10,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/models/public_profile.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/coach/client_screen.dart';
+import 'package:workout_tracker/screens/coach/clients_screen.dart';
+import 'package:workout_tracker/screens/coach/coach_program_screen.dart';
+import 'package:workout_tracker/screens/program_editor_screen.dart';
+import 'package:workout_tracker/widgets/coach_program_card.dart';
 import 'package:workout_tracker/screens/coach/accept_coach_screen.dart';
 import 'package:workout_tracker/screens/coach/invite_sheet.dart';
 import 'package:workout_tracker/screens/coach/my_coach_screen.dart';
 import 'package:workout_tracker/services/cloud/avatar_storage.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/coach_programs.dart';
+import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
+import 'package:workout_tracker/services/cloud/sync_schema.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
+import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/widgets/contact_buttons.dart';
 
+import '../cloud/client_data_test.dart' show pushed;
 import '../support/harness.dart';
 
 /// A 1x1 PNG, so the avatar decodes like a real photo would.
@@ -57,6 +72,9 @@ class _Server {
       links: links,
       profiles: profiles,
       uid: () => caller,
+      programs: programs,
+      templates: templates,
+      remote: remote,
       avatarOf: (uid, v) {
         final bytes = avatars.objects[AvatarStorage.pathOf(uid, v)];
         return bytes == null ? null : Uint8List.fromList(bytes);
@@ -71,6 +89,11 @@ class _Server {
   final FakeAvatarStorage avatars;
   final ImagePicker picker;
   final source = FakeCoachAccessSource();
+
+  /// The one Firestore both phones sync with and the coach reads (plan 2).
+  final remote = FakeSyncRemote();
+  final programs = FakeCoachPrograms();
+  final templates = FakeCoachTemplates();
   late final FakeCoachApi api;
 
   /// Who the fake API sees calling: the phone being driven.
@@ -92,6 +115,9 @@ Future<AppHarness> _phone(WidgetTester tester, _Server s, {required String email
     avatars: s.avatars,
     coachApi: s.api,
     coachLinks: s.links,
+    coachPrograms: s.programs,
+    coachTemplates: s.templates,
+    syncRemote: s.remote,
     imagePicker: s.picker,
     coachGate: (a) => gate = CoachGate(account: a, source: s.source),
   );
@@ -219,5 +245,201 @@ void main() {
     expect(find.text('Enter code'), findsOneWidget);
     expect(find.text('End coaching'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('coach sends a program, client starts it and trains, coach sees it live', (tester) async {
+    // Wednesday 4 November 2026, 7 pm.
+    await FakeClock(DateTime(2026, 11, 4, 19)).run(() async {
+      final docs = Directory.systemTemp.createTempSync('two_accounts');
+      addTearDown(() => docs.deleteSync(recursive: true));
+      final s = _Server(docs);
+
+      // Phone 1, the coach, makes an invite; phone 2, Mona, takes it with body on.
+      var app = await _phone(tester, s, email: 'karim@example.com', name: 'Karim', slot: 1);
+      final coachUid = app.account.user!.uid;
+      await s.profiles.save(PublicProfile(uid: coachUid, name: 'Karim'));
+      final code = (await s.api.createInvite()).code;
+
+      app = await _phone(tester, s, email: 'mona@example.com', name: 'Mona', slot: 2);
+      final clientUid = app.account.user!.uid;
+      final linkId = '${coachUid}_$clientUid';
+      await s.profiles.save(PublicProfile(uid: clientUid, name: 'Mona'));
+      // The server reads Back up & sync from the head's consent, which a phone
+      // writes with its first upload; this one hasn't uploaded yet.
+      s.remote.seedHead(clientUid, {
+        ...?s.remote.headData(clientUid),
+        'consent': {'cloudAt': 1, 'version': 1},
+      });
+      await s.api.accept(code, body: true);
+      expect(s.links[linkId]!.shareBody, isTrue);
+      await app.sync.syncNow();
+      await tester.pumpAndSettle();
+
+      // Phone 1: three routines, then Clients › Mona › Plan › Send a program.
+      app = await _phone(tester, s, email: 'karim@example.com', name: 'Karim', slot: 1);
+      for (final (id, name, exercise) in [
+        ('legs', 'Legs', 'seed-back-squat'),
+        ('pull', 'Pull', 'seed-lat-pulldown'),
+        ('push', 'Push', 'seed-bench-press'),
+      ]) {
+        await app.routines.save(Routine(id: id, name: name, createdAt: DateTime(2026)), [
+          RoutineExercise(
+            id: '$id-1',
+            routineId: id,
+            exerciseId: exercise,
+            targetSets: 3,
+            targetReps: 5,
+            targetWeight: 60,
+            orderInRoutine: 0,
+          ),
+        ]);
+      }
+      await _go(tester, AppRoutes.clients);
+      await tester.tap(find.text('Mona'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(Tab, 'Plan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send a program'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New program'));
+      await tester.pumpAndSettle();
+      final editor = find.byType(ProgramEditorScreen);
+      expect(editor, findsOneWidget);
+      Future<void> reveal(Finder f) => tester.scrollUntilVisible(f, 200,
+          scrollable: find.descendant(of: editor, matching: find.byType(Scrollable)).first);
+      final addRoutines = find.text('Add routines');
+      if (addRoutines.evaluate().isEmpty) await reveal(addRoutines);
+      await tester.ensureVisible(addRoutines);
+      await tester.tap(addRoutines);
+      await tester.pumpAndSettle();
+      for (final n in ['Push', 'Pull', 'Legs']) {
+        final tile = find.widgetWithText(CheckboxListTile, n);
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+      }
+      await tester.pumpAndSettle();
+      final add = find.text('Add 3 days');
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      final send = find.text('Send to Mona');
+      if (send.hitTestable().evaluate().isEmpty) await reveal(send);
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      final sent = s.api.sent.single;
+      expect(sent.clientUid, clientUid);
+      expect(sent.program.days.map((d) => d.name), ['Push', 'Pull', 'Legs']);
+      expect(find.byType(ProgramEditorScreen), findsNothing);
+      expect(find.textContaining('Sent '), findsWidgets);
+
+      // Phone 2: the card, the preview, Start this program.
+      app = await _phone(tester, s, email: 'mona@example.com', name: 'Mona', slot: 2);
+      // A phone that has synced once before, as Mona's has: this one is new,
+      // so its first sync asks what to do with the account's data; take it.
+      await app.sync.syncNow();
+      if (app.sync.status == BackupStatus.needsChoice) {
+        await app.sync.resolveOwnerMismatch(eraseThisPhone: true);
+      }
+      await tester.pumpAndSettle();
+      final name = sent.program.name;
+      expect(find.text('Karim sent you $name'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(CoachProgramCard.openKey));
+      await tester.tap(find.byKey(CoachProgramCard.openKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachProgramScreen), findsOneWidget);
+      await tester.tap(find.byKey(CoachProgramScreen.startKey));
+      // The accept, then the sync the screen waits for.
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('$name is your plan. Up next: Push.'), findsOneWidget);
+      final program = app.routines.activeProgram!;
+      final days = app.routines.routinesIn(program.id);
+      expect([for (final d in days) d.name], ['Push', 'Pull', 'Legs']);
+      expect({for (final d in days) d.folder}, {'From Coach Karim'});
+
+      // Day 1: a set, finished, synced.
+      final at = DateTime(2026, 11, 4, 18);
+      await app.sessions.insertSession(WorkoutSession(
+        id: 'day-1',
+        date: at,
+        durationSeconds: 0,
+        routineId: days.first.id,
+        name: days.first.name,
+      ));
+      await app.sessions.insertSet(const SetEntry(
+        id: 'day-1-1',
+        sessionId: 'day-1',
+        exerciseId: 'seed-bench-press',
+        actualReps: 5,
+        actualWeight: 60,
+        setNumber: 1,
+      ));
+      await app.sessions.finishSession('day-1', 3600, at.add(const Duration(hours: 1)));
+      await app.history.load();
+      await app.sync.syncNow();
+      await tester.pumpAndSettle();
+
+      // Phone 1: the week line, then Mona's page.
+      app = await _phone(tester, s, email: 'karim@example.com', name: 'Karim', slot: 1);
+      await _go(tester, AppRoutes.clients);
+      expect(find.text('1/3 workouts this week · Last workout Today'), findsOneWidget);
+      await tester.tap(find.text('Mona'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ClientScreen), findsOneWidget);
+      expect(find.text('1 set · 300 kg'), findsOneWidget, reason: "Mona's workout is listed with its set");
+      expect(find.text('1 set · 150 kg'), findsNothing);
+
+      // Her phone pushes a second finished workout while the page is open.
+      final later = DateTime(2026, 11, 4, 18, 30);
+      s.remote
+        ..seed(
+          clientUid,
+          'sessions',
+          'extra',
+          pushed(
+            SyncEntity.session,
+            WorkoutSession(
+              id: 'extra',
+              date: later,
+              durationSeconds: 1800,
+              finishedAt: later.add(const Duration(minutes: 30)),
+              name: 'Arms',
+            ).toMap(),
+          ),
+        )
+        ..seed(
+          clientUid,
+          'sets',
+          'extra-1',
+          pushed(
+            SyncEntity.set,
+            const SetEntry(
+              id: 'extra-1',
+              sessionId: 'extra',
+              exerciseId: 'seed-curl',
+              actualReps: 10,
+              actualWeight: 15,
+              setNumber: 1,
+            ).toMap(),
+            extra: {'exerciseName': 'Curl'},
+          ),
+        );
+      await tester.pumpAndSettle();
+      expect(find.text('1 set · 150 kg'), findsOneWidget, reason: 'appears without reopening');
+      expect(find.text('1 set · 300 kg'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(Tab, 'Plan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Started on Nov 4.'), findsOneWidget);
+
+      // Mona ends coaching: the open page goes back to Clients.
+      await s.links.endAsClient(linkId);
+      await tester.pumpAndSettle();
+      expect(find.byType(ClientScreen), findsNothing);
+      expect(find.byType(ClientsScreen), findsOneWidget);
+      expect(find.text('You no longer coach this client.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

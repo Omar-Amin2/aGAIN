@@ -2556,3 +2556,39 @@ Nothing here is deployed yet (Omar runs these, in order). All commands use
   7. A: Clients › the client's menu › Remove. B: Coach flips to Scan code / Enter code, no error.
   8. Also: B ends coaching from Coach; a used or expired code shows its own line; airplane mode
      on Invite shows the offline line with Try again.
+
+## Coach programs and progress (plan 2, 4 Nov)
+
+Nothing here is deployed yet (Omar runs these, in order, after the plan 1 steps above). All
+commands use `-P workout-tracker-csen1114`.
+
+- [ ] **Tests first:** `npm --prefix functions test` and `npm --prefix tool/firestore_rules_test run test:emulator`.
+- [ ] **Deploy the function** (the new routes and the template cleanup on account delete):
+  `firebase deploy --only functions:coach,functions:deleteUserData -P workout-tracker-csen1114`
+- [ ] **Rules and indexes:**
+  `firebase deploy --only firestore:rules,firestore:indexes -P workout-tracker-csen1114`. Wait until
+  the console (Firestore › Indexes) shows the `coachPrograms` index as Enabled, not Building:
+  sends don't list until it is.
+- [ ] **Check the route:** `curl -i -X POST https://againgym.web.app/api/coach/templates` answers 401
+  (the function, not the hosting 404 page).
+- [ ] **Try it on two phones** (coach on phone A, client on phone B, both signed in with Back up &
+  sync on and on the allow-list):
+  1. A: Clients › the client › Plan › Send a program › New program: add days from your routines,
+     Send. A shows "Sent …" and the Plan line says it is waiting.
+  2. B: Home shows "{coach} sent you …". Open, Start this program: "… is your plan." and the folder
+     "From Coach {name}" holds the days.
+  3. B: do day 1 (log a set, finish). A: Clients shows the week line ("1/3 workouts this week ·
+     Last workout Today"); the client's page lists the workout with its set, and a second workout
+     appears while the page is open. Plan says "Started on …".
+  4. A: send a second version of the same program (Plan › Send a new version). B: the card offers
+     the new version; Start: "Coach updated …".
+  5. B: a new send, then Not now: the card goes away and the program doesn't start.
+  6. B: with a workout in progress, Start is off ("Finish your workout first."); finish it and
+     start works.
+  7. B: Settings › Account › Coach: turn body data off. A: the Body tab is gone.
+  8. A: airplane mode on the client's page shows the offline line, no endless spinner; sending
+     fails with "You're offline." and works after reconnecting.
+  9. B: End coaching while A has the client's page open: A goes back to Clients with "You no longer
+     coach this client.".
+
+**Owner STOP:** deploy the function, rules and index, then try the flow on two phones before plan 3.
