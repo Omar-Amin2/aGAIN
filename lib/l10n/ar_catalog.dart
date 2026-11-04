@@ -3508,4 +3508,9 @@ const arCatalog = <String, String>{
   'Training now': 'يتمرّن الآن',
   'This workout was deleted.': 'حُذف هذا التمرين.',
   'Plan': 'الخطة',
+  'e1RM {0}': 'أقصى تكرار {0}',
+  'No records yet.': 'لا أرقام قياسية بعد.',
+  "{0} hasn't shared body data.": 'لم يشارك {0} بيانات الجسم.',
+  'No body data yet.': 'لا بيانات للجسم بعد.',
+  'Estimated one-rep max over {0}: from {1} to {2}': 'أقصى تكرار تقديري خلال {0}: من {1} إلى {2}',
 };

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../l10n/l10n.dart';
+import '../../models/body_measurement.dart';
 import '../../models/exercise.dart';
 import '../../models/program.dart';
 import '../../models/routine.dart';
@@ -101,6 +102,18 @@ abstract final class ClientStats {
         sessions: _finished(s),
         setsBySession: s.setsBySession,
       );
+
+  /// Each kind's measurements, oldest first; none with body data hidden.
+  static Map<MeasurementKind, List<BodyMeasurement>> body(ClientSnapshot s) {
+    final out = <MeasurementKind, List<BodyMeasurement>>{};
+    for (final m in s.measurements) {
+      out.putIfAbsent(m.kind, () => []).add(m);
+    }
+    for (final list in out.values) {
+      list.sort((a, b) => a.measuredAt.compareTo(b.measuredAt));
+    }
+    return out;
+  }
 
   /// Their own exercise's name, else the library's, else the name copied into
   /// their sets and routines, else a plain "Exercise".

@@ -15,6 +15,8 @@ import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/route_guard.dart';
+import 'client_body_tab.dart';
+import 'client_progress_tab.dart';
 import 'client_workouts_tab.dart';
 
 /// Opens the client page of the coach's link [linkId] ([AppRoutes.coachClient]).
@@ -128,9 +130,9 @@ class _ClientScreenState extends State<ClientScreen> {
           body: TabBarView(
             children: [
               ClientWorkoutsTab(feed: _feed),
-              // Filled by the Progress, Body and Plan tasks.
-              const SizedBox.shrink(),
-              const SizedBox.shrink(),
+              ClientProgressTab(feed: _feed),
+              ClientBodyTab(feed: _feed, link: widget.client.link, name: _name),
+              // Filled by the Plan task.
               const SizedBox.shrink(),
             ],
           ),
