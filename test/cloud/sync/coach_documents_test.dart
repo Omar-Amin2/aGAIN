@@ -10,7 +10,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
+import 'package:clock/clock.dart' as pkg show Clock, withClock;
+import 'package:flutter_test/flutter_test.dart' hide test;
+import 'package:flutter_test/flutter_test.dart' as ft show test;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
@@ -108,6 +110,11 @@ void main() {
   late TestClock clock;
   late FakeSyncRemote remote;
   late _Server server;
+
+  // The store's Recently deleted retention reads the app's `clock`: run each
+  // test on the test clock (Oct 2026) so the real date never ages entries out.
+  void test(String description, Future<void> Function() body) =>
+      ft.test(description, () => pkg.withClock(pkg.Clock(() => clock.now()), body));
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
