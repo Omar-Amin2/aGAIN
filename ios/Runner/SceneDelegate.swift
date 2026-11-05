@@ -4,9 +4,11 @@ import UIKit
 /// Shows the app's Flutter UI in each window scene.
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
-  /// The last invite link given to Dart: iOS can deliver one through both
-  /// the connection options and `continue`.
-  private var lastLink: URL?
+  /// The last invite link given to Dart and when: at launch iOS can deliver
+  /// one through both the connection options and `continue`. Only a repeat
+  /// within a couple of seconds is that double delivery; the same link tapped
+  /// again later opens again.
+  private var lastLink: (url: URL, at: Date)?
 
   func scene(
     _ scene: UIScene,
@@ -41,8 +43,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   }
 
   private func receive(_ activity: NSUserActivity, _ appDelegate: AppDelegate) {
-    if let url = activity.webpageURL, url == lastLink { return }
-    lastLink = activity.webpageURL
+    if let url = activity.webpageURL {
+      if let last = lastLink, last.url == url, Date().timeIntervalSince(last.at) < 2 { return }
+      lastLink = (url, Date())
+    }
     appDelegate.appLinks.receive(activity)
   }
 

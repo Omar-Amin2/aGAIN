@@ -133,7 +133,7 @@ class MainActivity : FlutterActivity() {
 /// `MethodChannelAppLinks` in Dart (lib/services/app_links.dart), on channel
 /// `workout_tracker/app_links`: a coach's invite link,
 /// `https://againgym.web.app/c/…` (the manifest's App Links filter on
-/// MainActivity; nothing else is forwarded). Dart asks for the link the app
+/// OpenFileActivity, which forwards it here; nothing else is forwarded). Dart asks for the link the app
 /// was opened with (`takeLink`, once); from then on each new one is sent
 /// (`link`, the URL as a string). Until Dart asks, the newest waits here.
 private class AppLinkChannel(messenger: BinaryMessenger) {
