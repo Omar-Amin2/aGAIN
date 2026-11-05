@@ -119,4 +119,29 @@ void main() {
     expect(pushRoute(p('newRecord', 'c1_u1', 's'), uid: 'u1', me: hasCoach('c1_u1')), isNull);
     expect(pushRoute(p('programSent', 'c1_u1', 'x'), uid: 'c1', me: const NoCoach()), isNull);
   });
+
+  test('a link id without both halves, or a missing target, is null', () {
+    for (final id in ['c1_', '_u1', 'c1u1', '']) {
+      expect(
+        pushRoute(p('inviteAccepted', id), uid: 'c1', me: const NoCoach()),
+        isNull,
+        reason: id,
+      );
+      expect(pushRoute(p('inviteAccepted', id), uid: null, me: const NoCoach()), isNull, reason: id);
+    }
+    for (final type in ['programSent', 'programUpdated']) {
+      expect(
+        pushRoute(p(type, 'c1_u1'), uid: 'u1', me: hasCoach('c1_u1')),
+        isNull,
+        reason: type,
+      );
+    }
+    for (final type in ['workoutFinished', 'newRecord']) {
+      expect(
+        pushRoute(p(type, 'c1_u1'), uid: 'c1', me: const NoCoach()),
+        isNull,
+        reason: type,
+      );
+    }
+  });
 }

@@ -42,6 +42,7 @@ class CoachRig {
     bool signedInWithBackup = true,
     FakeSyncRemote? syncRemote,
     PushMessaging? push,
+    FakeCoachLinks? coachLinks,
     FakeCoachApi Function({
       required FakeCoachLinks links,
       required FakePublicProfiles profiles,
@@ -49,7 +50,7 @@ class CoachRig {
       int maxClients,
     })? apiBuilder,
   }) async {
-    final links = FakeCoachLinks();
+    final links = coachLinks ?? FakeCoachLinks();
     final profiles = FakePublicProfiles();
     final source = FakeCoachAccessSource()..fleet = true;
     // Who the fake server thinks is calling; slot 0.

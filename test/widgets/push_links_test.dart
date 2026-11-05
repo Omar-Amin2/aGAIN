@@ -15,6 +15,7 @@ import 'package:workout_tracker/screens/coach/coach_program_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
@@ -206,11 +207,13 @@ void main() {
       WidgetTester tester, {
       required bool fails,
       PushPayload Function(String uid)? launch,
+      FakeCoachAccessSource? checks,
+      FakePushMessaging? messaging,
     }) async {
-      final source = FakeCoachAccessSource()
+      final source = (checks ?? FakeCoachAccessSource())
         ..fleet = true
         ..fails = fails;
-      final push = FakePushMessaging();
+      final push = messaging ?? FakePushMessaging();
       late CoachGate gate;
       late String uid;
       final app = await pumpApp(
@@ -247,6 +250,63 @@ void main() {
         expect(t.gate.settled, isTrue);
         expect(find.byType(RouteGuard), findsOneWidget);
       });
+    });
+
+    testWidgets('nothing is routed before the gate check answers', (tester) async {
+      final checks = _SlowSource();
+      final t = await start(tester, fails: false, launch: endedByCoach, checks: checks);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 1));
+      expect(t.gate.settled, isFalse);
+      expect(find.byType(RouteGuard), findsNothing);
+      expect(find.text('Sign in to see this.'), findsNothing);
+
+      checks.answer.complete();
+      await tester.pumpAndSettle();
+      expect(t.gate.enabled, isTrue);
+      expect(find.byType(RouteGuard), findsOneWidget);
+    });
+
+    testWidgets('a launch tap read while the State is gone goes to the one built after it', (tester) async {
+      final push = _SlowLaunchPush();
+      final t = await start(tester, fails: false, messaging: push);
+      await tester.pumpAndSettle();
+      // The first route built again while initial() is still being read.
+      unawaited(_nav(tester).pushReplacementNamed<void, void>(AppRoutes.home));
+      await tester.pumpAndSettle();
+      expect(find.byType(RouteGuard), findsNothing);
+
+      push.launch.complete(PushPayload(type: 'linkEndedByCoach', linkId: 'coach-1_${t.uid}'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RouteGuard), findsOneWidget);
+    });
+
+    testWidgets("a launch tap read after the first State was disposed isn't lost", (tester) async {
+      final push = _SlowLaunchPush();
+      final t = await start(tester, fails: false, messaging: push);
+      await tester.pumpAndSettle();
+      // The only route is replaced by one that has no PushLinks.
+      unawaited(_nav(tester).pushReplacement<void, void>(MaterialPageRoute(builder: (_) => const Scaffold())));
+      await tester.pumpAndSettle();
+      push.launch.complete(PushPayload(type: 'linkEndedByCoach', linkId: 'coach-1_${t.uid}'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RouteGuard), findsNothing, reason: 'nobody to route it yet');
+
+      unawaited(_nav(tester).pushReplacementNamed<void, void>(AppRoutes.home));
+      await tester.pumpAndSettle();
+      expect(find.byType(RouteGuard), findsOneWidget);
+    });
+
+    testWidgets("a banner's Open after the app was built again still routes", (tester) async {
+      final (r, id) = await _linked(tester);
+      _push(r).receive(_sent(r, id, title: 'Karim', body: 'Sent you a program'));
+      await tester.pumpAndSettle();
+      unawaited(_nav(tester).pushReplacementNamed<void, void>(AppRoutes.home));
+      await tester.pumpAndSettle();
+      expect(_open, findsOneWidget);
+      await tester.tap(_open);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachProgramScreen), findsOneWidget);
     });
 
     testWidgets('is read once: a language switch or an AppGate built again does not replay it', (tester) async {
@@ -340,4 +400,62 @@ void main() {
       });
     });
   });
+
+  group('the wait for MyCoach', () {
+    Future<(CoachRig, String, Completer<void>)> held(WidgetTester tester) async {
+      final hold = Completer<void>();
+      final links = FakeCoachLinks()..holdCoachOf = hold;
+      final r = await CoachRig.open(tester, coachLinks: links);
+      await r.profiles.save(const PublicProfile(uid: 'coach-1', name: 'Karim'));
+      links.put(r.link());
+      final id = await r.send(_program());
+      await tester.pump();
+      return (r, id, hold);
+    }
+
+    testWidgets('gives up after 10 seconds and goes with what is known', (tester) async {
+      final (r, id, _) = await held(tester);
+      _push(r).tap(_sent(r, id));
+      await tester.pump(const Duration(seconds: 9));
+      expect(find.byType(CoachProgramScreen), findsNothing);
+      expect(find.byType(RouteGuard), findsNothing);
+
+      await tester.pump(const Duration(seconds: 2));
+      // Coach itself still shows its progress, so there is nothing to settle.
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(CoachProgramScreen), findsNothing);
+      expect(find.byType(RouteGuard), findsOneWidget);
+      expect(find.text('That coaching has ended.'), findsOneWidget);
+    });
+
+    testWidgets('routes as soon as MyCoach loads', (tester) async {
+      final (r, id, hold) = await held(tester);
+      _push(r).tap(_sent(r, id));
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byType(CoachProgramScreen), findsNothing);
+
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachProgramScreen), findsOneWidget);
+    });
+  });
+}
+
+/// A coach check that answers when the test says.
+class _SlowSource extends FakeCoachAccessSource {
+  final answer = Completer<void>();
+
+  @override
+  Future<bool> fleetEnabled() async {
+    await answer.future;
+    return super.fleetEnabled();
+  }
+}
+
+/// `initial()` answers when the test says.
+class _SlowLaunchPush extends FakePushMessaging {
+  final launch = Completer<PushPayload?>();
+
+  @override
+  Future<PushPayload?> initial() => launch.future;
 }

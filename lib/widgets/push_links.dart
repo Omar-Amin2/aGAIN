@@ -17,6 +17,10 @@ import '../state/coach_streams.dart';
 /// app does.
 class _Carry {
   var launchRead = false;
+
+  /// The State on screen now, which taps and a banner's Open go to even when
+  /// the State that asked has been disposed (the app built again).
+  _PushLinksState? live;
   PushPayload? held;
   DateTime? expires;
 }
@@ -74,6 +78,7 @@ class _PushLinksState extends State<PushLinks> {
       ..add(push.opened.listen(_tap))
       ..add(push.foreground.listen(_banner));
     final carry = _carried[push] ??= _Carry();
+    carry.live = this;
     final held = carry.held, expires = carry.expires;
     carry
       ..held = null
@@ -83,7 +88,17 @@ class _PushLinksState extends State<PushLinks> {
       carry.launchRead = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final first = await push.initial();
-        if (first != null && mounted) _tap(first);
+        if (first == null) return;
+        // Built again meanwhile: the State on screen now takes it, or the
+        // next one does.
+        final live = carry.live;
+        if (live != null) {
+          live._tap(first);
+        } else {
+          carry
+            ..held = first
+            ..expires = clock.now().add(PushLinks.heldFor);
+        }
       });
     }
   }
@@ -109,9 +124,19 @@ class _PushLinksState extends State<PushLinks> {
       for (final s in _subs) {
         s.cancel();
       }
-      _carried[push]!
-        ..held = _held
-        ..expires = _expires;
+      final carry = _carried[push]!;
+      final held = _held, expires = _expires;
+      if (identical(carry.live, this)) {
+        carry
+          ..live = null
+          ..held = held
+          ..expires = expires;
+      } else if (held != null && expires != null) {
+        // The new State was built before this one went.
+        carry.live
+          ?.._hold(held, expires)
+          .._advance();
+      }
     }
     _expiry?.cancel();
     _meTimer?.cancel();
@@ -207,7 +232,7 @@ class _PushLinksState extends State<PushLinks> {
               if (body != null && body.isNotEmpty) Text(body),
             ],
           ),
-          action: SnackBarAction(label: tr('Open'), onPressed: () => _tap(p)),
+          action: SnackBarAction(label: tr('Open'), onPressed: () => _carried[_push!]?.live?._tap(p)),
         ),
       );
   }

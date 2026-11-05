@@ -183,13 +183,25 @@ class FakeCoachLinks implements CoachLinks {
     return c.stream;
   }
 
+  /// While set, [coachOf] emits nothing until it completes (a slow first
+  /// answer). Read when the stream is made.
+  Completer<void>? holdCoachOf;
+
   @override
-  Stream<CoachLink?> coachOf(String clientUid) => _watch(() {
-    for (final l in _links.values) {
-      if (l.active && l.clientUid == clientUid) return l;
-    }
-    return null;
-  });
+  Stream<CoachLink?> coachOf(String clientUid) {
+    final watch = _watch(() {
+      for (final l in _links.values) {
+        if (l.active && l.clientUid == clientUid) return l;
+      }
+      return null;
+    });
+    final hold = holdCoachOf;
+    if (hold == null) return watch;
+    return () async* {
+      await hold.future;
+      yield* watch;
+    }();
+  }
 
   @override
   Stream<List<CoachLink>> clientsOf(String coachUid) =>
