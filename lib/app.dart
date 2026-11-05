@@ -20,6 +20,7 @@ import 'widgets/keyboard_dismiss.dart';
 import 'widgets/live_activity_links.dart';
 import 'widgets/opened_file_handler.dart';
 import 'widgets/orientation_policy.dart';
+import 'widgets/push_links.dart';
 import 'widgets/update_prompt.dart';
 
 class WorkoutTrackerApp extends StatelessWidget {
@@ -123,8 +124,8 @@ class _RelocalizeState extends State<_Relocalize> {
 ///
 /// A routine or backup opened from another app is opened from here
 /// ([OpenedFileHandler]), and so is the workout whose iOS lock-screen card
-/// was tapped ([LiveActivityLinks]): the first route lives as long as the
-/// app does.
+/// was tapped ([LiveActivityLinks]), and the screen a coach push's tap is for
+/// ([PushLinks]): the first route lives as long as the app does.
 class AppGate extends StatefulWidget {
   const AppGate({super.key});
 
@@ -160,16 +161,18 @@ class _AppGateState extends State<AppGate> {
     // The update modal sits over everything, Welcome too (a required update).
     return UpdatePrompter(
       child: LiveActivityLinks(
-        child: OpenedFileHandler(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: _HeroesWhileShown(animation: animation, child: child),
+        child: PushLinks(
+          child: OpenedFileHandler(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: _HeroesWhileShown(animation: animation, child: child),
+              ),
+              child: onboarded
+                  ? const MainShell(key: ValueKey('shell'))
+                  : const WelcomeScreen(key: ValueKey('welcome')),
             ),
-            child: onboarded
-                ? const MainShell(key: ValueKey('shell'))
-                : const WelcomeScreen(key: ValueKey('welcome')),
           ),
         ),
       ),

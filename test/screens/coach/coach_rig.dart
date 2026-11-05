@@ -10,6 +10,7 @@ import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/coach_programs.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
+import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 
 import '../../support/harness.dart';
@@ -40,6 +41,7 @@ class CoachRig {
     int maxClients = 50,
     bool signedInWithBackup = true,
     FakeSyncRemote? syncRemote,
+    PushMessaging? push,
     FakeCoachApi Function({
       required FakeCoachLinks links,
       required FakePublicProfiles profiles,
@@ -76,6 +78,7 @@ class CoachRig {
       coachPrograms: programs,
       coachTemplates: templates,
       syncRemote: syncRemote,
+      push: push,
       coachGate: (a) => gate = CoachGate(account: a, source: source),
     );
     addTearDown(gate.dispose);
