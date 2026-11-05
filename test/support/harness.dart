@@ -1047,6 +1047,9 @@ Future<AppHarness> pumpApp(
     providers: appProviders(
       dbHelper: dbHelper,
       cloud: cloud,
+      // A gate left on a failed check retries on a timer. A test that ends on
+      // one must dispose the gate in its body: the pending-timer check runs
+      // before addTearDown callbacks.
       coachGate: coachGate?.call(account),
       prefs: sharedPrefs,
       push: push,

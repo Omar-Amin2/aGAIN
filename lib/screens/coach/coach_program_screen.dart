@@ -17,7 +17,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
 import '../../utils/units.dart';
-import '../main_shell.dart' show AppTab;
+import '../../state/app_tab.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';

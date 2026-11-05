@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../services/upsell_policy.dart';
 import '../state/live_workout.dart';
 import '../state/pro_controller.dart';
+import '../state/app_tab.dart';
 import '../state/settings_controller.dart';
 import '../state/shell_tabs.dart';
 import '../theme/layout.dart';
@@ -23,20 +23,7 @@ import 'trends_screen.dart';
 import '../l10n/l10n.dart';
 
 export 'progress_screen.dart' show ProgressSegment;
-
-/// Home · Routines · Progress (owner, 17 Oct: History, Trends and Measures
-/// are Progress's pages, [ProgressSegment]).
-enum AppTab {
-  home(UpsellPlace.home),
-  routines(UpsellPlace.routines),
-  progress(null);
-
-  const AppTab(this.upsellPlace);
-
-  /// Where the tab sits in the no-nagging rules; Progress's is its page's
-  /// ([ProgressSegment.upsellPlace]: History is a never-place).
-  final UpsellPlace? upsellPlace;
-}
+export '../state/app_tab.dart';
 
 /// Tab container: floating glass tab bar on phones, a glass
 /// [NavigationRail] from 600 dp. Settings is a gear ([SettingsButton]) on

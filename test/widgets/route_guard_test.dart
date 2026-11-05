@@ -145,6 +145,36 @@ void main() {
       debugPrint = saved;
     }
   });
+  testWidgets('Try again shows progress, then the offline line again if it fails again', (tester) async {
+    final source = _QueuedSource();
+    late CoachGate gate;
+    final app = await _app(tester, coachGate: (a) => gate = CoachGate(account: a, source: source));
+    final saved = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) {};
+    try {
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      _open(tester, {RouteNeed.signedIn, RouteNeed.coach});
+      source.checks.single.completeError(StateError('offline'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Try again'), findsOneWidget);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      expect(source.checks, hasLength(2));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget, reason: 'checking again');
+      expect(find.text('Try again'), findsNothing);
+      source.checks.last.completeError(StateError('still offline'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      gate.dispose(); // its retry timer would outlive the test
+    } finally {
+      debugPrint = saved;
+    }
+  });
 }
 
 /// Answers the first fleet check when the test completes it.
@@ -153,6 +183,21 @@ class _GatedSource implements CoachAccessSource {
 
   @override
   Future<bool> fleetEnabled() => answer.future;
+
+  @override
+  Future<bool> accountAllowed(String uid) async => true;
+}
+
+/// Every check waits for the test to answer it.
+class _QueuedSource implements CoachAccessSource {
+  final checks = <Completer<bool>>[];
+
+  @override
+  Future<bool> fleetEnabled() {
+    final c = Completer<bool>();
+    checks.add(c);
+    return c.future;
+  }
 
   @override
   Future<bool> accountAllowed(String uid) async => true;

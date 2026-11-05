@@ -210,6 +210,31 @@ void main() {
     }
   });
 
+  testWidgets('a failed re-check for a settled account starts no retry and stays settled', (tester) async {
+    final app = await pumpApp(tester);
+    final source = _OnDemandSource();
+    final gate = CoachGate(account: app.account, source: source);
+    addTearDown(gate.dispose);
+    app.auth.addAccount(email: 'a@example.com', password: 'secret123');
+    app.auth.signInAs('a@example.com');
+    await tester.pumpAndSettle();
+    source.fleet.single.complete(true);
+    await tester.pumpAndSettle();
+    final saved = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) {};
+    try {
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      source.fleet.last.completeError(StateError('offline'));
+      await tester.pump();
+      expect((gate.enabled, gate.settled), (true, true));
+      await tester.pump(const Duration(minutes: 10));
+      expect(source.fleet, hasLength(2), reason: 'no retry loop');
+    } finally {
+      debugPrint = saved;
+    }
+  });
+
   testWidgets('an account change clears checkFailed and stops the retry', (tester) async {
     final app = await pumpApp(tester);
     final source = _OnDemandSource();

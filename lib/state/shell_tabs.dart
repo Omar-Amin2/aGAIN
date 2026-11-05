@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../screens/main_shell.dart' show AppTab;
+import 'app_tab.dart';
 
 /// A way to switch the shell's tab from a screen pushed over it (or from a
 /// notification tap), where [MainShell.goTo] has no shell above it. The shell

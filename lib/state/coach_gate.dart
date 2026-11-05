@@ -14,6 +14,12 @@ import 'backoff.dart';
 /// signed-in account changes, when the app resumes (so one failed check while
 /// offline doesn't leave Coach off until restart) and on [refresh]. A re-check
 /// for the same account keeps the current answer until the new one arrives.
+///
+/// A first check that fails (offline, a server error) leaves [settled] false
+/// and sets [checkFailed]; the gate then checks again by itself with
+/// [Backoff] until one succeeds, the account changes or it is disposed. A
+/// re-check that fails for an already settled account keeps its answer and
+/// doesn't retry.
 class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
   CoachGate({required this.account, required this.source}) {
     account.addListener(_onAccount);
@@ -96,6 +102,11 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     // Anything still in flight is for an earlier account.
     final check = ++_check;
     _retry?.cancel();
+    // Asking again shows as checking, not as the failure still on screen.
+    if (uid != null && !settled && _checkFailed) {
+      _checkFailed = false;
+      _publish();
+    }
     if (source == null || uid == null) {
       // Off is the answer: no source (a build without Coach), or no account.
       _enabled = false;
@@ -113,7 +124,8 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint("Couldn't check the coach switch: $e");
       if (check != _check || uid != _uid || _disposed) return;
       _checkFailed = true;
-      _retry = Timer(_backoff.next(null), () => unawaited(refresh()));
+      // A settled account keeps its answer; only an unsettled one is waited on.
+      if (!settled) _retry = Timer(_backoff.next(null), () => unawaited(refresh()));
       return _publish();
     }
     if (check != _check || uid != _uid) return;
