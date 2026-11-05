@@ -37,6 +37,7 @@ import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/db/sqlite_sync_store.dart';
 import 'package:workout_tracker/services/cloud/avatar_storage.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
+import 'package:workout_tracker/services/cloud/coach_events.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/coach_programs.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
@@ -708,6 +709,7 @@ class AppHarness {
     required this.screenAwake,
     required this.push,
     required this.pushTokens,
+    required this.events,
     this.liveActivities,
     this.cards,
   });
@@ -781,6 +783,10 @@ class AppHarness {
   /// FCM and `users/{uid}/pushTokens`, in memory (coach-3).
   final PushMessaging push;
   final PushTokens pushTokens;
+
+  /// `users/{uid}/coachEvents`, in memory (coach-3): the finished workouts the
+  /// app told the coach of.
+  final FakeCoachEvents events;
 
   /// The iOS lock-screen card's service, on [cards]; null unless
   /// [pumpApp] was given a [FakeLiveActivities] (Android, and most tests).
@@ -865,6 +871,7 @@ Future<AppHarness> pumpApp(
   FakeSyncRemote? syncRemote,
   PushMessaging? push,
   PushTokens? pushTokens,
+  FakeCoachEvents? coachEvents,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
@@ -1043,6 +1050,7 @@ Future<AppHarness> pumpApp(
   startCloudAfterFirstFrame(pro: pro, account: account, sync: sync);
   push ??= FakePushMessaging();
   pushTokens ??= FakePushTokens();
+  coachEvents ??= FakeCoachEvents();
   // One set of links for the app and the coach's reads of its clients.
   final links = coachLinks ?? FakeCoachLinks();
   await tester.pumpWidget(MultiProvider(
@@ -1056,6 +1064,7 @@ Future<AppHarness> pumpApp(
       prefs: sharedPrefs,
       push: push,
       pushTokens: pushTokens,
+      coachEvents: coachEvents,
       profiles: profiles,
       avatars: avatars,
       coachApi: coachApi,
@@ -1143,6 +1152,7 @@ Future<AppHarness> pumpApp(
     screenAwake: screenAwake,
     push: push,
     pushTokens: pushTokens,
+    events: coachEvents,
     liveActivities: cardService,
     cards: liveActivities,
   );

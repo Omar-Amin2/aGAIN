@@ -1,0 +1,70 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../cloud/cloud_bootstrap.dart';
+
+/// What this phone tells the coach about its own workouts (coach-3): one
+/// document per finished workout in `users/{uid}/coachEvents/{sessionId}`,
+/// which a server trigger turns into the coach's push. No set, weight or
+/// note is in it: only that a workout finished and how many records it set.
+abstract interface class CoachEvents {
+  /// Writes the event of [sessionId] ([finishedAtMs] in epoch milliseconds,
+  /// [prs] the records it set). Completes when the write is done, or was
+  /// already: a workout's event is written once. Throws when it couldn't be.
+  Future<void> workoutFinished(String uid, String sessionId, {required int finishedAtMs, required int prs});
+}
+
+/// The real one: exactly the fields `validCoachEvent` in firestore.rules
+/// allows (`kind`, `finishedAt` int milliseconds, `prs` 0..100, `at` the
+/// server's time of the write). Fails within [timeout] offline.
+///
+/// The rules allow `create` only, so a document that exists makes the write
+/// an update and it is denied: `permission-denied` is how "already written"
+/// answers, and counts as done.
+class FirestoreCoachEvents implements CoachEvents {
+  FirestoreCoachEvents(this._cloud);
+
+  final CloudBootstrap _cloud;
+
+  static const timeout = Duration(seconds: 15);
+
+  @override
+  Future<void> workoutFinished(String uid, String sessionId, {required int finishedAtMs, required int prs}) async {
+    if (!await _cloud.ready) throw StateError('The cloud is unavailable.');
+    try {
+      await FirebaseFirestore.instance.doc('users/$uid/coachEvents/$sessionId').set({
+        'kind': 'workoutFinished',
+        'finishedAt': finishedAtMs,
+        'prs': prs,
+        'at': FieldValue.serverTimestamp(),
+      }).timeout(timeout);
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+    }
+  }
+}
+
+/// In memory, for tests. Refuses a second write of an id, as the rules do
+/// (the real one reports that as done; a test sees it as a failure).
+class FakeCoachEvents implements CoachEvents {
+  final List<({String uid, String sessionId, int prs})> written = [];
+
+  /// The next this many writes fail, as offline.
+  int failNext = 0;
+
+  /// Calls made, failed ones included.
+  int calls = 0;
+
+  @override
+  Future<void> workoutFinished(String uid, String sessionId, {required int finishedAtMs, required int prs}) async {
+    calls++;
+    if (failNext > 0) {
+      failNext--;
+      throw StateError('offline');
+    }
+    if (prs < 0 || prs > 100) throw StateError('permission-denied');
+    if (written.any((w) => w.uid == uid && w.sessionId == sessionId)) {
+      throw StateError('permission-denied');
+    }
+    written.add((uid: uid, sessionId: sessionId, prs: prs));
+  }
+}

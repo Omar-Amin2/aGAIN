@@ -34,6 +34,7 @@ import 'services/cloud/coach_access.dart';
 import 'services/cloud/firestore_sync_remote.dart';
 import 'services/cloud/avatar_storage.dart';
 import 'services/cloud/coach_api.dart';
+import 'services/cloud/coach_events.dart';
 import 'services/cloud/coach_links.dart';
 import 'services/cloud/coach_programs.dart';
 import 'services/cloud/fake_sync_remote.dart';
@@ -73,6 +74,7 @@ import 'state/account_links.dart';
 import 'state/body_store.dart';
 import 'state/client_data_store.dart';
 import 'state/coach_gate.dart';
+import 'state/coach_workout_events.dart';
 import 'state/coach_streams.dart';
 import 'state/profile_controller.dart';
 import 'state/favorites_store.dart';
@@ -378,6 +380,7 @@ Future<void> main() async {
         prefs: prefs,
         profiles: FirestorePublicProfiles(cloud),
         coachLinks: FirestoreCoachLinks(cloud),
+        coachEvents: FirestoreCoachEvents(cloud),
         coachPrograms: FirestoreCoachPrograms(cloud),
         coachTemplates: FirestoreCoachTemplates(cloud),
         clientData: FirestoreClientData(cloud),
@@ -465,6 +468,7 @@ List<SingleChildWidget> appProviders({
   CoachPrograms? coachPrograms,
   CoachTemplates? coachTemplates,
   ClientDataSource? clientData,
+  CoachEvents? coachEvents,
   required SharedPreferences prefs,
   PushMessaging? push,
   PushTokens? pushTokens,
@@ -649,8 +653,32 @@ List<SingleChildWidget> appProviders({
       // Null in tests that don't set it up: the photo screens then show no
       // backup row.
       ChangeNotifierProvider<PhotoBackupController?>.value(value: photoBackup),
-      // The workout's seam to sync (device id, set numbers, pushes).
-      Provider<WorkoutHooks>.value(value: sync.workoutHooks),
+      // Tells the coach of each finished workout once it has synced
+      // (coach-3); none without a CoachEvents.
+      Provider<CoachWorkoutEvents?>(
+        lazy: false,
+        create: (c) => coachEvents == null
+            ? null
+            : CoachWorkoutEvents(
+                prefs: prefs,
+                account: account,
+                gate: c.read<CoachGate>(),
+                sync: sync,
+                history: history,
+                library: library,
+                links: c.read<CoachLinks>(),
+                events: coachEvents,
+              ),
+        dispose: (_, events) => events?.dispose(),
+      ),
+      // The workout's seam to sync (device id, set numbers, pushes) and to
+      // the coach.
+      Provider<WorkoutHooks>(
+        create: (c) {
+          final events = c.read<CoachWorkoutEvents?>();
+          return events == null ? sync.workoutHooks : CoachEventHooks(sync.workoutHooks, events);
+        },
+      ),
       Provider.value(value: csvExport),
       Provider.value(value: eraser),
       // Typed as the interface so tests can record what is shared.
