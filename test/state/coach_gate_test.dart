@@ -7,6 +7,9 @@ import 'dart:ui' show AppLifecycleState;
 import 'package:flutter/widgets.dart' show WidgetsBinding, debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
+import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 
 import '../support/harness.dart';
@@ -183,6 +186,71 @@ void main() {
     expect(gate.settled, isTrue);
     expect(gate.enabled, isFalse);
   });
+
+  testWidgets('signing in again is not settled on the old answer while the new check is out', (tester) async {
+    final app = await pumpApp(tester);
+    final source = _OnDemandSource();
+    final gate = CoachGate(account: app.account, source: source);
+    addTearDown(gate.dispose);
+    app.auth.addAccount(email: 'a@example.com', password: 'secret123');
+    app.auth.signInAs('a@example.com');
+    await tester.pumpAndSettle();
+    source.fleet.single.complete(true);
+    await tester.pumpAndSettle();
+    expect((gate.enabled, gate.settled), (true, true));
+
+    await drive(tester, app.account.signOut());
+    await tester.pumpAndSettle();
+    expect((gate.enabled, gate.settled), (false, true), reason: 'signed out is an answer');
+    app.auth.signInAs('a@example.com');
+    await tester.pumpAndSettle();
+    expect((gate.enabled, gate.settled), (false, false), reason: "A's own check is still out");
+    source.fleet.last.complete(true);
+    await tester.pumpAndSettle();
+    expect((gate.enabled, gate.settled), (true, true));
+  });
+
+  testWidgets('listeners hear the answer and settled together, once', (tester) async {
+    final app = await pumpApp(tester);
+    final source = _OnDemandSource();
+    final gate = CoachGate(account: app.account, source: source);
+    addTearDown(gate.dispose);
+    final heard = <(bool, bool)>[];
+    gate.addListener(() => heard.add((gate.enabled, gate.settled)));
+    app.auth.addAccount(email: 'a@example.com', password: 'secret123');
+    app.auth.signInAs('a@example.com');
+    await tester.pumpAndSettle();
+    heard.clear();
+    source.fleet.single.complete(true);
+    await tester.pumpAndSettle();
+    expect(heard, [(true, true)]);
+  });
+
+  for (final ready in [true, false]) {
+    testWidgets('settles on the status alone: starting → ${ready ? 'signed out' : 'unavailable'}', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final auth = FakeAuthService();
+      final account = AccountController(
+        auth: auth,
+        cloudReady: () async => ready,
+        eraser: FakeCloudDataEraser(),
+        prefs: prefs,
+      );
+      addTearDown(auth.dispose);
+      addTearDown(account.dispose);
+      final gate = CoachGate(account: account, source: FakeCoachAccessSource());
+      addTearDown(gate.dispose);
+      final heard = <bool>[];
+      gate.addListener(() => heard.add(gate.settled));
+      expect(gate.settled, isFalse, reason: 'starting');
+      await drive(tester, account.start());
+      await tester.pumpAndSettle();
+      expect(account.status, ready ? AccountStatus.signedOut : AccountStatus.unavailable);
+      expect(gate.settled, isTrue);
+      expect(heard, contains(true));
+    });
+  }
 }
 
 /// Answers only when the test completes them, so a late answer can be staged.

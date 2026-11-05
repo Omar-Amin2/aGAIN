@@ -20,8 +20,12 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     _onAccount();
   }
 
-  /// A gate that is always off, for builds and tests without Coach.
-  CoachGate.off(this.account) : source = null;
+  /// A gate that is always off, for builds and tests without Coach. It still
+  /// follows the account, for [settled].
+  CoachGate.off(this.account) : source = null {
+    account.addListener(_onAccount);
+    _onAccount();
+  }
 
   final AccountController account;
   final CoachAccessSource? source;
@@ -33,22 +37,35 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get enabled => _enabled;
 
-  /// The account checked last; [settled] waits for it to be [_uid].
+  /// The account whose check last answered; null after any account change,
+  /// so [settled] waits for the new account's own answer.
   String? _checkedUid;
 
   /// Whether [enabled] is a real answer for the account now: not while the
-  /// account is still starting, nor until a signed-in account's first check
-  /// succeeds (the gate fails closed meanwhile, offline too). Notifies when
-  /// it turns.
+  /// account is still starting, nor until a signed-in account's check
+  /// succeeds (the gate fails closed meanwhile, offline too). Listeners hear
+  /// every change of it, together with [enabled]'s: never one without the
+  /// other.
   bool get settled => account.status != AccountStatus.starting && (_uid == null || _checkedUid == _uid);
+
+  /// What listeners last heard.
+  bool _heardEnabled = false;
+  bool? _heardSettled;
 
   void _onAccount() {
     final uid = account.status == AccountStatus.signedIn ? account.user?.uid : null;
-    if (uid == _uid) return;
-    _uid = uid;
-    // A different account never inherits the last one's answer.
-    _set(false);
-    unawaited(refresh());
+    if (uid != _uid) {
+      _uid = uid;
+      // A different account (or the same one again) never inherits the last
+      // answer, and isn't settled until its own check answers.
+      _checkedUid = null;
+      _enabled = false;
+      _publish();
+      unawaited(refresh());
+    } else {
+      // The status alone may settle it (starting → signed out).
+      _publish();
+    }
   }
 
   @override
@@ -62,7 +79,12 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     final uid = _uid;
     // Anything still in flight is for an earlier account.
     final check = ++_check;
-    if (source == null || uid == null) return _set(false);
+    if (source == null || uid == null) {
+      // Off is the answer: no source (a build without Coach), or no account.
+      _enabled = false;
+      _checkedUid = uid;
+      return _publish();
+    }
     bool on;
     try {
       on = await source.fleetEnabled() && await source.accountAllowed(uid);
@@ -73,21 +95,19 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint("Couldn't check the coach switch: $e");
       return;
     }
-    if (check != _check) return;
-    _checked(uid);
-    _set(on);
-  }
-
-  void _checked(String uid) {
-    if (_disposed || _checkedUid == uid) return;
+    if (check != _check || uid != _uid) return;
+    // The answer and its being settled, heard at once.
+    _enabled = on;
     _checkedUid = uid;
-    // Only [settled] may have changed: say so even when [enabled] didn't.
-    if (_uid == uid) notifyListeners();
+    _publish();
   }
 
-  void _set(bool value) {
-    if (_disposed || value == _enabled) return;
-    _enabled = value;
+  void _publish() {
+    if (_disposed) return;
+    final settled = this.settled;
+    if (_enabled == _heardEnabled && settled == _heardSettled) return;
+    _heardEnabled = _enabled;
+    _heardSettled = settled;
     notifyListeners();
   }
 

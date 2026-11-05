@@ -470,7 +470,11 @@ List<SingleChildWidget> appProviders({
       Provider.value(value: dbHelper),
       Provider.value(value: cloud),
       // Whether Coach shows (spec §14); always off unless one is given.
-      ChangeNotifierProvider.value(value: coachGate ?? CoachGate.off(account)),
+      if (coachGate != null)
+        ChangeNotifierProvider.value(value: coachGate)
+      else
+        // Owned by the tree: it listens to the account.
+        ChangeNotifierProvider(create: (_) => CoachGate.off(account)),
       // `profiles/{uid}`; in memory unless one is given.
       Provider<PublicProfiles>.value(value: profiles ?? FakePublicProfiles()),
       // Profile photos; in memory (under the system temp folder) unless one is given.

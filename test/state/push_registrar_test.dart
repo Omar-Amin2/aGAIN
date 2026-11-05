@@ -7,6 +7,7 @@ import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/services/push/push_tokens.dart';
+import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/backoff.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 import 'package:workout_tracker/state/push_registrar.dart';
@@ -145,10 +146,21 @@ void main() {
     final a = r.uid;
     r.app.auth.addAccount(email: 'sara@example.com', password: 'secret123');
     r.messaging.onDeleteToken = () => r.messaging.nextToken = 'tokB';
-    r.app.auth.signInAs('sara@example.com');
-    await r.settle(tester);
+    // B's check can't answer (offline): A's FCM goes off anyway, at once.
+    r.source.fails = true;
+    final saved = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) {};
+    try {
+      r.app.auth.signInAs('sara@example.com');
+      await r.settle(tester);
+    } finally {
+      debugPrint = saved;
+    }
     final b = r.uid;
     expect(b, isNot(a));
+    expect(r.gate.settled, isFalse);
+    expect(r.messaging.log.last, 'deleteToken', reason: "A's token is off before B's gate answers");
+    r.source.fails = false;
     await r.app.account.recordConsent(bodyData: false);
     r.source.allowed.add(b);
     await r.gate.refresh();
@@ -273,5 +285,30 @@ void main() {
       expect(r.messaging.log, isEmpty);
       expect(r.entry!.token, 'old');
     });
+  });
+
+  testWidgets("the cloud didn't start (unavailable): FCM remembered on stays on", (tester) async {
+    final app = await pumpApp(tester, accountsReady: false);
+    expect(app.account.status, AccountStatus.unavailable);
+    await app.prefs.setString(PushRegistrar.fcmOnKey, 'uid-1');
+    final gate = CoachGate(account: app.account, source: FakeCoachAccessSource());
+    addTearDown(gate.dispose);
+    final messaging = FakePushMessaging();
+    final registrar = PushRegistrar(
+      account: app.account,
+      gate: gate,
+      settings: app.settings,
+      messaging: messaging,
+      tokens: FakePushTokens(),
+      prefs: app.prefs,
+      installId: 'install1',
+      platform: 'android',
+    );
+    addTearDown(registrar.dispose);
+    await tester.pumpAndSettle();
+    await registrar.settled;
+    expect(gate.settled, isTrue);
+    expect(messaging.log, isEmpty);
+    expect(app.prefs.getString(PushRegistrar.fcmOnKey), 'uid-1');
   });
 }

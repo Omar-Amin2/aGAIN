@@ -97,9 +97,21 @@ class PushRegistrar {
     return uid;
   }
 
-  /// What the work depends on: the account to register for, whether the gate
-  /// has an answer yet, and the language.
-  String get _inputs => '$_wantedUid|${_gate.settled}|${L10n.isArabic}';
+  /// Whether "not wanted" is an answer yet. Not while the account is starting
+  /// or the cloud didn't start (unavailable): FCM remembered on stays on.
+  /// For the account FCM is on for, only once the gate has its own answer
+  /// (it is off until then); for any other account at once, so the last
+  /// one's pushes never reach it.
+  bool get _mayTurnOff {
+    final status = _account.status;
+    if (status == AccountStatus.starting || status == AccountStatus.unavailable) return false;
+    final signedIn = status == AccountStatus.signedIn ? _account.user?.uid : null;
+    return _fcmUid != signedIn || _gate.settled;
+  }
+
+  /// What the work depends on: the account to register for, whether turning
+  /// off may happen, and the language.
+  String get _inputs => '$_wantedUid|$_mayTurnOff|${L10n.isArabic}';
   String? _seen;
 
   /// The account, the gate and Settings tick for much else; only a change
@@ -125,8 +137,7 @@ class PushRegistrar {
     _retry = null;
     try {
       final uid = _wantedUid;
-      // Off only on a real answer: at launch the gate is off until it knows.
-      if (uid == null && !_gate.settled) return;
+      if (uid == null && !_mayTurnOff) return;
       // Off, or another account next: this token must not reach it.
       if (_fcmUid != null && _fcmUid != uid) await _turnOff(_fcmUid!);
       if (uid != null) await _register(uid);
