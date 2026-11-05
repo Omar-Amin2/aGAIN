@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../services/cloud/coach_access.dart';
 import 'account_controller.dart';
+import 'backoff.dart';
 
 /// Whether Coach shows at all (spec §14): the fleet switch is on and this
 /// account is on the allow-list. Nothing coach-related is visible otherwise.
@@ -48,9 +49,21 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
   /// other.
   bool get settled => account.status != AccountStatus.starting && (_uid == null || _checkedUid == _uid);
 
+  bool _checkFailed = false;
+
+  /// Whether the signed-in account's latest check failed (offline, a server
+  /// error). A screen that waits for [settled] says so instead of spinning
+  /// forever. The gate checks again on its own with [Backoff]; clears with a
+  /// successful check or another account.
+  bool get checkFailed => _checkFailed;
+
+  final _backoff = Backoff();
+  Timer? _retry;
+
   /// What listeners last heard.
   bool _heardEnabled = false;
   bool? _heardSettled;
+  bool _heardFailed = false;
 
   void _onAccount() {
     final uid = account.status == AccountStatus.signedIn ? account.user?.uid : null;
@@ -60,6 +73,9 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
       // answer, and isn't settled until its own check answers.
       _checkedUid = null;
       _enabled = false;
+      _checkFailed = false;
+      _retry?.cancel();
+      _backoff.reset();
       _publish();
       unawaited(refresh());
     } else {
@@ -79,10 +95,12 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     final uid = _uid;
     // Anything still in flight is for an earlier account.
     final check = ++_check;
+    _retry?.cancel();
     if (source == null || uid == null) {
       // Off is the answer: no source (a build without Coach), or no account.
       _enabled = false;
       _checkedUid = uid;
+      _checkFailed = false;
       return _publish();
     }
     bool on;
@@ -93,27 +111,35 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
       // had; a first check or a new account is already off, so it fails closed.
       // Nor is it an answer: [settled] waits for one that succeeds.
       debugPrint("Couldn't check the coach switch: $e");
-      return;
+      if (check != _check || uid != _uid || _disposed) return;
+      _checkFailed = true;
+      _retry = Timer(_backoff.next(null), () => unawaited(refresh()));
+      return _publish();
     }
     if (check != _check || uid != _uid) return;
     // The answer and its being settled, heard at once.
     _enabled = on;
     _checkedUid = uid;
+    _checkFailed = false;
+    _backoff.reset();
     _publish();
   }
 
   void _publish() {
     if (_disposed) return;
     final settled = this.settled;
-    if (_enabled == _heardEnabled && settled == _heardSettled) return;
+    if (_enabled == _heardEnabled && settled == _heardSettled && _checkFailed == _heardFailed) return;
     _heardEnabled = _enabled;
     _heardSettled = settled;
+    _heardFailed = _checkFailed;
     notifyListeners();
   }
 
   @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
+    _retry?.cancel();
     if (source != null) WidgetsBinding.instance.removeObserver(this);
     account.removeListener(_onAccount);
     super.dispose();

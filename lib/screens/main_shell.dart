@@ -7,6 +7,7 @@ import '../services/upsell_policy.dart';
 import '../state/live_workout.dart';
 import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
+import '../state/shell_tabs.dart';
 import '../theme/layout.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
@@ -110,6 +111,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   /// Progress's pages have theirs ([ProgressTabController.scrolls]).
   final _scrolls = [for (final _ in AppTab.values) ScrollController()];
 
+  late final ShellTabs _shellTabs = context.read<ShellTabs>();
+
   /// The list the re-tap and the status bar scroll on tab [i].
   ScrollController _scrollOf(int i) => i == AppTab.progress.index ? _progress.scroll : _scrolls[i];
 
@@ -124,6 +127,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     // The status bar's list and the floating button follow the page.
     _progress.segment.addListener(_pageChanged);
+    // A tab asked for from elsewhere, before the shell was built or since.
+    _index = _shellTabs.take()?.index ?? _index;
+    _shellTabs.addListener(_asked);
+  }
+
+  void _asked() {
+    final tab = _shellTabs.take();
+    if (tab != null) _select(tab.index);
   }
 
   void _pageChanged() {
@@ -133,6 +144,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _shellTabs.removeListener(_asked);
     _routines.dispose();
     _progress.dispose();
     for (final c in _scrolls) {

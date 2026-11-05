@@ -284,6 +284,8 @@ void main() {
       final r = await relaunch(tester, gateOn: false, offline: true);
       expect(r.messaging.log, isEmpty);
       expect(r.entry!.token, 'old');
+      r.registrar.dispose();
+      r.gate.dispose(); // its retry timer would outlive the test
     });
   });
 

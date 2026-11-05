@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../app_routes.dart';
 import '../../l10n/l10n.dart';
 import '../../models/exercise.dart';
 import '../../models/set_entry.dart';
@@ -23,6 +24,11 @@ import '../../widgets/route_guard.dart';
 import '../../widgets/session/set_labels.dart' show formatRating;
 import 'client_screen.dart' show ClientScreen;
 import 'client_workouts_tab.dart' show clientWorkoutName, trainingNow;
+
+/// Opens [sessionId], a workout of the coach's link [linkId]
+/// ([AppRoutes.coachWorkout]).
+Future<void> openClientWorkout(BuildContext context, String linkId, String sessionId) =>
+    Navigator.of(context).pushNamed(AppRoutes.coachWorkout, arguments: {'linkId': linkId, 'sessionId': sessionId});
 
 /// One of a client's workouts on the coach's phone, live: its day, length
 /// and notes, then each exercise in the order it was done with its sets.

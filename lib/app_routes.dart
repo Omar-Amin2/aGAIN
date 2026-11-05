@@ -12,6 +12,7 @@ import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
 import 'screens/coach/accept_coach_screen.dart';
 import 'screens/coach/client_screen.dart';
+import 'screens/coach/client_workout_screen.dart';
 import 'screens/coach/clients_screen.dart';
 import 'screens/coach/coach_program_screen.dart';
 import 'screens/coach/my_coach_screen.dart';
@@ -55,6 +56,7 @@ import 'widgets/route_guard.dart';
 /// | [acceptCoach] | `{'code': String}` (a scanned or typed invite code) | |
 /// | [clients] | none | |
 /// | [coachClient] | `{'linkId': String}` (the coach's link to the client) | |
+/// | [coachWorkout] | `{'linkId': String, 'sessionId': String}` (a workout of the coach's client) | |
 /// | [coachProgram] | `{'id': String}` (a program a coach sent this account) | |
 ///
 /// A route that needs an account, Back up & sync or the coach switch is
@@ -115,6 +117,10 @@ abstract final class AppRoutes {
   /// One client's page on the coach's phone ([openClient]): behind a
   /// [ClientLinkGate], so a link that ends lands back on [clients].
   static const coachClient = '/coach/client';
+
+  /// One workout of a client ([openClientWorkout]), behind the same
+  /// [ClientLinkGate]; a push about it opens this.
+  static const coachWorkout = '/coach/workout';
 
   /// A program a coach sent the lifter, to preview and start; Home's and
   /// Coach's "sent you" card opens it (and plan 3's notification).
@@ -180,6 +186,18 @@ abstract final class AppRoutes {
       return guarded(
         {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
         (_) => ClientLinkGate(linkId: linkId, builder: (_, client) => ClientScreen(client: client)),
+      );
+    },
+    coachWorkout: (context) {
+      final args = _arguments(context);
+      final linkId = args['linkId'] as String? ?? '';
+      final sessionId = args['sessionId'] as String? ?? '';
+      return guarded(
+        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
+        (_) => ClientLinkGate(
+          linkId: linkId,
+          builder: (_, c) => ClientWorkoutScreen(clientUid: c.link.clientUid, sessionId: sessionId),
+        ),
       );
     },
     coachProgram: (context) {

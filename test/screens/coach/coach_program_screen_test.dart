@@ -11,6 +11,8 @@ import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/coach/coach_program_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
@@ -169,6 +171,24 @@ void main() {
     expect(find.byType(CoachProgramScreen), findsNothing, reason: 'back to Home');
     expect(find.text('Push Pull Legs is your plan. Up next: Push.'), findsOneWidget);
     expect(find.text('Karim sent you Push Pull Legs'), findsNothing, reason: 'started: no longer pending');
+  });
+
+  testWidgets('started from the Routines tab lands on Home with the snack', (tester) async {
+    final r = await _linked(tester);
+    final id = await r.send(_ppl());
+    await tester.pumpAndSettle();
+    MainShell.goTo(tester.element(find.byType(HomeScreen)), AppTab.routines);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen).hitTestable(), findsNothing);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.coachProgram, arguments: {'id': id});
+    await tester.pumpAndSettle();
+
+    await _start(tester);
+
+    expect(find.byType(CoachProgramScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.byType(HomeScreen).hitTestable(), findsOneWidget);
+    expect(find.text('Push Pull Legs is your plan. Up next: Push.'), findsOneWidget);
   });
 
   testWidgets('an update says "Coach updated Push A."', (tester) async {

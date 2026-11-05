@@ -11,11 +11,13 @@ import '../../state/history_store.dart';
 import '../../state/live_workout.dart';
 import '../../state/routine_store.dart';
 import '../../state/settings_controller.dart';
+import '../../state/shell_tabs.dart';
 import '../../state/sync_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
 import '../../utils/units.dart';
+import '../main_shell.dart' show AppTab;
 import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
@@ -78,6 +80,7 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final routines = context.read<RoutineStore>();
+    final shellTabs = context.read<ShellTabs>();
     setState(() => _starting = send);
     final started = await _controller.acceptProgram(send);
     if (!mounted) return;
@@ -90,6 +93,8 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
       });
       return;
     }
+    // So the snack shows on Home whatever tab was open.
+    shellTabs.show(AppTab.home);
     nav.popUntil((r) => r.isFirst);
     messenger
       ..hideCurrentSnackBar()

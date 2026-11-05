@@ -91,6 +91,7 @@ void main() {
     await gate.refresh();
     await tester.pumpAndSettle();
     expect(gate.enabled, isFalse);
+    gate.dispose(); // its retry timer would outlive the test
   });
 
   testWidgets('a failed re-check keeps Coach on for the same account', (tester) async {
@@ -108,6 +109,7 @@ void main() {
     WidgetsBinding.instance.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(gate.enabled, isTrue, reason: 'nor on resume');
+    gate.dispose(); // its retry timer would outlive the test
   });
 
   testWidgets('a late answer for the earlier account is ignored after a switch', (tester) async {
@@ -167,24 +169,71 @@ void main() {
     expect(gate.enabled, isTrue, reason: 'a failed check at launch is retried on resume');
   });
 
-  testWidgets('settled: signed out at once; signed in only after a check succeeds', (tester) async {
-    final (app, source, gate) = await _app(tester);
+  testWidgets(
+      'settled false while the first check runs, stays false with checkFailed after an offline failure, true after '
+      'the backoff re-check succeeds', (tester) async {
+    final app = await pumpApp(tester);
+    final source = _OnDemandSource();
+    final gate = CoachGate(account: app.account, source: source);
+    addTearDown(gate.dispose);
+    app.auth.addAccount(email: 'a@example.com', password: 'secret123');
     expect(gate.settled, isTrue, reason: 'signed out is an answer');
-    source.fails = true;
+    expect(gate.checkFailed, isFalse);
     final saved = debugPrint;
     debugPrint = (String? m, {int? wrapWidth}) {};
     try {
-      app.auth.signInAs('mona@example.com');
+      app.auth.signInAs('a@example.com');
       await tester.pumpAndSettle();
-      expect(gate.settled, isFalse, reason: 'a failed first check is no answer');
-      source.fails = false;
-      await gate.refresh();
-      await tester.pumpAndSettle();
+      expect((gate.settled, gate.checkFailed), (false, false), reason: 'the first check runs');
+      source.fleet.single.completeError(StateError('offline'));
+      await tester.pump();
+      expect((gate.settled, gate.checkFailed), (false, true), reason: 'a failed first check is no answer');
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(source.fleet, hasLength(1), reason: 'not before the backoff');
+      await tester.pump(const Duration(seconds: 1));
+      expect(source.fleet, hasLength(2), reason: 'checked again by itself');
+      source.fleet.last.completeError(StateError('still offline'));
+      await tester.pump();
+      expect(gate.checkFailed, isTrue);
+      await tester.pump(const Duration(seconds: 3));
+      expect(source.fleet, hasLength(2), reason: 'the wait grows');
+      await tester.pump(const Duration(seconds: 1));
+      expect(source.fleet, hasLength(3));
+      source.fleet.last.complete(true);
+      await tester.pump();
+      expect((gate.enabled, gate.settled, gate.checkFailed), (true, true, false));
+      await tester.pump(const Duration(minutes: 10));
+      expect(source.fleet, hasLength(3), reason: 'stops once it answers');
     } finally {
       debugPrint = saved;
     }
-    expect(gate.settled, isTrue);
-    expect(gate.enabled, isFalse);
+  });
+
+  testWidgets('an account change clears checkFailed and stops the retry', (tester) async {
+    final app = await pumpApp(tester);
+    final source = _OnDemandSource();
+    final gate = CoachGate(account: app.account, source: source);
+    addTearDown(gate.dispose);
+    app.auth
+      ..addAccount(email: 'a@example.com', password: 'secret123')
+      ..addAccount(email: 'b@example.com', password: 'secret123');
+    final saved = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) {};
+    try {
+      app.auth.signInAs('a@example.com');
+      await tester.pumpAndSettle();
+      source.fleet.single.completeError(StateError('offline'));
+      await tester.pump();
+      expect(gate.checkFailed, isTrue);
+      await drive(tester, app.account.signOut());
+      await tester.pump();
+      expect(gate.checkFailed, isFalse);
+      await tester.pump(const Duration(minutes: 10));
+      expect(source.fleet, hasLength(1), reason: "A's retry is gone");
+    } finally {
+      debugPrint = saved;
+    }
   });
 
   testWidgets('signing in again is not settled on the old answer while the new check is out', (tester) async {

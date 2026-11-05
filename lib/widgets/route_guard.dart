@@ -49,6 +49,18 @@ class RouteGuard extends StatelessWidget {
     }
     // Nothing coach-related shows while the switch is off (spec §14): no page,
     // no message, back to where they came from.
+    // Never routed on a guess: until this account's own check answers, wait
+    // (or say it can't, with a way to ask again) rather than pop or show.
+    if (needs.contains(RouteNeed.coach) && !gate.settled) {
+      if (!gate.checkFailed) {
+        return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator.adaptive()));
+      }
+      return _NeedPage(
+        line: tr("You're offline. Connect and try again."),
+        action: tr('Try again'),
+        onAction: () => unawaited(gate.refresh()),
+      );
+    }
     if (needs.contains(RouteNeed.coach) && !gate.enabled) return const _PopBack();
     return builder(context);
   }
