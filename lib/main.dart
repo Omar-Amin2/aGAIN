@@ -53,6 +53,7 @@ import 'services/install_marker.dart';
 import 'services/legacy_auth_migration.dart';
 import 'services/health_exporter.dart';
 import 'services/live_activity_service.dart';
+import 'services/app_links.dart';
 import 'services/opened_files.dart';
 import 'services/photo_service.dart';
 import 'services/push/push_messaging.dart';
@@ -451,6 +452,7 @@ List<SingleChildWidget> appProviders({
   RoutineShareFiles routineFiles = const RoutineShareFiles(),
   ScreenAwake screenAwake = const WakelockScreenAwake(),
   OpenedFiles? openedFiles,
+  AppLinkSource? appLinks,
   LiveActivityService? liveActivities,
   HealthExport? health,
   PhotoBackupController? photoBackup,
@@ -664,6 +666,14 @@ List<SingleChildWidget> appProviders({
         create: (_) => openedFiles ?? PlatformOpenedFiles(),
         dispose: (_, files) {
           if (files is PlatformOpenedFiles) unawaited(files.dispose());
+        },
+      ),
+      // A coach's invite link opened in the app (AppGate opens it); an
+      // interface so tests hand one over.
+      Provider<AppLinkSource>(
+        create: (_) => appLinks ?? MethodChannelAppLinks(),
+        dispose: (_, links) {
+          if (links is MethodChannelAppLinks) unawaited(links.dispose());
         },
       ),
       // The screen stays on while a workout screen holds it (H22); the

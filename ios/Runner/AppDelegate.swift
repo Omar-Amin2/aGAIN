@@ -19,6 +19,9 @@ import flutter_local_notifications
   /// over).
   lazy var openFiles = OpenFileChannel(messenger: flutterEngine.binaryMessenger)
 
+  /// A coach's invite link, a Universal Link (SceneDelegate hands them over).
+  lazy var appLinks = AppLinkChannel(messenger: flutterEngine.binaryMessenger)
+
   /// The workout's Live Activity (iOS 16.1+), and the taps on it that open
   /// the app (SceneDelegate hands those over).
   lazy var liveActivities = LiveActivityChannel(messenger: flutterEngine.binaryMessenger)
@@ -48,6 +51,7 @@ import flutter_local_notifications
     GeneratedPluginRegistrant.register(with: flutterEngine)
     registerBackupExclusion()
     _ = openFiles
+    _ = appLinks
     _ = liveActivities
     _ = health
     _ = restTone
@@ -546,6 +550,48 @@ final class OpenFileChannel {
 
   private static func removeInboxCopy(_ url: URL) {
     if isInbox(url) { try? FileManager.default.removeItem(at: url) }
+  }
+}
+
+/// `MethodChannelAppLinks` in Dart (lib/services/app_links.dart), on channel
+/// `workout_tracker/app_links`: a coach's invite link,
+/// `https://againgym.web.app/c/…`, opened as a Universal Link (the
+/// associated domain in Runner.entitlements; nothing else is forwarded).
+///
+/// Dart asks for the link the app was opened with (`takeLink`, once); from
+/// then on each new one is sent (`link`, the URL as a string). Until Dart
+/// asks, the newest waits here.
+final class AppLinkChannel {
+  private let channel: FlutterMethodChannel
+  private var pending: String?
+  private var ready = false
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "workout_tracker/app_links", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "takeLink", let self = self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.ready = true
+      result(self.pending)
+      self.pending = nil
+    }
+  }
+
+  /// A user activity a scene was opened with or given. Anything but a web
+  /// page on the invite path is left alone.
+  func receive(_ activity: NSUserActivity) {
+    guard activity.activityType == NSUserActivityTypeBrowsingWeb,
+          let url = activity.webpageURL,
+          url.scheme == "https", url.host == "againgym.web.app",
+          url.path.hasPrefix("/c/")
+    else { return }
+    if ready {
+      channel.invokeMethod("link", arguments: url.absoluteString)
+    } else {
+      pending = url.absoluteString
+    }
   }
 }
 

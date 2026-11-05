@@ -37,6 +37,18 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- A coach's invite link opens the app (AppLinkChannel in
+                 MainActivity.kt hands it to Dart). Verified against
+                 https://againgym.web.app/.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="againgym.web.app"
+                    android:pathPrefix="/c/"/>
+            </intent-filter>
             <!-- Opened files are Dart's to route (AppGate's OpenedFileHandler):
                  Flutter mustn't also push the URI as a route (deep linking is
                  on by default), which would land on Home over the opened file. -->

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/models/public_profile.dart';
+import 'package:workout_tracker/services/app_links.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/coach_programs.dart';
@@ -42,6 +43,7 @@ class CoachRig {
     bool signedInWithBackup = true,
     FakeSyncRemote? syncRemote,
     PushMessaging? push,
+    AppLinkSource? appLinks,
     FakeCoachLinks? coachLinks,
     FakeCoachApi Function({
       required FakeCoachLinks links,
@@ -80,6 +82,7 @@ class CoachRig {
       coachTemplates: templates,
       syncRemote: syncRemote,
       push: push,
+      appLinks: appLinks,
       coachGate: (a) => gate = CoachGate(account: a, source: source),
     );
     addTearDown(gate.dispose);

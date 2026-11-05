@@ -27,6 +27,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       if appDelegate.liveActivities.receive(context.url) { continue }
       appDelegate.openFiles.receive(context.url)
     }
+    // Opened by a coach's invite link (a Universal Link).
+    for activity in connectionOptions.userActivities {
+      appDelegate.appLinks.receive(activity)
+    }
+  }
+
+  /// An invite link tapped while the app runs.
+  func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
+    appDelegate.appLinks.receive(userActivity)
   }
 
   /// The Live Activity tapped, or a routine or backup opened from another

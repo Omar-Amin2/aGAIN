@@ -28,5 +28,11 @@
 	     build with production. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Invite links (https://againgym.web.app/c/CODE) open the app; the
+	     association file is docs/site/app-links. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:againgym.web.app</string>
+	</array>
 </dict>
 </plist>

@@ -74,6 +74,7 @@ import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/health_exporter.dart';
 import 'package:workout_tracker/services/live_activity_service.dart';
+import 'package:workout_tracker/services/app_links.dart';
 import 'package:workout_tracker/services/opened_files.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
@@ -848,6 +849,7 @@ Future<AppHarness> pumpApp(
   bool photoBoxOpens = true,
   DemoService? demos,
   OpenedFiles? openedFiles,
+  AppLinkSource? appLinks,
   FakeLiveActivities? liveActivities,
   FakeHealthExporter? health,
   bool proOnSale = false,
@@ -1095,6 +1097,7 @@ Future<AppHarness> pumpApp(
       routineSections: routineSections,
       screenAwake: screenAwake,
       openedFiles: openedFiles,
+      appLinks: appLinks ?? FakeAppLinks(),
       liveActivities: cardService,
       health: health == null ? null : HealthExport(sharedPrefs, health),
       updates: updates == null

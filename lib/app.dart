@@ -16,6 +16,7 @@ import 'state/training_profile.dart';
 import 'theme/app_palette.dart';
 import 'theme/app_theme.dart';
 import 'theme/backdrop.dart';
+import 'widgets/invite_links.dart';
 import 'widgets/keyboard_dismiss.dart';
 import 'widgets/live_activity_links.dart';
 import 'widgets/opened_file_handler.dart';
@@ -125,7 +126,7 @@ class _RelocalizeState extends State<_Relocalize> {
 /// A routine or backup opened from another app is opened from here
 /// ([OpenedFileHandler]), and so is the workout whose iOS lock-screen card
 /// was tapped ([LiveActivityLinks]), and the screen a coach push's tap is for
-/// ([PushLinks]): the first route lives as long as the app does.
+/// ([PushLinks]), and a coach's invite link ([InviteLinks]): the first route lives as long as the app does.
 class AppGate extends StatefulWidget {
   const AppGate({super.key});
 
@@ -162,16 +163,18 @@ class _AppGateState extends State<AppGate> {
     return UpdatePrompter(
       child: LiveActivityLinks(
         child: PushLinks(
-          child: OpenedFileHandler(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: _HeroesWhileShown(animation: animation, child: child),
+          child: InviteLinks(
+            child: OpenedFileHandler(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: _HeroesWhileShown(animation: animation, child: child),
+                ),
+                child: onboarded
+                    ? const MainShell(key: ValueKey('shell'))
+                    : const WelcomeScreen(key: ValueKey('welcome')),
               ),
-              child: onboarded
-                  ? const MainShell(key: ValueKey('shell'))
-                  : const WelcomeScreen(key: ValueKey('welcome')),
             ),
           ),
         ),
