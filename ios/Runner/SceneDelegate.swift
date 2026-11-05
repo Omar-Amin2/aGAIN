@@ -4,6 +4,9 @@ import UIKit
 /// Shows the app's Flutter UI in each window scene.
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
+  /// The last invite link given to Dart: iOS can deliver one through both
+  /// the connection options and `continue`.
+  private var lastLink: URL?
 
   func scene(
     _ scene: UIScene,
@@ -28,15 +31,19 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       appDelegate.openFiles.receive(context.url)
     }
     // Opened by a coach's invite link (a Universal Link).
-    for activity in connectionOptions.userActivities {
-      appDelegate.appLinks.receive(activity)
-    }
+    for activity in connectionOptions.userActivities { receive(activity, appDelegate) }
   }
 
   /// An invite link tapped while the app runs.
   func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
     guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
-    appDelegate.appLinks.receive(userActivity)
+    receive(userActivity, appDelegate)
+  }
+
+  private func receive(_ activity: NSUserActivity, _ appDelegate: AppDelegate) {
+    if let url = activity.webpageURL, url == lastLink { return }
+    lastLink = activity.webpageURL
+    appDelegate.appLinks.receive(activity)
   }
 
   /// The Live Activity tapped, or a routine or backup opened from another

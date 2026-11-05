@@ -87,13 +87,12 @@ void main() {
     expect(plist, contains('<key>aps-environment</key>'));
   });
 
-  test("the manifest's MainActivity has an autoVerify filter for https://againgym.web.app/c/", () {
+  test("the manifest's OpenFileActivity (not MainActivity) has an autoVerify filter for https://againgym.web.app/c/", () {
     final manifest = read('android/app/src/main/AndroidManifest.xml');
-    final main = RegExp(r'<activity\s+android:name="\.MainActivity".*?</activity>', dotAll: true)
-        .firstMatch(manifest)!
-        .group(0)!;
+    String activity(String name) =>
+        RegExp('<activity\\s+android:name="\\.$name".*?</activity>', dotAll: true).firstMatch(manifest)!.group(0)!;
     final filters = RegExp(r'<intent-filter android:autoVerify="true">.*?</intent-filter>', dotAll: true)
-        .allMatches(main)
+        .allMatches(activity('OpenFileActivity'))
         .map((m) => m.group(0)!)
         .toList();
     expect(filters, hasLength(1));
@@ -104,5 +103,8 @@ void main() {
     expect(f, contains('android:scheme="https"'));
     expect(f, contains('android:host="againgym.web.app"'));
     expect(f, contains('android:pathPrefix="/c/"'));
+    // A second MainActivity in a mail app's task would run a second engine.
+    expect(activity('MainActivity'), isNot(contains('android:scheme="https"')));
+    expect(activity('MainActivity'), isNot(contains('autoVerify')));
   });
 }

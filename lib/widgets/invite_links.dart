@@ -108,10 +108,16 @@ class _InviteLinksState extends State<InviteLinks> {
         ..held = held
         ..expires = expires;
     } else if (held != null && expires != null) {
-      // The new State was built before this one went.
-      carry.live
-        ?.._hold(held, expires)
-        .._advance();
+      // The new State was built before this one went; its own newer link,
+      // if it holds one, stays.
+      final live = carry.live;
+      if (live != null && live._held == null) {
+        live._hold(held, expires);
+        // Not while the tree is being finalized.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (live.mounted) live._advance();
+        });
+      }
     }
     _expiry?.cancel();
     super.dispose();

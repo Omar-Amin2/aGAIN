@@ -34,7 +34,14 @@ void main() {
   tearDown(L10n.reset);
 
   testWidgets('a launch link opens the accept screen with the code', (tester) async {
-    await CoachRig.open(tester, appLinks: FakeAppLinks(initial: _invite));
+    // The launch link is taken only once signed in with Coach on, so this is
+    // the gate-on path, not the signed-out one.
+    final links = _LateLaunch(_invite);
+    final r = await CoachRig.open(tester, appLinks: links);
+    await tester.pumpAndSettle();
+    expect(find.byType(AcceptCoachScreen), findsNothing);
+    expect(r.gate.settled && r.gate.enabled, isTrue);
+    links.launch.complete(_invite);
     await tester.pumpAndSettle();
 
     expect(find.byType(AcceptCoachScreen), findsOneWidget);
@@ -125,7 +132,7 @@ void main() {
     await r.gate.refresh();
     await tester.pumpAndSettle();
     expect(_code(tester), 'K7Q2MPX4');
-      });
+  });
 
   testWidgets('is read once: a language switch or an AppGate built again does not replay it', (tester) async {
     final links = FakeAppLinks(initial: _invite);
@@ -147,4 +154,14 @@ void main() {
     expect(find.byType(AcceptCoachScreen), findsNothing, reason: 'a new AppGate');
     expect(links.takes, 1);
   });
+}
+
+/// A launch link that is taken when the test says.
+class _LateLaunch extends FakeAppLinks {
+  _LateLaunch(Uri uri) : super(initial: uri);
+
+  final launch = Completer<Uri?>();
+
+  @override
+  Future<Uri?> takeInitial() => launch.future;
 }
