@@ -3540,5 +3540,7 @@ const arCatalog = <String, String>{
   'Finish your workout first. The new version starts with your next one.': 'أنهِ تمرينك أولًا. تبدأ النسخة الجديدة مع تمرينك التالي.',
   'Coach updated {0}.': 'حدّث المدرّب {0}.',
   "It's on its way. It shows when your phone syncs.": 'إنه في الطريق. سيظهر عند مزامنة هاتفك.',
+  "Notifications are off for {0}, so you won't hear when your coach sends you something.": 'الإشعارات متوقفة لتطبيق {0}، فلن يصلك تنبيه عندما يرسل لك مدرّبك شيئًا.',
+  "Notifications are off for {0}, so you won't hear when a client accepts or finishes a workout.": 'الإشعارات متوقفة لتطبيق {0}، فلن يصلك تنبيه عندما يقبل عميل الدعوة أو ينهي تمرينه.',
   'Messages from your coach or your clients': 'رسائل من مدرّبك أو من عملائك',
 };

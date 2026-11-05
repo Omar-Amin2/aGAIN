@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -8,6 +10,7 @@ import '../../config/app_info.dart';
 import '../../l10n/l10n.dart';
 import '../../services/cloud/coach_api.dart';
 import '../../services/file_sharer.dart';
+import '../../services/push/push_permission_ask.dart';
 import '../../state/client_coach_controller.dart' show messageFor;
 import '../../state/coach_controller.dart';
 import '../../theme/app_palette.dart';
@@ -40,6 +43,9 @@ class _InviteSheetState extends State<InviteSheet> {
     super.initState();
     _controller = CoachController(api: context.read<CoachApi>());
     _make();
+    // Clients will accept and finish workouts while the app is closed; once
+    // per install, so the next opening doesn't ask.
+    unawaited(context.read<PushPermissionAsk?>()?.askOnce());
   }
 
   @override

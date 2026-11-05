@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_routes.dart';
+import '../../config/app_info.dart';
 import '../../l10n/l10n.dart';
 import '../../services/cloud/coach_api.dart';
 import '../../services/cloud/coach_links.dart';
@@ -20,6 +21,7 @@ import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
+import '../../widgets/push_off_line.dart';
 import 'scan_code_screen.dart';
 
 /// Settings › Account › Coach, the lifter's side: who coaches them and what that coach
@@ -155,6 +157,9 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
     final bio = profile?.bio ?? '';
     final error = _controller.error;
     return [
+      PushOffLine(
+        text: tr("Notifications are off for {0}, so you won't hear when your coach sends you something.", [AppInfo.name]),
+      ),
       GlassPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

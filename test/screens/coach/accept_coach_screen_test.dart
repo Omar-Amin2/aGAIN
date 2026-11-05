@@ -12,6 +12,7 @@ import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/screens/coach/accept_coach_screen.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 
 import 'coach_rig.dart';
@@ -22,6 +23,9 @@ Future<void> _open(WidgetTester tester, String code) async {
 }
 
 const _invalid = "That isn't an AGAIN coach code. Check it with your coach.";
+
+/// The OS prompts shown so far.
+List<String> _asks(FakePushMessaging push) => push.log.where((e) => e == 'requestPermission').toList();
 
 void main() {
   testWidgets('shows what the coach will see and the photo line', (tester) async {
@@ -66,6 +70,40 @@ void main() {
 
     expect(r.app.account.consent!.includesBodyData, isTrue);
     expect(r.links[r.linkId]!.shareBody, isTrue);
+  });
+
+  testWidgets('accepting an invite asks once', (tester) async {
+    final r = await CoachRig.open(tester);
+    final push = r.app.push as FakePushMessaging;
+    await _open(tester, await r.invite());
+    expect(_asks(push), isEmpty, reason: 'not before the lifter has accepted');
+
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AcceptCoachScreen), findsNothing);
+    expect(_asks(push), ['requestPermission']);
+    expect(r.app.prefs.getBool(PushMessaging.permissionAskedKey), isTrue);
+
+    // A second coach, later: the OS has been asked.
+    await r.links.endAsClient(r.linkId);
+    await tester.pumpAndSettle();
+    await _open(tester, await r.invite());
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+    expect(r.links[r.linkId]!.active, isTrue);
+    expect(_asks(push), ['requestPermission']);
+  });
+
+  testWidgets('a failed accept does not ask', (tester) async {
+    final r = await CoachRig.open(tester, apiBuilder: _RefusingApi.new);
+    final push = r.app.push as FakePushMessaging;
+    await _open(tester, await r.invite());
+
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AcceptCoachScreen), findsOneWidget);
+    expect(_asks(push), isEmpty);
+    expect(r.app.prefs.getBool(PushMessaging.permissionAskedKey), isNull);
   });
 
   testWidgets('Cancel leaves without linking', (tester) async {
@@ -222,4 +260,13 @@ class _PhotoApi extends FakeCoachApi {
     final p = await super.preview(code);
     return CoachPreview(uid: p.uid, name: p.name, bio: p.bio, gym: p.gym, avatarJpeg: Uint8List.fromList(_png));
   }
+}
+
+/// A server that refuses every accept.
+class _RefusingApi extends FakeCoachApi {
+  _RefusingApi({required super.links, required super.profiles, required super.uid, super.maxClients});
+
+  @override
+  Future<String> accept(String code, {required bool body}) async =>
+      throw const CoachApiException(CoachApiError.server);
 }

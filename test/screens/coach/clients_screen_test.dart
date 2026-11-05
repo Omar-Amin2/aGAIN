@@ -16,6 +16,7 @@ import 'package:workout_tracker/screens/coach/invite_sheet.dart';
 import 'package:provider/provider.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/sync_schema.dart';
+import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/state/coach_streams.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/contact_buttons.dart';
@@ -44,6 +45,9 @@ Map<String, Object?> _program(String template) => pushed(
 );
 
 final _code = RegExp(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$');
+
+/// The OS prompts shown so far.
+List<String> _asks(FakePushMessaging push) => push.log.where((e) => e == 'requestPermission').toList();
 
 void main() {
   testWidgets('empty shows "Invite your first client"', (tester) async {
@@ -345,6 +349,23 @@ void main() {
     });
   });
 
+  testWidgets('the off line shows only while notifications are denied', (tester) async {
+    final r = await CoachRig.open(tester);
+    const line = "Notifications are off for AGAIN, so you won't hear when a client accepts or finishes a workout.";
+    await _open(tester);
+    expect(find.text(line), findsNothing);
+
+    (r.app.push as FakePushMessaging).state = PushPermission.denied;
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    await _open(tester);
+    expect(find.text(line), findsOneWidget);
+    expect(find.text('Turn on'), findsOneWidget);
+    await tester.tap(find.text('Turn on'));
+    await tester.pump();
+    expect(r.app.alerts.settingsOpened, 1);
+  });
+
   group('invite sheet', () {
     Future<void> openSheet(WidgetTester tester) async {
       await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)).last);
@@ -366,6 +387,24 @@ void main() {
       expect(find.textContaining('Expires'), findsOneWidget);
       expect(find.text('Share'), findsOneWidget);
       expect(find.text('Copy'), findsOneWidget);
+    });
+
+    testWidgets('opening the invite sheet asks once, the second time not', (tester) async {
+      final r = await CoachRig.open(tester);
+      final push = r.app.push as FakePushMessaging;
+      await _open(tester);
+      expect(_asks(push), isEmpty, reason: 'the Clients page alone asks nothing');
+
+      await openSheet(tester);
+      expect(find.byType(InviteSheet), findsOneWidget);
+      expect(_asks(push), ['requestPermission']);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(InviteSheet), findsNothing);
+      await openSheet(tester);
+      expect(find.byType(InviteSheet), findsOneWidget);
+      expect(_asks(push), ['requestPermission']);
     });
 
     testWidgets('Share sends the link and code as text', (tester) async {

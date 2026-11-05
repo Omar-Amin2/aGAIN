@@ -56,6 +56,7 @@ import 'services/live_activity_service.dart';
 import 'services/opened_files.dart';
 import 'services/photo_service.dart';
 import 'services/push/push_messaging.dart';
+import 'services/push/push_permission_ask.dart';
 import 'services/push/push_tokens.dart';
 import 'services/rest_alert_service.dart';
 import 'services/rest_permission_flow.dart';
@@ -620,6 +621,9 @@ List<SingleChildWidget> appProviders({
       // FCM, behind an interface: null where there are no coach pushes
       // (desktop), a fake in tests.
       Provider<PushMessaging?>.value(value: push),
+      // When to show the OS notification prompt (after accepting a coach,
+      // when inviting a client); none without a PushMessaging.
+      Provider<PushPermissionAsk?>.value(value: push == null ? null : PushPermissionAsk(prefs, push)),
       // This phone's push token, while signed in with Coach and backup on
       // (coach-3); none without a PushMessaging.
       Provider<PushRegistrar?>(

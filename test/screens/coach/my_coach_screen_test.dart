@@ -6,6 +6,7 @@ import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/screens/coach/my_coach_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/widgets/contact_buttons.dart';
 import 'package:workout_tracker/widgets/profile_avatar.dart';
 
@@ -41,6 +42,29 @@ void main() {
     expect(find.text('Scan code'), findsOneWidget);
     expect(find.text('Enter code'), findsOneWidget);
     expect(find.text('End coaching'), findsNothing);
+  });
+
+  testWidgets('the off line shows with a coach, only while notifications are denied', (tester) async {
+    final r = await _linked(tester);
+    const line = "Notifications are off for AGAIN, so you won't hear when your coach sends you something.";
+    await _open(tester);
+    expect(find.text(line), findsNothing);
+
+    (r.app.push as FakePushMessaging).state = PushPermission.denied;
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    await _open(tester);
+    expect(find.text(line), findsOneWidget);
+    await tester.tap(find.text('Turn on'));
+    await tester.pump();
+    expect(r.app.alerts.settingsOpened, 1);
+  });
+
+  testWidgets('no coach: no off line', (tester) async {
+    final r = await CoachRig.open(tester);
+    (r.app.push as FakePushMessaging).state = PushPermission.denied;
+    await _open(tester);
+    expect(find.text('Turn on'), findsNothing);
   });
 
   testWidgets('HasCoach shows avatar, name, contact buttons, the body switch and End coaching', (tester) async {

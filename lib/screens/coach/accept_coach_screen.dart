@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/l10n.dart';
 import '../../services/cloud/coach_api.dart';
 import '../../services/cloud/coach_links.dart';
+import '../../services/push/push_permission_ask.dart';
 import '../../state/account_controller.dart';
 import '../../state/client_coach_controller.dart';
 import '../../theme/app_palette.dart';
@@ -68,7 +69,11 @@ class _AcceptCoachScreenState extends State<AcceptCoachScreen> {
 
   Future<void> _accept() async {
     final nav = Navigator.of(context);
-    if (await _controller.accept(widget.code, body: _body) && mounted) nav.pop();
+    final ask = context.read<PushPermissionAsk?>();
+    if (!await _controller.accept(widget.code, body: _body) || !mounted) return;
+    nav.pop();
+    // Now the lifter has a coach who will message them; once per install.
+    await ask?.askOnce();
   }
 
   /// "K7Q2-MPX4" for a code that reads as one; null otherwise.

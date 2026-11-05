@@ -1561,5 +1561,7 @@
   "Couldn't share the invite. Try again.": "تعذّرت مشاركة الدعوة. حاول مرة أخرى.",
   "QR code for your invite link": "رمز QR لرابط دعوتك",
   "They scan the QR code in {0}, or type the code, under Settings › Account › Coach.": "يمسح العميل رمز QR في {0}، أو يكتب الرمز، من الإعدادات › الحساب › المدرّب.",
-  "You have 20 unused invites. Use or wait for one to expire.": "لديك 20 دعوة غير مستخدمة. استخدم إحداها أو انتظر حتى تنتهي صلاحية واحدة."
+  "You have 20 unused invites. Use or wait for one to expire.": "لديك 20 دعوة غير مستخدمة. استخدم إحداها أو انتظر حتى تنتهي صلاحية واحدة.",
+  "Notifications are off for {0}, so you won't hear when your coach sends you something.": "الإشعارات متوقفة لتطبيق {0}، فلن يصلك تنبيه عندما يرسل لك مدرّبك شيئًا.",
+  "Notifications are off for {0}, so you won't hear when a client accepts or finishes a workout.": "الإشعارات متوقفة لتطبيق {0}، فلن يصلك تنبيه عندما يقبل عميل الدعوة أو ينهي تمرينه."
 }

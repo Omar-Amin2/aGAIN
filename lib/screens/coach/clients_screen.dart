@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
+import '../../config/app_info.dart';
 import '../../l10n/l10n.dart';
 import '../../models/public_profile.dart';
 import '../../services/cloud/coach_api.dart';
@@ -16,6 +17,7 @@ import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
+import '../../widgets/push_off_line.dart';
 import 'client_screen.dart';
 import 'invite_sheet.dart';
 
@@ -111,6 +113,9 @@ class _ClientsScreenState extends State<ClientsScreen> {
       body: ListView(
         padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
         children: [
+          PushOffLine(
+            text: tr("Notifications are off for {0}, so you won't hear when a client accepts or finishes a workout.", [AppInfo.name]),
+          ),
           if (_error != null) ...[InlineError(messageFor(_error!)), const SizedBox(height: AppSpacing.md)],
           if (all == null)
             const Padding(
