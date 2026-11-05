@@ -146,6 +146,21 @@ class CoachApi {
     await _post('/api/coach/links/${Uri.encodeComponent(linkId)}/end', null, true);
   }
 
+  /// Turns the coach's pushes for link [linkId] on or off: [workouts] when the
+  /// client finishes a workout, [prs] when they set a record; a null one stays
+  /// as it is. Answers both switches as stored (the route's `notifyWorkouts`
+  /// and `notifyPRs`).
+  Future<({bool workouts, bool prs})> setNotify(String linkId, {bool? workouts, bool? prs}) async {
+    final res = await _post(
+      '/api/coach/links/${Uri.encodeComponent(linkId)}/notify',
+      {'workouts': ?workouts, 'prs': ?prs},
+      true,
+    );
+    final w = res['notifyWorkouts'], p = res['notifyPRs'];
+    if (w is bool && p is bool) return (workouts: w, prs: p);
+    throw const CoachApiException(CoachApiError.server);
+  }
+
   /// Sends [p] to client [clientUid]; the send's id.
   Future<String> sendProgram(String clientUid, CoachProgramPayload p) async {
     final res = await _post('/api/coach/clients/${Uri.encodeComponent(clientUid)}/programs', p.toJson());

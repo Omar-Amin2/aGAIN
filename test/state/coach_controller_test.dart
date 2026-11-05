@@ -54,6 +54,28 @@ void main() {
     expect(controller.error, isNull);
   });
 
+  test('setNotify stores the switch on the link; offline is false with offline', () async {
+    final l = CoachLink(
+      id: 'coach-1_u1',
+      coachUid: 'coach-1',
+      clientUid: 'u1',
+      active: true,
+      shareBody: false,
+      createdAt: DateTime(2026, 11, 1),
+    );
+    links.put(l);
+
+    expect(await controller.setNotify(l.id, prs: true), isTrue);
+    expect(links[l.id]!.notifyPRs, isTrue);
+    expect(links[l.id]!.notifyWorkouts, isFalse);
+    expect(controller.error, isNull);
+
+    api.offline = true;
+    expect(await controller.setNotify(l.id, prs: false), isFalse);
+    expect(controller.error, CoachApiError.offline);
+    expect(links[l.id]!.notifyPRs, isTrue);
+  });
+
   test('remove ends the link through the server', () async {
     final l = CoachLink(
       id: 'coach-1_mona',

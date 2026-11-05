@@ -257,6 +257,7 @@ class FakeCoachApi implements CoachApi {
   /// What the test's calls did.
   final sent = <({String clientUid, CoachProgramPayload program})>[];
   final accepted = <String>[];
+  final notify = <(String linkId, bool? workouts, bool? prs)>[];
   final savedTemplates = <CoachProgramPayload>[];
 
   static const maxDays = 28;
@@ -388,6 +389,20 @@ class FakeCoachApi implements CoachApi {
     }
     if (!l.active) return;
     links.put(l.copyWith(active: false, endedAt: clock.now()));
+  }
+
+  @override
+  Future<({bool workouts, bool prs})> setNotify(String linkId, {bool? workouts, bool? prs}) async {
+    final me = _coach();
+    notify.add((linkId, workouts, prs));
+    if (workouts == null && prs == null) throw const CoachApiException(CoachApiError.server);
+    final l = links[linkId];
+    if (l == null) throw const CoachApiException(CoachApiError.notYourLink);
+    if (l.coachUid != me) throw const CoachApiException(CoachApiError.notYourLink);
+    if (!l.active) throw const CoachApiException(CoachApiError.notLinked);
+    final out = l.copyWith(notifyWorkouts: workouts, notifyPRs: prs);
+    links.put(out);
+    return (workouts: out.notifyWorkouts, prs: out.notifyPRs);
   }
 
   // ---- programs and templates --------------------------------------------

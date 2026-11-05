@@ -3547,4 +3547,7 @@ const arCatalog = <String, String>{
   'That notification was for another account.': 'كان هذا الإشعار لحساب آخر.',
   "Coach invites aren't open for this account yet.": 'دعوات المدرّب غير متاحة لهذا الحساب بعد.',
   'Messages from your coach or your clients': 'رسائل من مدرّبك أو من عملائك',
+  'Notify me': 'أبلغني',
+  'When {0} finishes a workout': 'عندما ينهي {0} تمرينًا',
+  'When {0} sets a personal record': 'عندما يحقق {0} رقمًا شخصيًا جديدًا',
 };

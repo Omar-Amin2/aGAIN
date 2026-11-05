@@ -13,6 +13,8 @@ class CoachLink {
     required this.shareBody,
     required this.createdAt,
     this.endedAt,
+    this.notifyWorkouts = false,
+    this.notifyPRs = false,
   });
 
   final String id;
@@ -24,6 +26,11 @@ class CoachLink {
   final bool shareBody;
   final DateTime createdAt;
   final DateTime? endedAt;
+
+  /// The coach's push switches (`notifyWorkouts`, `notifyPRs`): off until the
+  /// coach turns them on, per client.
+  final bool notifyWorkouts;
+  final bool notifyPRs;
 
   /// [json] as the Firestore layer hands it over, with timestamps already
   /// converted to [DateTime] (or epoch milliseconds). A missing [createdAt]
@@ -43,6 +50,8 @@ class CoachLink {
       shareBody: scopes is Map && scopes['body'] == true,
       createdAt: _time(json['createdAt']) ?? clock.now(),
       endedAt: _time(json['endedAt']),
+      notifyWorkouts: json['notifyWorkouts'] == true,
+      notifyPRs: json['notifyPRs'] == true,
     );
   }
 
@@ -52,7 +61,7 @@ class CoachLink {
     _ => null,
   };
 
-  CoachLink copyWith({bool? active, bool? shareBody, DateTime? endedAt}) => CoachLink(
+  CoachLink copyWith({bool? active, bool? shareBody, DateTime? endedAt, bool? notifyWorkouts, bool? notifyPRs}) => CoachLink(
     id: id,
     coachUid: coachUid,
     clientUid: clientUid,
@@ -60,6 +69,8 @@ class CoachLink {
     shareBody: shareBody ?? this.shareBody,
     createdAt: createdAt,
     endedAt: endedAt ?? this.endedAt,
+    notifyWorkouts: notifyWorkouts ?? this.notifyWorkouts,
+    notifyPRs: notifyPRs ?? this.notifyPRs,
   );
 
   @override
@@ -71,8 +82,10 @@ class CoachLink {
       other.active == active &&
       other.shareBody == shareBody &&
       other.createdAt == createdAt &&
-      other.endedAt == endedAt;
+      other.endedAt == endedAt &&
+      other.notifyWorkouts == notifyWorkouts &&
+      other.notifyPRs == notifyPRs;
 
   @override
-  int get hashCode => Object.hash(id, coachUid, clientUid, active, shareBody, createdAt, endedAt);
+  int get hashCode => Object.hash(id, coachUid, clientUid, active, shareBody, createdAt, endedAt, notifyWorkouts, notifyPRs);
 }

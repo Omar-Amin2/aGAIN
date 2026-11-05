@@ -2,19 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
+import '../../config/app_info.dart';
 import '../../l10n/l10n.dart';
 import '../../models/coach_link.dart';
 import '../../models/coach_program.dart';
 import '../../services/cloud/client_data.dart';
+import '../../services/cloud/coach_api.dart';
 import '../../services/cloud/coach_programs.dart';
 import '../../services/coach/client_stats.dart';
+import '../../state/client_coach_controller.dart' show messageFor;
 import '../../state/client_data_store.dart';
+import '../../state/coach_controller.dart';
 import '../../state/coach_streams.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/buttons.dart';
+import '../../widgets/common.dart' show InlineError;
 import '../../widgets/glass.dart';
+import '../../widgets/push_off_line.dart';
 import 'send_program_sheet.dart';
 
 /// A client's Plan: the program they are running, what the coach last sent and
@@ -34,6 +40,15 @@ class ClientPlanTab extends StatefulWidget {
 
 class _ClientPlanTabState extends State<ClientPlanTab> {
   late final Stream<PendingProgram?> _latest;
+  late final CoachController _controller;
+
+  // The notify switches: the value just tapped while its call runs (and until
+  // the link shows it), and which tap is the newest, so a stale answer
+  // can't undo a later tap.
+  bool? _workoutsTapped, _prsTapped;
+  var _workoutsTap = 0, _prsTap = 0;
+  var _workoutsCalls = 0, _prsCalls = 0;
+  CoachApiError? _notifyError;
 
   CoachLink get _link => widget.client.link;
 
@@ -42,6 +57,21 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
     super.initState();
     widget.feed.addListener(_changed);
     _latest = context.read<CoachPrograms>().latestSent(_link.clientUid, _link.id);
+    _controller = CoachController(api: context.read<CoachApi>());
+  }
+
+  @override
+  void didUpdateWidget(ClientPlanTab old) {
+    super.didUpdateWidget(old);
+    if (old.feed != widget.feed) {
+      old.feed.removeListener(_changed);
+      widget.feed.addListener(_changed);
+    }
+    // The link moved (our write arriving, or the coach on another phone):
+    // what it says is the truth again.
+    // Not while a call is out: its tap is still the newest word.
+    if (old.client.link.notifyWorkouts != _link.notifyWorkouts && _workoutsCalls == 0) _workoutsTapped = null;
+    if (old.client.link.notifyPRs != _link.notifyPRs && _prsCalls == 0) _prsTapped = null;
   }
 
   void _changed() {
@@ -51,6 +81,7 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
   @override
   void dispose() {
     widget.feed.removeListener(_changed);
+    _controller.dispose();
     super.dispose();
   }
 
@@ -59,6 +90,81 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
     showSendProgramSheet(
       context,
       SendTarget(linkId: _link.id, clientUid: _link.clientUid, clientName: widget.name, unit: unit),
+    );
+  }
+
+  Future<void> _notify({bool? workouts, bool? prs}) async {
+    final tap = workouts != null ? ++_workoutsTap : ++_prsTap;
+    setState(() {
+      _notifyError = null;
+      if (workouts != null) _workoutsTapped = workouts;
+      if (prs != null) _prsTapped = prs;
+    });
+    if (workouts != null) _workoutsCalls++;
+    if (prs != null) _prsCalls++;
+    final ok = await _controller.setNotify(_link.id, workouts: workouts, prs: prs);
+    if (workouts != null) _workoutsCalls--;
+    if (prs != null) _prsCalls--;
+    if (!mounted) return;
+    // A newer tap on the same switch owns it now.
+    if (tap != (workouts != null ? _workoutsTap : _prsTap)) return;
+    // On success the tapped value stays until the link moves; on failure the
+    // switch goes back to the link's.
+    if (ok) return;
+    setState(() {
+      if (workouts != null) _workoutsTapped = null;
+      if (prs != null) _prsTapped = null;
+      _notifyError = _controller.error ?? CoachApiError.server;
+    });
+  }
+
+  Widget _notifySwitch(String title, bool value, ValueChanged<bool> onChanged) {
+    final p = context.palette;
+    return Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        activeTrackColor: p.success,
+        title: Text(title),
+        value: value,
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  Widget _notifySection(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('Notify me'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+        const SizedBox(height: AppSpacing.sm),
+        GlassPanel(
+          child: Column(
+            children: [
+              _notifySwitch(
+                tr('When {0} finishes a workout', [widget.name]),
+                _workoutsTapped ?? _link.notifyWorkouts,
+                (v) => _notify(workouts: v),
+              ),
+              _notifySwitch(
+                tr('When {0} sets a personal record', [widget.name]),
+                _prsTapped ?? _link.notifyPRs,
+                (v) => _notify(prs: v),
+              ),
+            ],
+          ),
+        ),
+        if (_notifyError != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          InlineError(messageFor(_notifyError!)),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        PushOffLine(
+          text: tr("Notifications are off for {0}, so you won't hear when a client accepts or finishes a workout.", [
+            AppInfo.name,
+          ]),
+        ),
+      ],
     );
   }
 
@@ -95,6 +201,8 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
         ),
         const SizedBox(height: AppSpacing.lg),
         PrimaryButton(label: tr('Send a program'), icon: Icons.send_rounded, onPressed: _send, wrap: true),
+        const SizedBox(height: AppSpacing.xl),
+        _notifySection(context),
       ],
     );
   }

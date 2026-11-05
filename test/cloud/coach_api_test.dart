@@ -93,6 +93,41 @@ void main() {
     });
   });
 
+  group('notify', () {
+    test('setNotify posts {prs:true} and parses the answer', () async {
+      late http.Request seen;
+      final api = apiOn(MockClient((req) async {
+        seen = req;
+        return json({'notifyWorkouts': false, 'notifyPRs': true}, 200);
+      }));
+      final r = await api.setNotify('c1_u1', prs: true);
+      expect(seen.method, 'POST');
+      expect(seen.url.path, '/api/coach/links/c1_u1/notify');
+      expect(jsonDecode(seen.body), {'prs': true});
+      expect(r, (workouts: false, prs: true));
+    });
+
+    test('both switches are sent when both are given', () async {
+      late http.Request seen;
+      final api = apiOn(MockClient((req) async {
+        seen = req;
+        return json({'notifyWorkouts': true, 'notifyPRs': false}, 200);
+      }));
+      await api.setNotify('c1_u1', workouts: true, prs: false);
+      expect(jsonDecode(seen.body), {'workouts': true, 'prs': false});
+    });
+
+    test('codes map, and an answer of the wrong shape is server', () async {
+      Future<Object?> call(MockClient c) => apiOn(c).setNotify('c1_u1', workouts: true);
+      expect(await errorOf(call(MockClient((_) async => json({'error': 'notYourLink'}, 403)))), CoachApiError.notYourLink);
+      expect(await errorOf(call(MockClient((_) async => json({'error': 'notLinked'}, 403)))), CoachApiError.notLinked);
+      expect(await errorOf(call(MockClient((_) async => json({'error': 'notFound'}, 404)))), CoachApiError.notYourLink);
+      expect(await errorOf(call(MockClient((_) async => json({'error': 'badRequest'}, 400)))), CoachApiError.server);
+      expect(await errorOf(call(MockClient((_) async => json({'workouts': true}, 200)))), CoachApiError.server);
+      expect(await errorOf(call(MockClient((_) async => throw http.ClientException('x')))), CoachApiError.offline);
+    });
+  });
+
   group('errors', () {
     const codes = {
       'signedOut': (401, CoachApiError.signedOut),

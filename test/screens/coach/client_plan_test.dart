@@ -1,15 +1,21 @@
 // The Plan tab of a client's page (coach-2 T11): the running program, what was
 // sent and whether it started, and sending a program: new, or from a template.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
+import 'package:workout_tracker/services/cloud/coach_api.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/sync_schema.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/utils/units.dart';
 
@@ -117,6 +123,37 @@ Future<void> _tap(WidgetTester tester, String text) async {
   await tester.tap(find.text(text));
   await tester.pumpAndSettle();
 }
+
+/// A server whose notify answers wait for the test, one call at a time.
+class _GatedApi extends FakeCoachApi {
+  _GatedApi({required super.links, required super.profiles, required super.uid});
+
+  final gates = <Completer<void>>[];
+
+  @override
+  Future<({bool workouts, bool prs})> setNotify(String linkId, {bool? workouts, bool? prs}) async {
+    // The server applies the call at once; only its answer waits.
+    final answer = await super.setNotify(linkId, workouts: workouts, prs: prs);
+    final gate = Completer<void>();
+    gates.add(gate);
+    await gate.future;
+    return answer;
+  }
+}
+
+Finder _switch(String title) => find.widgetWithText(SwitchListTile, title);
+
+bool _on(WidgetTester tester, String title) => tester.widget<SwitchListTile>(_switch(title)).value;
+
+Future<void> _flip(WidgetTester tester, String title) async {
+  await tester.ensureVisible(_switch(title));
+  await tester.pumpAndSettle();
+  await tester.tap(_switch(title));
+  await tester.pump();
+}
+
+const _workouts = 'When Mona finishes a workout';
+const _records = 'When Mona sets a personal record';
 
 void main() {
   testWidgets('shows the running coach program with its days', (tester) async {
@@ -351,6 +388,165 @@ void main() {
       await _tap(tester, 'Send a program');
 
       expect(find.textContaining('PDF'), findsNothing);
+    });
+  });
+
+  group('Notify me', () {
+    testWidgets('both switches start off', (tester) async {
+      await FakeClock(_now).run(() async {
+        await _rig(tester);
+        await _open(tester);
+        await tester.ensureVisible(_switch(_records));
+
+        expect(find.text('Notify me'), findsOneWidget);
+        expect(_on(tester, _workouts), isFalse);
+        expect(_on(tester, _records), isFalse);
+      });
+    });
+
+    testWidgets('turning on PRs calls setNotify(prs: true) and stays on', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await _rig(tester);
+        await _open(tester);
+
+        await _flip(tester, _records);
+        await tester.pumpAndSettle();
+
+        expect(r.api.notify.single, ('${r.me}_mona', null, true));
+        expect(_on(tester, _records), isTrue);
+        expect(_on(tester, _workouts), isFalse);
+        expect(r.links['${r.me}_mona']!.notifyPRs, isTrue);
+      });
+    });
+
+    testWidgets('a failure turns it back with the offline line', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await _rig(tester);
+        await _open(tester);
+        r.api.offline = true;
+
+        await _flip(tester, _workouts);
+        await tester.pumpAndSettle();
+
+        expect(_on(tester, _workouts), isFalse);
+        expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+
+        // The next tap clears the line.
+        r.api.offline = false;
+        await _flip(tester, _workouts);
+        await tester.pumpAndSettle();
+        expect(find.text("You're offline. Connect and try again."), findsNothing);
+        expect(_on(tester, _workouts), isTrue);
+      });
+    });
+
+    testWidgets('the link changing elsewhere moves the switch', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await _rig(tester);
+        await _open(tester);
+        await tester.ensureVisible(_switch(_records));
+
+        final id = '${r.me}_mona';
+        r.links.put(r.links[id]!.copyWith(notifyPRs: true));
+        await tester.pumpAndSettle();
+        expect(_on(tester, _records), isTrue);
+
+        r.links.put(r.links[id]!.copyWith(notifyPRs: false));
+        await tester.pumpAndSettle();
+        expect(_on(tester, _records), isFalse);
+      });
+    });
+
+    testWidgets('two quick taps: the last tap wins over a stale answer', (tester) async {
+      await FakeClock(_now).run(() async {
+        late _GatedApi gated;
+        final r = await CoachRig.open(
+          tester,
+          size: const Size(390, 1000),
+          apiBuilder: ({required links, required profiles, required uid, int maxClients = 50}) =>
+              gated = _GatedApi(links: links, profiles: profiles, uid: uid),
+        );
+        await r.profiles.save(PublicProfile(uid: 'mona', name: 'Mona'));
+        await r.client('mona');
+        await _open(tester);
+
+        await _flip(tester, _records); // on
+        await _flip(tester, _records); // off again
+        expect(_on(tester, _records), isFalse);
+        expect(gated.gates, hasLength(2));
+
+        // The first answer arrives last: it must not put the switch back on.
+        gated.gates[1].complete();
+        await tester.pumpAndSettle();
+        gated.gates[0].complete();
+        await tester.pumpAndSettle();
+        expect(_on(tester, _records), isFalse);
+      });
+    });
+
+    testWidgets('a stale failure does not undo the newer tap', (tester) async {
+      await FakeClock(_now).run(() async {
+        late _GatedApi gated;
+        final r = await CoachRig.open(
+          tester,
+          size: const Size(390, 1000),
+          apiBuilder: ({required links, required profiles, required uid, int maxClients = 50}) =>
+              gated = _GatedApi(links: links, profiles: profiles, uid: uid),
+        );
+        await r.profiles.save(PublicProfile(uid: 'mona', name: 'Mona'));
+        await r.client('mona');
+        await _open(tester);
+
+        await _flip(tester, _workouts); // on, call 0
+        await _flip(tester, _workouts); // off, call 1
+        expect(_on(tester, _workouts), isFalse);
+
+        // The first call fails after the second was made: no line, no flip.
+        gated.gates[0].completeError(const CoachApiException(CoachApiError.offline));
+        await tester.pumpAndSettle();
+        expect(_on(tester, _workouts), isFalse);
+        expect(find.text("You're offline. Connect and try again."), findsNothing);
+
+        gated.gates[1].complete();
+        await tester.pumpAndSettle();
+        expect(_on(tester, _workouts), isFalse);
+      });
+    });
+
+    testWidgets('Arabic at text scale 2.0: both switches reachable', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await FakeClock(_now).run(() async {
+        final r = await CoachRig.open(
+          tester,
+          size: const Size(320, 568),
+          prefs: {SettingsController.languageKey: 'arabic'},
+        );
+        await r.profiles.save(PublicProfile(uid: 'mona', name: 'Mona'));
+        await r.client('mona');
+        tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.clients);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mona'));
+        await tester.pumpAndSettle();
+        final plan = find.widgetWithText(Tab, tr('Plan'));
+        await tester.ensureVisible(plan);
+        await tester.pumpAndSettle();
+        await tester.tap(plan);
+        await tester.pumpAndSettle();
+
+        expect(L10n.isArabic, isTrue);
+        final workouts = find.widgetWithText(SwitchListTile, tr('When {0} finishes a workout', ['Mona']));
+        final records = find.widgetWithText(SwitchListTile, tr('When {0} sets a personal record', ['Mona']));
+        for (final f in [workouts, records]) {
+          await tester.ensureVisible(f);
+          await tester.pumpAndSettle();
+          expect(f, findsOneWidget);
+        }
+        await tester.tap(records);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SwitchListTile>(records).value, isTrue);
+        expect(tester.takeException(), isNull);
+      });
     });
   });
 }
