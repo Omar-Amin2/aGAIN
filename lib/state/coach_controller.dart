@@ -32,20 +32,22 @@ class CoachController extends ChangeNotifier {
   }
 
   /// Turns the pushes for [linkId] on or off ([workouts], [prs]; null stays).
-  /// True when the server stored it. Unlike the other calls it is not held
-  /// back by a call in flight, nor does it set [busy]: the coach may flip
-  /// switches quickly, and the screen decides which answer is the last tap's.
-  /// A failure sets [error].
-  Future<bool> setNotify(String linkId, {bool? workouts, bool? prs}) async {
-    _error = null;
+  /// Answers what the server stored, or what went wrong with this very call
+  /// (so a later call can't blank it). Unlike the other calls it is not held
+  /// back by a call in flight, nor does it set [busy] or [error]: the coach
+  /// may flip switches quickly, and the screen decides which answer is the
+  /// last tap's.
+  Future<({({bool workouts, bool prs})? stored, CoachApiError? error})> setNotify(
+    String linkId, {
+    bool? workouts,
+    bool? prs,
+  }) async {
     try {
-      await _api.setNotify(linkId, workouts: workouts, prs: prs);
-      return true;
+      return (stored: await _api.setNotify(linkId, workouts: workouts, prs: prs), error: null);
     } on Object catch (e) {
       debugPrint('Coach call failed: $e');
-      _error = e is CoachApiException ? e.error : CoachApiError.server;
-      _notify();
-      return false;
+      // The API turns every failure into a CoachApiException; anything else is ours.
+      return (stored: null, error: e is CoachApiException ? e.error : CoachApiError.server);
     }
   }
 

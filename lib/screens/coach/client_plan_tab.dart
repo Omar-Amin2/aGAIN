@@ -48,6 +48,8 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
   bool? _workoutsTapped, _prsTapped;
   var _workoutsTap = 0, _prsTap = 0;
   var _workoutsCalls = 0, _prsCalls = 0;
+  // The link moved while a call on that switch was out.
+  var _workoutsMoved = false, _prsMoved = false;
   CoachApiError? _notifyError;
 
   CoachLink get _link => widget.client.link;
@@ -69,9 +71,22 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
     }
     // The link moved (our write arriving, or the coach on another phone):
     // what it says is the truth again.
-    // Not while a call is out: its tap is still the newest word.
-    if (old.client.link.notifyWorkouts != _link.notifyWorkouts && _workoutsCalls == 0) _workoutsTapped = null;
-    if (old.client.link.notifyPRs != _link.notifyPRs && _prsCalls == 0) _prsTapped = null;
+    // Not while a call is out: its tap is still the newest word, until the
+    // answer comes and re-syncs to the link if it moved meanwhile.
+    if (old.client.link.notifyWorkouts != _link.notifyWorkouts) {
+      if (_workoutsCalls == 0) {
+        _workoutsTapped = null;
+      } else {
+        _workoutsMoved = true;
+      }
+    }
+    if (old.client.link.notifyPRs != _link.notifyPRs) {
+      if (_prsCalls == 0) {
+        _prsTapped = null;
+      } else {
+        _prsMoved = true;
+      }
+    }
   }
 
   void _changed() {
@@ -102,19 +117,22 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
     });
     if (workouts != null) _workoutsCalls++;
     if (prs != null) _prsCalls++;
-    final ok = await _controller.setNotify(_link.id, workouts: workouts, prs: prs);
+    if (workouts != null && _workoutsCalls == 1) _workoutsMoved = false;
+    if (prs != null && _prsCalls == 1) _prsMoved = false;
+    final result = await _controller.setNotify(_link.id, workouts: workouts, prs: prs);
     if (workouts != null) _workoutsCalls--;
     if (prs != null) _prsCalls--;
     if (!mounted) return;
     // A newer tap on the same switch owns it now.
     if (tap != (workouts != null ? _workoutsTap : _prsTap)) return;
-    // On success the tapped value stays until the link moves; on failure the
-    // switch goes back to the link's.
-    if (ok) return;
+    // On failure the switch goes back to the link's. On success the answer
+    // is the truth, shown until the link says something else; but if the link
+    // moved while the call was out, it knows more than the answer does.
+    final stored = result.stored;
     setState(() {
-      if (workouts != null) _workoutsTapped = null;
-      if (prs != null) _prsTapped = null;
-      _notifyError = _controller.error ?? CoachApiError.server;
+      if (workouts != null) _workoutsTapped = stored == null || _workoutsMoved ? null : stored.workouts;
+      if (prs != null) _prsTapped = stored == null || _prsMoved ? null : stored.prs;
+      if (stored == null) _notifyError = result.error ?? CoachApiError.server;
     });
   }
 

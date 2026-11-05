@@ -513,6 +513,54 @@ void main() {
       });
     });
 
+    testWidgets('the link moving while the call is out wins over the answer', (tester) async {
+      await FakeClock(_now).run(() async {
+        late _GatedApi gated;
+        final r = await CoachRig.open(
+          tester,
+          size: const Size(390, 1000),
+          apiBuilder: ({required links, required profiles, required uid, int maxClients = 50}) =>
+              gated = _GatedApi(links: links, profiles: profiles, uid: uid),
+        );
+        await r.profiles.save(PublicProfile(uid: 'mona', name: 'Mona'));
+        await r.client('mona');
+        await _open(tester);
+        final id = '${r.me}_mona';
+
+        await _flip(tester, _records); // on; the server has it, the answer waits
+        // Another phone turns it off before the answer arrives.
+        r.links.put(r.links[id]!.copyWith(notifyPRs: false));
+        await tester.pumpAndSettle();
+        gated.gates[0].complete();
+        await tester.pumpAndSettle();
+
+        expect(_on(tester, _records), isFalse);
+      });
+    });
+
+    testWidgets('an earlier failure keeps its own message when the other switch is tapped after', (tester) async {
+      await FakeClock(_now).run(() async {
+        late _GatedApi gated;
+        final r = await CoachRig.open(
+          tester,
+          size: const Size(390, 1000),
+          apiBuilder: ({required links, required profiles, required uid, int maxClients = 50}) =>
+              gated = _GatedApi(links: links, profiles: profiles, uid: uid),
+        );
+        await r.profiles.save(PublicProfile(uid: 'mona', name: 'Mona'));
+        await r.client('mona');
+        await _open(tester);
+
+        await _flip(tester, _workouts); // call 0
+        await _flip(tester, _records); // call 1, started before 0 answers
+        gated.gates[0].completeError(const CoachApiException(CoachApiError.offline));
+        await tester.pumpAndSettle();
+
+        expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+        expect(find.text('Something went wrong. Try again.'), findsNothing);
+      });
+    });
+
     testWidgets('Arabic at text scale 2.0: both switches reachable', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2.0;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
