@@ -46,6 +46,7 @@ class CoachRig {
     Size size = phoneSize,
     Map<String, Object> prefs = const {},
     int maxClients = 50,
+    FakeSharedPhotos Function(FakeCoachLinks links, String? Function() coachUid)? sharedBuilder,
     bool signedInWithBackup = true,
     FakeSyncRemote? syncRemote,
     PushMessaging? push,
@@ -66,7 +67,9 @@ class CoachRig {
     final programs = FakeCoachPrograms();
     final templates = FakeCoachTemplates();
     final requests = FakeCheckinRequests();
-    final shared = FakeSharedPhotos(links: links, coachUid: () => caller[0]);
+    final shared = sharedBuilder != null
+        ? sharedBuilder(links, () => caller[0])
+        : FakeSharedPhotos(links: links, coachUid: () => caller[0]);
     final api = apiBuilder != null
         ? apiBuilder(links: links, profiles: profiles, uid: () => caller[0], maxClients: maxClients)
         : FakeCoachApi(

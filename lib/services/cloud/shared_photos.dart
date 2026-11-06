@@ -58,6 +58,10 @@ class SharedImageCache {
   // Least recently used first.
   final _images = <String, Uint8List>{};
 
+  // Photos each client is known to share, once a list has been seen: an
+  // image whose fetch ends after its id left the list is not kept.
+  final _live = <String, Set<String>>{};
+
   int get length => _images.length;
 
   static String _key(String clientUid, String photoId) => '$clientUid/$photoId';
@@ -68,6 +72,8 @@ class SharedImageCache {
     final hit = _images.remove(key);
     if (hit != null) return _images[key] = hit;
     final bytes = await fetch();
+    final live = _live[clientUid];
+    if (live != null && !live.contains(photoId)) return bytes;
     _images.remove(key);
     _images[key] = bytes;
     while (_images.length > capacity) {
@@ -78,6 +84,7 @@ class SharedImageCache {
 
   /// Of [clientUid]'s images, keeps only those of [photoIds].
   void keepOnly(String clientUid, Set<String> photoIds) {
+    _live[clientUid] = {...photoIds};
     final prefix = '$clientUid/';
     _images.removeWhere((key, _) => key.startsWith(prefix) && !photoIds.contains(key.substring(prefix.length)));
   }

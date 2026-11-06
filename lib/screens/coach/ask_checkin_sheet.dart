@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
 import '../../models/checkin.dart';
+import '../../models/public_profile.dart' show ProfileLimits;
 import '../../services/cloud/coach_api.dart';
 import '../../state/client_coach_controller.dart' show messageFor;
 import '../../state/coach_controller.dart';
@@ -85,7 +86,12 @@ class _AskCheckinSheetState extends State<AskCheckinSheet> {
     return name.isEmpty ? tr('Lifter') : name;
   }
 
-  String? get _clientTz => widget.client.profile?.tz;
+  /// The profile's zone when it is one the server accepts; an odd one counts
+  /// as unknown (Ruling R8: the label and the zone sent stay together).
+  String? get _clientTz {
+    final tz = widget.client.profile?.tz;
+    return tz != null && ProfileLimits.tz.hasMatch(tz) ? tz : null;
+  }
 
   @override
   void initState() {

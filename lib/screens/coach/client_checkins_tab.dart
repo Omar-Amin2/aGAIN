@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
@@ -8,10 +9,13 @@ import 'package:provider/provider.dart';
 import '../../app_routes.dart';
 import '../../l10n/l10n.dart';
 import '../../models/checkin.dart';
+import '../../models/public_profile.dart' show ProfileLimits;
 import '../../services/cloud/checkin_requests.dart';
 import '../../services/cloud/client_data.dart';
 import '../../services/cloud/coach_api.dart';
 import '../../services/cloud/shared_photos.dart';
+import '../../services/cloud/sync_remote.dart' show SyncErrorKind, SyncRemoteException;
+import '../../state/backoff.dart';
 import '../../state/client_coach_controller.dart' show messageFor;
 import '../../state/client_data_store.dart';
 import '../../state/coach_controller.dart';
@@ -45,47 +49,114 @@ class ClientCheckinsTab extends StatefulWidget {
   State<ClientCheckinsTab> createState() => _ClientCheckinsTabState();
 }
 
-class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
+class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindingObserver {
   late final CoachController _controller;
   late final ClientDataSource _data;
-  late final Stream<List<SharedPhoto>> _photos;
+  late final CheckinRequests _requestSource;
+  late final SharedPhotos _photoSource;
   StreamSubscription<List<PendingCheckin>>? _requestSub;
+  StreamSubscription<List<SharedPhoto>>? _photoSub;
 
   List<PendingCheckin>? _requests;
-  bool _requestsFailed = false;
+  Object? _requestsError;
+  List<SharedPhoto>? _sharedPhotos;
+  Object? _photosError;
   var _checkins = const <String, Checkin>{};
-  bool _reading = false, _readAgain = false;
+  bool _reading = false, _readAgain = false, _readFailed = false;
+
+  // A watch or read that failed is tried again, 2 s then twice as long
+  // (Backoff), and when the app is resumed.
+  final _requestBackoff = Backoff(), _photoBackoff = Backoff(), _readBackoff = Backoff();
+  Timer? _requestRetry, _photoRetry, _readRetry;
 
   String get _clientUid => widget.client.link.clientUid;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = CoachController(api: context.read<CoachApi>())..addListener(_changed);
     _data = context.read<ClientDataStore>().source;
-    _photos = context.read<SharedPhotos>().watch(_clientUid, widget.client.link.id);
-    _requestSub = context.read<CheckinRequests>().ofLink(_clientUid, widget.client.link.id).listen(
+    _requestSource = context.read<CheckinRequests>();
+    _photoSource = context.read<SharedPhotos>();
+    _watchRequests();
+    _watchPhotos();
+  }
+
+  void _watchRequests() {
+    _requestRetry?.cancel();
+    _requestRetry = null;
+    _requestSub?.cancel();
+    _requestSub = _requestSource.ofLink(_clientUid, widget.client.link.id).listen(
       (list) {
         _requests = list;
-        _requestsFailed = false;
+        _requestsError = null;
+        _requestBackoff.reset();
         _changed();
         _readCheckins();
       },
       onError: (Object e) {
         debugPrint('Check-in requests: $e');
-        _requestsFailed = true;
+        _requestsError = e;
+        _requestSub?.cancel();
+        _requestSub = null;
+        _requestRetry ??= Timer(_requestBackoff.next(null), _watchRequests);
+        _changed();
+      },
+    );
+  }
+
+  void _watchPhotos() {
+    _photoRetry?.cancel();
+    _photoRetry = null;
+    _photoSub?.cancel();
+    _photoSub = _photoSource.watch(_clientUid, widget.client.link.id).listen(
+      (list) {
+        _sharedPhotos = list;
+        _photosError = null;
+        _photoBackoff.reset();
+        _changed();
+      },
+      onError: (Object e) {
+        debugPrint('Shared photos: $e');
+        _photosError = e;
+        _photoSub?.cancel();
+        _photoSub = null;
+        _photoRetry ??= Timer(_photoBackoff.next(null), _watchPhotos);
         _changed();
       },
     );
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (_requestSub == null) _watchRequests();
+    if (_photoSub == null) _watchPhotos();
+    if (_readFailed) _readCheckins();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _requestRetry?.cancel();
+    _photoRetry?.cancel();
+    _readRetry?.cancel();
     _requestSub?.cancel();
+    _photoSub?.cancel();
     _controller
       ..removeListener(_changed)
       ..dispose();
     super.dispose();
+  }
+
+  static String? _validTz(String? tz) => tz != null && ProfileLimits.tz.hasMatch(tz) ? tz : null;
+
+  /// What a failed watch says: the link having ended is not "offline".
+  static String _errorLine(Object e) {
+    final denied = (e is SyncRemoteException && e.kind == SyncErrorKind.permissionDenied) ||
+        (e is FirebaseException && e.code == 'permission-denied');
+    return messageFor(denied ? CoachApiError.notLinked : CoachApiError.offline);
   }
 
   void _changed() {
@@ -100,6 +171,8 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
       return;
     }
     if (!(_requests ?? const []).any((r) => r.status == 'answered')) return;
+    _readRetry?.cancel();
+    _readRetry = null;
     _reading = true;
     try {
       do {
@@ -119,11 +192,15 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
           if (Checkin.fromFields(d.id, d.data) case final c?) found[c.id] = c;
         }
         if (!mounted) return;
+        _readFailed = false;
+        _readBackoff.reset();
         setState(() => _checkins = found);
       } while (_readAgain && mounted);
     } on Object catch (e) {
       // The rows then say "Answered" without a date, and can't be opened.
       debugPrint('Check-ins: $e');
+      _readFailed = true;
+      if (mounted) _readRetry ??= Timer(_readBackoff.next(null), _readCheckins);
     } finally {
       _reading = false;
     }
@@ -150,10 +227,9 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
       for (final r in _requests ?? const <PendingCheckin>[])
         if (!r.createdAt.isBefore(link.createdAt)) r,
     ];
-    return StreamBuilder<List<SharedPhoto>>(
-      stream: _photos,
-      builder: (context, photos) {
-        final shared = photos.data;
+    {
+      {
+        final shared = _sharedPhotos;
         return CustomScrollView(
           slivers: [
             SliverPadding(
@@ -172,8 +248,8 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
                     InlineError(messageFor(e)),
                   ],
                   const SizedBox(height: AppSpacing.lg),
-                  if (_requestsFailed && _requests == null)
-                    Text(tr("You're offline. Connect and try again."), style: TextStyle(color: p.textSecondary))
+                  if (_requestsError != null && _requests == null)
+                    Text(_errorLine(_requestsError!), style: TextStyle(color: p.textSecondary))
                   else if (_requests == null)
                     const Padding(
                       padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.lg),
@@ -184,8 +260,8 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
                   const SizedBox(height: AppSpacing.lg),
                   Text(tr('Shared photos'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
                   const SizedBox(height: AppSpacing.sm),
-                  if (shared == null && photos.hasError)
-                    Text(tr("You're offline. Connect and try again."), style: TextStyle(color: p.textSecondary))
+                  if (shared == null && _photosError != null)
+                    Text(_errorLine(_photosError!), style: TextStyle(color: p.textSecondary))
                   else if (shared == null)
                     const Padding(
                       padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.lg),
@@ -210,7 +286,7 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
                   itemBuilder: (context, i) => _SharedTile(
                     key: ValueKey(shared[i].id),
                     photo: shared[i],
-                    images: context.read<SharedPhotos>(),
+                    images: _photoSource,
                     clientUid: _clientUid,
                   ),
                 ),
@@ -219,8 +295,8 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
               const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
           ],
         );
-      },
-    );
+      }
+    }
   }
 
   Widget _repeat(BuildContext context, CheckinRepeatInfo repeat) {
@@ -240,7 +316,7 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
                 ),
                 // Whose clock that is (Ruling R8).
                 Text(
-                  repeatZoneLine(widget.name, clientTz: widget.client.profile?.tz, coachTz: repeat.tz),
+                  repeatZoneLine(widget.name, clientTz: _validTz(widget.client.profile?.tz), coachTz: repeat.tz),
                   style: TextStyle(color: p.textSecondary, fontSize: 12.5),
                 ),
                 Text(

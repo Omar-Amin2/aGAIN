@@ -1,5 +1,6 @@
 // The photos a client shares with the coach (coach-4 T8): the live list, the
 // memory cache of images, and what the rules refuse.
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -104,6 +105,20 @@ void main() {
       expect(fetches, 51);
       await cache.read('mona', 'p0', fetch);
       expect(fetches, 52);
+    });
+
+    test('an image whose fetch ends after its id left the list is not kept', () async {
+      final cache = SharedImageCache()..keepOnly('mona', {'a'});
+      final gate = Completer<Uint8List>();
+      final read = cache.read('mona', 'a', () => gate.future);
+      cache.keepOnly('mona', {}); // unshared while the image was on its way
+      gate.complete(Uint8List(3));
+      expect(await read, hasLength(3));
+      expect(cache.length, 0);
+      // Still shared at the end: kept.
+      cache.keepOnly('mona', {'b'});
+      await cache.read('mona', 'b', () async => Uint8List(1));
+      expect(cache.length, 1);
     });
 
     test('a read makes an image the newest, and keepOnly only touches that client', () async {
