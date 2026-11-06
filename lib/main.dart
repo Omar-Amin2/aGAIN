@@ -43,6 +43,7 @@ import 'services/cloud/fake_sync_remote.dart';
 import 'services/cloud/install_id_store.dart';
 import 'services/cloud/network_watch.dart';
 import 'services/cloud/photo_backup.dart';
+import 'services/cloud/photo_sharing.dart';
 import 'services/cloud/photo_storage.dart';
 import 'services/cloud/public_profiles.dart';
 import 'services/cloud/sync_engine.dart';
@@ -87,6 +88,7 @@ import 'state/history_store.dart';
 import 'state/library_store.dart';
 import 'state/live_workout.dart';
 import 'state/photo_backup_controller.dart';
+import 'state/photo_share_links.dart';
 import 'state/pro_controller.dart';
 import 'state/progress_photo_store.dart';
 import 'state/push_registrar.dart';
@@ -279,6 +281,21 @@ Future<void> main() async {
   );
   // Coach shows for allow-listed accounts while the fleet switch is on.
   final coachGate = CoachGate(account: account, source: FirebaseCoachAccessSource(cloud));
+  final coachEvents = FirestoreCoachEvents(cloud);
+  // Photos shared with a coach: shrunk to 1600 px and stripped of their
+  // location first, uploaded and marked one batch at a time (coach-4).
+  final photoSharing = installId == null
+      ? null
+      : PhotoSharing(
+          store: progressPhotos,
+          remote: syncEngine.remote,
+          files: photoBackup.backup.files,
+          backup: photoBackup,
+          shrinker: const IsolateImageShrinker(),
+          events: coachEvents,
+          installId: installId,
+          temp: Directory('${Directory.systemTemp.path}/coach_photo_shares'),
+        );
   // Coach pushes reach Android and iOS only (PushRegistrar).
   final pushPlatform = switch (defaultTargetPlatform) {
     TargetPlatform.android => 'android',
@@ -387,7 +404,8 @@ Future<void> main() async {
         prefs: prefs,
         profiles: FirestorePublicProfiles(cloud),
         coachLinks: FirestoreCoachLinks(cloud),
-        coachEvents: FirestoreCoachEvents(cloud),
+        coachEvents: coachEvents,
+        photoSharing: photoSharing,
         coachPrograms: FirestoreCoachPrograms(cloud),
         coachTemplates: FirestoreCoachTemplates(cloud),
         clientData: FirestoreClientData(cloud),
@@ -469,6 +487,7 @@ List<SingleChildWidget> appProviders({
   LiveActivityService? liveActivities,
   HealthExport? health,
   PhotoBackupController? photoBackup,
+  PhotoSharing? photoSharing,
   AppUpdateCheck? updates,
   CoachGate? coachGate,
   PublicProfiles? profiles,
@@ -664,6 +683,17 @@ List<SingleChildWidget> appProviders({
       // Null in tests that don't set it up: the photo screens then show no
       // backup row.
       ChangeNotifierProvider<PhotoBackupController?>.value(value: photoBackup),
+      // Share and unshare progress photos with the coach; none without one.
+      Provider<PhotoSharing?>.value(value: photoSharing),
+      // Marks of links that ended go (needs MyCoach above).
+      if (photoSharing != null)
+        ProxyProvider<MyCoach, PhotoShareLinks?>(
+          lazy: false,
+          update: (c, me, previous) =>
+              (previous ?? PhotoShareLinks(account: account, gate: c.read<CoachGate>(), sharing: photoSharing))
+                ..follow(me),
+          dispose: (_, links) => links?.dispose(),
+        ),
       // Tells the coach of each finished workout once it has synced
       // (coach-3); none without a CoachEvents.
       Provider<CoachWorkoutEvents?>(

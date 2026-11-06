@@ -74,6 +74,11 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
   bool? _wasUsable;
 
   Future<void>? _running;
+
+  /// Something holds the photo records alone ([exclusive]): no pass starts
+  /// until it ends.
+  Future<void>? _exclusive;
+  var _kickedMeanwhile = false;
   var _again = false;
   var _askedSync = false;
   Timer? _soon;
@@ -261,8 +266,17 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
     _schedule(Duration.zero);
   }
 
+  /// The records were replaced (a restore, a merge, an erase). Whatever
+  /// shares they say are the backup file's, not the account's: the marks are
+  /// cleared here, and the pull starts over (the ledger forgets its cursor),
+  /// so the next pass brings back the account's real marks.
   @override
-  void replaced() => unawaited(ledger.resetAll());
+  void replaced() => unawaited(() async {
+    await ledger.resetAll();
+    final marked = [for (final photo in store.shared) photo.id];
+    if (marked.isNotEmpty) await store.setShared(marked, null);
+    _schedule(Duration.zero);
+  }());
 
   // ---- running -------------------------------------------------------------------------
 
@@ -296,6 +310,10 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
   void _kick() {
     final uid = _account;
     if (uid == null || !_mayRun(uid)) return;
+    if (_exclusive != null) {
+      _kickedMeanwhile = true;
+      return;
+    }
     if (_running != null) {
       _again = true;
       return;
@@ -339,7 +357,30 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
   /// and withdrawal stop sync with it (`main`): the pass stops at its next
   /// step once the account is leaving ([_mayGoOn]), and an upload in flight
   /// ends before the erase lists the images, so none is left behind.
-  Future<void> idle() => _running ?? Future.value();
+  Future<void> idle() => _exclusive ?? _running ?? Future.value();
+
+  /// Runs [body] as the only writer of the account's photo records and
+  /// images: waits for the pass under way (or an earlier [exclusive]) to
+  /// end, and starts no pass until [body] has. Photo sharing writes under
+  /// it, so a switch-off purge that has listed the records can't delete a
+  /// photo that is being shared, and the next pass sees the share done.
+  Future<T> exclusive<T>(Future<T> Function() body) async {
+    while (_exclusive != null || _running != null) {
+      await (_exclusive ?? _running)!;
+    }
+    final done = Completer<void>();
+    _exclusive = done.future;
+    try {
+      return await body();
+    } finally {
+      _exclusive = null;
+      done.complete();
+      if (_kickedMeanwhile) {
+        _kickedMeanwhile = false;
+        _schedule(Duration.zero);
+      }
+    }
+  }
 
   /// One pass now, if one may run, and waits for it (tests, "Back up now").
   Future<void> runNow() {

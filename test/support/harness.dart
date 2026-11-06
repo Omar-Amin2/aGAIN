@@ -41,6 +41,11 @@ import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_events.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/coach_programs.dart';
+import 'package:workout_tracker/services/cloud/fake_photo_storage.dart';
+import 'package:workout_tracker/services/cloud/photo_backup.dart';
+import 'package:workout_tracker/services/cloud/photo_sharing.dart';
+import 'package:workout_tracker/services/image_shrinker.dart';
+import 'package:workout_tracker/state/photo_backup_controller.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 import 'package:workout_tracker/main.dart' show appProviders, linkRestSoundToSettings, startCloudAfterFirstFrame;
@@ -713,6 +718,9 @@ class AppHarness {
     required this.push,
     required this.pushTokens,
     required this.events,
+    required this.photoSharing,
+    required this.photoFiles,
+    required this.shrinker,
     this.liveActivities,
     this.cards,
   });
@@ -793,6 +801,13 @@ class AppHarness {
   /// `users/{uid}/coachEvents`, in memory (coach-3): the finished workouts the
   /// app told the coach of.
   final FakeCoachEvents events;
+
+  /// Sharing progress photos with the coach (coach-4), on [photoFiles]
+  /// (Cloud Storage in memory) and [remote], with an identity [shrinker].
+  /// Photo backup itself isn't started in the harness: no backup row shows.
+  final PhotoSharing photoSharing;
+  final FakePhotoStorage photoFiles;
+  final FakeImageShrinker shrinker;
 
   /// The iOS lock-screen card's service, on [cards]; null unless
   /// [pumpApp] was given a [FakeLiveActivities] (Android, and most tests).
@@ -1056,9 +1071,28 @@ Future<AppHarness> pumpApp(
   addTearDown(unlinkSound);
 
   startCloudAfterFirstFrame(pro: pro, account: account, sync: sync);
+  // Sharing photos needs photo backup's pass lock; the controller is not
+  // started, so it never runs a pass here.
+  coachEvents ??= FakeCoachEvents();
+  final photoFiles = FakePhotoStorage();
+  final shrinker = FakeImageShrinker();
+  final photoSharing = PhotoSharing(
+    store: progressPhotos,
+    remote: remote,
+    files: photoFiles,
+    backup: PhotoBackupController(
+      backup: PhotoBackup(store: progressPhotos, remote: remote, files: photoFiles, ledger: PhotoBackupLedger.memory()),
+      account: account,
+      sync: sync,
+      proUsable: () => pro.earlyAccessUsable,
+    ),
+    shrinker: shrinker,
+    events: coachEvents,
+    installId: testInstallId,
+    temp: Directory(p.join(documents.path, 'shared_photos')),
+  );
   push ??= FakePushMessaging();
   pushTokens ??= FakePushTokens();
-  coachEvents ??= FakeCoachEvents();
   // One set of links for the app and the coach's reads of its clients.
   final links = coachLinks ?? FakeCoachLinks();
   await tester.pumpWidget(MultiProvider(
@@ -1073,6 +1107,7 @@ Future<AppHarness> pumpApp(
       push: push,
       pushTokens: pushTokens,
       coachEvents: coachEvents,
+      photoSharing: photoSharing,
       profiles: profiles,
       avatars: avatars,
       coachApi: coachApi,
@@ -1163,6 +1198,9 @@ Future<AppHarness> pumpApp(
     push: push,
     pushTokens: pushTokens,
     events: coachEvents,
+    photoSharing: photoSharing,
+    photoFiles: photoFiles,
+    shrinker: shrinker,
     liveActivities: cardService,
     cards: liveActivities,
   );

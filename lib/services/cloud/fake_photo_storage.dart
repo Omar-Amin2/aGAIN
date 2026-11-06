@@ -27,6 +27,10 @@ class FakePhotoStorage implements PhotoStorage {
   /// holds an upload in flight with it.
   Future<void> Function(String photoId)? beforeUpload;
 
+  /// Awaited at the start of each delete, before anything is removed: a test
+  /// holds a purge in the middle of its deletes with it.
+  Future<void> Function(String photoId)? beforeDelete;
+
   /// Every call for [uid] is refused (signed out on the server).
   void revokeAccess(String uid) => _denied.add(uid);
 
@@ -79,6 +83,7 @@ class FakePhotoStorage implements PhotoStorage {
 
   @override
   Future<void> delete(String uid, String photoId) async {
+    await beforeDelete?.call(photoId);
     _gate(uid);
     if (objects.remove(PhotoStorage.pathOf(uid, photoId)) != null) deletes++;
   }

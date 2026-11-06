@@ -12,6 +12,13 @@ abstract interface class CoachEvents {
   /// [prs] the records it set). Completes when the write is done, or was
   /// already: a workout's event is written once. Throws when it couldn't be.
   Future<void> workoutFinished(String uid, String sessionId, {required int finishedAtMs, required int prs});
+
+  /// Tells the coach that [photoIds] (1 to 20, each at most 128 characters)
+  /// were shared with them, in `users/{uid}/coachEvents/{eventId}`. No image
+  /// or note is in it. Throws when it couldn't be written within
+  /// [FirestoreCoachEvents.timeout]; an [eventId] already written counts as
+  /// done.
+  Future<void> photosShared(String uid, String eventId, List<String> photoIds);
 }
 
 /// The real one: exactly the fields `validCoachEvent` in firestore.rules
@@ -45,6 +52,21 @@ class FirestoreCoachEvents implements CoachEvents {
       debugPrint('coachEvents/$sessionId: permission-denied, counted as already written');
     }
   }
+
+  @override
+  Future<void> photosShared(String uid, String eventId, List<String> photoIds) async {
+    if (!await _cloud.ready) throw StateError('The cloud is unavailable.');
+    try {
+      await FirebaseFirestore.instance.doc('users/$uid/coachEvents/$eventId').set({
+        'kind': 'photosShared',
+        'photoIds': photoIds,
+        'at': FieldValue.serverTimestamp(),
+      }).timeout(timeout);
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+      debugPrint('coachEvents/$eventId: permission-denied, counted as already written');
+    }
+  }
 }
 
 /// In memory, for tests. Refuses a second write of an id, as the rules do
@@ -70,5 +92,22 @@ class FakeCoachEvents implements CoachEvents {
       throw StateError('permission-denied');
     }
     written.add((uid: uid, sessionId: sessionId, finishedAtMs: finishedAtMs, prs: prs));
+  }
+
+  /// The photo shares written, in order.
+  final List<({String uid, String eventId, List<String> photoIds})> photoEvents = [];
+
+  @override
+  Future<void> photosShared(String uid, String eventId, List<String> photoIds) async {
+    calls++;
+    if (failNext > 0) {
+      failNext--;
+      throw StateError('offline');
+    }
+    if (photoIds.isEmpty || photoIds.length > 20 || photoIds.any((id) => id.length > 128)) {
+      throw StateError('permission-denied');
+    }
+    if (photoEvents.any((w) => w.uid == uid && w.eventId == eventId)) throw StateError('permission-denied');
+    photoEvents.add((uid: uid, eventId: eventId, photoIds: List.unmodifiable(photoIds)));
   }
 }

@@ -1570,5 +1570,21 @@
   "Coach invites aren't open for this account yet.": "دعوات المدرّب غير متاحة لهذا الحساب بعد.",
   "Notify me": "أبلغني",
   "When {0} finishes a workout": "عندما ينهي {0} تمرينًا",
-  "When {0} sets a personal record": "عندما يحقق {0} رقمًا شخصيًا جديدًا"
+  "When {0} sets a personal record": "عندما يحقق {0} رقمًا شخصيًا جديدًا",
+  "Select": "تحديد",
+  "Select photos": "حدّد الصور",
+  "{0} selected": "تم تحديد {0}",
+  "Stop selecting": "إيقاف التحديد",
+  "Shared": "المشاركة",
+  "Share with coach": "شارك مع المدرّب",
+  "Stop sharing": "إيقاف المشاركة",
+  "Shared with Coach {0}": "مشاركة مع المدرّب {0}",
+  "Shared with your coach": "مشاركة مع مدرّبك",
+  "Shared {0} with Coach {1}.": "تمت مشاركة {0} مع المدرّب {1}.",
+  "Shared {0} with your coach.": "تمت مشاركة {0} مع مدرّبك.",
+  "Stopped sharing {0}.": "تم إيقاف مشاركة {0}.",
+  "Your coach sees only the photos you share.": "يرى مدرّبك الصور التي تشاركها فقط.",
+  "Share up to {0} photos at a time.": "شارك حتى {0} صورة في المرة الواحدة.",
+  "Couldn't share the photos. Try again.": "تعذّرت مشاركة الصور. حاول مرة أخرى.",
+  "Couldn't stop sharing. Try again.": "تعذّر إيقاف المشاركة. حاول مرة أخرى."
 }
