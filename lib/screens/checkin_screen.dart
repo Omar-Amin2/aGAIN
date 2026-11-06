@@ -494,11 +494,7 @@ class _PoseRow extends StatelessWidget {
   final ProgressPhoto? photo;
   final VoidCallback? onTake, onPick;
 
-  String get _none => switch (pose) {
-        PhotoPose.front => tr('No front photo'),
-        PhotoPose.side => tr('No side photo'),
-        PhotoPose.back => tr('No back photo'),
-      };
+  String get _none => poseMissing(pose);
 
   @override
   Widget build(BuildContext context) {

@@ -3610,4 +3610,7 @@ const arCatalog = <String, String>{
   'No back photo': 'لا توجد صورة خلفية',
   'Take': 'التقط',
   'From your photos': 'من صورك',
+  '{0}, {1} since {2}': '{0}، {1} منذ {2}',
+  "This is {0}'s first check-in.": 'هذه أول متابعة من {0}.',
+  "This check-in isn't available.": 'هذه المتابعة غير متاحة.',
 };

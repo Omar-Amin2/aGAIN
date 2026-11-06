@@ -25,6 +25,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart' show InlineError;
 import '../../widgets/glass.dart';
+import '../../widgets/pose_outline.dart' show poseName;
 import 'ask_checkin_sheet.dart';
 
 /// A client's Check-ins: Ask for a check-in, the weekly repeat with Stop, the
@@ -44,6 +45,13 @@ class ClientCheckinsTab extends StatefulWidget {
 
   /// The check-ins read of a link: the newest of its generation.
   static const checkinLimit = 50;
+
+  /// What a failed watch or read says: the link having ended is not "offline".
+  static String errorLine(Object e) {
+    final denied = (e is SyncRemoteException && e.kind == SyncErrorKind.permissionDenied) ||
+        (e is FirebaseException && e.code == 'permission-denied');
+    return messageFor(denied ? CoachApiError.notLinked : CoachApiError.offline);
+  }
 
   @override
   State<ClientCheckinsTab> createState() => _ClientCheckinsTabState();
@@ -152,13 +160,6 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
 
   static String? _validTz(String? tz) => tz != null && ProfileLimits.tz.hasMatch(tz) ? tz : null;
 
-  /// What a failed watch says: the link having ended is not "offline".
-  static String _errorLine(Object e) {
-    final denied = (e is SyncRemoteException && e.kind == SyncErrorKind.permissionDenied) ||
-        (e is FirebaseException && e.code == 'permission-denied');
-    return messageFor(denied ? CoachApiError.notLinked : CoachApiError.offline);
-  }
-
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -249,7 +250,7 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
                   ],
                   const SizedBox(height: AppSpacing.lg),
                   if (_requestsError != null && _requests == null)
-                    Text(_errorLine(_requestsError!), style: TextStyle(color: p.textSecondary))
+                    Text(ClientCheckinsTab.errorLine(_requestsError!), style: TextStyle(color: p.textSecondary))
                   else if (_requests == null)
                     const Padding(
                       padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.lg),
@@ -261,7 +262,7 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
                   Text(tr('Shared photos'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
                   const SizedBox(height: AppSpacing.sm),
                   if (shared == null && _photosError != null)
-                    Text(_errorLine(_photosError!), style: TextStyle(color: p.textSecondary))
+                    Text(ClientCheckinsTab.errorLine(_photosError!), style: TextStyle(color: p.textSecondary))
                   else if (shared == null)
                     const Padding(
                       padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.lg),
@@ -283,7 +284,7 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
                     childAspectRatio: 0.75,
                   ),
                   itemCount: shared.length,
-                  itemBuilder: (context, i) => _SharedTile(
+                  itemBuilder: (context, i) => SharedPhotoTile(
                     key: ValueKey(shared[i].id),
                     photo: shared[i],
                     images: _photoSource,
@@ -377,33 +378,27 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
   }
 }
 
-/// One shared photo: its image from [SharedPhotos.image], read once.
-class _SharedTile extends StatefulWidget {
-  const _SharedTile({super.key, required this.photo, required this.images, required this.clientUid});
+/// One shared photo with its pose and date: its image from
+/// [SharedPhotos.image], read once. The coach's check-in review shows them too.
+class SharedPhotoTile extends StatefulWidget {
+  const SharedPhotoTile({super.key, required this.photo, required this.images, required this.clientUid});
 
   final SharedPhoto photo;
   final SharedPhotos images;
   final String clientUid;
 
   @override
-  State<_SharedTile> createState() => _SharedTileState();
+  State<SharedPhotoTile> createState() => _SharedPhotoTileState();
 }
 
-class _SharedTileState extends State<_SharedTile> {
+class _SharedPhotoTileState extends State<SharedPhotoTile> {
   late final Future<Uint8List> _image = widget.images.image(widget.clientUid, widget.photo.id);
 
   String get _caption {
     final date = DateFormat.MMMd().format(widget.photo.takenAt);
     return switch (widget.photo.pose) {
       null => date,
-      final pose => tr('{0} · {1}', [
-        switch (pose) {
-          PhotoPose.front => tr('Front'),
-          PhotoPose.side => tr('Side'),
-          PhotoPose.back => tr('Back'),
-        },
-        date,
-      ]),
+      final pose => tr('{0} · {1}', [poseName(pose), date]),
     };
   }
 

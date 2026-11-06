@@ -1,0 +1,292 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
+import 'package:provider/provider.dart';
+
+import '../../l10n/l10n.dart';
+import '../../models/body_measurement.dart';
+import '../../models/checkin.dart';
+import '../../services/cloud/client_data.dart';
+import '../../services/cloud/shared_photos.dart';
+import '../../state/backoff.dart';
+import '../../state/client_data_store.dart';
+import '../../state/coach_streams.dart' show ClientSummary;
+import '../../state/settings_controller.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/units.dart' show WeightUnit;
+import '../../widgets/glass.dart';
+import '../../widgets/pose_outline.dart' show poseMissing;
+import 'client_checkins_tab.dart' show ClientCheckinsTab, SharedPhotoTile;
+import 'client_screen.dart' show ClientScreen;
+
+/// A client's check-in on the coach's phone ([AppRoutes.coachCheckin]),
+/// beside the one before it of the same link generation (the next older by
+/// `submittedAt`): photos by pose side by side, the weight with its change,
+/// each InBody value with its change where the previous one has it too, and
+/// the note.
+///
+/// The check-ins are read as the Check-ins tab reads them (Ruling R5); a
+/// photo's pose is its shared record's, so the photos stream is watched.
+/// A failed read or watch is tried again, 2 s then twice as long, and when
+/// the app is resumed.
+class CoachCheckinScreen extends StatefulWidget {
+  const CoachCheckinScreen({super.key, required this.client, required this.checkinId});
+
+  final ClientSummary client;
+  final String checkinId;
+
+  @override
+  State<CoachCheckinScreen> createState() => _CoachCheckinScreenState();
+}
+
+class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBindingObserver {
+  late final ClientDataSource _data;
+  late final SharedPhotos _photoSource;
+  StreamSubscription<List<SharedPhoto>>? _photoSub;
+
+  /// The link's check-ins, newest first, once read.
+  List<Checkin>? _checkins;
+  Object? _readError;
+  Map<String, SharedPhoto> _shared = const {};
+
+  final _readBackoff = Backoff(), _photoBackoff = Backoff();
+  Timer? _readRetry, _photoRetry;
+
+  String get _clientUid => widget.client.link.clientUid;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _data = context.read<ClientDataStore>().source;
+    _photoSource = context.read<SharedPhotos>();
+    _read();
+    _watchPhotos();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (_readError != null) _read();
+    if (_photoSub == null) _watchPhotos();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _readRetry?.cancel();
+    _photoRetry?.cancel();
+    _photoSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    _readRetry?.cancel();
+    _readRetry = null;
+    try {
+      final link = widget.client.link;
+      final docs = await _data.whereEqualsNewest(
+        _clientUid,
+        'checkins',
+        'linkId',
+        link.id,
+        orderBy: 'submittedAt',
+        atLeast: link.createdAt.millisecondsSinceEpoch,
+        limit: ClientCheckinsTab.checkinLimit,
+      );
+      final found = [for (final d in docs) ?Checkin.fromFields(d.id, d.data)];
+      if (!mounted) return;
+      _readBackoff.reset();
+      setState(() {
+        _checkins = found;
+        _readError = null;
+      });
+    } on Object catch (e) {
+      debugPrint('Check-in: $e');
+      if (!mounted) return;
+      setState(() => _readError = e);
+      _readRetry ??= Timer(_readBackoff.next(null), _read);
+    }
+  }
+
+  void _watchPhotos() {
+    _photoRetry?.cancel();
+    _photoRetry = null;
+    _photoSub?.cancel();
+    _photoSub = _photoSource.watch(_clientUid, widget.client.link.id).listen(
+      (list) {
+        _photoBackoff.reset();
+        if (mounted) setState(() => _shared = {for (final p in list) p.id: p});
+      },
+      onError: (Object e) {
+        // The photos then show as missing until the watch comes back.
+        debugPrint('Check-in photos: $e');
+        _photoSub?.cancel();
+        _photoSub = null;
+        _photoRetry ??= Timer(_photoBackoff.next(null), _watchPhotos);
+      },
+    );
+  }
+
+  String get _name {
+    final name = (widget.client.profile?.name ?? '').trim();
+    return name.isEmpty ? tr('Lifter') : name;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _checkins;
+    final at = list?.indexWhere((c) => c.id == widget.checkinId) ?? -1;
+    Widget? body;
+    if (list == null) {
+      body = Center(
+        child: _readError == null
+            ? const CircularProgressIndicator.adaptive()
+            : Padding(
+                padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
+                child: Text(ClientCheckinsTab.errorLine(_readError!), textAlign: TextAlign.center),
+              ),
+      );
+    } else if (at < 0) {
+      body = Center(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
+          child: Text(tr("This check-in isn't available."), textAlign: TextAlign.center),
+        ),
+      );
+    }
+    return GlassScaffold(
+      maxWidth: ClientScreen.maxWidth,
+      appBar: AppBar(title: Text(tr('Check-in'))),
+      body: body ?? _review(context, list![at], at + 1 < list.length ? list[at + 1] : null),
+    );
+  }
+
+  Widget _review(BuildContext context, Checkin c, Checkin? before) {
+    final p = context.palette;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    const heading = TextStyle(fontWeight: FontWeight.w700, fontSize: 17);
+    final weight = _weightLine(c, before, unit);
+    final inbody = [
+      for (final kind in MeasurementKind.values)
+        if (kind != MeasurementKind.weight)
+          if (c.inbody[kind] case final value?) _inbodyLine(kind, value, before?.inbody[kind], unit),
+    ];
+    final note = (c.note ?? '').trim();
+    final poses = [
+      for (final pose in PhotoPose.values)
+        if (_photoOf(c, pose) != null || (before != null && _photoOf(before, pose) != null)) pose,
+    ];
+    return ListView(
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
+      children: [
+        Text(DateFormat.MMMd().format(c.submittedAt), style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (before == null)
+          Text(tr("This is {0}'s first check-in.", [_name]), style: TextStyle(color: p.textSecondary)),
+        for (final pose in poses) ...[
+          const SizedBox(height: AppSpacing.md),
+          _poseRow(context, pose, c, before),
+        ],
+        if (weight != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text(tr('Weight'), style: heading),
+          const SizedBox(height: AppSpacing.xs),
+          Text(weight, style: const TextStyle(fontSize: 15)),
+        ],
+        if (inbody.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text(tr('InBody'), style: heading),
+          const SizedBox(height: AppSpacing.xs),
+          for (final line in inbody)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
+              child: Text(line, style: const TextStyle(fontSize: 15)),
+            ),
+        ],
+        if (note.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text(tr('Note'), style: heading),
+          const SizedBox(height: AppSpacing.xs),
+          Text(note),
+        ],
+      ],
+    );
+  }
+
+  /// [c]'s photo of [pose]: one of its photos still shared, whose record has
+  /// that pose.
+  SharedPhoto? _photoOf(Checkin c, PhotoPose pose) {
+    for (final id in c.photoIds) {
+      final photo = _shared[id];
+      if (photo != null && photo.pose == pose) return photo;
+    }
+    return null;
+  }
+
+  /// The previous check-in's photo of [pose] (when there is one), then
+  /// [c]'s, side by side; a missing one says "No front photo".
+  Widget _poseRow(BuildContext context, PhotoPose pose, Checkin c, Checkin? before) {
+    Widget cell(Checkin of) {
+      final photo = _photoOf(of, pose);
+      return Expanded(
+        child: AspectRatio(
+          aspectRatio: 0.75,
+          child: photo == null
+              ? _missing(context, pose)
+              : SharedPhotoTile(key: ValueKey(photo.id), photo: photo, images: _photoSource, clientUid: _clientUid),
+        ),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (before != null) ...[cell(before), const SizedBox(width: AppSpacing.sm)],
+        cell(c),
+      ],
+    );
+  }
+
+  Widget _missing(BuildContext context, PhotoPose pose) {
+    final p = context.palette;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadii.sm),
+      child: ColoredBox(
+        color: p.textSecondary.withValues(alpha: 0.12),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.all(AppSpacing.sm),
+            child: Text(poseMissing(pose), textAlign: TextAlign.center, style: TextStyle(color: p.textSecondary)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// "80.4 kg, −0.8 kg since Oct 30" in the coach's [unit]; the weight alone
+  /// when the previous check-in has none. The weight typed in, else the
+  /// InBody's.
+  static String? _weightLine(Checkin c, Checkin? before, WeightUnit unit) {
+    double? kg(Checkin? of) => of == null ? null : of.weightKg ?? of.inbody[MeasurementKind.weight];
+    final now = kg(c);
+    if (now == null) return null;
+    const w = MeasurementKind.weight;
+    final then = kg(before);
+    if (then == null) return w.format(now, unit);
+    return tr('{0}, {1} since {2}', [
+      w.format(now, unit),
+      w.formatChange(now - then, unit),
+      DateFormat.MMMd().format(before!.submittedAt),
+    ]);
+  }
+
+  /// "Body fat 18.2% (−0.6)": with the change when the previous check-in
+  /// has the value too.
+  static String _inbodyLine(MeasurementKind kind, double value, double? before, WeightUnit unit) {
+    final text = '${kind.label} ${kind.format(value, unit)}';
+    if (before == null) return text;
+    return '$text (${kind.formatChange(value - before, unit, withUnit: false)})';
+  }
+}

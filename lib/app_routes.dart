@@ -15,6 +15,7 @@ import 'screens/coach/accept_coach_screen.dart';
 import 'screens/coach/client_screen.dart';
 import 'screens/coach/client_workout_screen.dart';
 import 'screens/coach/clients_screen.dart';
+import 'screens/coach/coach_checkin_screen.dart';
 import 'screens/coach/coach_program_screen.dart';
 import 'screens/coach/my_coach_screen.dart';
 import 'screens/exercise_detail_screen.dart';
@@ -57,7 +58,7 @@ import 'widgets/route_guard.dart';
 /// | [acceptCoach] | `{'code': String}` (a scanned or typed invite code) | |
 /// | [clients] | none | |
 /// | [coachClient] | `{'linkId': String, 'tab': String?}` (the coach's link to the client; `'checkins'` opens on that tab) | |
-/// | [coachCheckin] | `{'linkId': String, 'checkinId': String}` (a client's check-in; Task 10 registers it) | |
+/// | [coachCheckin] | `{'linkId': String, 'checkinId': String}` (a client's check-in, beside the one before it) | |
 /// | [coachWorkout] | `{'linkId': String, 'sessionId': String}` (a workout of the coach's client) | |
 /// | [coachProgram] | `{'id': String}` (a program a coach sent this account) | |
 /// | [checkin] | `{'requestId': String}` (a check-in a coach asked this account for) | |
@@ -209,6 +210,18 @@ abstract final class AppRoutes {
         (_) => ClientLinkGate(
           linkId: linkId,
           builder: (_, c) => ClientWorkoutScreen(clientUid: c.link.clientUid, sessionId: sessionId),
+        ),
+      );
+    },
+    coachCheckin: (context) {
+      final args = _arguments(context);
+      final linkId = args['linkId'] as String? ?? '';
+      final checkinId = args['checkinId'] as String? ?? '';
+      return guarded(
+        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
+        (_) => ClientLinkGate(
+          linkId: linkId,
+          builder: (_, c) => CoachCheckinScreen(client: c, checkinId: checkinId),
         ),
       );
     },

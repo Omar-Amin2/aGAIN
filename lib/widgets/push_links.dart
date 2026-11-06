@@ -63,6 +63,10 @@ class _PushLinksState extends State<PushLinks> {
   final _subs = <StreamSubscription<PushPayload>>[];
   MyCoach _me = const MyCoachLoading();
 
+  /// Whether [_me] was read with Coach on. A tap held until the gate turns
+  /// on sees the [MyCoach] of before it (no coach), not the one now loading.
+  var _meCurrent = false;
+
   PushPayload? _held;
   DateTime? _expires;
   Timer? _expiry, _meTimer;
@@ -108,6 +112,7 @@ class _PushLinksState extends State<PushLinks> {
     super.didChangeDependencies();
     if (_push == null) return;
     _me = Provider.of<MyCoach>(context);
+    _meCurrent = _gate.settled && _gate.enabled;
     // Routing mid-build would push while the tree is being built.
     if (_held != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -181,7 +186,7 @@ class _PushLinksState extends State<PushLinks> {
     final uid = account.status == AccountStatus.signedIn ? account.user?.uid : null;
     if (uid != null) {
       if (!_gate.enabled) return _drop();
-      if (_me is MyCoachLoading && !_meGaveUp) {
+      if ((_me is MyCoachLoading || !_meCurrent) && !_meGaveUp) {
         _meTimer ??= Timer(PushLinks.meWait, () {
           _meTimer = null;
           _meGaveUp = true;

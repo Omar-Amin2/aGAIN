@@ -110,6 +110,71 @@ void main() {
     });
   }
 
+  test('coach, checkinSubmitted: the Check-ins tab, then the check-in over it', () {
+    final r = pushRoute(p('checkinSubmitted', 'c1_u1', 'ci4'), uid: 'c1', me: const NoCoach())!;
+    expect(pages(r), [
+      [
+        AppRoutes.coachClient,
+        {'linkId': 'c1_u1', 'tab': 'checkins'},
+      ],
+      [
+        AppRoutes.coachCheckin,
+        {'linkId': 'c1_u1', 'checkinId': 'ci4'},
+      ],
+    ]);
+    expect(r.notice, isNull);
+  });
+
+  test('coach, photosShared: the Check-ins tab', () {
+    final r = pushRoute(p('photosShared', 'c1_u1'), uid: 'c1', me: const NoCoach())!;
+    expect(pages(r), [
+      [
+        AppRoutes.coachClient,
+        {'linkId': 'c1_u1', 'tab': 'checkins'},
+      ],
+    ]);
+    expect(r.notice, isNull);
+  });
+
+  for (final type in ['checkinRequested', 'checkinReminder']) {
+    for (final me in <(String, MyCoach)>[
+      ('no coach', const NoCoach()),
+      ('still loading', const MyCoachLoading()),
+      ('another link', hasCoach('c2_u1')),
+    ]) {
+      test('client, $type with ${me.$1}: Coach with "ended"', () {
+        final r = pushRoute(p(type, 'c1_u1', 'rq3'), uid: 'u1', me: me.$2)!;
+        expect(pages(r), mine);
+        expect(r.notice, PushNotice.ended);
+      });
+    }
+
+    test('client, $type on this link: the check-in screen', () {
+      final r = pushRoute(p(type, 'c1_u1', 'rq3'), uid: 'u1', me: hasCoach('c1_u1'))!;
+      expect(pages(r), [
+        [
+          AppRoutes.checkin,
+          {'requestId': 'rq3'},
+        ],
+      ]);
+      expect(r.notice, isNull);
+    });
+  }
+
+  test('checkinSubmitted without targetId is null', () {
+    expect(pushRoute(p('checkinSubmitted', 'c1_u1'), uid: 'c1', me: const NoCoach()), isNull);
+    for (final type in ['checkinRequested', 'checkinReminder']) {
+      expect(pushRoute(p(type, 'c1_u1'), uid: 'u1', me: hasCoach('c1_u1')), isNull, reason: type);
+    }
+  });
+
+  test("the check-in kinds for the other side's account are null", () {
+    expect(pushRoute(p('checkinSubmitted', 'c1_u1', 'ci4'), uid: 'u1', me: hasCoach('c1_u1')), isNull);
+    expect(pushRoute(p('photosShared', 'c1_u1'), uid: 'u1', me: hasCoach('c1_u1')), isNull);
+    expect(pushRoute(p('checkinRequested', 'c1_u1', 'rq3'), uid: 'c1', me: const NoCoach()), isNull);
+    expect(pushRoute(p('checkinReminder', 'c1_u1', 'rq3'), uid: 'c1', me: const NoCoach()), isNull);
+  });
+
   test('an unknown type is null, signed in or not', () {
     expect(pushRoute(p('nope', 'c1_u1'), uid: 'c1', me: const NoCoach()), isNull);
     expect(pushRoute(p('nope', 'c1_u1'), uid: null, me: const NoCoach()), isNull);

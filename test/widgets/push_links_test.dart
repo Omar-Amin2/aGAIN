@@ -7,22 +7,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/checkin.dart';
+import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/checkin_screen.dart';
+import 'package:workout_tracker/screens/coach/client_checkins_tab.dart';
 import 'package:workout_tracker/screens/coach/client_screen.dart';
+import 'package:workout_tracker/screens/coach/coach_checkin_screen.dart';
 import 'package:workout_tracker/screens/coach/coach_program_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/services/cloud/checkin_requests.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/push/push_messaging.dart';
+import 'package:workout_tracker/services/cloud/sync_schema.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/push_links.dart';
 import 'package:workout_tracker/widgets/route_guard.dart';
 
+import '../cloud/client_data_test.dart' show pushed;
 import '../screens/coach/coach_rig.dart';
 import '../support/harness.dart';
 
@@ -398,6 +406,99 @@ void main() {
         expect(find.byType(RouteGuard), findsOneWidget, reason: 'one page, not two');
         expect(find.text('That notification was for another account.'), findsOneWidget);
       });
+    });
+  });
+
+  group('check-in taps (coach-4 T10)', () {
+    testWidgets('a tapped checkinRequested cold start waits for the gate and opens the check-in screen', (tester) async {
+      final checks = _SlowSource()..fleet = true;
+      final links = FakeCoachLinks();
+      final requests = FakeCheckinRequests();
+      final push = FakePushMessaging();
+      late CoachGate gate;
+      final app = await pumpApp(
+        tester,
+        push: push,
+        coachLinks: links,
+        checkinRequests: requests,
+        beforeLaunch: (auth, remote) {
+          final uid = auth.addAccount(email: 'mona@example.com', password: 'secret123').uid;
+          checks.allowed.add(uid);
+          auth.signInAs('mona@example.com');
+          final linkId = 'coach-1_$uid';
+          links.put(CoachLink(
+            id: linkId,
+            coachUid: 'coach-1',
+            clientUid: uid,
+            active: true,
+            shareBody: false,
+            createdAt: DateTime(2026, 11, 1),
+          ));
+          requests.put(
+            uid,
+            PendingCheckin(
+              id: 'rq1',
+              linkId: linkId,
+              coachName: 'Karim',
+              parts: const {CheckinPart.weight},
+              createdAt: DateTime(2026, 11, 4, 9),
+              dueAt: DateTime(2026, 11, 4, 9),
+            ),
+          );
+          push.launchedWith = PushPayload(type: 'checkinRequested', linkId: linkId, targetId: 'rq1');
+        },
+        coachGate: (a) => gate = CoachGate(account: a, source: checks),
+      );
+      // Back up & sync on, as the check-in screen needs it.
+      await app.account.recordConsent(bodyData: false);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 1));
+      // Held while the coach switch isn't known.
+      expect(gate.settled, isFalse);
+      expect(find.byType(CheckinScreen), findsNothing);
+      expect(find.byType(RouteGuard), findsNothing);
+
+      checks.answer.complete();
+      await tester.pumpAndSettle();
+      expect(gate.enabled, isTrue);
+      expect(find.byType(CheckinScreen), findsOneWidget);
+      expect(tester.widget<CheckinScreen>(find.byType(CheckinScreen)).requestId, 'rq1');
+    });
+
+    testWidgets("a checkinSubmitted banner's Open lands on the review over the client's Check-ins tab", (tester) async {
+      final r = await CoachRig.open(tester);
+      final link = await r.client('mona', name: 'Mona');
+      r.app.remote.seed(
+        'mona',
+        'checkins',
+        'k1',
+        pushed(
+          SyncEntity.checkin,
+          Checkin(id: 'k1', linkId: link.id, submittedAt: DateTime(2026, 11, 5, 9), weightKg: 80.4).toRow(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      _push(r).receive(PushPayload(
+        type: 'checkinSubmitted',
+        linkId: link.id,
+        targetId: 'k1',
+        title: 'Mona sent a check-in',
+        body: 'Open it to see',
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Mona sent a check-in'), findsOneWidget);
+      expect(find.byType(CoachCheckinScreen), findsNothing);
+
+      await tester.tap(_open);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachCheckinScreen), findsOneWidget);
+      expect(find.text('80.4 kg'), findsOneWidget);
+
+      await _nav(tester).maybePop();
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachCheckinScreen), findsNothing);
+      expect(find.byType(ClientScreen), findsOneWidget);
+      expect(find.byType(ClientCheckinsTab), findsOneWidget);
     });
   });
 

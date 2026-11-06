@@ -22,6 +22,13 @@ String poseName(PhotoPose pose) => switch (pose) {
   PhotoPose.back => tr('Back'),
 };
 
+/// "No front photo": where [pose]'s photo would be.
+String poseMissing(PhotoPose pose) => switch (pose) {
+  PhotoPose.front => tr('No front photo'),
+  PhotoPose.side => tr('No side photo'),
+  PhotoPose.back => tr('No back photo'),
+};
+
 /// A standing figure in outline, as the camera should see it for [pose]: from
 /// the front or back, arms a little away from the body, or from the side.
 /// Drawn, not a picture, so it follows the theme.
