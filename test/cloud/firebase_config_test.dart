@@ -105,6 +105,17 @@ void main() {
     expect(ttl, containsAll(['mcp_deleted.expireAt', 'coach_pushes.expireAt', 'coachEvents.at']));
   });
 
+  test('the indexes declare checkins (linkId, submittedAt desc) and checkinRequests (linkId, createdAt desc)', () {
+    final json = jsonDecode(read('firestore.indexes.json')) as Map<String, dynamic>;
+    List<String> fieldsOf(String group) => [
+      for (final i in json['indexes'] as List)
+        if ((i as Map)['collectionGroup'] == group)
+          for (final f in i['fields'] as List) '${(f as Map)['fieldPath']} ${f['order']}',
+    ];
+    expect(fieldsOf('checkins'), ['linkId ASCENDING', 'submittedAt DESCENDING']);
+    expect(fieldsOf('checkinRequests'), ['linkId ASCENDING', 'createdAt DESCENDING']);
+  });
+
   test('the rules deny by default and never open a path to everyone', () {
     final rules = read('firestore.rules');
     expect(rules, contains("rules_version = '2';"));

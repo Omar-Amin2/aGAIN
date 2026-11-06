@@ -44,6 +44,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     'measurements',
     'meta',
     'photos',
+    'checkins',
   ];
 
   static const _dayMs = 86400000;

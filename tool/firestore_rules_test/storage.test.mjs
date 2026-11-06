@@ -175,3 +175,54 @@ describe('profile photos and links', () => {
     await assertFails(listAll(ref(bob(), 'users/alice/photos')));
   });
 });
+
+describe('shared progress photos', () => {
+  const carol = () => env.authenticatedContext('carol').storage();
+
+  /** bob coaches alice; her record p1 is shared with [sharedWithLink]. */
+  async function seedShare(status, sharedWithLink, id = 'p1') {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'coachLinks/bob_alice'), {
+        coachUid: 'bob', clientUid: 'alice', status, scopes: { body: false },
+      });
+      await setDoc(doc(ctx.firestore(), `users/alice/photos/${id}`), {
+        sharedWithLink, updatedAt: 1, deviceId: 'a', deleted: false,
+      });
+    });
+    await seed(`users/alice/photos/${id}`);
+  }
+
+  test("the coach reads a shared photo's image", async () => {
+    await seedShare('active', 'bob_alice');
+    await assertSucceeds(getBytes(ref(bob(), 'users/alice/photos/p1')));
+    await assertSucceeds(getBytes(ref(alice(), 'users/alice/photos/p1')));
+  });
+
+  test('not shared -> refused (never shared, or since unshared)', async () => {
+    await seedShare('active', null);
+    await assertFails(getBytes(ref(bob(), 'users/alice/photos/p1')));
+    await seed('users/alice/photos/p2');
+    await assertFails(getBytes(ref(bob(), 'users/alice/photos/p2')));
+    await seedShare('active', 'erin_alice', 'p3');
+    await assertFails(getBytes(ref(bob(), 'users/alice/photos/p3')));
+  });
+
+  test('link ended -> refused', async () => {
+    await seedShare('ended', 'bob_alice');
+    await assertFails(getBytes(ref(bob(), 'users/alice/photos/p1')));
+  });
+
+  test('a stranger -> refused, and the owner-only list stays closed to the coach', async () => {
+    await seedShare('active', 'bob_alice');
+    await assertFails(getBytes(ref(carol(), 'users/alice/photos/p1')));
+    await assertFails(getBytes(ref(guest(), 'users/alice/photos/p1')));
+    await assertFails(listAll(ref(bob(), 'users/alice/photos')));
+  });
+
+  test("the coach can't write it", async () => {
+    await seedShare('active', 'bob_alice');
+    await assertFails(uploadBytes(ref(bob(), 'users/alice/photos/p1'), jpeg, asJpeg));
+    await assertFails(uploadBytes(ref(bob(), 'users/alice/photos/p9'), jpeg, asJpeg));
+    await assertFails(deleteObject(ref(bob(), 'users/alice/photos/p1')));
+  });
+});

@@ -153,7 +153,31 @@ service cloud.firestore {
     function syncedCollection(collection) {
       return collection in
         ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'measurements',
-         'meta', 'photos'];
+         'meta', 'photos', 'checkins'];
+    }
+
+    // `photos` records also carry (all optional, null when unset):
+    //   sharedWithLink  the coach link ('{coach}_{client}') this one photo is
+    //                   shared with; written by the phone only for the client's
+    //                   own active link, and set to null by the coach function
+    //                   (Admin SDK) when the link ends
+    //   pose            'front', 'side' or 'back'
+    //   checkinId       the check-in this photo was taken for
+    // `checkins` (a check-in the client answered) carries linkId, the link it
+    // was sent for; the linked coach reads only those of his own link.
+    function validSharedWith(data, userId) {
+      return !('sharedWithLink' in data) || data.sharedWithLink == null
+        || (data.sharedWithLink is string
+            && data.sharedWithLink == data.sharedWithLink.split('_')[0] + '_' + userId
+            && activeLink(data.sharedWithLink.split('_')[0], userId));
+    }
+    function validPhotoFields(collection, userId) {
+      let data = request.resource.data;
+      return collection != 'photos' || (
+        validSharedWith(data, userId)
+        && (!('pose' in data) || data.pose == null || data.pose in ['front', 'side', 'back'])
+        && (!('checkinId' in data) || data.checkinId == null
+            || (data.checkinId is string && data.checkinId.size() <= 128)));
     }
 
     function stamped(docId) {
@@ -250,7 +274,7 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].matches(pattern));
     }
     function validProfile(data) {
-      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym', 'unit'])
+      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym', 'unit', 'tz'])
         && 'name' in data && data.name is string && data.name.size() <= 100
         && optInt(data, 'photoVersion')
         && optMatch(data, 'whatsapp', '^\\+[1-9][0-9]{7,14}$')
@@ -258,7 +282,8 @@ service cloud.firestore {
         && optMatch(data, 'instagram', '^[A-Za-z0-9._]{1,30}$')
         && optString(data, 'bio', 140)
         && optString(data, 'gym', 60)
-        && (!('unit' in data) || data.unit in ['kg', 'lb']);
+        && (!('unit' in data) || data.unit in ['kg', 'lb'])
+        && optMatch(data, 'tz', '^[A-Za-z0-9_+\\-/]{1,64}$');
     }
 
     match /profiles/{uid} {
@@ -270,7 +295,8 @@ service cloud.firestore {
     // ---- the linked coach's reads (coach spec §11) ----------------------------
     //
     // While the link is active the coach reads the client's training data,
-    // never the head, devices, meta or photos. Body measurements need the
+    // never the head, devices or meta. Photo records only when shared with
+    // this link, and check-ins only of this link (the generic read below). Body measurements need the
     // client's scopes.body switch. The coach never writes under users/{client}:
     // the coach function does, as the Admin SDK, which ignores rules.
 
@@ -283,6 +309,16 @@ service cloud.firestore {
     function bodyShared(client) {
       return get(/databases/$(database)/documents/coachLinks/$(request.auth.uid + '_' + client))
         .data.scopes.body == true;
+    }
+
+    // The check-in requests the coach function made for this client (Admin
+    // writes only; the client answers by writing a `checkins` document, and
+    // can still delete one, through the generic match, for account erase).
+    // The coach reads those of his own link, so a query filters
+    // `linkId == '{coach}_{client}'`.
+    match /users/{userId}/checkinRequests/{id} {
+      allow read: if isOwner(userId)
+        || coachOf(userId) && resource.data.linkId == request.auth.uid + '_' + userId;
     }
 
     // What the coach function sent this client. Admin writes only (a client
@@ -333,9 +369,13 @@ service cloud.firestore {
     //   finishedAt  int (ms)
     //   prs         int 0..100
     //   at          timestamp, always the server time of the write
-    function validCoachEvent(sessionId, data) {
-      return sessionId.size() <= 128
-        && data.keys().hasOnly(['kind', 'finishedAt', 'prs', 'at'])
+    //
+    // Or a share of progress photos with the coach (the trigger pushes him):
+    //   kind        'photosShared'
+    //   photoIds    list of 1..20 photo ids
+    //   at          timestamp, always the server time of the write
+    function validWorkoutEvent(data) {
+      return data.keys().hasOnly(['kind', 'finishedAt', 'prs', 'at'])
         && data.keys().size() == 4
         && data.kind == 'workoutFinished'
         && data.finishedAt is int
@@ -344,6 +384,19 @@ service cloud.firestore {
         && data.prs >= 0
         && data.prs <= 100
         && data.at == request.time;
+    }
+    function validPhotosSharedEvent(data) {
+      return data.keys().hasOnly(['kind', 'photoIds', 'at'])
+        && data.keys().size() == 3
+        && data.kind == 'photosShared'
+        && data.photoIds is list
+        && data.photoIds.size() >= 1
+        && data.photoIds.size() <= 20
+        && data.at == request.time;
+    }
+    function validCoachEvent(sessionId, data) {
+      return sessionId.size() <= 128
+        && (validWorkoutEvent(data) || validPhotosSharedEvent(data));
     }
 
     match /users/{userId}/coachEvents/{sessionId} {
@@ -355,7 +408,11 @@ service cloud.firestore {
       allow read: if isOwner(userId) && syncedCollection(collection)
         || coachOf(userId)
            && (coachReadable(collection)
-               || collection == 'measurements' && bodyShared(userId));
+               || collection == 'measurements' && bodyShared(userId)
+               || collection == 'checkins'
+                  && resource.data.get('linkId', '') == request.auth.uid + '_' + userId
+               || collection == 'photos'
+                  && resource.data.get('sharedWithLink', '') == request.auth.uid + '_' + userId);
 
       // Hard deletes are for account deletion only (the app deletes every
       // document under users/{uid}); sync itself writes tombstones.
@@ -363,11 +420,13 @@ service cloud.firestore {
 
       allow create: if isOwner(userId)
         && syncedCollection(collection)
-        && stamped(docId);
+        && stamped(docId)
+        && validPhotoFields(collection, userId);
 
       allow update: if isOwner(userId)
         && syncedCollection(collection)
         && stamped(docId)
+        && validPhotoFields(collection, userId)
         && notStale()
         && tombstoneFinal();
     }

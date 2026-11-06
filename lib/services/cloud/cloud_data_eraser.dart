@@ -80,6 +80,7 @@ class FirestoreDataEraser implements CloudDataEraser {
     'measurements',
     'meta',
     'photos',
+    'checkins',
   ];
 
   /// Under `users/{uid}` too, outside sync: the account's phones (the
@@ -92,7 +93,8 @@ class FirestoreDataEraser implements CloudDataEraser {
   /// `pushTokens` (this phone's push registrations) and `coachEvents` (the
   /// finished-workout events the phone wrote for the coach triggers) are the
   /// phone's own writes; the owner reads and deletes both (firestore.rules).
-  static const coachCollections = ['coachPrograms', 'pushTokens', 'coachEvents'];
+  /// `checkinRequests` are what the coach function asked of the account.
+  static const coachCollections = ['coachPrograms', 'pushTokens', 'coachEvents', 'checkinRequests'];
 
   /// Firestore commits at most 500 writes per batch; stay well under it.
   static const pageSize = 400;

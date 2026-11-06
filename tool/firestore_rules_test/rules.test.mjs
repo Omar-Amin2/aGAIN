@@ -982,3 +982,196 @@ describe('profiles/{uid}.unit', () => {
     await assertFails(setDoc(ref, { name: 'Alice', unit: 5 }));
   });
 });
+
+describe('users/{client}/checkins/{id}', () => {
+  const aCheckin = (fields = {}) => synced({ linkId: 'bob_alice', requestId: 'r1', submittedAt: 5, ...fields });
+
+  test('the owner writes a stamped one; the linked coach reads one with his linkId', async () => {
+    await seedClientWorld();
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/checkins/c1'), aCheckin()));
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice/checkins/c1')));
+    await assertSucceeds(getDoc(doc(bob(), 'users/alice/checkins/c1')));
+    await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/checkins'),
+      where('linkId', '==', 'bob_alice'), orderBy('submittedAt', 'desc'), limit(1))));
+  });
+
+  test("the coach can't read one with another linkId, nor list without the filter, nor after the link ends", async () => {
+    await seedClientWorld();
+    await seed('users/alice/checkins/old', { linkId: 'erin_alice', updatedAt: 1, deviceId: 'a', deleted: false });
+    await seed('users/alice/checkins/c1', { linkId: 'bob_alice', updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertFails(getDoc(doc(bob(), 'users/alice/checkins/old')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/checkins')));
+    await assertFails(getDocs(query(collection(bob(), 'users/alice/checkins'), where('linkId', '==', 'erin_alice'))));
+    await assertFails(getDoc(doc(carol(), 'users/alice/checkins/c1')));
+    await updateDoc(doc(alice(), 'coachLinks/bob_alice'), { status: 'ended', endedAt: serverTimestamp() });
+    await assertFails(getDoc(doc(bob(), 'users/alice/checkins/c1')));
+    await assertFails(getDocs(query(collection(bob(), 'users/alice/checkins'), where('linkId', '==', 'bob_alice'))));
+  });
+
+  test("the coach can't write one", async () => {
+    await seedClientWorld();
+    await assertFails(setDoc(doc(bob(), 'users/alice/checkins/new'), aCheckin()));
+    await seed('users/alice/checkins/c1', { linkId: 'bob_alice', updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertFails(updateDoc(doc(bob(), 'users/alice/checkins/c1'), aCheckin({ note: 'x' })));
+    await assertFails(deleteDoc(doc(bob(), 'users/alice/checkins/c1')));
+  });
+});
+
+describe('users/{client}/checkinRequests/{id}', () => {
+  const aRequest = { linkId: 'bob_alice', status: 'open', createdAt: Timestamp.now() };
+
+  test('the owner reads; the coach reads his own link\'s; the owner can\'t create; the coach can\'t update', async () => {
+    await seedClientWorld();
+    await seed('users/alice/checkinRequests/r1', aRequest);
+    await seed('users/alice/checkinRequests/r0', { ...aRequest, linkId: 'erin_alice' });
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice/checkinRequests/r1')));
+    await assertSucceeds(getDocs(query(collection(alice(), 'users/alice/checkinRequests'), where('status', '==', 'open'))));
+    await assertSucceeds(getDoc(doc(bob(), 'users/alice/checkinRequests/r1')));
+    await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/checkinRequests'),
+      where('linkId', '==', 'bob_alice'), orderBy('createdAt', 'desc'))));
+    await assertFails(getDoc(doc(bob(), 'users/alice/checkinRequests/r0')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/checkinRequests')));
+    await assertFails(getDoc(doc(carol(), 'users/alice/checkinRequests/r1')));
+    await assertFails(setDoc(doc(alice(), 'users/alice/checkinRequests/new'), aRequest));
+    await assertFails(updateDoc(doc(alice(), 'users/alice/checkinRequests/r1'), { status: 'done' }));
+    await assertFails(updateDoc(doc(bob(), 'users/alice/checkinRequests/r1'), { status: 'done' }));
+    await assertFails(setDoc(doc(bob(), 'users/alice/checkinRequests/new'), aRequest));
+  });
+
+  test('the owner may delete one (account erase); the coach may not', async () => {
+    await seedClientWorld();
+    await seed('users/alice/checkinRequests/r1', aRequest);
+    await assertFails(deleteDoc(doc(bob(), 'users/alice/checkinRequests/r1')));
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/checkinRequests/r1')));
+  });
+
+  test('reads nothing after the link ends', async () => {
+    await seedClientWorld();
+    await seed('users/alice/checkinRequests/r1', aRequest);
+    await updateDoc(doc(alice(), 'coachLinks/bob_alice'), { status: 'ended', endedAt: serverTimestamp() });
+    await assertFails(getDoc(doc(bob(), 'users/alice/checkinRequests/r1')));
+  });
+});
+
+describe('users/{client}/photos shared with a coach', () => {
+  const aPhoto = (fields = {}) => synced({ takenAt: 1, ...fields });
+
+  test('a record shared with the active link is read by its coach', async () => {
+    await seedClientWorld();
+    await seed('users/alice/photos/p1', { sharedWithLink: 'bob_alice', pose: 'front', checkinId: 'c1', updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertSucceeds(getDoc(doc(bob(), 'users/alice/photos/p1')));
+    await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/photos'), where('sharedWithLink', '==', 'bob_alice'))));
+  });
+
+  test('never shared -> refused', async () => {
+    await seedClientWorld();
+    await seed('users/alice/photos/p2', { takenAt: 1, updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertFails(getDoc(doc(bob(), 'users/alice/photos/p2')));
+    await assertFails(getDoc(doc(bob(), 'users/alice/photos/x')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/photos')));
+  });
+
+  test('shared with an ended link -> refused', async () => {
+    await seedClientWorld();
+    await seed('users/alice/photos/p1', { sharedWithLink: 'bob_alice', updatedAt: 1, deviceId: 'a', deleted: false });
+    await updateDoc(doc(alice(), 'coachLinks/bob_alice'), { status: 'ended', endedAt: serverTimestamp() });
+    await assertFails(getDoc(doc(bob(), 'users/alice/photos/p1')));
+  });
+
+  test('since unshared (sharedWithLink: null) -> refused; shared with another coach -> refused', async () => {
+    await seedClientWorld();
+    await seed('users/alice/photos/p1', { sharedWithLink: null, updatedAt: 1, deviceId: 'a', deleted: false });
+    await seed('users/alice/photos/p3', { sharedWithLink: 'erin_alice', updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertFails(getDoc(doc(bob(), 'users/alice/photos/p1')));
+    await assertFails(getDoc(doc(bob(), 'users/alice/photos/p3')));
+    await assertFails(getDoc(doc(carol(), 'users/alice/photos/p3')));
+  });
+
+  test("the client shares only with her active link: a coach she isn't linked to is refused", async () => {
+    await seedClientWorld();
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/photos/p1'), aPhoto({ sharedWithLink: 'bob_alice' })));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/photos/p1'), aPhoto({ sharedWithLink: null })));
+    await assertFails(setDoc(doc(alice(), 'users/alice/photos/p2'), aPhoto({ sharedWithLink: 'stranger_client1' })));
+    await assertFails(setDoc(doc(alice(), 'users/alice/photos/p2'), aPhoto({ sharedWithLink: 'erin_alice' })));
+    await assertFails(setDoc(doc(alice(), 'users/alice/photos/p2'), aPhoto({ sharedWithLink: 'bob_carol' })));
+    await assertFails(setDoc(doc(alice(), 'users/alice/photos/p2'), aPhoto({ sharedWithLink: 5 })));
+    await assertFails(setDoc(doc(alice(), 'users/alice/photos/p2'), aPhoto({ sharedWithLink: 'bob_alice_x' })));
+    await assertFails(updateDoc(doc(alice(), 'users/alice/photos/p1'), aPhoto({ sharedWithLink: 'stranger_alice' })));
+  });
+
+  test("she can't share once the link has ended", async () => {
+    await seedClientWorld();
+    await updateDoc(doc(alice(), 'coachLinks/bob_alice'), { status: 'ended', endedAt: serverTimestamp() });
+    await assertFails(setDoc(doc(alice(), 'users/alice/photos/p1'), aPhoto({ sharedWithLink: 'bob_alice' })));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/photos/p1'), aPhoto({ sharedWithLink: null })));
+  });
+
+  test("pose 'top' is refused; front, side, back and null are fine; checkinId is a short string or null", async () => {
+    const ref = (id) => doc(alice(), `users/alice/photos/${id}`);
+    await assertFails(setDoc(ref('a'), aPhoto({ pose: 'top' })));
+    await assertFails(setDoc(ref('b'), aPhoto({ pose: 3 })));
+    for (const pose of ['front', 'side', 'back', null]) {
+      await assertSucceeds(setDoc(ref(`p-${pose}`), aPhoto({ pose })));
+    }
+    await assertFails(setDoc(ref('c'), aPhoto({ checkinId: 'x'.repeat(129) })));
+    await assertFails(setDoc(ref('d'), aPhoto({ checkinId: 5 })));
+    await assertSucceeds(setDoc(ref('e'), aPhoto({ checkinId: 'x'.repeat(128) })));
+  });
+
+  test('a record with pose: null and checkinId: null is written', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/photos/p1'), aPhoto({ pose: null, checkinId: null, sharedWithLink: null })));
+  });
+
+  test('a tombstone of a shared photo is written', async () => {
+    await seedClientWorld();
+    await seed('users/alice/photos/p1', { sharedWithLink: 'bob_alice', updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/photos/p1'),
+      { updatedAt: Date.now(), serverUpdatedAt: serverTimestamp(), deviceId: 'device-a', deleted: true }));
+  });
+
+  test("the photo checks don't touch other collections", async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/sessions/s1'), synced({ pose: 'top', sharedWithLink: 'x_y' })));
+  });
+});
+
+describe('coachEvents: photosShared', () => {
+  const shared = (overrides = {}) => ({ kind: 'photosShared', photoIds: ['a', 'b', 'c'], at: serverTimestamp(), ...overrides });
+  const ids = (n) => Array.from({ length: n }, (_, i) => `p${i}`);
+
+  test('photosShared with 3 ids is created; 1 and 20 too; 0 and 21 ids or an extra key are refused', async () => {
+    const ref = (id) => doc(alice(), `users/alice/coachEvents/${id}`);
+    await assertSucceeds(setDoc(ref('e1'), shared()));
+    await assertSucceeds(setDoc(ref('e2'), shared({ photoIds: ids(1) })));
+    await assertSucceeds(setDoc(ref('e3'), shared({ photoIds: ids(20) })));
+    await assertFails(setDoc(ref('e4'), shared({ photoIds: ids(21) })));
+    await assertFails(setDoc(ref('e5'), shared({ photoIds: [] })));
+    await assertFails(setDoc(ref('e6'), shared({ extra: 1 })));
+    await assertFails(setDoc(ref('e7'), shared({ photoIds: 'a' })));
+    await assertFails(setDoc(ref('e8'), shared({ at: Timestamp.fromMillis(1000) })));
+    await assertFails(setDoc(ref('e9'), { kind: 'photosShared', at: serverTimestamp() }));
+    await assertFails(setDoc(ref('e10'), shared({ prs: 1 })));
+    await assertFails(setDoc(ref('e'.repeat(129)), shared()));
+  });
+
+  test('a second write to the same id is refused; the coach cannot write one', async () => {
+    await seedClientWorld();
+    const ref = doc(alice(), 'users/alice/coachEvents/e1');
+    await assertSucceeds(setDoc(ref, shared()));
+    await assertFails(setDoc(ref, shared()));
+    await assertFails(setDoc(doc(bob(), 'users/alice/coachEvents/e2'), shared()));
+  });
+});
+
+describe('profiles/{uid}.tz', () => {
+  test("'Africa/Cairo' is accepted, 'Cairo time!' refused", async () => {
+    const ref = doc(alice(), 'profiles/alice');
+    await assertSucceeds(setDoc(ref, { name: 'Alice', tz: 'Africa/Cairo' }));
+    await assertSucceeds(setDoc(ref, { name: 'Alice', tz: 'Etc/GMT+3' }));
+    await assertSucceeds(setDoc(ref, { name: 'Alice', tz: 'America/Port-au-Prince' }));
+    await assertSucceeds(setDoc(ref, { name: 'Alice' }));
+    await assertFails(setDoc(ref, { name: 'Alice', tz: 'Cairo time!' }));
+    await assertFails(setDoc(ref, { name: 'Alice', tz: '' }));
+    await assertFails(setDoc(ref, { name: 'Alice', tz: 'a'.repeat(65) }));
+    await assertFails(setDoc(ref, { name: 'Alice', tz: 5 }));
+  });
+});
