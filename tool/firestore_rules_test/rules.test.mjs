@@ -55,6 +55,19 @@ after(async () => {
   await env?.cleanup();
 });
 
+// The emulator can answer "client is offline" to the first read after start-up.
+before(async () => {
+  for (let i = 0; ; i++) {
+    try {
+      await env.withSecurityRulesDisabled((ctx) => getDoc(doc(ctx.firestore(), 'warmup/x')));
+      return;
+    } catch (e) {
+      if (i >= 20) throw e;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+});
+
 beforeEach(async () => {
   await env.clearFirestore();
 });
@@ -984,21 +997,24 @@ describe('profiles/{uid}.unit', () => {
 });
 
 describe('users/{client}/checkins/{id}', () => {
-  const aCheckin = (fields = {}) => synced({ linkId: 'bob_alice', requestId: 'r1', submittedAt: 5, ...fields });
+  const aCheckin = (fields = {}) => synced({ linkId: 'bob_alice', requestId: 'r1', submittedAt: Date.now(), ...fields });
 
   test('the owner writes a stamped one; the linked coach reads one with his linkId', async () => {
     await seedClientWorld();
+    const from = Date.now(); // at or after the link's createdAt
     await assertSucceeds(setDoc(doc(alice(), 'users/alice/checkins/c1'), aCheckin()));
     await assertSucceeds(getDoc(doc(alice(), 'users/alice/checkins/c1')));
     await assertSucceeds(getDoc(doc(bob(), 'users/alice/checkins/c1')));
+    // The coach's query bounds submittedAt by the link's createdAt (ms).
     await assertSucceeds(getDocs(query(collection(bob(), 'users/alice/checkins'),
-      where('linkId', '==', 'bob_alice'), orderBy('submittedAt', 'desc'), limit(1))));
+      where('linkId', '==', 'bob_alice'), where('submittedAt', '>=', from),
+      orderBy('submittedAt', 'desc'), limit(1))));
   });
 
   test("the coach can't read one with another linkId, nor list without the filter, nor after the link ends", async () => {
     await seedClientWorld();
     await seed('users/alice/checkins/old', { linkId: 'erin_alice', updatedAt: 1, deviceId: 'a', deleted: false });
-    await seed('users/alice/checkins/c1', { linkId: 'bob_alice', updatedAt: 1, deviceId: 'a', deleted: false });
+    await seed('users/alice/checkins/c1', { linkId: 'bob_alice', submittedAt: Date.now(), updatedAt: 1, deviceId: 'a', deleted: false });
     await assertFails(getDoc(doc(bob(), 'users/alice/checkins/old')));
     await assertFails(getDocs(collection(bob(), 'users/alice/checkins')));
     await assertFails(getDocs(query(collection(bob(), 'users/alice/checkins'), where('linkId', '==', 'erin_alice'))));
@@ -1014,6 +1030,24 @@ describe('users/{client}/checkins/{id}', () => {
     await seed('users/alice/checkins/c1', { linkId: 'bob_alice', updatedAt: 1, deviceId: 'a', deleted: false });
     await assertFails(updateDoc(doc(bob(), 'users/alice/checkins/c1'), aCheckin({ note: 'x' })));
     await assertFails(deleteDoc(doc(bob(), 'users/alice/checkins/c1')));
+  });
+});
+
+describe('checkins across a re-made link', () => {
+  test("a re-made link's coach is denied an old check-in and allowed a new one", async () => {
+    const created = Date.now() - 1000;
+    await seed('coachLinks/bob_alice', link({ createdAt: Timestamp.fromMillis(created) }));
+    await seed('users/alice/checkins/old', { linkId: 'bob_alice', submittedAt: created - 5000, updatedAt: 1, deviceId: 'a', deleted: false });
+    await seed('users/alice/checkins/new', { linkId: 'bob_alice', submittedAt: created + 500, updatedAt: 1, deviceId: 'a', deleted: false });
+    await assertFails(getDoc(doc(bob(), 'users/alice/checkins/old')));
+    await assertSucceeds(getDoc(doc(bob(), 'users/alice/checkins/new')));
+    // The app's query: the link's own id and createdAt (ms) as a lower bound.
+    const q = (from) => getDocs(query(collection(bob(), 'users/alice/checkins'),
+      where('linkId', '==', 'bob_alice'), where('submittedAt', '>=', from), orderBy('submittedAt', 'desc')));
+    const snap = await assertSucceeds(q(created));
+    if (snap.size !== 1) throw new Error(`listed ${snap.size}`);
+    await assertFails(q(created - 10000));
+    await assertFails(getDocs(query(collection(bob(), 'users/alice/checkins'), where('linkId', '==', 'bob_alice'))));
   });
 });
 
@@ -1147,6 +1181,9 @@ describe('coachEvents: photosShared', () => {
     await assertFails(setDoc(ref('e5'), shared({ photoIds: [] })));
     await assertFails(setDoc(ref('e6'), shared({ extra: 1 })));
     await assertFails(setDoc(ref('e7'), shared({ photoIds: 'a' })));
+    await assertFails(setDoc(ref('e11'), shared({ photoIds: ['a', 5] })));
+    await assertFails(setDoc(ref('e12'), shared({ photoIds: ['a', 'x'.repeat(129)] })));
+    await assertFails(setDoc(ref('e13'), shared({ photoIds: [...ids(19), 'x'.repeat(129)] })));
     await assertFails(setDoc(ref('e8'), shared({ at: Timestamp.fromMillis(1000) })));
     await assertFails(setDoc(ref('e9'), { kind: 'photosShared', at: serverTimestamp() }));
     await assertFails(setDoc(ref('e10'), shared({ prs: 1 })));

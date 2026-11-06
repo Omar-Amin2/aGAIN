@@ -41,11 +41,13 @@ service firebase.storage {
       // The linked coach reads an image only while its record says the client
       // shared that one photo with his active link (sharedWithLink; a share
       // that ended is null, set by the coach function).
-      allow read: if isOwner(userId)
+      allow get: if isOwner(userId)
         || (request.auth != null
             && activeLink(request.auth.uid, userId)
+            && firestore.exists(/databases/(default)/documents/users/$(userId)/photos/$(photoId))
             && firestore.get(/databases/(default)/documents/users/$(userId)/photos/$(photoId)).data.get('sharedWithLink', '')
                == request.auth.uid + '_' + userId);
+      allow list: if isOwner(userId);
       allow delete: if isOwner(userId);
       allow create, update: if isOwner(userId)
         && photoId.matches('^[A-Za-z0-9-]{1,64}$')

@@ -306,6 +306,15 @@ service cloud.firestore {
     function coachReadable(collection) {
       return collection in ['sessions', 'sets', 'routines', 'programs', 'exercises', 'goals'];
     }
+    // A check-in answered before the link was made again (same link id, new
+    // createdAt) is history the coach no longer reads: submittedAt (int ms)
+    // must be at or after the link's createdAt (a timestamp). The coach's
+    // query therefore filters `submittedAt >= link.createdAt` too.
+    function ofLinkGeneration(client) {
+      return resource.data.get('submittedAt', 0)
+        >= get(/databases/$(database)/documents/coachLinks/$(request.auth.uid + '_' + client))
+             .data.createdAt.toMillis();
+    }
     function bodyShared(client) {
       return get(/databases/$(database)/documents/coachLinks/$(request.auth.uid + '_' + client))
         .data.scopes.body == true;
@@ -385,13 +394,41 @@ service cloud.firestore {
         && data.prs <= 100
         && data.at == request.time;
     }
+    // Rules can't loop over a list, so each of the at most 20 places is
+    // checked in turn: absent, or a string of at most 128 characters.
+    function idAt(ids, i) {
+      return ids.size() <= i || (ids[i] is string && ids[i].size() <= 128);
+    }
+    function validPhotoIds(ids) {
+      return ids is list
+        && ids.size() >= 1
+        && ids.size() <= 20
+        && idAt(ids, 0)
+        && idAt(ids, 1)
+        && idAt(ids, 2)
+        && idAt(ids, 3)
+        && idAt(ids, 4)
+        && idAt(ids, 5)
+        && idAt(ids, 6)
+        && idAt(ids, 7)
+        && idAt(ids, 8)
+        && idAt(ids, 9)
+        && idAt(ids, 10)
+        && idAt(ids, 11)
+        && idAt(ids, 12)
+        && idAt(ids, 13)
+        && idAt(ids, 14)
+        && idAt(ids, 15)
+        && idAt(ids, 16)
+        && idAt(ids, 17)
+        && idAt(ids, 18)
+        && idAt(ids, 19);
+    }
     function validPhotosSharedEvent(data) {
       return data.keys().hasOnly(['kind', 'photoIds', 'at'])
         && data.keys().size() == 3
         && data.kind == 'photosShared'
-        && data.photoIds is list
-        && data.photoIds.size() >= 1
-        && data.photoIds.size() <= 20
+        && validPhotoIds(data.photoIds)
         && data.at == request.time;
     }
     function validCoachEvent(sessionId, data) {
@@ -411,6 +448,7 @@ service cloud.firestore {
                || collection == 'measurements' && bodyShared(userId)
                || collection == 'checkins'
                   && resource.data.get('linkId', '') == request.auth.uid + '_' + userId
+                  && ofLinkGeneration(userId)
                || collection == 'photos'
                   && resource.data.get('sharedWithLink', '') == request.auth.uid + '_' + userId);
 
