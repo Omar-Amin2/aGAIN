@@ -410,6 +410,13 @@ real store. During step 5, look at the RevenueCat customer page and the app for 
 
 Built here without Xcode or a phone; each needs a device run on the Mac.
 
+- [ ] `ios/Runner/Runner.entitlements`: Push Notifications (`aps-environment`) and Associated Domains
+  (coach pushes and invite links). **Before any iOS store build**, do `docs/plan/manual-steps.md`
+  "Coach notifications and invite links" STOPs 1 to 3 (both capabilities on App ID
+  `com.againgym.app`, the profiles regenerated, the APNs key in Firebase); the Shorebird/altool
+  path won't add them for you. Check the archive before upload:
+  `codesign -d --entitlements :- Runner.app` shows `aps-environment = production` (not
+  `development`) and the `applinks:` domain.
 - [ ] `ios/Runner/Runner.entitlements`: Time Sensitive notifications (the rest-over alert
   breaks through a Focus). Check the App ID gets the capability on signing, and that a rest
   alert sounds with a Focus on.
