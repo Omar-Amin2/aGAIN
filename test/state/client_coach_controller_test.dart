@@ -14,12 +14,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/models/public_profile.dart';
+import 'package:workout_tracker/services/cloud/checkin_requests.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/cloud_consent.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/coach_programs.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
+import 'package:workout_tracker/services/cloud/photo_sharing.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
+import 'package:workout_tracker/services/cloud/sync_remote.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/state/client_coach_controller.dart';
 
@@ -419,8 +422,15 @@ void main() {
 
     /// Mona signed in with Back up & sync and no body-data consent; a front
     /// photo in her gallery and a draft that names it, with 80 kg.
-    Future<({AppHarness app, ClientCoachController c, CheckinDraftStore drafts, CheckinDraft draft, String me})>
-        rig(WidgetTester tester) async {
+    Future<
+        ({
+          AppHarness app,
+          ClientCoachController c,
+          CheckinDraftStore drafts,
+          CheckinDraft draft,
+          String me,
+          FakeCheckinRequests requests,
+        })> rig(WidgetTester tester, {PhotoSharing Function(PhotoSharing real)? sharing}) async {
       final app = await pumpApp(tester);
       app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
       app.auth.signInAs('mona@example.com');
@@ -435,6 +445,7 @@ void main() {
       final drafts = CheckinDraftStore(app.prefs);
       final filled = draft.copyWith(photoIds: {PhotoPose.front: photo.id}, weightKg: () => 80);
       await drafts.save(me, filled);
+      final requests = FakeCheckinRequests()..put(me, request(me));
       final c = ClientCoachController(
         api: FakeCoachApi(links: FakeCoachLinks(), profiles: FakePublicProfiles(), uid: () => me),
         links: FakeCoachLinks(),
@@ -443,11 +454,12 @@ void main() {
         checkins: app.checkins,
         drafts: drafts,
         body: app.body,
-        photoSharing: app.photoSharing,
+        photoSharing: sharing?.call(app.photoSharing) ?? app.photoSharing,
         isOnline: app.network.isOnline,
+        requestOpen: (id) => requests.isOpen(me, id),
       );
       addTearDown(c.dispose);
-      return (app: app, c: c, drafts: drafts, draft: filled, me: me);
+      return (app: app, c: c, drafts: drafts, draft: filled, me: me, requests: requests);
     }
 
     List<BodyMeasurement> weights(AppHarness app) => app.body.history(MeasurementKind.weight);
@@ -539,6 +551,54 @@ void main() {
       expect(weights(r.app), hasLength(1));
     });
 
+    testWidgets('a share that hangs fails as offline within its wait: nothing written, draft kept, consent back',
+        (tester) async {
+      final r = await rig(tester, sharing: _HangingSharing.new);
+      final wait = ClientCoachController.shareWaitFor(1);
+      expect(wait, lessThanOrEqualTo(ClientCoachController.shareWaitFor(3)));
+      expect(ClientCoachController.shareWaitFor(3), lessThanOrEqualTo(const Duration(seconds: 30)));
+
+      var done = false;
+      final result = r.c.submitCheckin(request(r.me), r.draft)..then((_) => done = true);
+      await tester.pump();
+      expect(r.app.account.consent!.includesBodyData, isTrue, reason: 'turned on before the share');
+      await tester.pump(wait - const Duration(seconds: 1));
+      expect(done, isFalse, reason: 'still waiting for the photos');
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(await result, isFalse);
+      expect(r.c.error, CoachApiError.offline);
+      expect(r.app.checkins.all, isEmpty);
+      expect(weights(r.app), isEmpty);
+      expect(r.app.account.consent!.includesBodyData, isFalse);
+      expect(r.drafts.of(r.me)!.checkinId, r.draft.checkinId);
+    });
+
+    testWidgets('a request that closed while the photos went: no check-in, draft kept, consent back',
+        (tester) async {
+      final r = await rig(tester);
+      // Answered from another phone; this one hasn't heard.
+      r.requests.answer('req-1', 'ck-other');
+
+      expect(await r.c.submitCheckin(request(r.me), r.draft), isFalse);
+
+      expect(r.c.error, CoachApiError.checkinClosed);
+      expect(messageFor(CoachApiError.checkinClosed), "This check-in isn't open any more.");
+      expect(r.app.checkins.all, isEmpty);
+      expect(weights(r.app), isEmpty);
+      expect(r.app.account.consent!.includesBodyData, isFalse);
+      expect(r.drafts.of(r.me), isNotNull);
+    });
+
+    testWidgets("a read of the request that fails is offline, and writes nothing", (tester) async {
+      final r = await rig(tester);
+      r.requests.failIsOpen = const SyncRemoteException(SyncErrorKind.network);
+      expect(await r.c.submitCheckin(request(r.me), r.draft), isFalse);
+      expect(r.c.error, CoachApiError.offline);
+      expect(r.app.checkins.all, isEmpty);
+      expect(weights(r.app), isEmpty);
+    });
+
     testWidgets("a request of another link isn't answered", (tester) async {
       final r = await rig(tester);
       final other = PendingCheckin(
@@ -554,4 +614,22 @@ void main() {
       expect(r.app.checkins.all, isEmpty);
     });
   });
+}
+
+/// Photo sharing whose upload never answers (a connection that hangs).
+class _HangingSharing extends PhotoSharing {
+  _HangingSharing(PhotoSharing real)
+      : super(
+          store: real.store,
+          remote: real.remote,
+          files: real.files,
+          backup: real.backup,
+          shrinker: real.shrinker,
+          events: real.events,
+          installId: real.installId,
+          temp: real.temp,
+        );
+
+  @override
+  Future<int> share(String uid, String linkId, List<String> ids, {bool announce = true}) => Completer<int>().future;
 }

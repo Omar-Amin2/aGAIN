@@ -441,9 +441,16 @@ class _InBodyScanScreenState extends State<InBodyScanScreen> {
           GlassPanel(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
             onTap: _saving ? null : _pickDay,
+            // At large text the date wraps under its own half, not off the edge.
             child: Row(children: [
               Expanded(child: Text(tr('Taken'), style: t.bodyLarge)),
-              Text(DateFormat.yMMMd().add_jm().format(_takenAt), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
+              Flexible(
+                child: Text(
+                  DateFormat.yMMMd().add_jm().format(_takenAt),
+                  textAlign: TextAlign.end,
+                  style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
+                ),
+              ),
             ]),
           ),
           const SizedBox(height: AppSpacing.md),

@@ -11,6 +11,7 @@ import '../models/body_measurement.dart';
 import '../models/checkin.dart';
 import '../models/inbody_scan.dart';
 import '../models/progress_photo.dart';
+import '../services/cloud/checkin_requests.dart';
 import '../services/cloud/coach_api.dart';
 import '../services/cloud/coach_links.dart';
 import '../services/cloud/network_watch.dart';
@@ -94,6 +95,8 @@ class _CheckinScreenState extends State<CheckinScreen> {
   void initState() {
     super.initState();
     final network = context.read<NetworkWatch?>();
+    final account = context.read<AccountController>();
+    final requests = context.read<CheckinRequests>();
     _controller = ClientCoachController(
       api: context.read<CoachApi>(),
       links: context.read<CoachLinks>(),
@@ -105,6 +108,11 @@ class _CheckinScreenState extends State<CheckinScreen> {
       body: context.read<BodyStore>(),
       photoSharing: context.read<PhotoSharing?>(),
       isOnline: network?.isOnline,
+      requestOpen: (id) {
+        final uid = account.user?.uid;
+        if (uid == null) throw const CoachApiException(CoachApiError.notYourLink);
+        return requests.isOpen(uid, id);
+      },
     );
   }
 
@@ -200,7 +208,7 @@ class _CheckinScreenState extends State<CheckinScreen> {
       if (shot == null || !mounted) return;
       final added = await store.add([shot.path], takenAt: clock.now(), checkinId: draft.checkinId, pose: pose);
       if (!mounted) return;
-      _change((d) => d.copyWith(photoIds: {...d.photoIds, pose: added.single.id}));
+      await _place(store, pose, added.single.id);
     } on PhotoException catch (e) {
       if (mounted) await explainPhotoFailure(context, e.failure);
     } catch (e) {
@@ -222,13 +230,27 @@ class _CheckinScreenState extends State<CheckinScreen> {
     try {
       await store.tag(photo.id, checkinId: draft.checkinId, pose: pose);
       if (!mounted) return;
-      _change((d) => d.copyWith(photoIds: {...d.photoIds, pose: photo.id}));
+      await _place(store, pose, photo.id);
     } catch (e) {
       debugPrint('Check-in: tagging a photo failed: $e');
       if (mounted) showSnack(context, tr("Couldn't add the photo. Try again."));
     } finally {
       if (mounted) setState(() => _adding = false);
     }
+  }
+
+  /// [id] as [pose]'s photo: the photo it replaces leaves the check-in (its
+  /// tags cleared; it stays in the gallery), and [id] leaves any other pose.
+  Future<void> _place(ProgressPhotoStore store, PhotoPose pose, String id) async {
+    final draft = _draft;
+    if (draft == null) return;
+    final replaced = draft.photoIds[pose];
+    _change((d) => d.copyWith(photoIds: {
+          for (final e in d.photoIds.entries)
+            if (e.key != pose && e.value != id) e.key: e.value,
+          pose: id,
+        }));
+    if (replaced != null && replaced != id) await store.untag(replaced, checkinId: draft.checkinId);
   }
 
   /// [draft]'s photos that are still in the gallery, by pose.

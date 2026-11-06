@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/progress_photo.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
@@ -232,6 +233,38 @@ void main() {
       expect(await drive(tester, a.sharing.share(a.uid, a.link, [photo.id])), 0);
       expect(files.uploads, uploads);
       expect(a.events.photoEvents, hasLength(1));
+    });
+
+    t('a shared photo picked into a check-in has its checkinId and pose written, not its image', (tester) async {
+      final a = await open(tester);
+      final photo = await a.add();
+      await drive(tester, a.sharing.share(a.uid, a.link, [photo.id]));
+      final uploads = files.uploads;
+      final shrunk = a.shrinker.sources.length;
+      await a.store.tag(photo.id, checkinId: 'ck-1', pose: PhotoPose.side);
+
+      expect(await drive(tester, a.sharing.share(a.uid, a.link, [photo.id], announce: false)), 0,
+          reason: 'not newly shared');
+
+      expect(docs(a)[photo.id], containsPair('checkinId', 'ck-1'));
+      expect(docs(a)[photo.id], containsPair('pose', 'side'));
+      expect(docs(a)[photo.id], containsPair('sharedWithLink', a.link));
+      expect(files.uploads, uploads, reason: 'the image is not sent again');
+      expect(a.shrinker.sources, hasLength(shrunk));
+      expect(a.events.photoEvents, hasLength(1), reason: 'only the first share was announced');
+    });
+
+    t('a shared photo whose tags the record already has is not written again', (tester) async {
+      final a = await open(tester);
+      final photo = await a.add();
+      await a.store.tag(photo.id, checkinId: 'ck-1', pose: PhotoPose.front);
+      await drive(tester, a.sharing.share(a.uid, a.link, [photo.id]));
+      final written = docs(a)[photo.id]!['serverUpdatedAt'];
+
+      await drive(tester, a.sharing.share(a.uid, a.link, [photo.id]));
+
+      expect(docs(a)[photo.id]!['serverUpdatedAt'], written);
+      expect(docs(a)[photo.id], containsPair('pose', 'front'));
     });
 
     t('a failed upload marks nothing shared', (tester) async {

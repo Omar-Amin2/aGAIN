@@ -50,6 +50,7 @@ String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.tooManyTemplates => tr('You have 100 templates. Delete one to save another.'),
   CoachApiError.tooManyCheckins => tr("You've asked for 5 check-ins today. Try again tomorrow."),
   CoachApiError.checkinAnswered => tr("You've already sent this check-in."),
+  CoachApiError.checkinClosed => tr("This check-in isn't open any more."),
 };
 
 /// The lifter's side of a coach link: look an invite up, accept it, choose
@@ -73,6 +74,7 @@ class ClientCoachController extends ChangeNotifier {
     BodyStore? body,
     PhotoSharing? photoSharing,
     Future<bool> Function()? isOnline,
+    Future<bool> Function(String requestId)? requestOpen,
   })  : _api = api,
         _links = links,
         _account = account,
@@ -84,7 +86,8 @@ class ClientCoachController extends ChangeNotifier {
         _drafts = drafts,
         _body = body,
         _photoSharing = photoSharing,
-        _isOnline = isOnline;
+        _isOnline = isOnline,
+        _requestOpen = requestOpen;
 
   final CoachApi _api;
   final CoachLinks _links;
@@ -115,6 +118,18 @@ class ClientCoachController extends ChangeNotifier {
   final BodyStore? _body;
   final PhotoSharing? _photoSharing;
   final Future<bool> Function()? _isOnline;
+
+  /// Whether a request is still open, read from the server
+  /// (`CheckinRequests.isOpen`), just before its check-in is saved.
+  final Future<bool> Function(String requestId)? _requestOpen;
+
+  /// The longest a check-in's photos may take to go up before Send says
+  /// offline: 15 s, and 5 s more for each photo (a check-in has at most
+  /// three, one a pose).
+  static Duration shareWaitFor(int photos) => Duration(seconds: 15 + 5 * photos.clamp(0, PhotoPose.values.length));
+
+  /// The longest the read of whether a request is still open may take.
+  static const requestReadWait = Duration(seconds: 15);
 
   /// The longest [acceptProgram] waits for [_syncNow]: after that the
   /// program arrives with a later sync.
@@ -236,8 +251,11 @@ class ClientCoachController extends ChangeNotifier {
   /// offline, refused with nothing written; with a weight or InBody scan,
   /// body-data consent on first; then the photos shared with the coach,
   /// without a photosShared event (the check-in's own push tells the coach),
-  /// the only step that needs the network: when it fails nothing is written
-  /// here and a consent this call turned on is put back. Then the weight is
+  /// the main step that needs the network, cut off as offline after
+  /// [shareWaitFor]: when it fails nothing is written here and a consent this
+  /// call turned on is put back. The request is read once more from the
+  /// server (`checkinClosed` when it is no longer open, as a failed share
+  /// is handled). Then the weight is
   /// logged, the check-in saved with id `draft.checkinId`, a sync started and
   /// the draft cleared. A share that half-succeeded leaves those photos
   /// shared; sending again shares them again, harmlessly.
@@ -268,12 +286,19 @@ class ClientCoachController extends ChangeNotifier {
         if (photoIds.isNotEmpty) {
           final sharing = _photoSharing;
           if (sharing == null) throw const CoachApiException(CoachApiError.server);
-          await sharing.share(uid, request.linkId, photoIds, announce: false);
+          // Past its wait it is offline; a share still under way finishes
+          // on its own, and sending again shares those photos harmlessly.
+          await sharing.share(uid, request.linkId, photoIds, announce: false).timeout(shareWaitFor(photoIds.length));
         }
         // Signed out or switched while the photos went: nothing for this
         // account is written here.
         if (_account.user?.uid != uid || _linkId() != request.linkId) {
           throw const CoachApiException(CoachApiError.notYourLink);
+        }
+        // Answered on another phone, or replaced, since this one heard of it.
+        final stillOpen = _requestOpen;
+        if (stillOpen != null && !await stillOpen(request.id).timeout(requestReadWait)) {
+          throw const CoachApiException(CoachApiError.checkinClosed);
         }
       } on Object {
         if (turnedOn) {
@@ -361,6 +386,7 @@ class ClientCoachController extends ChangeNotifier {
     FirebaseException(code: 'unavailable') => CoachApiError.offline,
     SyncRemoteException(kind: SyncErrorKind.network) => CoachApiError.offline,
     PhotoStorageException(kind: PhotoStorageErrorKind.network) => CoachApiError.offline,
+    TimeoutException() => CoachApiError.offline,
     _ => CoachApiError.server,
   };
 

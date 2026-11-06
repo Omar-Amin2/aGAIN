@@ -22,6 +22,10 @@ abstract interface class CheckinRequests {
     String linkId, {
     int limit = 30,
   });
+
+  /// Whether request [id] of [clientUid] is still open, read from the server
+  /// (never the phone's cache): a check-in is saved only for one that is.
+  Future<bool> isOpen(String clientUid, String id);
 }
 
 /// [data] with its top-level Timestamps as DateTimes, which is what the models
@@ -74,6 +78,15 @@ class FirestoreCheckinRequests implements CheckinRequests {
         .orderBy('createdAt', descending: true)
         .limit(limit),
   );
+
+  @override
+  Future<bool> isOpen(String clientUid, String id) async {
+    if (!await _cloud.ready) throw StateError('Firebase is not ready');
+    final doc = await FirebaseFirestore.instance
+        .doc('users/$clientUid/checkinRequests/$id')
+        .get(const GetOptions(source: Source.server));
+    return doc.exists && doc.data()?['status'] == 'open';
+  }
 
   /// The documents that are requests, newest first; odd ones are skipped and
   /// logged, so one can't take the list down.
@@ -166,6 +179,20 @@ class FakeCheckinRequests implements CheckinRequests {
         if (r.isOpen) r,
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
   );
+
+  /// The next [isOpen] read fails with this.
+  Object? failIsOpen;
+
+  @override
+  Future<bool> isOpen(String clientUid, String id) async {
+    final error = failIsOpen;
+    if (error != null) {
+      failIsOpen = null;
+      throw error;
+    }
+    final r = _requests[id];
+    return r != null && r.$1 == clientUid && r.$2.isOpen;
+  }
 
   // Filtered by link, as the rules require of a coach's query.
   @override

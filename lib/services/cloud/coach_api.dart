@@ -52,6 +52,10 @@ enum CoachApiError {
   /// This phone already sent the check-in that answers the request (the
   /// app's own refusal; the server never answers with it).
   checkinAnswered,
+
+  /// The request was answered elsewhere or replaced before this check-in was
+  /// saved (the app's own refusal too).
+  checkinClosed,
 }
 
 class CoachApiException implements Exception {

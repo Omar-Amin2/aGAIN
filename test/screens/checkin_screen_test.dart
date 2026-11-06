@@ -13,6 +13,7 @@ import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/screens/checkin_screen.dart';
+import 'package:workout_tracker/screens/inbody_scan_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/state/checkin_draft_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -164,6 +165,52 @@ void main() {
     expect(_sendOn(tester), isTrue, reason: 'one pose fills the photos part');
   });
 
+  testWidgets("taking a pose again clears the replaced photo's tags", (tester) async {
+    final r = await _open(tester, {CheckinPart.photos});
+    await _tap(tester, find.byKey(CheckinScreen.takeKey(PhotoPose.front)));
+    await _tap(tester, find.byKey(CheckinScreen.shootKey));
+    final first = _draft(r)!.photoIds[PhotoPose.front]!;
+    await _tap(tester, find.byKey(CheckinScreen.takeKey(PhotoPose.front)));
+    await _tap(tester, find.byKey(CheckinScreen.shootKey));
+
+    final second = _draft(r)!.photoIds[PhotoPose.front]!;
+    expect(second, isNot(first));
+    expect(r.app.progressPhotos.find(first)!.checkinId, isNull, reason: 'still in the gallery, out of the check-in');
+    expect(r.app.progressPhotos.find(first)!.pose, isNull);
+    expect(r.app.progressPhotos.find(second)!.pose, PhotoPose.front);
+  });
+
+  testWidgets('one photo picked for a second pose leaves the first', (tester) async {
+    final r = await _open(tester, {CheckinPart.photos});
+    final id = await _galleryPhoto(r, DateTime(2026, 11, 1));
+    await _tap(tester, find.byKey(CheckinScreen.pickKey(PhotoPose.front)));
+    await _tap(tester, find.bySemanticsLabel(RegExp('^Progress photo, ')).first);
+    await _tap(tester, find.byKey(CheckinScreen.pickKey(PhotoPose.side)));
+    await _tap(tester, find.bySemanticsLabel(RegExp('^Progress photo, ')).first);
+
+    expect(_draft(r)!.photoIds, {PhotoPose.side: id});
+    expect(r.app.progressPhotos.find(id)!.pose, PhotoPose.side);
+  });
+
+  testWidgets('a request answered on another phone: Send says so and keeps the draft', (tester) async {
+    final r = await _open(tester, {CheckinPart.weight});
+    await tester.enterText(find.byKey(CheckinScreen.weightKey), '80');
+    await tester.pump();
+    // The server has it answered; this phone's list, between retries,
+    // hasn't heard yet.
+    r.requests.failWatchers(StateError('gone'), terminal: true);
+    await tester.pump();
+    r.requests.answer('req-1', 'ck-other');
+    await tester.pump();
+    expect(find.byKey(CheckinScreen.weightKey), findsOneWidget, reason: 'the list still has it');
+    await _tap(tester, find.byKey(CheckinScreen.sendKey));
+
+    expect(find.byType(CheckinScreen), findsOneWidget);
+    expect(find.text("This check-in isn't open any more."), findsWidgets);
+    expect(r.app.checkins.all, isEmpty);
+    expect(_draft(r)!.weightKg, 80);
+  });
+
   testWidgets('From your photos lists the gallery\'s photos and tags the picked one side', (tester) async {
     final r = await _open(tester, {CheckinPart.photos});
     final older = await _galleryPhoto(r, DateTime(2026, 10, 1));
@@ -304,7 +351,16 @@ void main() {
       expect(find.text('أرسل إلى المدرّب Karim'), findsOneWidget);
       expect(englishOnScreen(tester, alsoKept: {'Karim', 'InBody'}), isEmpty);
 
-      // Every part, down to the note, scrolls into view and takes a value.
+      // Every part, InBody to the note, scrolls into view and takes a value.
+      await _tap(tester, find.byKey(CheckinScreen.typeKey));
+      expect(find.byType(InBodyScanScreen), findsOneWidget);
+      await tester.enterText(find.descendant(of: find.byType(InBodyScanScreen), matching: find.byType(TextField)).first, '80');
+      final save = find.descendant(of: find.byType(InBodyScanScreen), matching: find.byType(PrimaryButton));
+      await tester.scrollUntilVisible(save, 300,
+          scrollable: find.descendant(of: find.byType(InBodyScanScreen), matching: find.byType(Scrollable)).first);
+      await _tap(tester, save);
+      expect(find.byType(InBodyScanScreen), findsNothing);
+      expect(_draft(r)!.scanId, isNotNull);
       await _tap(tester, find.byKey(CheckinScreen.takeKey(PhotoPose.back)));
       expect(find.text('أدر ظهرك للكاميرا'), findsOneWidget);
       await _tap(tester, find.byKey(CheckinScreen.shootKey));
@@ -312,17 +368,33 @@ void main() {
       await tester.enterText(find.byKey(CheckinScreen.weightKey), '80');
       await tester.ensureVisible(find.byKey(CheckinScreen.noteKey));
       await tester.enterText(find.byKey(CheckinScreen.noteKey), 'نمت جيدًا');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(r.app.progressPhotos.photos.single.pose, PhotoPose.back);
 
+      // The scan's "saved" snack is over the bottom bar for its few seconds.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       final send = find.byKey(CheckinScreen.sendKey);
       final box = tester.getRect(send);
       expect(box.top, greaterThanOrEqualTo(0));
       expect(box.bottom, lessThanOrEqualTo(568));
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      expect(_sendOn(tester), isTrue, reason: 'every part has a value');
+      final checkinId = _draft(r)!.checkinId;
+      await tester.tap(send);
       await tester.pumpAndSettle();
-      expect(tester.getRect(send).bottom, lessThanOrEqualTo(568));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CheckinScreen), findsNothing);
+      expect(find.text('أُرسلت. سيراها المدرّب Karim قريبًا.'), findsOneWidget);
+      final sent = r.app.checkins.all.single;
+      expect(sent.id, checkinId);
+      expect(sent.inbody.values, [80]);
+      expect(sent.weightKg, 80);
+      expect(sent.note, 'نمت جيدًا');
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -35,7 +35,9 @@ import 'sync_remote.dart';
 /// then is anything marked shared here; a failed upload marks nothing. A
 /// photo in the backup's ledger moves to the write's `updatedAt` (its
 /// fingerprint excludes `sharedWithLink`), so the next pass has nothing to
-/// upload for it.
+/// upload for it. A photo already shared with the link is not sent again;
+/// only a check-in's `checkinId` and `pose` it gained since are written to
+/// its record (read first, so tags the record has cost no write).
 ///
 /// **Unsharing** a photo that photo backup holds only takes the mark off the
 /// record (the backup keeps its image); one that exists in the account only
@@ -181,11 +183,26 @@ class PhotoSharing {
 
   Future<List<String>> _share(String uid, String linkId, List<String> ids) async {
     if (!store.canSave) throw StateError('Progress photos can\'t be saved this launch');
-    final photos = [
-      for (final id in ids)
-        if (store.find(id) case final photo? when photo.sharedWith != linkId) photo,
-    ];
-    if (photos.isEmpty) return const [];
+    final photos = <ProgressPhoto>[];
+    // Already shared with this link: only a check-in's tags may be new.
+    final retag = <ProgressPhoto, RemoteDoc>{};
+    for (final id in ids) {
+      final photo = store.find(id);
+      if (photo == null) continue;
+      if (photo.sharedWith != linkId) {
+        photos.add(photo);
+        continue;
+      }
+      if (photo.checkinId == null && photo.pose == null) continue;
+      final record = await remote.fetch(uid, _collection, photo.id);
+      if (record == null || record.deleted) {
+        // The mark outlived its record: share it as new.
+        photos.add(photo);
+      } else if (record.data['checkinId'] != photo.checkinId || record.data['pose'] != photo.pose?.name) {
+        retag[photo] = record;
+      }
+    }
+    if (photos.isEmpty && retag.isEmpty) return const [];
     final head = await _headUpdate(uid);
 
     // The images first. None is marked until the records are written.
@@ -230,6 +247,8 @@ class PhotoSharing {
       }
       final at = {
         for (final photo in photos) photo.id: math.max(_nowMs, (_ledger.entries(uid)[photo.id]?.updatedAt ?? 0) + 1),
+        for (final MapEntry(key: photo, value: record) in retag.entries)
+          photo.id: math.max(_nowMs, math.max(_ledger.entries(uid)[photo.id]?.updatedAt ?? 0, record.updatedAt) + 1),
       };
       List<RemoteWrite> writes() => [
         for (final photo in photos)
@@ -242,8 +261,25 @@ class PhotoSharing {
             updatedAt: at[photo.id]!,
             deviceId: installId,
           ),
+        // The two tags only: the image and the other fields stay as they are.
+        for (final photo in retag.keys)
+          RemoteWrite.put(
+            collection: _collection,
+            id: photo.id,
+            fields: {'checkinId': photo.checkinId, 'pose': photo.pose?.name},
+            updatedAt: at[photo.id]!,
+            deviceId: installId,
+          ),
       ];
       await _commit(uid, head, at, writes);
+      // A backed-up photo's ledger moves past the write (its fingerprint
+      // stays: photo backup sends the rest of the record if it differs).
+      for (final photo in retag.keys) {
+        final known = _ledger.entries(uid)[photo.id];
+        if (known != null) {
+          await _ledger.put(uid, photo.id, LedgerEntry(fingerprint: known.fingerprint, updatedAt: at[photo.id]!));
+        }
+      }
 
       await store.setShared([for (final photo in photos) photo.id], linkId);
       for (final photo in photos) {

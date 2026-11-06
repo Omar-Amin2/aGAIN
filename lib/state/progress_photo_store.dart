@@ -190,6 +190,15 @@ class ProgressPhotoStore {
     await _box.put(id, photo.copyWith(checkinId: () => checkinId, pose: () => pose).toMap());
   }
 
+  /// Takes [id] out of the check-in [checkinId] (its pose replaced by
+  /// another photo); nothing when it isn't in it. Throws when ![canSave].
+  Future<void> untag(String id, {required String checkinId}) async {
+    if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
+    final photo = find(id);
+    if (photo == null || photo.checkinId != checkinId) return;
+    await _box.put(id, photo.copyWith(checkinId: () => null, pose: () => null).toMap());
+  }
+
   /// Dates [id] [at], exactly as given (the caller picks midday for a past
   /// day); its file, note and links stay. Throws when ![canSave].
   Future<void> setTakenAt(String id, DateTime at) async {
