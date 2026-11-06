@@ -2709,3 +2709,70 @@ the 100-a-month allowance by up to `coachImport`'s `maxInstances` (5). Both are 
 `docs/plan/coach.md` §1.4.
 
 **Owner STOP:** steps 1 to 4, then the two-phone check (5 and 6), before plan 5.
+
+## Coach: everything left for Omar, plans 1–4 in one list (6 Nov)
+
+Plans 1–4 are built and reviewed on `coach-client` (last commit `bb73662`; flutter 5417, functions
+252, rules emulator 107, analyze clean). **Nothing is pushed, deployed or merged.** Plan 5 (comments,
+form-check videos, nutrition targets, paid-until, flags: spec §14 steps 8–9) is written
+(`docs/superpowers/plans/2026-11-06-coach-5-comments-nutrition.md`) but **not built**; it is inside
+the 15 December cut line. Since nothing has been deployed, the deploys of the four sections above
+collapse into one pass (step D). The plan sections above keep the detailed two-phone checks; this
+list is the order to do it all in. All commands use `-P workout-tracker-csen1114`.
+
+**A. Git**
+- [ ] Push `coach-client` (it is local only), and open a PR into `main` when you want the review there.
+
+**B. Accounts and consoles (no code)**
+- [ ] **Apple Developer:** App ID `com.againgym.app` → turn on Push Notifications and Associated Domains; regenerate the Runner profiles (plan 3 step 1).
+- [ ] **APNs key:** new .p8 with APNs → upload to Firebase › Cloud Messaging with its Key ID and team `7CSS4WLJ7Y` (plan 3 step 2).
+- [ ] **Android fingerprints:** Play Console app-signing and upload SHA-256 into `docs/site/app-links/assetlinks.json`, run `flutter test test/cloud/app_links_config_test.dart`, commit (plan 3 step 3).
+- [ ] **FCM API (V1)** enabled for the project (plan 3 step 4).
+- [ ] **Gemini key:** AI Studio key restricted to the Generative Language API → `firebase functions:secrets:set GEMINI_API_KEY -P workout-tracker-csen1114` (plan 4 step 1). Without it the `coachImport` deploy fails.
+- [ ] **Import model:** `IMPORT_MODEL=<Gemini Flash id>` in `functions/.env`; empty keeps imports off (plan 4 step 2).
+
+**C. Tests before deploying**
+- [ ] `npm --prefix functions test` and `npm --prefix tool/firestore_rules_test run test:emulator`.
+
+**D. One deploy pass (covers plans 1–4)**
+- [ ] Functions:
+  `firebase deploy --only functions:coach,functions:coachImport,functions:deleteUserData,functions:coachLinkPush,functions:coachProgramPush,functions:coachWorkoutPush,functions:coachCheckinRequestPush,functions:coachCheckinPush,functions:coachCheckinSchedule -P workout-tracker-csen1114`
+  (say yes to enabling APIs, Cloud Scheduler included). Optional: `functions:mcp` (plan 2; no behaviour change).
+- [ ] Rules, indexes, storage, hosting:
+  `firebase deploy --only firestore:rules,firestore:indexes,storage,hosting -P workout-tracker-csen1114`.
+  **Approve** the prompt granting the Storage service agent access to Firestore (plan 1), or linked avatars and shared photos are denied.
+- [ ] Check after deploy:
+  - Firestore › Indexes: every new index Enabled (`coachPrograms`, `checkinRequests (linkId, createdAt desc)`, `checkins (linkId, submittedAt desc)`).
+  - Firestore › Time-to-live: `coach_pushes.expireAt` and `coachEvents.at` Active.
+  - Cloud Scheduler: `coachCheckinSchedule` every 15 min in `europe-west1`.
+  - Functions console: `coachLinkPush` shows "Retry on failure".
+  - `curl -i -X POST https://againgym.web.app/api/coach/invites/preview` → 401; `https://againgym.web.app/c/K7Q2MPX4` opens the invite page.
+  - `.well-known/apple-app-site-association` and `assetlinks.json` answer 200 JSON, no redirect (plan 3 step 6).
+
+**E. Turn Coach on for the demo accounts**
+- [ ] Remote Config `coach_enabled` = true, published at least an hour before any demo.
+- [ ] Firestore `coach_access/{uid}` for the coach account **and** the client account.
+
+**F. Real-world checks (two phones, coach A and client B)**
+- [ ] Plan 1 flow: profile, invite, scan/enter code, accept, body data, remove, end (plan 1 section).
+- [ ] Plan 2 flow: send a program, start it, live progress, versions, offline, end, Arabic (plan 2 section, steps 1–11).
+- [ ] Plan 3 flow: pushes in foreground, background and closed; cold-start taps on iOS; invite links verified on Android; **with Coach off, the rest-timer alert and its Complete set button still work** (plan 3 steps 7–8).
+- [ ] Plan 4 PDF test: 3–5 real coach PDFs (one Arabic, one scanned, one near 14 MB sent **through the app** on mobile data, via the againgym.web.app rewrite); write the result in `docs/plan/decisions.md` (plan 4 step 3).
+- [ ] Plan 4 flow: check-in asked, answered with the app closed midway, reviewed; a repeat in B's zone; a reminder; share and unshare a photo with photo backup off then on; end coaching empties A's grid; Arabic (plan 4 steps 5–6).
+- [ ] New in the plan 4 final fixes, worth one look each:
+  - Sign in on a second phone while the account has body data on: it stays on and check-in weights stay.
+  - On a free account, Send on a phone that isn't the backed-up one is refused with its line and the draft kept.
+
+**G. Wording and docs (owner decisions)**
+- [ ] Check the Arabic word "متابعات" for check-ins.
+- [ ] Gemini prompt rules speak as the lifter ("from my history"): keep, or reword on both sides (`AiRoutinePrompt.formatRules()` and `functions/src/coach/import_prompt.ts`, kept equal by a test).
+- [ ] Arabic catalog drift (~1413 keys, older than the coach work): run `tool/l10n/build_catalog.py` and its check as a separate cleanup, then review the diff.
+
+**H. Before a closed beta with real trainers (not needed for the demo)**
+- [ ] `docs/legal/privacy.md`: a coaching section. It still says photos upload "only" with their switch on, but shared and check-in photos upload (shrunk, no location) with it off; and name Google's Gemini API as the processor of imported PDFs after checking its retention and training terms (`docs/plan/coach.md` §1.4).
+- [ ] Known gaps, accepted (`docs/plan/coach.md` §1.4): the coach's `coach.sent.*` / `coach.import.*` prefs stay on the phone after a link ends; parallel imports can pass 100 a month by at most 5.
+- [ ] Workouts logged on a phone that isn't the backed-up one (free accounts, no live sync) still don't reach the coach (plan 3 behaviour).
+- [ ] Spec step 10 (the Coach plan in RevenueCat, promotional Pro, limits) comes after the demo.
+
+**I. Plan 5, when there is usage for it**
+- [ ] Run its pre-flight and build it (subagent-driven, as plans 1–4). Rule first on the five points the plan's author raised: videos written straight to Firestore (not synced); retention extras (60 days unopened, 7 days after unpin, cleared on link end); `coaches/{uid}.videoBytes`; "By Friday" on a Saturday-start week; comment rules that don't check the author.
