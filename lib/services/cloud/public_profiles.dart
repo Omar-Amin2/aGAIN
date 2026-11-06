@@ -21,6 +21,10 @@ abstract interface class PublicProfiles {
   /// unit only after the name.
   Future<void> saveUnit(String uid, WeightUnit unit);
 
+  /// Sets only the time zone (an IANA id), as [saveName] the name; the
+  /// profile must have a name already.
+  Future<void> saveTz(String uid, String tz);
+
   /// The profile as it changes; null while there is none.
   Stream<PublicProfile?> watch(String uid);
 
@@ -49,6 +53,10 @@ class FirestorePublicProfiles implements PublicProfiles {
   @override
   Future<void> saveUnit(String uid, WeightUnit unit) async =>
       (await _doc(uid)).set({'unit': unit.name}, SetOptions(merge: true));
+
+  @override
+  Future<void> saveTz(String uid, String tz) async =>
+      (await _doc(uid)).set({'tz': tz}, SetOptions(merge: true));
 
   @override
   Stream<PublicProfile?> watch(String uid) async* {
@@ -85,7 +93,8 @@ class FakePublicProfiles implements PublicProfiles {
         (p.gym?.length ?? 0) > ProfileLimits.gym ||
         (p.phone != null && !ProfileLimits.phone.hasMatch(p.phone!)) ||
         (p.whatsapp != null && !ProfileLimits.phone.hasMatch(p.whatsapp!)) ||
-        (p.instagram != null && !ProfileLimits.instagram.hasMatch(p.instagram!));
+        (p.instagram != null && !ProfileLimits.instagram.hasMatch(p.instagram!)) ||
+        (p.tz != null && !ProfileLimits.tz.hasMatch(p.tz!));
     if (bad) throw StateError('permission-denied: not a valid profile');
   }
 
@@ -108,6 +117,13 @@ class FakePublicProfiles implements PublicProfiles {
     // A merge into no document makes one without a name, which the rules refuse.
     if (p == null) throw StateError('permission-denied: not a valid profile');
     _put(p.copyWith(unit: unit));
+  }
+
+  @override
+  Future<void> saveTz(String uid, String tz) async {
+    final p = _profiles[uid];
+    if (p == null) throw StateError('permission-denied: not a valid profile');
+    _put(p.copyWith(tz: tz));
   }
 
   /// A write of [json] as it reaches Firestore, from any client: refused

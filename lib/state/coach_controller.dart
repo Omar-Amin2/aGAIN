@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/checkin.dart';
 import '../models/coach_program.dart';
 import '../services/cloud/coach_api.dart';
 
@@ -54,6 +55,19 @@ class CoachController extends ChangeNotifier {
   /// Sends [p] to client [clientUid]; the send's id, null if it failed.
   Future<String?> sendProgram(String clientUid, CoachProgramPayload p) =>
       _run(() => _api.sendProgram(clientUid, p));
+
+  /// Asks [clientUid] for a check-in [now], sets a weekly [repeat] or clears
+  /// it ([stopRepeat]); see [CoachApi.requestCheckin]. The new request's id
+  /// (null without [now]) and the repeat as stored; null if it failed.
+  Future<({String? id, CheckinRepeatInfo? repeat})?> requestCheckin(
+    String clientUid, {
+    Set<CheckinPart> parts = const {},
+    bool now = false,
+    ({int weekday, int minute, String tz})? repeat,
+    bool stopRepeat = false,
+  }) => _run(
+    () => _api.requestCheckin(clientUid, parts: parts, now: now, repeat: repeat, stopRepeat: stopRepeat),
+  );
 
   /// Saves [p] as a template (over template [id] when given); its id, null
   /// if it failed.

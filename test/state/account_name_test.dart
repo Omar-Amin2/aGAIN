@@ -2,11 +2,16 @@
 // from the account, a change made while signed in is saved to it, a guest's
 // name goes up to an account without one, another account without a name
 // clears it, and signing out keeps it on the phone.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/state/account_name.dart';
+import 'package:workout_tracker/state/coach_gate.dart';
 import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart';
@@ -124,5 +129,100 @@ void main() {
     await app.settings.setUnit(WeightUnit.lb);
     await _settle(tester);
     expect(profiles.isEmpty, isTrue);
+  });
+
+  group('the time zone', () {
+    const channel = MethodChannel('flutter_timezone');
+    late String zone;
+    late FakeCoachAccessSource source;
+    late CoachGate gate;
+
+    Future<(AppHarness, FakePublicProfiles, String)> signedIn(
+      WidgetTester tester, {
+      bool on = true,
+      bool failing = false,
+    }) async {
+      zone = 'Africa/Cairo';
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => zone);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      source = FakeCoachAccessSource()
+        ..fleet = on
+        ..fails = failing;
+      final app = await pumpApp(tester, coachGate: (a) => gate = CoachGate(account: a, source: source));
+      addTearDown(gate.dispose);
+      final profiles = Provider.of<PublicProfiles>(tester.element(find.byType(MaterialApp)), listen: false)
+          as FakePublicProfiles;
+      final mona = app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      source.allowed.add(mona.uid);
+      app.auth.signInAs('mona@example.com');
+      await _settle(tester);
+      return (app, profiles, mona.uid);
+    }
+
+    testWidgets('AccountName writes tz once signed in', (tester) async {
+      final (_, profiles, uid) = await signedIn(tester);
+      expect(profiles[uid]!.tz, 'Africa/Cairo');
+      expect(profiles[uid]!.name, 'Mona');
+    });
+
+    testWidgets('nothing is written while Coach is off', (tester) async {
+      final (_, profiles, uid) = await signedIn(tester, on: false);
+      expect(gate.settled, isTrue);
+      expect(gate.enabled, isFalse);
+      expect(profiles[uid]?.tz, isNull);
+      expect(profiles[uid]?.name, 'Mona', reason: 'the name goes up as ever');
+    });
+
+    testWidgets('nothing is written until the gate settles; then it is', (tester) async {
+      final (_, profiles, uid) = await signedIn(tester, failing: true);
+      expect(gate.settled, isFalse);
+      expect(profiles[uid]?.tz, isNull, reason: "an unsettled gate's answer is a placeholder");
+      source.fails = false;
+      await gate.refresh();
+      await _settle(tester);
+      expect(gate.settled, isTrue);
+      expect(profiles[uid]!.tz, 'Africa/Cairo');
+    });
+
+    testWidgets('a changed zone goes up on resume, and an unchanged one is not written again', (tester) async {
+      final (_, profiles, uid) = await signedIn(tester);
+      var writes = 0;
+      final changes = profiles.watch(uid).skip(1).listen((_) => writes++);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(writes, 0, reason: 'same zone');
+
+      zone = 'Europe/London';
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(profiles[uid]!.tz, 'Europe/London');
+      expect(writes, 1);
+      unawaited(changes.cancel());
+    });
+
+    testWidgets('an offline write is tried again on the next resume', (tester) async {
+      final (_, profiles, uid) = await signedIn(tester);
+      profiles.offline = true;
+      zone = 'Asia/Tokyo';
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(profiles[uid]!.tz, 'Africa/Cairo');
+      profiles.offline = false;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(profiles[uid]!.tz, 'Asia/Tokyo');
+    });
+
+    testWidgets('a platform that cannot say its zone writes nothing and does not throw', (tester) async {
+      final (_, profiles, uid) = await signedIn(tester);
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async => throw PlatformException(code: 'x'));
+      zone = 'unused';
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(profiles[uid]!.tz, 'Africa/Cairo', reason: 'what was there stays');
+    });
   });
 }

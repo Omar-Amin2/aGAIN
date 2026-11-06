@@ -66,4 +66,25 @@ void main() {
     expect(() => fake.saveRaw('u1', {'name': 'Mona', 'unit': 'stone'}), throwsStateError);
     expect(fake['u1']!.unit, WeightUnit.lb);
   });
+
+  test('toJson carries tz, so a profile saved after saveTz still has it', () async {
+    final fake = FakePublicProfiles();
+    await fake.saveName('u1', 'Mona');
+    await fake.saveTz('u1', 'Africa/Cairo');
+    expect(fake['u1']!.tz, 'Africa/Cairo');
+    final json = fake['u1']!.toJson();
+    expect(json['tz'], 'Africa/Cairo');
+    expect(PublicProfile.fromJson('u1', json).tz, 'Africa/Cairo');
+    // A whole-profile save (Profile screen) built from the stored one keeps it.
+    await fake.save(fake['u1']!.copyWith(bio: 'Lifts').without(gym: true));
+    expect(fake['u1']!.tz, 'Africa/Cairo');
+    expect(const PublicProfile(uid: 'u', name: 'n').toJson().containsKey('tz'), isFalse);
+  });
+
+  test('a zone the rules would refuse is refused; no profile, no zone', () async {
+    final fake = FakePublicProfiles();
+    expect(() => fake.saveTz('u1', 'Africa/Cairo'), throwsStateError);
+    await fake.saveName('u1', 'Mona');
+    expect(() => fake.saveTz('u1', 'Not a zone!'), throwsStateError);
+  });
 }

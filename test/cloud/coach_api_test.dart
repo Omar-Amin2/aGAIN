@@ -7,6 +7,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -353,6 +354,84 @@ void main() {
         async.flushMicrotasks();
         expect(got, CoachApiError.offline);
       });
+    });
+  });
+
+  group('requestCheckin', () {
+    late http.Request seen;
+    CoachApi answering(Object body, [int status = 201]) => apiOn(MockClient((req) async {
+      seen = req;
+      return json(body, status);
+    }));
+
+    test('posts {parts:[photos,weight], now:true} and answers the id', () async {
+      final api = answering({'id': 'r1', 'repeat': null});
+      final r = await api.requestCheckin('u1', parts: {CheckinPart.weight, CheckinPart.photos}, now: true);
+      expect(seen.url.path, '/api/coach/clients/u1/checkins');
+      expect(seen.headers['authorization'], 'Bearer tok');
+      expect(jsonDecode(seen.body), {'parts': ['photos', 'weight'], 'now': true});
+      expect((r.id, r.repeat), ('r1', null));
+    });
+
+    test('a repeat posts the weekday, minute and zone, and parses what is stored', () async {
+      final api = answering({
+        'id': null,
+        'repeat': {'parts': ['photos'], 'weekday': 5, 'minute': 1080, 'tz': 'Africa/Cairo', 'nextAt': 1800000000000},
+      });
+      final r = await api.requestCheckin(
+        'u1',
+        parts: {CheckinPart.photos},
+        repeat: (weekday: 5, minute: 1080, tz: 'Africa/Cairo'),
+      );
+      expect(jsonDecode(seen.body), {
+        'parts': ['photos'],
+        'repeat': {'weekday': 5, 'minute': 1080, 'tz': 'Africa/Cairo'},
+      });
+      expect(r.id, isNull);
+      expect(r.repeat?.weekday, 5);
+      expect(r.repeat?.tz, 'Africa/Cairo');
+      expect(r.repeat?.nextAt, DateTime.fromMillisecondsSinceEpoch(1800000000000));
+    });
+
+    test('stopRepeat posts exactly {repeat:null}', () async {
+      final api = answering({'id': null, 'repeat': null});
+      final r = await api.requestCheckin('u1', stopRepeat: true);
+      expect(jsonDecode(seen.body), {'repeat': null});
+      expect((r.id, r.repeat), (null, null));
+    });
+
+    test('a call that asks for nothing sensible throws before any call', () async {
+      var calls = 0;
+      final api = apiOn(MockClient((_) async {
+        calls++;
+        return json({}, 201);
+      }));
+      expect(() => api.requestCheckin('u1', now: true), throwsArgumentError);
+      expect(
+        () => api.requestCheckin('u1', repeat: (weekday: 1, minute: 0, tz: 'UTC')),
+        throwsArgumentError,
+        reason: 'no parts',
+      );
+      expect(() => api.requestCheckin('u1', parts: {CheckinPart.note}), throwsArgumentError, reason: 'neither');
+      expect(() => api.requestCheckin('u1', parts: {CheckinPart.note}, now: true, stopRepeat: true), throwsArgumentError);
+      expect(calls, 0);
+    });
+
+    test('an answer without what was asked for is a server error', () async {
+      expect(
+        await errorOf(answering({'id': null, 'repeat': null}).requestCheckin('u1', parts: {CheckinPart.note}, now: true)),
+        CoachApiError.server,
+      );
+    });
+
+    test('429 tooManyCheckins maps; notLinked and offline too', () async {
+      Future<CoachApiError> failing(String code, int status) => errorOf(
+        apiOn(MockClient((_) async => json({'error': code}, status)))
+            .requestCheckin('u1', parts: {CheckinPart.note}, now: true),
+      );
+      expect(await failing('tooManyCheckins', 429), CoachApiError.tooManyCheckins);
+      expect(await failing('notLinked', 403), CoachApiError.notLinked);
+      expect(await failing('badRequest', 400), CoachApiError.server);
     });
   });
 }

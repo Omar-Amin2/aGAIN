@@ -1,8 +1,10 @@
 // The coach's side of a link (coach-1 T12): making invites and removing clients.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/services/routine_share.dart';
+import 'package:workout_tracker/services/cloud/checkin_requests.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
@@ -154,6 +156,64 @@ void main() {
       expect(await controller.saveTemplate(program), isNull);
       expect(controller.error, CoachApiError.offline);
       expect(await controller.deleteTemplate(id), isFalse);
+    });
+  });
+
+  group('requestCheckin', () {
+    late FakeCheckinRequests requests;
+    setUp(() {
+      requests = FakeCheckinRequests();
+      api = FakeCoachApi(
+        links: links,
+        profiles: FakePublicProfiles(),
+        uid: () => 'coach-1',
+        checkins: requests,
+      );
+      controller.dispose();
+      controller = CoachController(api: api);
+      links.put(CoachLink(
+        id: 'coach-1_u1',
+        coachUid: 'coach-1',
+        clientUid: 'u1',
+        active: true,
+        shareBody: false,
+        createdAt: DateTime(2026, 11, 1),
+      ));
+    });
+
+    test('now writes an open request; a repeat is kept on the link and can be stopped', () async {
+      final now = await controller.requestCheckin('u1', parts: {CheckinPart.weight}, now: true);
+      expect(now?.id, isNotNull);
+      expect(requests[now!.id!]?.isOpen, isTrue);
+
+      final set = await controller.requestCheckin(
+        'u1',
+        parts: {CheckinPart.photos},
+        repeat: (weekday: 5, minute: 1080, tz: 'Africa/Cairo'),
+      );
+      expect(set?.repeat?.weekday, 5);
+      expect(links['coach-1_u1']?.checkinRepeat, set?.repeat);
+
+      final stop = await controller.requestCheckin('u1', stopRepeat: true);
+      expect(stop, isNotNull);
+      expect(links['coach-1_u1']?.checkinRepeat, isNull);
+      expect(controller.error, isNull);
+    });
+
+    test('the sixth request of a day is tooManyCheckins; a client of another coach is notLinked', () async {
+      for (var i = 0; i < 5; i++) {
+        expect(await controller.requestCheckin('u1', parts: {CheckinPart.note}, now: true), isNotNull);
+      }
+      expect(await controller.requestCheckin('u1', parts: {CheckinPart.note}, now: true), isNull);
+      expect(controller.error, CoachApiError.tooManyCheckins);
+      expect(await controller.requestCheckin('u2', parts: {CheckinPart.note}, now: true), isNull);
+      expect(controller.error, CoachApiError.notLinked);
+    });
+
+    test('offline sets offline', () async {
+      api.offline = true;
+      expect(await controller.requestCheckin('u1', parts: {CheckinPart.note}, now: true), isNull);
+      expect(controller.error, CoachApiError.offline);
     });
   });
 }

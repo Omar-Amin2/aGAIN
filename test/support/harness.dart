@@ -40,6 +40,7 @@ import 'package:workout_tracker/services/cloud/avatar_storage.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_events.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/checkin_requests.dart';
 import 'package:workout_tracker/services/cloud/coach_programs.dart';
 import 'package:workout_tracker/services/cloud/fake_photo_storage.dart';
 import 'package:workout_tracker/services/cloud/photo_backup.dart';
@@ -887,6 +888,7 @@ Future<AppHarness> pumpApp(
   CoachApi? coachApi,
   CoachLinks? coachLinks,
   CoachPrograms? coachPrograms,
+  CheckinRequests? checkinRequests,
   CoachTemplates? coachTemplates,
   ClientDataSource? clientData,
   FakeSyncRemote? syncRemote,
@@ -1113,6 +1115,7 @@ Future<AppHarness> pumpApp(
       coachApi: coachApi,
       coachLinks: links,
       coachPrograms: coachPrograms,
+      checkinRequests: checkinRequests,
       coachTemplates: coachTemplates,
       // The coach reads other accounts in the same in-memory Firestore, by
       // the links the app is given.

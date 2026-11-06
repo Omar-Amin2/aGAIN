@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../models/checkin.dart';
 import '../../models/coach_program.dart';
 import 'auth_service.dart';
 import 'mcp_pairing.dart';
@@ -44,6 +45,9 @@ enum CoachApiError {
   /// The send isn't there, or isn't this client's any more.
   programGone,
   tooManyTemplates,
+
+  /// The coach already asked this client for 5 check-ins today.
+  tooManyCheckins,
 }
 
 class CoachApiException implements Exception {
@@ -200,6 +204,43 @@ class CoachApi {
     await _post('/api/coach/templates/${Uri.encodeComponent(id)}/delete');
   }
 
+  /// Asks client [clientUid] for a check-in [now], sets a weekly [repeat]
+  /// (Monday = 1 … Sunday = 7, [minute] of the client's local day; the server
+  /// uses the zone on the client's profile and [tz] only when there is none),
+  /// or clears it ([stopRepeat]); [parts] say what to include. Answers the new
+  /// request's id (null without [now]) and the repeat as stored.
+  ///
+  /// [parts] go up only with [now] or [repeat], and must not be empty then
+  /// ([ArgumentError] before any call, as for a mix of [stopRepeat] with
+  /// either, or none of the three).
+  Future<({String? id, CheckinRepeatInfo? repeat})> requestCheckin(
+    String clientUid, {
+    Set<CheckinPart> parts = const {},
+    bool now = false,
+    ({int weekday, int minute, String tz})? repeat,
+    bool stopRepeat = false,
+  }) async {
+    final asks = now || repeat != null;
+    if (stopRepeat ? asks : !asks) {
+      throw ArgumentError('Ask now, set a repeat, or stop it: exactly one kind of call.');
+    }
+    if (asks && parts.isEmpty) throw ArgumentError.value(parts, 'parts', 'A check-in needs a part.');
+    final body = <String, Object?>{
+      if (asks) 'parts': [for (final p in CheckinPart.values) if (parts.contains(p)) p.name],
+      if (now) 'now': true,
+      if (repeat != null) 'repeat': {'weekday': repeat.weekday, 'minute': repeat.minute, 'tz': repeat.tz},
+      if (stopRepeat) 'repeat': null,
+    };
+    final res = await _post('/api/coach/clients/${Uri.encodeComponent(clientUid)}/checkins', body);
+    final id = res['id'], stored = res['repeat'];
+    final info = CheckinRepeatInfo.tryParse(stored);
+    // What the call asked for has to have come back.
+    if ((now && id is! String) || (repeat != null && info == null) || (stored != null && info == null)) {
+      throw const CoachApiException(CoachApiError.server);
+    }
+    return (id: id is String ? id : null, repeat: info);
+  }
+
   /// The 8 raw characters of a scanned or typed invite: "K7Q2-MPX4",
   /// "k7q2mpx4" or "https://againgym.web.app/c/K7Q2MPX4"; null for anything
   /// else. An MCP pairing code has the same shape, so the server's
@@ -293,6 +334,7 @@ class CoachApi {
         'invalidProgram' => CoachApiError.invalidProgram,
         'replaced' => CoachApiError.programReplaced,
         'tooManyTemplates' => CoachApiError.tooManyTemplates,
+        'tooManyCheckins' => CoachApiError.tooManyCheckins,
         _ => CoachApiError.server,
       };
 }

@@ -1,6 +1,8 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
+import 'checkin.dart';
+
 /// `coachLinks/{coachUid}_{clientUid}`: who coaches whom (spec §4). The server
 /// creates and reactivates it; the client may switch [shareBody] and end it.
 @immutable
@@ -15,6 +17,7 @@ class CoachLink {
     this.endedAt,
     this.notifyWorkouts = false,
     this.notifyPRs = false,
+    this.checkinRepeat,
   });
 
   final String id;
@@ -31,6 +34,9 @@ class CoachLink {
   /// coach turns them on, per client.
   final bool notifyWorkouts;
   final bool notifyPRs;
+
+  /// The weekly check-in the coach set, if any.
+  final CheckinRepeatInfo? checkinRepeat;
 
   /// [json] as the Firestore layer hands it over, with timestamps already
   /// converted to [DateTime] (or epoch milliseconds). A missing [createdAt]
@@ -52,6 +58,7 @@ class CoachLink {
       endedAt: _time(json['endedAt']),
       notifyWorkouts: json['notifyWorkouts'] == true,
       notifyPRs: json['notifyPRs'] == true,
+      checkinRepeat: CheckinRepeatInfo.tryParse(json['checkinRepeat'], nextAt: json['checkinNextAt']),
     );
   }
 
@@ -61,7 +68,15 @@ class CoachLink {
     _ => null,
   };
 
-  CoachLink copyWith({bool? active, bool? shareBody, DateTime? endedAt, bool? notifyWorkouts, bool? notifyPRs}) => CoachLink(
+  CoachLink copyWith({
+    bool? active,
+    bool? shareBody,
+    DateTime? endedAt,
+    bool? notifyWorkouts,
+    bool? notifyPRs,
+    CheckinRepeatInfo? checkinRepeat,
+    bool clearCheckinRepeat = false,
+  }) => CoachLink(
     id: id,
     coachUid: coachUid,
     clientUid: clientUid,
@@ -71,6 +86,7 @@ class CoachLink {
     endedAt: endedAt ?? this.endedAt,
     notifyWorkouts: notifyWorkouts ?? this.notifyWorkouts,
     notifyPRs: notifyPRs ?? this.notifyPRs,
+    checkinRepeat: clearCheckinRepeat ? null : checkinRepeat ?? this.checkinRepeat,
   );
 
   @override
@@ -84,8 +100,9 @@ class CoachLink {
       other.createdAt == createdAt &&
       other.endedAt == endedAt &&
       other.notifyWorkouts == notifyWorkouts &&
-      other.notifyPRs == notifyPRs;
+      other.notifyPRs == notifyPRs &&
+      other.checkinRepeat == checkinRepeat;
 
   @override
-  int get hashCode => Object.hash(id, coachUid, clientUid, active, shareBody, createdAt, endedAt, notifyWorkouts, notifyPRs);
+  int get hashCode => Object.hash(id, coachUid, clientUid, active, shareBody, createdAt, endedAt, notifyWorkouts, notifyPRs, checkinRepeat);
 }

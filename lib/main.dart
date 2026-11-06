@@ -23,6 +23,7 @@ import 'db/repositories/profile_repository.dart';
 import 'db/repositories/routine_repository.dart';
 import 'db/repositories/session_repository.dart';
 import 'db/sqlite_sync_store.dart';
+import 'models/checkin.dart';
 import 'models/coach_program.dart';
 import 'services/block_weeks.dart';
 import 'services/image_shrinker.dart';
@@ -38,6 +39,7 @@ import 'services/cloud/avatar_storage.dart';
 import 'services/cloud/coach_api.dart';
 import 'services/cloud/coach_events.dart';
 import 'services/cloud/coach_links.dart';
+import 'services/cloud/checkin_requests.dart';
 import 'services/cloud/coach_programs.dart';
 import 'services/cloud/fake_sync_remote.dart';
 import 'services/cloud/install_id_store.dart';
@@ -407,6 +409,7 @@ Future<void> main() async {
         coachEvents: coachEvents,
         photoSharing: photoSharing,
         coachPrograms: FirestoreCoachPrograms(cloud),
+        checkinRequests: FirestoreCheckinRequests(cloud),
         coachTemplates: FirestoreCoachTemplates(cloud),
         clientData: FirestoreClientData(cloud),
         avatars: FirebaseAvatarStorage(cloud, photos.documents),
@@ -495,6 +498,7 @@ List<SingleChildWidget> appProviders({
   CoachApi? coachApi,
   CoachLinks? coachLinks,
   CoachPrograms? coachPrograms,
+  CheckinRequests? checkinRequests,
   CoachTemplates? coachTemplates,
   ClientDataSource? clientData,
   CoachEvents? coachEvents,
@@ -522,6 +526,7 @@ List<SingleChildWidget> appProviders({
       Provider<CoachLinks>.value(value: coachLinks ?? FakeCoachLinks()),
       // The programs coaches send and the coach's templates; in memory unless given.
       Provider<CoachPrograms>.value(value: coachPrograms ?? FakeCoachPrograms()),
+      Provider<CheckinRequests>.value(value: checkinRequests ?? FakeCheckinRequests()),
       Provider<CoachTemplates>.value(value: coachTemplates ?? FakeCoachTemplates()),
       Provider.value(value: photos),
       Provider.value(value: demos),
@@ -588,7 +593,12 @@ List<SingleChildWidget> appProviders({
       // The lifter's name follows the account (owner, 21 Oct).
       Provider<AccountName>(
         lazy: false,
-        create: (c) => AccountName(account: account, settings: settings, profiles: c.read<PublicProfiles>()),
+        create: (c) => AccountName(
+          account: account,
+          settings: settings,
+          profiles: c.read<PublicProfiles>(),
+          gate: c.read<CoachGate>(),
+        ),
         dispose: (_, n) => n.dispose(),
       ),
       // The signed-in account's own profile, for Profile and its row.
@@ -623,6 +633,16 @@ List<SingleChildWidget> appProviders({
           if (sends.isNotEmpty) unawaited(settings.coachProgramSeen.keepOnly([for (final p in sends) p.id]));
           return sends;
         }),
+      ),
+      // Check-ins coaches asked this account for that are still open.
+      StreamProvider<List<PendingCheckin>>(
+        initialData: const [],
+        create: (c) => openCheckinsStream(
+          account: account,
+          gate: c.read<CoachGate>(),
+          requests: c.read<CheckinRequests>(),
+          links: c.read<CoachLinks>(),
+        ),
       ),
       // Null until the first list arrives: Clients shows progress, not the
       // empty state, meanwhile.

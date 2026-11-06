@@ -18,6 +18,7 @@ class PublicProfile {
     this.bio,
     this.gym,
     this.unit,
+    this.tz,
   });
 
   final String uid;
@@ -42,6 +43,11 @@ class PublicProfile {
   /// `'lb'`; anything else reads as none.
   final WeightUnit? unit;
 
+  /// The phone's IANA time zone, mirrored by [AccountName]: a coach's weekly
+  /// check-in lands at the client's local time (the server reads it from
+  /// here). Kept by a whole-profile save, as [unit] is.
+  final String? tz;
+
   /// Empty fields are left out, which is what firestore.rules' `validProfile`
   /// accepts (an absent key, never a null).
   Map<String, Object?> toJson() => {
@@ -53,6 +59,7 @@ class PublicProfile {
     'bio': ?bio,
     'gym': ?gym,
     'unit': ?unit?.name,
+    'tz': ?tz,
   };
 
   factory PublicProfile.fromJson(String uid, Map<String, Object?> json) => PublicProfile(
@@ -65,6 +72,7 @@ class PublicProfile {
     bio: json['bio'] as String?,
     gym: json['gym'] as String?,
     unit: WeightUnit.values.where((u) => u.name == json['unit']).firstOrNull,
+    tz: json['tz'] as String?,
   );
 
   /// A field passed as null keeps its value; use [without] to clear one.
@@ -77,6 +85,7 @@ class PublicProfile {
     String? bio,
     String? gym,
     WeightUnit? unit,
+    String? tz,
   }) => PublicProfile(
     uid: uid,
     name: name ?? this.name,
@@ -87,6 +96,7 @@ class PublicProfile {
     bio: bio ?? this.bio,
     gym: gym ?? this.gym,
     unit: unit ?? this.unit,
+    tz: tz ?? this.tz,
   );
 
   /// This profile with the contact and about fields given cleared.
@@ -107,6 +117,7 @@ class PublicProfile {
     bio: bio ? null : this.bio,
     gym: gym ? null : this.gym,
     unit: unit,
+    tz: tz,
   );
 
   @override
@@ -121,6 +132,7 @@ class PublicProfile {
 /// firestore.rules.
 abstract final class ProfileLimits {
   static const name = 100, bio = 140, gym = 60;
+  static final tz = RegExp(r'^[A-Za-z0-9_+\-/]{1,64}$');
   static final phone = RegExp(r'^\+[1-9][0-9]{7,14}$');
   static final instagram = RegExp(r'^[A-Za-z0-9._]{1,30}$');
 

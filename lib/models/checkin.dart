@@ -1,11 +1,153 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
+
 import '../services/cloud/sync_schema.dart';
 import 'body_measurement.dart';
 
 /// What a coach can ask a client to include in a check-in. The names are the
 /// server's strings (`checkinRequests.parts`).
 enum CheckinPart { inbody, photos, weight, note }
+
+/// [v] as check-in parts: names this build doesn't know are left out.
+Set<CheckinPart> _parts(Object? v) => v is List
+    ? {
+        for (final n in v)
+          for (final p in CheckinPart.values)
+            if (p.name == n) p,
+      }
+    : const {};
+
+DateTime? _instant(Object? v) => switch (v) {
+  DateTime d => d,
+  num n => DateTime.fromMillisecondsSinceEpoch(n.toInt()),
+  _ => null,
+};
+
+/// A request from a coach for a check-in (`users/{client}/checkinRequests`),
+/// written by the server. [status] is the server's string (`open`,
+/// `answered`, `replaced`); [checkinId] is the check-in that answered it.
+@immutable
+class PendingCheckin {
+  const PendingCheckin({
+    required this.id,
+    required this.linkId,
+    required this.coachName,
+    required this.parts,
+    required this.createdAt,
+    required this.dueAt,
+    this.repeat = false,
+    this.status = 'open',
+    this.checkinId,
+  });
+
+  final String id, linkId, coachName;
+  final Set<CheckinPart> parts;
+  final DateTime createdAt, dueAt;
+
+  /// Whether the weekly repeat made it (rather than the coach asking now).
+  final bool repeat;
+  final String status;
+  final String? checkinId;
+
+  bool get isOpen => status == 'open';
+
+  /// [json] as the Firestore layer hands it over, Timestamps already
+  /// DateTimes (or epoch milliseconds, P20). A missing `createdAt` is a
+  /// server timestamp not yet resolved in a local snapshot, so it is now.
+  /// Throws [FormatException] when it isn't a request.
+  factory PendingCheckin.fromJson(String id, Map<String, Object?> json) {
+    final link = json['linkId'];
+    if (link is! String || link.isEmpty) throw FormatException('Not a check-in request: $id');
+    final created = _instant(json['createdAt']) ?? clock.now();
+    return PendingCheckin(
+      id: id,
+      linkId: link,
+      coachName: json['coachName'] as String? ?? '',
+      parts: _parts(json['parts']),
+      createdAt: created,
+      dueAt: _instant(json['dueAt']) ?? created,
+      repeat: json['repeat'] == true,
+      status: json['status'] as String? ?? 'open',
+      checkinId: json['checkinId'] as String?,
+    );
+  }
+
+  PendingCheckin copyWith({String? status, String? checkinId}) => PendingCheckin(
+    id: id,
+    linkId: linkId,
+    coachName: coachName,
+    parts: parts,
+    createdAt: createdAt,
+    dueAt: dueAt,
+    repeat: repeat,
+    status: status ?? this.status,
+    checkinId: checkinId ?? this.checkinId,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is PendingCheckin &&
+      other.id == id &&
+      other.linkId == linkId &&
+      other.coachName == coachName &&
+      setEquals(other.parts, parts) &&
+      other.createdAt == createdAt &&
+      other.dueAt == dueAt &&
+      other.repeat == repeat &&
+      other.status == status &&
+      other.checkinId == checkinId;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, linkId, coachName, Object.hashAllUnordered(parts), createdAt, dueAt, repeat, status, checkinId);
+}
+
+/// The weekly repeat a coach set on a link (`coachLinks.checkinRepeat` with
+/// `checkinNextAt`): [weekday] 1 = Monday … 7 = Sunday as `DateTime.weekday`,
+/// [minute] of the local day in [tz], and when it is next due.
+@immutable
+class CheckinRepeatInfo {
+  const CheckinRepeatInfo({
+    required this.parts,
+    required this.weekday,
+    required this.minute,
+    required this.tz,
+    required this.nextAt,
+  });
+
+  final Set<CheckinPart> parts;
+  final int weekday, minute;
+  final String tz;
+  final DateTime nextAt;
+
+  /// [json] (`parts`, `weekday`, `minute`, `tz`, and `nextAt` unless
+  /// [nextAt] gives it, as the link keeps it apart) as a repeat; null when
+  /// it isn't one.
+  static CheckinRepeatInfo? tryParse(Object? json, {Object? nextAt}) {
+    if (json is! Map) return null;
+    final weekday = json['weekday'], minute = json['minute'], tz = json['tz'];
+    final next = _instant(nextAt ?? json['nextAt']);
+    final parts = _parts(json['parts']);
+    if (weekday is! int || weekday < 1 || weekday > 7) return null;
+    if (minute is! int || minute < 0 || minute > 1439) return null;
+    if (tz is! String || tz.isEmpty || next == null || parts.isEmpty) return null;
+    return CheckinRepeatInfo(parts: parts, weekday: weekday, minute: minute, tz: tz, nextAt: next);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CheckinRepeatInfo &&
+      setEquals(other.parts, parts) &&
+      other.weekday == weekday &&
+      other.minute == minute &&
+      other.tz == tz &&
+      other.nextAt == nextAt;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAllUnordered(parts), weekday, minute, tz, nextAt);
+}
 
 /// The side a shared progress photo shows (`photos.pose`).
 enum PhotoPose { front, side, back }

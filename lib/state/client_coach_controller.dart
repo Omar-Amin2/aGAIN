@@ -39,6 +39,7 @@ String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.programReplaced => tr('Your coach sent a newer version. Open that one instead.'),
   CoachApiError.programGone => tr("This program isn't available any more."),
   CoachApiError.tooManyTemplates => tr('You have 100 templates. Delete one to save another.'),
+  CoachApiError.tooManyCheckins => tr("You've asked for 5 check-ins today. Try again tomorrow."),
 };
 
 /// The lifter's side of a coach link: look an invite up, accept it, choose

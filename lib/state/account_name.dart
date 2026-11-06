@@ -1,11 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 
 import '../models/public_profile.dart';
 import '../services/cloud/public_profiles.dart';
 import '../utils/units.dart';
 import 'account_controller.dart';
+import 'coach_gate.dart';
 import 'settings_controller.dart';
 
 /// The lifter's name follows the account (owner, 21 Oct): it was a setting of
@@ -26,11 +28,26 @@ import 'settings_controller.dart';
 /// effort, the next change or sign-in tries again. Without a name there is
 /// no profile to hold the unit, so neither goes up.
 ///
+/// The phone's time zone goes up too (`profiles/{uid}.tz`: a coach's weekly
+/// check-in lands at the client's local time), once per sign-in and again on
+/// resume when it changed. Only while Coach is on and settled for this
+/// account ([CoachGate]): an answer before that is a placeholder, and
+/// nothing coach-related runs without it. Skipped without a name, as the
+/// unit is.
+///
 /// Which account the phone's name belongs to is kept with it
 /// ([SettingsController.displayNameOwner]; none: typed as a guest).
-class AccountName {
-  AccountName({required this.account, required this.settings, this.profiles}) {
+class AccountName with WidgetsBindingObserver {
+  AccountName({
+    required this.account,
+    required this.settings,
+    this.profiles,
+    this.gate,
+    Future<String?> Function()? timeZone,
+  }) : _timeZone = timeZone ?? _deviceZone {
     account.addListener(_onAccount);
+    gate?.addListener(_onGate);
+    WidgetsBinding.instance.addObserver(this);
     settings.addListener(_onSettings);
     _lastName = settings.displayName;
     _lastUnit = settings.unit;
@@ -42,6 +59,25 @@ class AccountName {
 
   /// Where the name is mirrored for linked accounts; none in tests that don't care.
   final PublicProfiles? profiles;
+
+  /// Whether Coach is on for the account; without one the time zone is not
+  /// mirrored.
+  final CoachGate? gate;
+  final Future<String?> Function() _timeZone;
+
+  static Future<String?> _deviceZone() async {
+    try {
+      return (await FlutterTimezone.getLocalTimezone()).identifier;
+    } catch (e) {
+      debugPrint('No time zone to mirror: $e');
+      return null;
+    }
+  }
+
+  /// The zone last written (or found already there) for [_uid]; none yet
+  /// means the next chance writes it.
+  String? _sentTz;
+  var _mirroringTz = false;
 
   /// How long after the last keystroke a new name goes up.
   static const saveDelay = Duration(milliseconds: 800);
@@ -63,6 +99,7 @@ class AccountName {
     final uid = account.status == AccountStatus.signedIn ? user?.uid : null;
     if (uid == _uid) return;
     _uid = uid;
+    _sentTz = null;
     if (uid == null) return; // Signed out: the name stays on the phone.
     unawaited(_signedIn(uid, user?.displayName?.trim() ?? ''));
   }
@@ -78,6 +115,7 @@ class AccountName {
     }
     await _setOwner(uid);
     await _mirror(uid);
+    await _mirrorTz(uid);
   }
 
   /// Puts the phone's name and unit on `profiles/{uid}`, if [uid] is still
@@ -101,6 +139,37 @@ class AccountName {
       await profiles!.saveUnit(uid, settings.unit);
     } catch (e) {
       debugPrint("Couldn't mirror the unit to the profile: $e");
+    }
+  }
+
+  void _onGate() {
+    if (_uid case final uid?) unawaited(_mirrorTz(uid));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _uid != null) unawaited(_mirrorTz(_uid!));
+  }
+
+  /// Puts the phone's time zone on `profiles/{uid}` when it isn't there yet
+  /// or has changed, if [uid] is still the account and Coach is on and
+  /// settled for it.
+  Future<void> _mirrorTz(String uid) async {
+    final g = gate;
+    if (profiles == null || g == null || !g.enabled || !g.settled || _uid != uid) return;
+    if (settings.displayName.trim().isEmpty || _mirroringTz) return;
+    _mirroringTz = true;
+    try {
+      final tz = await _timeZone();
+      if (tz == null || !ProfileLimits.tz.hasMatch(tz) || tz == _sentTz) return;
+      // The account may have changed, or Coach gone off, while the platform answered.
+      if (_uid != uid || !g.enabled || !g.settled) return;
+      await profiles!.saveTz(uid, tz);
+      if (_uid == uid) _sentTz = tz;
+    } catch (e) {
+      debugPrint("Couldn't mirror the time zone to the profile: $e");
+    } finally {
+      _mirroringTz = false;
     }
   }
 
@@ -135,6 +204,7 @@ class AccountName {
       await account.saveName(name);
       await _setOwner(uid);
       await _mirror(uid);
+      await _mirrorTz(uid);
     });
   }
 
@@ -143,6 +213,8 @@ class AccountName {
 
   void dispose() {
     _save?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    gate?.removeListener(_onGate);
     account.removeListener(_onAccount);
     settings.removeListener(_onSettings);
   }

@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../cloud/cloud_bootstrap.dart';
+import '../../models/checkin.dart';
 import '../../models/coach_link.dart';
 import '../../models/coach_program.dart';
 import 'backup_phone.dart' show coachDevice;
+import 'checkin_requests.dart';
 import 'coach_api.dart';
 import 'coach_programs.dart';
 import 'fake_sync_remote.dart';
@@ -244,11 +246,15 @@ class FakeCoachApi implements CoachApi {
     this.programs,
     this.templates,
     this.remote,
+    this.checkins,
   });
 
   /// Where sends and templates are kept, for the screens that read them.
   final FakeCoachPrograms? programs;
   final FakeCoachTemplates? templates;
+
+  /// Where check-in requests are kept, for the screens that read them.
+  final FakeCheckinRequests? checkins;
 
   /// The clients' synced accounts: accept writes the program there as the
   /// device `coach` (functions/src/coach/programs.ts), so the client's own
@@ -263,6 +269,9 @@ class FakeCoachApi implements CoachApi {
   final accepted = <String>[];
   final notify = <(String linkId, bool? workouts, bool? prs)>[];
   final savedTemplates = <CoachProgramPayload>[];
+
+  /// The requests the coach's calls made (client, parts, now, repeat, stop).
+  final checkinCalls = <({String clientUid, Set<CheckinPart> parts, bool now, bool stop})>[];
 
   static const maxDays = 28;
   static const maxTemplates = 100;
@@ -408,6 +417,76 @@ class FakeCoachApi implements CoachApi {
     final out = l.copyWith(notifyWorkouts: workouts, notifyPRs: prs);
     links.put(out);
     return (workouts: out.notifyWorkouts, prs: out.notifyPRs);
+  }
+
+  // ---- check-ins ------------------------------------------------------------
+
+  static const maxCheckinsPerDay = 5;
+
+  @override
+  Future<({String? id, CheckinRepeatInfo? repeat})> requestCheckin(
+    String clientUid, {
+    Set<CheckinPart> parts = const {},
+    bool now = false,
+    ({int weekday, int minute, String tz})? repeat,
+    bool stopRepeat = false,
+  }) async {
+    final asks = now || repeat != null;
+    if (stopRepeat ? asks : !asks) throw ArgumentError('Exactly one kind of call.');
+    if (asks && parts.isEmpty) throw ArgumentError.value(parts, 'parts', 'A check-in needs a part.');
+    final me = _coach();
+    final linkId = '${me}_$clientUid';
+    final link = links[linkId];
+    if (link == null || !link.active) throw const CoachApiException(CoachApiError.notLinked);
+    final at = clock.now();
+    final store = checkins;
+    if (now && store != null) {
+      final dayStart = DateTime.utc(at.toUtc().year, at.toUtc().month, at.toUtc().day);
+      final today = store.of(clientUid).where((r) => r.linkId == linkId && !r.createdAt.toUtc().isBefore(dayStart));
+      if (today.length >= maxCheckinsPerDay) throw const CoachApiException(CoachApiError.tooManyCheckins);
+    }
+    checkinCalls.add((clientUid: clientUid, parts: parts, now: now, stop: stopRepeat));
+    if (stopRepeat) {
+      links.put(link.copyWith(clearCheckinRepeat: true));
+      return (id: null, repeat: null);
+    }
+    String? id;
+    if (now) {
+      id = 'checkin-${++_n}';
+      if (store != null) {
+        for (final r in store.of(clientUid).where((r) => r.linkId == linkId && r.isOpen)) {
+          store.put(clientUid, r.copyWith(status: 'replaced'));
+        }
+        store.put(
+          clientUid,
+          PendingCheckin(
+            id: id,
+            linkId: linkId,
+            coachName: profiles[me]?.name ?? '',
+            parts: parts,
+            createdAt: at,
+            dueAt: at,
+          ),
+        );
+      }
+    }
+    if (repeat == null) return (id: id, repeat: null);
+    // The profile's zone wins over the body's, as on the server. The next
+    // due time is read in UTC here: the fake has no zone database.
+    final zone = profiles[clientUid]?.tz ?? repeat.tz;
+    var next = DateTime.utc(at.toUtc().year, at.toUtc().month, at.toUtc().day).add(Duration(minutes: repeat.minute));
+    while (next.weekday != repeat.weekday || !next.isAfter(at)) {
+      next = next.add(const Duration(days: 1));
+    }
+    final stored = CheckinRepeatInfo(
+      parts: parts,
+      weekday: repeat.weekday,
+      minute: repeat.minute,
+      tz: zone,
+      nextAt: next,
+    );
+    links.put(link.copyWith(checkinRepeat: stored));
+    return (id: id, repeat: stored);
   }
 
   // ---- programs and templates --------------------------------------------

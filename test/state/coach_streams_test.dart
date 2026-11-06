@@ -4,8 +4,10 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/public_profile.dart';
+import 'package:workout_tracker/services/cloud/checkin_requests.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
@@ -407,6 +409,84 @@ void main() {
       caller = 'cl-1';
       api.offline = true;
       await code(api.preview('K7Q2-MPX4'), CoachApiError.offline);
+    });
+  });
+
+  group('openCheckinsStream', () {
+    PendingCheckin req(String id, String linkId, DateTime at) => PendingCheckin(
+      id: id,
+      linkId: linkId,
+      coachName: 'Karim',
+      parts: {CheckinPart.weight},
+      createdAt: at,
+      dueAt: at,
+    );
+    List<String> ids(List<PendingCheckin> l) => [for (final r in l) r.id];
+
+    testWidgets("a request of an ended link isn't shown", (tester) async {
+      final r = await _rig(tester);
+      final requests = FakeCheckinRequests()
+        ..put(r.me, req('old', 'coach-1_${r.me}', DateTime(2026, 11, 2)))
+        ..put(r.me, req('new', 'coach-1_${r.me}', DateTime(2026, 11, 4)))
+        ..put(r.me, req('elsewhere', 'coach-9_${r.me}', DateTime(2026, 11, 4)));
+      r.links.put(_link('coach-1', r.me, at: DateTime(2026, 11, 3)));
+      final seen = <List<PendingCheckin>>[];
+      final sub = openCheckinsStream(account: r.app.account, gate: r.gate, requests: requests, links: r.links)
+          .listen(seen.add);
+      addTearDown(sub.cancel);
+      await tester.pumpAndSettle();
+      expect(ids(seen.last), ['new'], reason: 'not before the link began, not another coach');
+      r.links.put(_link('coach-1', r.me, at: DateTime(2026, 11, 3), active: false));
+      await tester.pumpAndSettle();
+      expect(seen.last, isEmpty);
+    });
+
+    testWidgets('an answered one leaves the list, newest first', (tester) async {
+      final r = await _rig(tester);
+      final requests = FakeCheckinRequests()
+        ..put(r.me, req('a', 'coach-1_${r.me}', DateTime(2026, 11, 2)))
+        ..put(r.me, req('b', 'coach-1_${r.me}', DateTime(2026, 11, 4)));
+      r.links.put(_link('coach-1', r.me));
+      final seen = <List<PendingCheckin>>[];
+      final sub = openCheckinsStream(account: r.app.account, gate: r.gate, requests: requests, links: r.links)
+          .listen(seen.add);
+      addTearDown(sub.cancel);
+      await tester.pumpAndSettle();
+      expect(ids(seen.last), ['b', 'a']);
+      requests.answer('b', 'ck-1');
+      await tester.pumpAndSettle();
+      expect(ids(seen.last), ['a']);
+    });
+
+    testWidgets('gate off, or signed out: nothing, and no listener', (tester) async {
+      final r = await _rig(tester, on: false);
+      final requests = FakeCheckinRequests()..put(r.me, req('a', 'coach-1_${r.me}', DateTime(2026, 11, 2)));
+      r.links.put(_link('coach-1', r.me));
+      final seen = <List<PendingCheckin>>[];
+      final sub = openCheckinsStream(account: r.app.account, gate: r.gate, requests: requests, links: r.links)
+          .listen(seen.add);
+      addTearDown(sub.cancel);
+      await tester.pumpAndSettle();
+      expect(seen.last, isEmpty);
+      expect(requests.listeners, 0);
+    });
+
+    testWidgets('a terminal error resubscribes after the backoff, keeping the list', (tester) async {
+      final r = await _rig(tester);
+      final requests = FakeCheckinRequests()..put(r.me, req('a', 'coach-1_${r.me}', DateTime(2026, 11, 2)));
+      r.links.put(_link('coach-1', r.me));
+      final seen = <List<PendingCheckin>>[];
+      final sub = openCheckinsStream(account: r.app.account, gate: r.gate, requests: requests, links: r.links)
+          .listen(seen.add);
+      addTearDown(sub.cancel);
+      await tester.pumpAndSettle();
+      requests.failWatchers(StateError('x'), terminal: true);
+      await tester.pump();
+      expect(requests.listeners, 0);
+      expect(ids(seen.last), ['a']);
+      await tester.pump(const Duration(seconds: 3));
+      expect(requests.listeners, 1);
+      expect(ids(seen.last), ['a']);
     });
   });
 }

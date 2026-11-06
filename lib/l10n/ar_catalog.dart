@@ -1916,6 +1916,7 @@ const arCatalog = <String, String>{
   'Your coach sent a newer version. Open that one instead.': 'أرسل مدرّبك نسخة أحدث. افتح تلك بدلًا منها.',
   "This program isn't available any more.": 'هذا البرنامج لم يعد متاحًا.',
   'You have 100 templates. Delete one to save another.': 'لديك 100 قالب. احذف واحدًا لتحفظ آخر.',
+  "You've asked for 5 check-ins today. Try again tomorrow.": 'طلبت 5 متابعات اليوم. حاول مجددًا غدًا.',
   'Deleted on another device': 'حُذف على جهاز آخر',
   'Removed {0}': 'أُزيل {0}',
   'Removed {0} and its {1}': 'أُزيل {0} و{1} الخاصة به',
