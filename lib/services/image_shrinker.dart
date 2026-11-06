@@ -24,7 +24,9 @@ class IsolateImageShrinker implements ImageShrinker {
 
   @override
   Future<File> jpegAtMost(File source, Directory into, {int longest = 1600}) async {
-    final target = p.join(into.path, '${p.basenameWithoutExtension(source.path)}.jpg');
+    // Named by its source too: two pickers' files can share a basename.
+    final name = '${p.basenameWithoutExtension(source.path)}_${source.path.hashCode.toRadixString(36)}.jpg';
+    final target = p.join(into.path, name);
     final path = source.path;
     final written = await Isolate.run(() => _shrink(path, target, longest, into.path));
     return written == null ? source : File(written);
@@ -43,15 +45,21 @@ class IsolateImageShrinker implements ImageShrinker {
     }
     if (decoded == null) throw FormatException('Not a picture: ${p.basename(path)}');
     final side = decoded.width > decoded.height ? decoded.width : decoded.height;
-    if (isJpeg && side <= longest) return null;
-    final scaled = side <= longest
-        ? decoded
+    // Untouched only when there is no EXIF at all (a camera's carries the
+    // location); anything else is re-encoded without it.
+    if (isJpeg && side <= longest && decoded.exif.isEmpty) return null;
+    // The orientation goes into the pixels before the EXIF is dropped.
+    final upright = img.bakeOrientation(decoded);
+    final uprightSide = upright.width > upright.height ? upright.width : upright.height;
+    final scaled = uprightSide <= longest
+        ? upright
         : img.copyResize(
-            decoded,
-            width: decoded.width >= decoded.height ? longest : null,
-            height: decoded.height > decoded.width ? longest : null,
+            upright,
+            width: upright.width >= upright.height ? longest : null,
+            height: upright.height > upright.width ? longest : null,
             interpolation: img.Interpolation.average,
           );
+    scaled.exif = img.ExifData();
     Directory(intoPath).createSync(recursive: true);
     File(target).writeAsBytesSync(img.encodeJpg(scaled, quality: quality));
     return target;

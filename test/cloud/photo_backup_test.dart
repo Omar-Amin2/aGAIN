@@ -440,6 +440,19 @@ void main() {
   }
 
   group('sharing with a coach', () {
+    test("an untagged photo's fingerprint is what it was before check-ins (ledgers don't re-upload)", () {
+      final photo = ProgressPhoto(
+        id: 'a',
+        imagePath: 'progress/1.jpg',
+        takenAt: DateTime(2026, 10, 3, 7, 45),
+        note: 'Morning',
+        measurementIds: const ['m1'],
+        sharedWith: 'coach_me',
+      );
+      expect(PhotoBackup.fingerprint(photo), '[${DateTime(2026, 10, 3, 7, 45).millisecondsSinceEpoch},"Morning",["m1"]]');
+      expect(PhotoBackup.fingerprint(photo.copyWith(pose: () => PhotoPose.front)), isNot(PhotoBackup.fingerprint(photo)));
+    });
+
     test('an upload never names sharedWithLink', () async {
       final a = await _Phone.open('A', remote, files);
       final shared = await a.add();

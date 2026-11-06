@@ -52,6 +52,47 @@ void main() {
     await expectLater(IsolateImageShrinker().jpegAtMost(source, out), throwsA(isA<FormatException>()));
   });
 
+  test('a JPEG with a location comes out with no EXIF, however small', () async {
+    final tagged = img.Image(width: 800, height: 600);
+    tagged.exif.gpsIfd.gpsLatitude = 25.2;
+    tagged.exif.gpsIfd.gpsLatitudeRef = 'N';
+    final source = write('gps.jpg', img.encodeJpg(tagged));
+    expect(img.decodeJpg(source.readAsBytesSync())!.exif.gpsIfd.hasGPSLatitude, isTrue, reason: 'the fixture has it');
+
+    final shrunk = await IsolateImageShrinker().jpegAtMost(source, out);
+
+    expect(shrunk.path, isNot(source.path));
+    final exif = img.decodeJpg(shrunk.readAsBytesSync())!.exif;
+    expect(exif.gpsIfd.isEmpty, isTrue);
+    expect(exif.isEmpty, isTrue);
+  });
+
+  test('EXIF orientation 6 comes out upright: width and height swapped, no EXIF', () async {
+    final sideways = img.Image(width: 600, height: 400);
+    sideways.exif.imageIfd.orientation = 6;
+    final source = write('turned.jpg', img.encodeJpg(sideways));
+
+    final shrunk = await IsolateImageShrinker().jpegAtMost(source, out);
+
+    final decoded = img.decodeJpg(shrunk.readAsBytesSync())!;
+    expect((decoded.width, decoded.height), (400, 600));
+    expect(decoded.exif.isEmpty, isTrue);
+  });
+
+  test('sources with the same basename do not overwrite each other', () async {
+    final a = Directory(p.join(dir.path, 'a'))..createSync();
+    final b = Directory(p.join(dir.path, 'b'))..createSync();
+    final one = File(p.join(a.path, 'photo.png'))..writeAsBytesSync(img.encodePng(img.Image(width: 2000, height: 1000)));
+    final two = File(p.join(b.path, 'photo.png'))..writeAsBytesSync(img.encodePng(img.Image(width: 1000, height: 2000)));
+
+    final x = await IsolateImageShrinker().jpegAtMost(one, out);
+    final y = await IsolateImageShrinker().jpegAtMost(two, out);
+
+    expect(x.path, isNot(y.path));
+    expect(img.decodeJpg(x.readAsBytesSync())!.width, 1600);
+    expect(img.decodeJpg(y.readAsBytesSync())!.height, 1600);
+  });
+
   test('the fake returns the source and logs it', () async {
     final source = write('a.jpg', [1]);
     final fake = FakeImageShrinker();
