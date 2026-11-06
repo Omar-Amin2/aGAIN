@@ -3,8 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { handle, type CoachDeps } from '../src/coach/server.ts';
-import { nextDue } from '../src/coach/checkins.ts';
+import { linkCheckinFields, nextDue } from '../src/coach/checkins.ts';
 import { seedExercises } from '../src/mcp/library.ts';
+import { FieldValue } from 'firebase-admin/firestore';
+
+import { toFirestore } from '../src/mcp/firestore_store.ts';
 import { MemoryStore } from '../src/mcp/store.ts';
 
 const t0 = Date.UTC(2026, 10, 4, 10); // a Wednesday
@@ -155,8 +158,6 @@ test('bad bodies → 400 badRequest', async () => {
     { now: true, parts: ['inbody', 'photos', 'weight', 'note', 'note'] },
     { now: 'yes', parts: ['note'] },
     { parts: ['note'], repeat: 5 },
-    repeatBody({ tz: 'Mars/Base' }),
-    repeatBody({ tz: 7 }),
     repeatBody({ weekday: 0 }),
     repeatBody({ weekday: 8 }),
     repeatBody({ weekday: 1.5 }),
@@ -233,4 +234,43 @@ test("MemoryStore '<=' filters numbers and skips missing fields", async () => {
   store.docs.set('c/e', { at: 'x' });
   const rows = await store.query('c', { where: [['at', '<=', 10]], orderBy: ['at', 'asc'] });
   assert.deepEqual(rows.map(([id]) => id), ['a', 'b']);
+});
+
+test('a body tz that is not a zone is a 400 only when the profile has no valid tz', async () => {
+  for (const tz of ['Mars/Base', 7]) {
+    const none = setup({ profile: { name: 'Mona' } });
+    assert.equal((await ask(none.deps, repeatBody({ tz }))).status, 400);
+    const bad = setup({ profile: { name: 'Mona', tz: 'Foo/Bar' } });
+    assert.equal((await ask(bad.deps, repeatBody({ tz }))).status, 400);
+    const { store, deps } = setup();
+    assert.equal((await ask(deps, repeatBody({ tz }))).status, 201);
+    assert.equal((store.docs.get('coachLinks/c1_u1')!.checkinRepeat as { tz: string }).tz, 'Africa/Cairo');
+  }
+});
+
+test('a link ended before the write gets no check-in fields back', async () => {
+  const { store, deps } = setup();
+  // The link is read as active, then ends before the transaction runs.
+  const real = store.transact.bind(store);
+  store.transact = (async (body: Parameters<typeof real>[0]) => {
+    store.docs.set('coachLinks/c1_u1', { ...store.docs.get('coachLinks/c1_u1')!, status: 'ended' });
+    return real(body);
+  }) as typeof store.transact;
+  for (const b of [{ now: true, parts: ['note'] }, repeatBody(), { repeat: null }]) {
+    const r = await ask(deps, b);
+    assert.equal(r.status, 403, JSON.stringify(b));
+    assert.deepEqual(JSON.parse(r.body), { error: 'notLinked' });
+  }
+  const link = store.docs.get('coachLinks/c1_u1')!;
+  assert.ok(linkCheckinFields.every((f) => !(f in link)));
+  assert.equal(requests(store).length, 0);
+});
+
+test('toFirestore: a listed field with no value becomes a delete; undefined is left alone', () => {
+  const out = toFirestore({ a: 1, u: undefined }, ['a', 'gone']);
+  assert.equal(out.a, 1);
+  assert.deepEqual(out.gone, FieldValue.delete());
+  assert.equal('u' in out && out.u !== undefined, false);
+  assert.equal('a' in toFirestore({ a: 1 }), true);
+  assert.equal('gone' in toFirestore({ a: 1 }), false);
 });

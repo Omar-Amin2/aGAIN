@@ -7,7 +7,7 @@ import { FieldValue, type Firestore, Timestamp } from 'firebase-admin/firestore'
 
 import { type Data, type Query, type Store, serverTime } from './store.ts';
 
-function toFirestore(data: Data, mergeFields?: string[]): Data {
+export function toFirestore(data: Data, mergeFields?: string[]): Data {
   const out = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v === serverTime ? FieldValue.serverTimestamp() : v]));
   // As in the memory store, a merged field with no value is removed.
   for (const f of mergeFields ?? []) if (!(f in out)) out[f] = FieldValue.delete();

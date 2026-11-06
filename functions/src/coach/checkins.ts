@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { type Data, type Store, millis, serverTime } from '../mcp/store.ts';
+import { type Data, type Store, type Txn, millis, serverTime } from '../mcp/store.ts';
 import { CoachError } from './invites.ts';
 import { requireActiveLink } from './programs.ts';
 
@@ -112,6 +112,14 @@ export function nextDue(after: number, weekday: number, minute: number, tz: stri
   throw new Error(`no due time for ${weekday}/${minute} in ${tz}`);
 }
 
+/** Stops a write unless [linkId] is still active between [coachUid] and [clientUid]. */
+async function requireLinkInTxn(t: Txn, linkId: string, coachUid: unknown, clientUid: unknown): Promise<void> {
+  const link = await t.get(`coachLinks/${linkId}`);
+  if (link === null || link.status !== 'active' || link.coachUid !== coachUid || link.clientUid !== clientUid) {
+    throw new CoachError(403, 'notLinked');
+  }
+}
+
 /**
  * Writes an open request for the client and makes it the link's one open
  * request, replacing any other, in one transaction. False if [id] exists.
@@ -129,6 +137,7 @@ export async function createRequest(
   const clientUid = String(link.clientUid);
   const dir = `users/${clientUid}/checkinRequests`;
   return store.transact(async (t) => {
+    await requireLinkInTxn(t, linkId, link.coachUid, link.clientUid);
     if ((await t.get(`${dir}/${id}`)) !== null) return false;
     const open = await t.query(dir, { where: [['linkId', '==', linkId], ['status', '==', 'open']] });
     for (const [other] of open) t.set(`${dir}/${other}`, { status: 'replaced' }, ['status']);
@@ -174,7 +183,10 @@ export async function requestCheckin(
   if (rep !== undefined && rep !== null && !sets) throw badRequest();
   if (!asksNow && rep === undefined) throw badRequest();
   if (!asksNow && rep === null) {
-    await store.set(`coachLinks/${linkId}`, {}, ['checkinRepeat', 'checkinNextAt']);
+    await store.transact(async (t) => {
+      await requireLinkInTxn(t, linkId, coachUid, clientUid);
+      t.set(`coachLinks/${linkId}`, {}, ['checkinRepeat', 'checkinNextAt']);
+    });
     return { id: null, repeat: null };
   }
 
@@ -183,12 +195,14 @@ export async function requestCheckin(
   if (sets) {
     const r = rep as Data;
     if (!isInt(r.weekday, 1, 7) || !isInt(r.minute, 0, 1439)) throw badRequest();
-    if (!validZone(r.tz)) throw badRequest();
     const profile = (await store.get(`profiles/${clientUid}`))?.tz;
-    repeat = { parts, weekday: r.weekday, minute: r.minute, tz: validZone(profile) ? profile : r.tz };
+    // The body's zone is only looked at when the profile has none.
+    if (!validZone(profile) && !validZone(r.tz)) throw badRequest();
+    repeat = { parts, weekday: r.weekday, minute: r.minute, tz: validZone(profile) ? profile : (r.tz as string) };
   }
 
   if (asksNow) {
+    // Outside the transaction on purpose: only the coach triggers requests, and the scheduler must stay uncapped.
     const dayStart = Math.floor(now / dayMs) * dayMs;
     const recent = await store.query(`users/${clientUid}/checkinRequests`, {
       where: [['linkId', '==', linkId]],
@@ -207,6 +221,9 @@ export async function requestCheckin(
     await createRequest(store, linkId, link, parts, now, false, id, coachName);
   }
   if (repeat === null) return { id, repeat: null };
-  await store.set(`coachLinks/${linkId}`, { checkinRepeat: repeat, checkinNextAt: nextAt }, ['checkinRepeat', 'checkinNextAt']);
+  await store.transact(async (t) => {
+    await requireLinkInTxn(t, linkId, coachUid, clientUid);
+    t.set(`coachLinks/${linkId}`, { checkinRepeat: repeat, checkinNextAt: nextAt }, ['checkinRepeat', 'checkinNextAt']);
+  });
   return { id, repeat: { ...repeat, nextAt } };
 }
