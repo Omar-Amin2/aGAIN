@@ -242,6 +242,22 @@ class SyncEngine {
         after = page.next;
       } while (after != null);
     }
+    // Check-ins are not deleted, their weight and InBody values are cleared:
+    // read from the cloud like the measurements are, so another phone's
+    // check-in not pulled here is found too.
+    final cloudCheckins = <RemoteDoc>[];
+    final checkins = SyncSchema.of(SyncEntity.checkin);
+    PageToken? checkinPage;
+    do {
+      final page = await _timed(
+        remote.changedSince(uid, checkins.collection, sinceMicros: 0, after: checkinPage, limit: limits.pullPageSize),
+      );
+      cloudCheckins.addAll([
+        for (final d in page.docs)
+          if (!d.deleted && (d.data['weightKg'] != null || d.data['inbody'] != null)) d,
+      ]);
+      checkinPage = page.next;
+    } while (checkinPage != null);
     // Firestore commits at most 500 writes per batch.
     for (var i = 0; i < docs.length; i += _hardDeleteBatch) {
       await _timed(remote.hardDelete(uid, docs.sublist(i, math.min(docs.length, i + _hardDeleteBatch))));
@@ -250,26 +266,36 @@ class SyncEngine {
       for (final e in await t.outbox(limit: 1 << 30)) {
         if (SyncSchema.of(e.entity).bodyData) await t.dequeue(e.entity, e.id);
       }
-      // Like the measurements' phone copy, only this phone's rows (pulled ones
-      // included) are cleared; a check-in not pulled here is another phone's to clear. Accepted.
-      await _clearCheckinBodyValues(t);
+      await _clearCheckinBodyValues(t, cloudCheckins);
     });
   });
 
   /// A check-in is not body data (a photos-and-note one needs no consent),
   /// but the weight and InBody values it may carry are: they are set to null
   /// here as a new version of the check-in and queued, so the next push
-  /// merges the nulls into the account's copy.
-  Future<void> _clearCheckinBodyValues(SyncTxn t) async {
-    for (final id in await t.ids(SyncEntity.checkin)) {
+  /// merges the nulls into the account's copy. [cloud] are the account's
+  /// check-ins that carry such values; one this phone doesn't have yet is
+  /// written here first (its other fields as they are), stamped past the
+  /// account's version so the cleared one wins.
+  Future<void> _clearCheckinBodyValues(SyncTxn t, List<RemoteDoc> cloud) async {
+    final fromCloud = {for (final d in cloud) d.id: d};
+    final ids = {...await t.ids(SyncEntity.checkin), ...fromCloud.keys};
+    final spec = SyncSchema.of(SyncEntity.checkin);
+    for (final id in ids) {
+      if (await t.tombstone(SyncEntity.checkin, id) != null) continue;
       final local = await t.read(SyncEntity.checkin, id);
-      if (local == null || (local.fields['weightKg'] == null && local.fields['inbody'] == null)) continue;
+      final doc = fromCloud[id];
+      if (local == null && doc == null) continue;
+      final hasValues = (local?.fields['weightKg'] != null || local?.fields['inbody'] != null) || doc != null;
+      if (!hasValues) continue;
+      final base = local == null ? SyncCodec.fromRemote(spec, doc!.data) : const <String, Object?>{};
+      if (local == null && !spec.canInsert(base)) continue;
       final now = _nowMs;
       await t.write(
         SyncEntity.checkin,
         id,
-        {'weightKg': null, 'inbody': null},
-        updatedAt: await t.stamp(now, previous: local.updatedAt),
+        {...base, 'weightKg': null, 'inbody': null},
+        updatedAt: await t.stamp(now, previous: math.max(local?.updatedAt ?? 0, doc?.updatedAt ?? 0)),
       );
       await t.enqueue(SyncEntity.checkin, id, nowMs: now);
     }
