@@ -187,10 +187,20 @@ const importModel = defineString('IMPORT_MODEL', { default: '' });
 /**
  * A coach's PDF read by AI into a program (src/coach/import.ts): POST
  * /api/coach/import, rewritten by Hosting ahead of /api/coach/**. Its own
- * function for the memory, the time and the key.
+ * function for the memory, the time and the key. One request an instance:
+ * the monthly allowance is counted after the model call, so parallel imports
+ * can pass it by the calls in flight, at most maxInstances (coach.md §1.4).
  */
 export const coachImport = onRequest(
-  { region: 'europe-west1', cors: false, maxInstances: 5, memory: '1GiB', timeoutSeconds: 120, secrets: [geminiKey] },
+  {
+    region: 'europe-west1',
+    cors: false,
+    maxInstances: 5,
+    concurrency: 1,
+    memory: '1GiB',
+    timeoutSeconds: 120,
+    secrets: [geminiKey],
+  },
   async (req, res) => {
     const model = importModel.value();
     const out = await handleImport(

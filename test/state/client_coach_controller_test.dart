@@ -278,6 +278,11 @@ void main() {
     expect(messageFor(CoachApiError.programGone), "This program isn't available any more.");
     expect(messageFor(CoachApiError.tooManyTemplates), 'You have 100 templates. Delete one to save another.');
     expect(messageFor(CoachApiError.checkinAnswered), "You've already sent this check-in.");
+    expect(
+      messageFor(CoachApiError.otherPhoneBacksUp),
+      "This phone doesn't back up, so your coach can't get it from here. "
+      'Send it from the phone your account backs up, or turn on live sync on all your phones.',
+    );
   });
 
   group('acceptProgram', () {
@@ -430,7 +435,7 @@ void main() {
           CheckinDraft draft,
           String me,
           FakeCheckinRequests requests,
-        })> rig(WidgetTester tester, {PhotoSharing Function(PhotoSharing real)? sharing}) async {
+        })> rig(WidgetTester tester, {PhotoSharing Function(PhotoSharing real)? sharing, bool otherPhone = false}) async {
       final app = await pumpApp(tester);
       app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
       app.auth.signInAs('mona@example.com');
@@ -457,6 +462,7 @@ void main() {
         photoSharing: sharing?.call(app.photoSharing) ?? app.photoSharing,
         isOnline: app.network.isOnline,
         requestOpen: (id) => requests.isOpen(me, id),
+        otherPhoneBacksUp: () => otherPhone,
       );
       addTearDown(c.dispose);
       return (app: app, c: c, drafts: drafts, draft: filled, me: me, requests: requests);
@@ -486,6 +492,22 @@ void main() {
       expect(r.app.photoFiles.uploads, 1);
       expect(r.app.events.photoEvents, isEmpty);
       expect(r.drafts.of(r.me), isNull);
+    });
+
+    // Coach-4 final review I2: without live sync, a phone that isn't the
+    // backed-up one never uploads its check-in, so it isn't sent from there.
+    testWidgets("another phone backs up: refused, nothing shared or written, draft kept", (tester) async {
+      final r = await rig(tester, otherPhone: true);
+
+      expect(await r.c.submitCheckin(request(r.me), r.draft), isFalse);
+
+      expect(r.c.error, CoachApiError.otherPhoneBacksUp);
+      expect(r.app.checkins.all, isEmpty);
+      expect(weights(r.app), isEmpty);
+      expect(r.app.photoFiles.uploads, 0);
+      expect(r.app.progressPhotos.shared, isEmpty);
+      expect(r.app.account.consent!.includesBodyData, isFalse);
+      expect(r.drafts.of(r.me)!.weightKg, 80);
     });
 
     testWidgets('offline (NetworkWatch false): no check-in, no measurement, no upload, draft kept', (tester) async {

@@ -259,14 +259,38 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
     );
   }
 
-  /// [c]'s photo of [pose]: one of its photos still shared, whose record has
-  /// that pose.
-  static SharedPhoto? _photoOf(Map<String, SharedPhoto> shared, Checkin c, PhotoPose pose) {
+  /// [c]'s photo of [pose], among its photos still shared.
+  static SharedPhoto? _photoOf(Map<String, SharedPhoto> shared, Checkin c, PhotoPose pose) =>
+      _posesOf(shared, c)[pose];
+
+  /// [c]'s shared photos by pose. A check-in's own [Checkin.photoIds] say
+  /// which photos are its; a record's pose says where one goes only while
+  /// the record is still tagged with [c] (coach-4 M3). A gallery photo
+  /// picked into a later check-in is re-tagged with that one's id and pose,
+  /// and one replaced there loses its tags: it still shows here, in its
+  /// record's pose when that is free, else in the first free one (the ids
+  /// are kept in pose order).
+  static Map<PhotoPose, SharedPhoto> _posesOf(Map<String, SharedPhoto> shared, Checkin c) {
+    final byPose = <PhotoPose, SharedPhoto>{};
+    final retagged = <SharedPhoto>[];
     for (final id in c.photoIds) {
       final photo = shared[id];
-      if (photo != null && photo.pose == pose) return photo;
+      if (photo == null) continue;
+      final pose = photo.pose;
+      if (photo.checkinId == c.id && pose != null && !byPose.containsKey(pose)) {
+        byPose[pose] = photo;
+      } else {
+        retagged.add(photo);
+      }
     }
-    return null;
+    for (final photo in retagged) {
+      final pose = photo.pose != null && !byPose.containsKey(photo.pose)
+          ? photo.pose!
+          : PhotoPose.values.where((p) => !byPose.containsKey(p)).firstOrNull;
+      if (pose == null) break;
+      byPose[pose] = photo;
+    }
+    return byPose;
   }
 
   /// The previous check-in's photo of [pose] (when there is one), then

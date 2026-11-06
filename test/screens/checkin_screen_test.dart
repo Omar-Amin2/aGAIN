@@ -293,6 +293,25 @@ void main() {
     expect(_sendOn(tester), isTrue);
   });
 
+  // Coach-4 final review I2: a phone that isn't the backed-up one, without
+  // live sync, would keep the check-in in its outbox for good.
+  testWidgets('Send on a phone that does not back up says so, keeps the draft and writes nothing', (tester) async {
+    final r = await _open(tester, {CheckinPart.weight});
+    await r.anotherPhoneBacksUp(tester);
+    await tester.enterText(find.byKey(CheckinScreen.weightKey), '80');
+    await tester.pump();
+    await _tap(tester, find.byKey(CheckinScreen.sendKey));
+
+    expect(
+      find.text("This phone doesn't back up, so your coach can't get it from here. "
+          'Send it from the phone your account backs up, or turn on live sync on all your phones.'),
+      findsOneWidget,
+    );
+    expect(find.byType(CheckinScreen), findsOneWidget);
+    expect(r.app.checkins.all, isEmpty);
+    expect(_draft(r)!.weightKg, 80);
+  });
+
   testWidgets('offline Send keeps the draft, with the offline line, and writes nothing', (tester) async {
     final r = await _open(tester, {CheckinPart.weight});
     await tester.enterText(find.byKey(CheckinScreen.weightKey), '80');

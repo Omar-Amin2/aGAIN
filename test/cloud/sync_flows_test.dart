@@ -10,7 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/db/repositories/checkin_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -20,6 +22,7 @@ import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
+import 'package:workout_tracker/services/cloud/cloud_consent.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
@@ -129,6 +132,71 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('$syncEmail. Backed up · just now'), findsOneWidget, reason: "Settings' row");
+  });
+
+  // Coach-4 final review I1: the form's tick on a new phone, body data at its
+  // default off, is no decision about body data. The account's "on" stands,
+  // and the check-in weights the coach reads are not wiped.
+  testWidgets("signing in on a second phone with the tick keeps the account's body data and check-in weights",
+      (tester) async {
+    final app = await pumpApp(tester);
+    final other = await SyncPhone.open('A', remote: app.remote);
+    try {
+      await other.signIn(tester, bodyData: true);
+      await CheckinRepository(other.db).insert(Checkin(
+        id: 'ck',
+        linkId: 'coach_uid-1',
+        submittedAt: clock.now(),
+        weightKg: 80.4,
+        inbody: const {MeasurementKind.bodyFat: 18.5},
+      ));
+      await drive(tester, other.sync.syncNow());
+      await SyncPhone.settle(tester);
+      expect(app.remote.doc('uid-1', 'checkins', 'ck')?['weightKg'], 80.4);
+      await wallClockTick(tester);
+
+      // This phone: the form, ticked, body data left off, then Sign in.
+      app.auth.addAccount(email: syncEmail, password: syncPassword);
+      await openAccount(tester);
+      await tapVisible(tester, find.text('Sign in').first);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Email'), syncEmail);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Password'), syncPassword);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('I agree to back up my workout data'));
+      await tapVisible(tester, find.byType(PrimaryButton));
+      await tester.pumpAndSettle();
+      expect(app.account.isSignedIn, isTrue);
+      await syncHere(tester, app);
+      expect(app.account.consent?.includesBodyData, isTrue, reason: "the account's decision, adopted");
+
+      await drive(tester, other.sync.syncNow());
+      await SyncPhone.settle(tester);
+      expect(other.account.consent?.includesBodyData, isTrue, reason: 'nothing withdrew it');
+      final row = (await other.db.query('checkins', where: 'id = ?', whereArgs: ['ck'])).single;
+      expect(row['weight_kg'], 80.4, reason: 'the weigh-in stays on the phone that sent it');
+      expect(row['inbody'], isNotNull);
+      final doc = app.remote.doc('uid-1', 'checkins', 'ck')!;
+      expect(doc['weightKg'], 80.4, reason: 'and in the account the coach reads');
+      expect(doc['inbody'], {'bodyFat': 18.5});
+    } finally {
+      await other.close();
+    }
+  });
+
+  testWidgets("the signed-in view's tick while the account's agreement couldn't be read decides no body data",
+      (tester) async {
+    final app = await pumpApp(tester);
+    app.remote.offline = true;
+    app.auth.addAccount(email: syncEmail, password: syncPassword);
+    app.auth.signInAs(syncEmail);
+    await tester.pumpAndSettle();
+    await openAccount(tester);
+    expect(app.sync.consentCheck, ConsentCheck.failed);
+    await tapVisible(tester, find.text('I agree to back up my workout data'));
+    expect(app.account.hasConsent, isTrue);
+    expect(app.account.consent!.changedAt, CloudConsent.undecided,
+        reason: "the account's own body-data decision, once read, wins");
   });
 
   testWidgets('sign-out offers to remove the workouts only once they are backed up', (tester) async {

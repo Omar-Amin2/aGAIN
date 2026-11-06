@@ -610,13 +610,15 @@ LibrarySeed? _bundled;
 /// `testWidgets`, where work on another isolate never completes.
 ///
 /// sqflite keeps one open database per path, so a second call in the same
-/// test returns the first database; a second one needs a file.
-Future<DatabaseHelper> openTestDatabase({LibrarySeed library = LibrarySeed.empty}) async {
+/// test returns the first database, unless [own]: then it is a database of
+/// its own (another phone, in a test of two).
+Future<DatabaseHelper> openTestDatabase({LibrarySeed library = LibrarySeed.empty, bool own = false}) async {
   sqfliteFfiInit();
   final helper = await DatabaseHelper.open(
     factory: databaseFactoryFfiNoIsolate,
     path: inMemoryDatabasePath,
     library: library,
+    singleInstance: !own,
   );
   addTearDown(helper.close);
   return helper;
@@ -866,6 +868,8 @@ const testInstallId = 'install-test';
 /// and [pushTokens] are FCM and the token documents, a [FakePushMessaging]
 /// and a [FakePushTokens] unless given; the app registers on them only while
 /// Coach and backup are on.
+/// [ownDatabase]: a database of this app's own, not the one an earlier
+/// [pumpApp] of the test opened (another phone of a two-phone test).
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
@@ -905,6 +909,7 @@ Future<AppHarness> pumpApp(
   FakeCoachEvents? coachEvents,
   FakePhotoStorage? photoFiles,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
+  bool ownDatabase = false,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -922,7 +927,7 @@ Future<AppHarness> pumpApp(
   });
   final sharedPrefs = await SharedPreferences.getInstance();
   final dbHelper = v3Seed == null
-      ? await openTestDatabase(library: librarySeed)
+      ? await openTestDatabase(library: librarySeed, own: ownDatabase)
       // A file, whose open waits on real I/O that fake time never finishes.
       : (await tester.runAsync(() => openUpgradedV3Database(v3Seed, prefs: sharedPrefs)))!;
   final db = dbHelper.db;

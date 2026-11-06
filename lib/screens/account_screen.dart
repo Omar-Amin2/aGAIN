@@ -325,7 +325,9 @@ class _SignedOutViewState extends State<_SignedOutView> {
       }
       return false;
     }
-    await context.read<AccountController>().recordConsent(bodyData: _bodyData);
+    // Before signing in the account's own agreement is unknown: the box's
+    // choices stand only for an account that has none (coach-4 I1).
+    await context.read<AccountController>().recordConsent(bodyData: _bodyData, beforeAccountKnown: true);
     return true;
   }
 
@@ -1503,7 +1505,17 @@ class _ConsentSectionState extends State<_ConsentSection> {
           onAgreedChanged: busy
               ? null
               : (v) {
-                  if (v) account.recordConsent(bodyData: false);
+                  // While the account's agreement is being read, or
+                  // couldn't be, body data off is no decision (coach-4 I1).
+                  if (v) {
+                    account.recordConsent(
+                      bodyData: false,
+                      beforeAccountKnown: switch (sync?.consentCheck) {
+                        ConsentCheck.checking || ConsentCheck.failed => true,
+                        _ => false,
+                      },
+                    );
+                  }
                 },
           bodyData: account.hasConsent && (account.consent?.includesBodyData ?? false),
           onBodyDataChanged: busy || !account.hasConsent ? null : account.setBodyDataConsent,

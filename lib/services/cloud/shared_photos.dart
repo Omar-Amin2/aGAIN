@@ -47,6 +47,12 @@ abstract interface class SharedPhotos {
   Future<Uint8List> image(String clientUid, String photoId);
 }
 
+/// Whether the rules refused [e] (the link has ended, or isn't this coach's):
+/// trying again won't help.
+bool isRefusal(Object e) =>
+    (e is SyncRemoteException && e.kind == SyncErrorKind.permissionDenied) ||
+    (e is FirebaseException && e.code == 'permission-denied');
+
 /// The coach's memory of the last [capacity] images read, and nothing on
 /// disk (P12). A photo that leaves the shared list leaves the cache with it
 /// ([keepOnly]), so an unshared image isn't kept on the coach's phone.
@@ -82,6 +88,18 @@ class SharedImageCache {
     return bytes;
   }
 
+  /// [watch] as it is, except that a refusal ([isRefusal]) first drops every
+  /// image of [clientUid]: a link that ended shares nothing, and its watch
+  /// errors rather than emitting an empty list (coach-4 M5).
+  Stream<T> forgetOnRefusal<T>(String clientUid, Stream<T> watch) => watch.transform(
+    StreamTransformer<T, T>.fromHandlers(
+      handleError: (e, st, sink) {
+        if (isRefusal(e)) keepOnly(clientUid, const {});
+        sink.addError(e, st);
+      },
+    ),
+  );
+
   /// Of [clientUid]'s images, keeps only those of [photoIds].
   void keepOnly(String clientUid, Set<String> photoIds) {
     _live[clientUid] = {...photoIds};
@@ -113,16 +131,19 @@ class FirestoreSharedPhotos implements SharedPhotos {
       return;
     }
     final db = _firestore ?? FirebaseFirestore.instance;
-    yield* db
-        .collection('users/$clientUid/photos')
-        .where('sharedWithLink', isEqualTo: linkId)
-        .limit(watchLimit)
-        .snapshots()
-        .map((s) {
-          final photos = parse(s.docs.map((d) => (d.id, d.data())));
-          _cache.keepOnly(clientUid, {for (final p in photos) p.id});
-          return photos;
-        });
+    yield* _cache.forgetOnRefusal(
+      clientUid,
+      db
+          .collection('users/$clientUid/photos')
+          .where('sharedWithLink', isEqualTo: linkId)
+          .limit(watchLimit)
+          .snapshots()
+          .map((s) {
+            final photos = parse(s.docs.map((d) => (d.id, d.data())));
+            _cache.keepOnly(clientUid, {for (final p in photos) p.id});
+            return photos;
+          }),
+    );
   }
 
   @override
@@ -206,26 +227,33 @@ class FakeSharedPhotos implements SharedPhotos {
     return out;
   }
 
+  /// Like Firestore's listener: a refusal is its last word, the watch is
+  /// done after it (coach-4 M7).
   @override
   Stream<List<SharedPhoto>> watch(String clientUid, String linkId) {
     late StreamController<List<SharedPhoto>> c;
     StreamSubscription<void>? changes;
     void emit() {
+      if (c.isClosed) return;
       try {
         c.add(_read(clientUid, linkId));
       } on Object catch (e) {
         c.addError(e);
+        if (isRefusal(e)) {
+          changes?.cancel();
+          c.close();
+        }
       }
     }
 
     c = StreamController<List<SharedPhoto>>(
       onListen: () {
         emit();
-        changes = _changes.stream.listen((_) => emit());
+        if (!c.isClosed) changes = _changes.stream.listen((_) => emit());
       },
       onCancel: () => changes?.cancel(),
     );
-    return c.stream;
+    return _cache.forgetOnRefusal(clientUid, c.stream);
   }
 
   @override

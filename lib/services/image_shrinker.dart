@@ -7,10 +7,11 @@ import 'package:path/path.dart' as p;
 /// Makes a photo small enough to share with a coach: a JPEG whose longest
 /// side is at most 1600 px (decisions.md, coach-4 T5).
 abstract interface class ImageShrinker {
-  /// [source] itself when it is a JPEG at most [longest] px on its long
-  /// side; else a JPEG (quality 85) of it, scaled to [longest] on the long
-  /// side, written into [into]. Throws a [FormatException] for a file that
-  /// isn't a picture.
+  /// A JPEG (quality 85) of [source], scaled to at most [longest] px on its
+  /// long side, written into [into], with no metadata: always a new file,
+  /// so EXIF, XMP and IPTC (where editors keep a location) never pass
+  /// through (coach-4 M4). Throws a [FormatException] for a file that isn't
+  /// a picture.
   Future<File> jpegAtMost(File source, Directory into, {int longest = 1600});
 }
 
@@ -29,13 +30,12 @@ class IsolateImageShrinker implements ImageShrinker {
     final target = p.join(into.path, name);
     final path = source.path;
     final written = await Isolate.run(() => _shrink(path, target, longest, into.path));
-    return written == null ? source : File(written);
+    return File(written);
   }
 
-  /// The path written, or null when [path] is fine as it is.
-  static String? _shrink(String path, String target, int longest, String intoPath) {
+  /// The path written.
+  static String _shrink(String path, String target, int longest, String intoPath) {
     final bytes = File(path).readAsBytesSync();
-    final isJpeg = bytes.length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
     // The decoders can throw on bytes that are no picture, as well as return null.
     img.Image? decoded;
     try {
@@ -44,10 +44,8 @@ class IsolateImageShrinker implements ImageShrinker {
       decoded = null;
     }
     if (decoded == null) throw FormatException('Not a picture: ${p.basename(path)}');
-    final side = decoded.width > decoded.height ? decoded.width : decoded.height;
-    // Untouched only when there is no EXIF at all (a camera's carries the
-    // location); anything else is re-encoded without it.
-    if (isJpeg && side <= longest && decoded.exif.isEmpty) return null;
+    // Always encoded again, even a small JPEG with no EXIF: the decoder
+    // keeps no XMP or IPTC segment, so none reaches the file written.
     // The orientation goes into the pixels before the EXIF is dropped.
     final upright = img.bakeOrientation(decoded);
     final uprightSide = upright.width > upright.height ? upright.width : upright.height;

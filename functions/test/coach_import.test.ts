@@ -329,3 +329,13 @@ test('an abort → timeout', async () => {
   );
   assert.equal(await kindOf(reader.read(Buffer.from('%PDF-'))), 'timeout');
 });
+
+// Coach-4 final review M6: the allowance is checked before the model call and
+// counted after it, so parallel imports may pass it by the calls in flight.
+// One request an instance keeps that to maxInstances.
+test('coachImport takes one request an instance, at most 5 instances', () => {
+  const src = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+  const options = src.match(/export const coachImport = onRequest\(\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(options, /\bconcurrency: 1\b/);
+  assert.match(options, /\bmaxInstances: 5\b/);
+});

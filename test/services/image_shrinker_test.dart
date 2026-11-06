@@ -37,13 +37,40 @@ void main() {
     expect((decoded.width, decoded.height), (400, 800));
   });
 
-  test('a 1440 px JPEG is returned untouched', () async {
+  // Coach-4 final review M4: nothing passes untouched, so no metadata the
+  // decoder doesn't read (XMP, IPTC) goes to a coach either.
+  test('a 1440 px JPEG is written again, at its size', () async {
     final source = write('small.jpg', img.encodeJpg(img.Image(width: 1440, height: 960)));
 
     final shrunk = await IsolateImageShrinker().jpegAtMost(source, out);
 
-    expect(shrunk.path, source.path);
-    expect(out.listSync(), isEmpty);
+    expect(shrunk.path, isNot(source.path));
+    expect(p.dirname(shrunk.path), out.path);
+    final decoded = img.decodeJpg(shrunk.readAsBytesSync())!;
+    expect((decoded.width, decoded.height), (1440, 960));
+  });
+
+  test('a small JPEG with XMP and IPTC but no EXIF comes out without them', () async {
+    List<int> segment(int marker, List<int> payload) =>
+        [0xFF, marker, (payload.length + 2) >> 8, (payload.length + 2) & 0xFF, ...payload];
+    const xmp = 'http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta><exif:GPSLatitude>25,12N</exif:GPSLatitude></x:xmpmeta>';
+    const iptc = 'Photoshop 3.0\x008BIM Cairo';
+    final plain = img.encodeJpg(img.Image(width: 800, height: 600));
+    final source = write('xmp.jpg', [
+      ...plain.take(2), // SOI
+      ...segment(0xE1, xmp.codeUnits),
+      ...segment(0xED, iptc.codeUnits),
+      ...plain.skip(2),
+    ]);
+    expect(img.decodeJpg(source.readAsBytesSync())!.exif.isEmpty, isTrue, reason: 'the fixture has no EXIF');
+
+    final shrunk = await IsolateImageShrinker().jpegAtMost(source, out);
+
+    expect(shrunk.path, isNot(source.path));
+    final text = String.fromCharCodes(shrunk.readAsBytesSync());
+    expect(text, isNot(contains('ns.adobe.com/xap')));
+    expect(text, isNot(contains('GPSLatitude')));
+    expect(text, isNot(contains('8BIM')));
   });
 
   test('an undecodable file throws', () async {

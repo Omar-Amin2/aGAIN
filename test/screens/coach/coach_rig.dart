@@ -18,8 +18,10 @@ import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/services/cloud/shared_photos.dart';
 import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
+import 'package:workout_tracker/state/sync_controller.dart';
 
 import '../../support/harness.dart';
+import '../../support/sync_phone.dart' show drive;
 
 class CoachRig {
   CoachRig._(this.app, this.links, this.profiles, this.api, this.gate, this.source, this._caller, this.programs,
@@ -118,6 +120,25 @@ class CoachRig {
       caller[0] = app.account.user!.uid;
     }
     return CoachRig._(app, links, profiles, api, gate, source, caller, programs, templates, requests, shared);
+  }
+
+  /// Without live sync (free, Pro on sale), another phone of Mona's account
+  /// is the backed-up one: this phone's sync stops at the head and its
+  /// status says so ([BackupStatus.otherPhone]).
+  Future<void> anotherPhoneBacksUp(WidgetTester tester) async {
+    app.sync.setLiveSync(() => false);
+    app.remote.seedHead(me, {
+      'lastWriteAt': DateTime(2026, 11, 1).microsecondsSinceEpoch,
+      'lastWriteDevice': 'install-other',
+    });
+    await drive(tester, app.sync.syncNow());
+    await tester.pumpAndSettle();
+    expect(app.sync.status, BackupStatus.otherPhone);
+    // Sync's own word on it, a snack over the bottom of the screen, gone.
+    for (final m in tester.stateList<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))) {
+      m.clearSnackBars();
+    }
+    await tester.pumpAndSettle();
   }
 
   /// An invite from coach-1 (named Karim), as the coach would hand it over.

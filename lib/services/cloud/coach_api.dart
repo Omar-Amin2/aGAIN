@@ -58,6 +58,11 @@ enum CoachApiError {
   /// saved (the app's own refusal too).
   checkinClosed,
 
+  /// Without live sync, another phone of the account is the backed-up one:
+  /// a check-in or photo shared from this phone would never reach the coach
+  /// (the app's own refusal; coach-4 final review I2).
+  otherPhoneBacksUp,
+
   /// An import's file isn't a PDF (or one that can't be read).
   notAPdf,
 

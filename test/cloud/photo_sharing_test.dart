@@ -235,6 +235,36 @@ void main() {
       expect(a.events.photoEvents, hasLength(1));
     });
 
+    // Coach-4 final review M2: link ids repeat across generations. With
+    // backup off the server hard-deletes an unshared record, and a phone
+    // that went from one generation straight to the next keeps its mark.
+    t('a mark that outlived its record (same link id, made again) is shared again', (tester) async {
+      final a = await open(tester);
+      final photo = await a.add();
+      await drive(tester, a.sharing.share(a.uid, a.link, [photo.id]));
+      // The link ended: the server took the record and the image away.
+      await remote.hardDelete(a.uid, [(PhotoBackup.collection, photo.id)]);
+      files.objects.remove(PhotoStorage.pathOf(a.uid, photo.id));
+      expect(a.store.find(photo.id)!.sharedWith, a.link, reason: "this phone never heard of it");
+
+      expect(await drive(tester, a.sharing.share(a.uid, a.link, [photo.id])), 1);
+      expect(docs(a)[photo.id], containsPair('sharedWithLink', a.link));
+      expect(files.imagesOf(a.uid)[photo.id], _Shrinker.shrunkBytes);
+    });
+
+    t('a mark whose record was unshared (backup on keeps it) is shared again', (tester) async {
+      final a = await open(tester);
+      final photo = await a.add();
+      await backupOn(tester, a);
+      a.shrinker.identity = true;
+      await drive(tester, a.sharing.share(a.uid, a.link, [photo.id]));
+      final record = remote.doc(a.uid, PhotoBackup.collection, photo.id)!;
+      remote.seed(a.uid, PhotoBackup.collection, photo.id, {...record, 'sharedWithLink': null});
+
+      expect(await drive(tester, a.sharing.share(a.uid, a.link, [photo.id])), 1);
+      expect(docs(a)[photo.id], containsPair('sharedWithLink', a.link));
+    });
+
     t('a shared photo picked into a check-in has its checkinId and pose written, not its image', (tester) async {
       final a = await open(tester);
       final photo = await a.add();

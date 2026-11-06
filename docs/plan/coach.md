@@ -161,8 +161,9 @@ that is what people understand.
 - **Known gaps (plan 4):** the coach's `coach.sent.*`, `coach.import.*` and `coach.import.pending.*`
   preferences stay on the coach's phone after a link ends (keyed by the link id; nothing clears
   them); and imports running in parallel can
-  pass the 100-a-month allowance by up to `coachImport`'s `maxInstances` (5), since the count is
-  checked before the model call and added after it.
+  pass the 100-a-month allowance by the calls in flight, since the count is checked before the
+  model call and added after it. `coachImport` takes one request an instance (`concurrency: 1`)
+  with `maxInstances` 5, so that is at most 5.
 
 ### 1.5 What it costs us
 

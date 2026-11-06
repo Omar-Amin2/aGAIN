@@ -184,7 +184,11 @@ class PhotoSharing {
   Future<List<String>> _share(String uid, String linkId, List<String> ids) async {
     if (!store.canSave) throw StateError('Progress photos can\'t be saved this launch');
     final photos = <ProgressPhoto>[];
-    // Already shared with this link: only a check-in's tags may be new.
+    // Already marked shared with this link: only a check-in's tags may be
+    // new, unless the mark outlived the share. Link ids repeat when the same
+    // coach is linked again, and with backup off the server hard-deletes the
+    // record it unshares, so no pull clears the mark here (coach-4 M2): the
+    // record says whether it still holds.
     final retag = <ProgressPhoto, RemoteDoc>{};
     for (final id in ids) {
       final photo = store.find(id);
@@ -193,10 +197,9 @@ class PhotoSharing {
         photos.add(photo);
         continue;
       }
-      if (photo.checkinId == null && photo.pose == null) continue;
       final record = await remote.fetch(uid, _collection, photo.id);
-      if (record == null || record.deleted) {
-        // The mark outlived its record: share it as new.
+      if (record == null || record.deleted || record.data['sharedWithLink'] != linkId) {
+        // The mark outlived its share: share it as new.
         photos.add(photo);
       } else if (record.data['checkinId'] != photo.checkinId || record.data['pose'] != photo.pose?.name) {
         retag[photo] = record;

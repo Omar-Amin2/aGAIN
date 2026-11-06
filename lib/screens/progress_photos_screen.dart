@@ -6,15 +6,18 @@ import 'package:provider/provider.dart';
 import '../config/app_info.dart';
 import '../models/coach_link.dart';
 import '../models/progress_photo.dart';
+import '../services/cloud/coach_api.dart';
 import '../services/cloud/photo_sharing.dart';
 import '../services/cloud/photo_storage.dart';
 import '../services/cloud/sync_remote.dart';
 import '../services/live_activity_service.dart';
 import '../services/photo_service.dart';
 import '../state/account_controller.dart';
+import '../state/client_coach_controller.dart' show messageFor;
 import '../state/coach_gate.dart';
 import '../state/coach_streams.dart';
 import '../state/progress_photo_store.dart';
+import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -111,6 +114,12 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
     final link = sharing.link;
     final uid = context.read<AccountController>().user?.uid;
     if (link == null || uid == null || _working) return;
+    // Without live sync, another phone is the backed-up one: what this phone
+    // shares wouldn't come with its check-ins (coach-4 final review I2).
+    if (_maybe<SyncController>(context, listen: false)?.status == BackupStatus.otherPhone) {
+      showSnack(context, messageFor(CoachApiError.otherPhoneBacksUp));
+      return;
+    }
     setState(() => _working = true);
     try {
       final shared = await sharing.service.share(uid, link.id, ids);

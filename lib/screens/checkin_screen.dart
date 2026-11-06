@@ -103,6 +103,7 @@ class _CheckinScreenState extends State<CheckinScreen> {
       account: context.read<AccountController>(),
       linkId: () => _linkId,
       syncNow: context.read<SyncController>().syncNow,
+      otherPhoneBacksUp: () => context.read<SyncController>().status == BackupStatus.otherPhone,
       checkins: context.read<CheckinStore>(),
       drafts: _drafts,
       body: context.read<BodyStore>(),

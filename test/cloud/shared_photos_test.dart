@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/coach_link.dart';
@@ -53,6 +54,45 @@ void main() {
       expect(seen.last, ['a']);
     });
 
+    // Coach-4 final review M7: as the real listener does, a refused watch
+    // errors with permission-denied once and is done.
+    test('a refused watch errors with permission-denied and closes', () async {
+      links.put(_coachLink(active: false));
+      await expectLater(
+        photos.watch('mona', _link),
+        emitsInOrder([
+          emitsError(isA<SyncRemoteException>().having((e) => e.kind, 'kind', SyncErrorKind.permissionDenied)),
+          emitsDone,
+        ]),
+      );
+    });
+
+    test('a link that ends under a watch: the error, then done', () async {
+      photos.share('mona', _photo('a'), linkId: _link);
+      final events = <Object>[];
+      final done = Completer<void>();
+      photos.watch('mona', _link).listen(events.add, onError: events.add, onDone: done.complete);
+      await pumpEventQueue();
+      links.put(_coachLink(active: false));
+      photos.share('mona', _photo('b'), linkId: _link);
+      await done.future.timeout(const Duration(seconds: 1));
+      expect(events.last, isA<SyncRemoteException>());
+    });
+
+    // M5: a refused watch empties the coach's memory of that client's images.
+    test("a refused watch drops the client's images from the cache", () async {
+      photos.share('mona', _photo('a'), linkId: _link);
+      final sub = photos.watch('mona', _link).listen((_) {}, onError: (_) {});
+      addTearDown(sub.cancel);
+      await photos.image('mona', 'a');
+      expect(photos.cached, 1);
+
+      links.put(_coachLink(active: false));
+      photos.share('mona', _photo('b'), linkId: _link);
+      await pumpEventQueue();
+      expect(photos.cached, 0);
+    });
+
     test('refuses a coach whose link isn\'t active, or who isn\'t the coach', () async {
       photos.share('mona', _photo('a'), linkId: _link);
       links.put(_coachLink(active: false));
@@ -92,6 +132,29 @@ void main() {
   });
 
   group('SharedImageCache', () {
+    test("forgetOnRefusal: a permission-denied error empties that client's images, then passes on", () async {
+      final cache = SharedImageCache();
+      await cache.read('mona', 'a', () async => Uint8List(1));
+      await cache.read('lina', 'x', () async => Uint8List(1));
+      final source = StreamController<List<SharedPhoto>>();
+      final errors = <Object>[];
+      final sub = cache.forgetOnRefusal('mona', source.stream).listen((_) {}, onError: errors.add);
+      addTearDown(sub.cancel);
+
+      source.addError(const SyncRemoteException(SyncErrorKind.network, 'offline'));
+      await pumpEventQueue();
+      expect(cache.length, 2, reason: 'offline keeps them: the watch comes back');
+
+      source.addError(FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'));
+      await pumpEventQueue();
+      expect(cache.length, 1, reason: "Lina's stays");
+      expect(errors, hasLength(2));
+      // Read after the refusal, an image isn't kept.
+      await cache.read('mona', 'a', () async => Uint8List(1));
+      expect(cache.length, 1);
+    });
+
+
     test('keeps the last 50 images', () async {
       final cache = SharedImageCache();
       var fetches = 0;

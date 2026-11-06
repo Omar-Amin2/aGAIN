@@ -382,16 +382,26 @@ class AccountController extends ChangeNotifier {
   /// Records the user's agreement to cloud backup; [bodyData] adds height
   /// and body weight, [photos] progress-photo backup (null keeps it as it
   /// is). Keeps the original dates when nothing changed.
-  Future<void> recordConsent({required bool bodyData, bool? photos}) async {
+  ///
+  /// [beforeAccountKnown]: ticked before the account's own agreement could
+  /// be read (the sign-in form, or the signed-in view while that read is
+  /// under way or failed). On a phone with no current agreement of its own,
+  /// the body-data and photo choices then stand only for an account that
+  /// has none: they are dated [CloudConsent.undecided], so any decision the
+  /// account holds wins the merge ([reconcileConsent]). A switch left at
+  /// its default off would otherwise withdraw body data for the whole
+  /// account, and with it every check-in's weight (coach-4 I1).
+  Future<void> recordConsent({required bool bodyData, bool? photos, bool beforeAccountKnown = false}) async {
     final now = _now();
     final old = _consent;
     final current = old != null && old.isCurrent ? old : null;
+    final provisional = beforeAccountKnown && current == null;
     var next = CloudConsent(
       version: CloudConsent.currentVersion,
       cloudAt: current?.cloudAt ?? now,
       bodyDataAt: bodyData ? (current?.bodyDataAt ?? now) : null,
       photosAt: (photos ?? current?.includesPhotos ?? false) ? (current?.photosAt ?? now) : null,
-      changedAt: now,
+      changedAt: provisional ? CloudConsent.undecided : now,
     );
     // Agreeing again after a withdrawal whose erase didn't finish: the user
     // wants the backup back, so the erase is no longer wanted.
@@ -399,7 +409,7 @@ class AccountController extends ChangeNotifier {
     if (old != null && next.sameTermsAs(old)) return;
     // A decision is never dated before the one it replaces (a clock moved
     // back), or another phone would take the older one for the newer.
-    if (old != null && !now.isAfter(old.changedAt)) {
+    if (!provisional && old != null && !now.isAfter(old.changedAt)) {
       next = CloudConsent(
         version: next.version,
         cloudAt: next.cloudAt,
@@ -433,7 +443,7 @@ class AccountController extends ChangeNotifier {
   /// phone; agreeing again binds it to the account afresh and uploads them.
   Future<void> consentWithdrawnElsewhere(DateTime at) async {
     final c = _consent;
-    if (c == null || c.changedAt.isAfter(at)) return;
+    if (c == null || c.decidedAt.isAfter(at)) return;
     await _consentStore?.clear();
     _consent = null;
     _notify();

@@ -3629,4 +3629,5 @@ const arCatalog = <String, String>{
   'New: added as your own exercise': 'جديد: يُضاف تمرينًا خاصًا بك',
   'Open in the editor': 'افتح في المحرر',
   'Continue checking {0}': 'تابع مراجعة {0}',
+  'This phone doesn\'t back up, so your coach can\'t get it from here. Send it from the phone your account backs up, or turn on live sync on all your phones.': 'هذا الهاتف لا يُنسخ احتياطيًا، فلا يصل منه شيء إلى مدرّبك. أرسله من الهاتف الذي ينسخه حسابك احتياطيًا، أو شغّل المزامنة المباشرة على كل هواتفك.',
 };

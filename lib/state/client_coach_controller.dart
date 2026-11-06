@@ -51,6 +51,10 @@ String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.tooManyCheckins => tr("You've asked for 5 check-ins today. Try again tomorrow."),
   CoachApiError.checkinAnswered => tr("You've already sent this check-in."),
   CoachApiError.checkinClosed => tr("This check-in isn't open any more."),
+  CoachApiError.otherPhoneBacksUp => tr(
+    "This phone doesn't back up, so your coach can't get it from here. "
+    'Send it from the phone your account backs up, or turn on live sync on all your phones.',
+  ),
   CoachApiError.notAPdf => tr("That file isn't a PDF."),
   CoachApiError.pdfTooLarge => tr('That PDF is over 14 MB. Try a smaller copy.'),
   CoachApiError.tooManyPages => tr("That PDF has more than 20 pages. Send the plan's pages only."),
@@ -82,6 +86,7 @@ class ClientCoachController extends ChangeNotifier {
     PhotoSharing? photoSharing,
     Future<bool> Function()? isOnline,
     Future<bool> Function(String requestId)? requestOpen,
+    bool Function()? otherPhoneBacksUp,
   })  : _api = api,
         _links = links,
         _account = account,
@@ -94,7 +99,8 @@ class ClientCoachController extends ChangeNotifier {
         _body = body,
         _photoSharing = photoSharing,
         _isOnline = isOnline,
-        _requestOpen = requestOpen;
+        _requestOpen = requestOpen,
+        _otherPhoneBacksUp = otherPhoneBacksUp;
 
   final CoachApi _api;
   final CoachLinks _links;
@@ -129,6 +135,11 @@ class ClientCoachController extends ChangeNotifier {
   /// Whether a request is still open, read from the server
   /// (`CheckinRequests.isOpen`), just before its check-in is saved.
   final Future<bool> Function(String requestId)? _requestOpen;
+
+  /// Whether sync says another phone is the account's backed-up one
+  /// (`SyncController.status` is `BackupStatus.otherPhone`): without live
+  /// sync this phone's check-in would wait in its outbox for good.
+  final bool Function()? _otherPhoneBacksUp;
 
   /// The longest a check-in's photos may take to go up before Send says
   /// offline: 15 s, and 5 s more for each photo (a check-in has at most
@@ -254,7 +265,9 @@ class ClientCoachController extends ChangeNotifier {
   }
 
   /// Sends [draft] as the answer to [request] (coach-4 F18), in this order:
-  /// refused with `checkinAnswered` when this phone already answered it;
+  /// refused with `checkinAnswered` when this phone already answered it, and
+  /// with `otherPhoneBacksUp` when, without live sync, another phone is the
+  /// account's backed-up one (its check-in would never upload from here);
   /// offline, refused with nothing written; with a weight or InBody scan,
   /// body-data consent on first; then the photos shared with the coach,
   /// without a photosShared event (the check-in's own push tells the coach),
@@ -277,6 +290,7 @@ class ClientCoachController extends ChangeNotifier {
         throw const CoachApiException(CoachApiError.notYourLink);
       }
       if (checkins.forRequest(request.id) != null) throw const CoachApiException(CoachApiError.checkinAnswered);
+      if (_otherPhoneBacksUp?.call() ?? false) throw const CoachApiException(CoachApiError.otherPhoneBacksUp);
       if (!await (_isOnline?.call() ?? Future.value(true))) throw const CoachApiException(CoachApiError.offline);
 
       final parts = request.parts;

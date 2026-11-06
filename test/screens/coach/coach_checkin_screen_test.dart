@@ -140,6 +140,26 @@ void main() {
     });
   });
 
+  // Coach-4 final review M3: a gallery photo picked into a later check-in
+  // is re-tagged with that one's id and pose; the earlier review keeps it.
+  testWidgets('a photo reused in a later check-in still shows in the earlier one', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      final oct30 = DateTime(2026, 10, 30, 9), nov6 = DateTime(2026, 11, 6, 9);
+      _checkin(r, 'k1', oct30, photoIds: ['f1', 's1']);
+      _checkin(r, 'k2', nov6, photoIds: ['s1', 'b2']);
+      _share(r, 'f1', PhotoPose.front, oct30, 'k1');
+      // s1 was k1's side photo; k2 took it as its front.
+      _share(r, 's1', PhotoPose.front, oct30, 'k2');
+      _share(r, 'b2', PhotoPose.back, nov6, 'k2');
+      await _open(tester, r, 'k2');
+
+      expect(find.byKey(const ValueKey('s1')), findsNWidgets(2), reason: "k2's front and k1's side");
+      expect(find.byType(SharedPhotoTile), findsNWidgets(4));
+      expect(find.text('No side photo'), findsOneWidget, reason: 'k2 has none; k1 has s1');
+    });
+  });
+
   testWidgets('weight shows "80.4 kg, −0.8 kg since Oct 30"', (tester) async {
     await FakeClock(_now).run(() async {
       final r = await _rig(tester);

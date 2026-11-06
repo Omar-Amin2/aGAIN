@@ -222,6 +222,9 @@ Future<AppHarness> _phone(
   late CoachGate gate;
   final app = await pumpApp(
     tester,
+    // A phone of its own: nothing of the other phone's is on it (M1).
+    ownDatabase: true,
+    seed: (db) async => expect(await db.query('checkins'), isEmpty, reason: 'a new phone starts empty'),
     profiles: s.profiles,
     avatars: s.avatars,
     coachApi: s.api,
@@ -968,6 +971,14 @@ void main() {
       expect(find.byTooltip('Shared with Coach Karim'), findsNothing);
 
       s.caller = coachUid;
+      // The watch is refused, and done, as Firestore's listener is (M7).
+      await expectLater(
+        s.shared.watch(clientUid, linkId),
+        emitsInOrder([
+          emitsError(isA<SyncRemoteException>().having((e) => e.kind, 'kind', SyncErrorKind.permissionDenied)),
+          emitsDone,
+        ]),
+      );
       await expectLater(
         s.shared.image(clientUid, last),
         throwsA(isA<SyncRemoteException>().having((e) => e.kind, 'kind', SyncErrorKind.permissionDenied)),

@@ -148,6 +148,28 @@ void main() {
     }
   });
 
+  testWidgets('a phone that does not back up: Share with coach says so and shares nothing', (tester) async {
+    final (r, photos) = await _linked(tester);
+    await r.anotherPhoneBacksUp(tester);
+    await _openGallery(tester);
+
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    await tester.tap(_tile(photos[0].takenAt));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Share with coach'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text("This phone doesn't back up, so your coach can't get it from here. "
+          'Send it from the phone your account backs up, or turn on live sync on all your phones.'),
+      findsOneWidget,
+    );
+    expect(r.app.progressPhotos.shared, isEmpty);
+    expect(r.app.photoFiles.imagesOf(r.me), isEmpty);
+    expect(r.app.events.photoEvents, isEmpty);
+  });
+
   testWidgets('the Shared filter shows only shared', (tester) async {
     final (r, photos) = await _linked(tester);
     await r.app.photoSharing.share(r.me, r.linkId, [photos[1].id]);

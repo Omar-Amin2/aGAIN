@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
@@ -14,7 +13,6 @@ import '../../services/cloud/checkin_requests.dart';
 import '../../services/cloud/client_data.dart';
 import '../../services/cloud/coach_api.dart';
 import '../../services/cloud/shared_photos.dart';
-import '../../services/cloud/sync_remote.dart' show SyncErrorKind, SyncRemoteException;
 import '../../state/backoff.dart';
 import '../../state/client_coach_controller.dart' show messageFor;
 import '../../state/client_data_store.dart';
@@ -47,9 +45,7 @@ class ClientCheckinsTab extends StatefulWidget {
   static const checkinLimit = 50;
 
   /// Whether the rules refused [e]: the link has ended, so trying again won't help.
-  static bool refused(Object e) =>
-      (e is SyncRemoteException && e.kind == SyncErrorKind.permissionDenied) ||
-      (e is FirebaseException && e.code == 'permission-denied');
+  static bool refused(Object e) => isRefusal(e);
 
   /// What a failed watch or read says: the link having ended is not "offline".
   static String errorLine(Object e) => messageFor(refused(e) ? CoachApiError.notLinked : CoachApiError.offline);
