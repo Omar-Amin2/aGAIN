@@ -9,6 +9,7 @@ import '../../models/routine.dart';
 import '../../services/cloud/coach_api.dart';
 import '../../services/document_picker.dart';
 import '../../services/import/exercise_matcher.dart' show NewExerciseSpec;
+import '../../services/routine_sections.dart' show FolderNames;
 import '../../services/routine_share.dart';
 import '../../state/client_coach_controller.dart' show messageFor;
 import '../../state/coach_controller.dart';
@@ -57,17 +58,34 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
   ImportedPlan? _plan;
   List<RoutineShareImport> _days = const [];
 
-  bool _reading = false;
   bool _opening = false;
   String? _error;
 
   String get _linkId => widget.target.linkId;
-  CoachSendMemory get _memory => context.read<SettingsController>().coachSent;
+  late final CoachSendMemory _memory;
+
+  /// This link's import is with the server: this screen's call, or one an
+  /// earlier screen started before Back ([CoachSendMemory.importReading]).
+  bool get _reading => _memory.importReading(_linkId);
 
   @override
   void initState() {
     super.initState();
     _controller = CoachController(api: context.read<CoachApi>());
+    _memory = context.read<SettingsController>().coachSent..addListener(_memoryChanged);
+    _readKept();
+  }
+
+  @override
+  void dispose() {
+    _memory.removeListener(_memoryChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// Opens on the answer kept for this link, if there is one.
+  void _readKept() {
+    if (_plan != null) return;
     if (_memory.pendingImport(_linkId) case final kept?) {
       try {
         _show(ImportedPlan.fromJson(kept));
@@ -78,10 +96,10 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
+  /// An import started by an earlier screen answered, or one began or ended.
+  void _memoryChanged() {
+    if (!mounted || _opening) return;
+    setState(_readKept);
   }
 
   void _show(ImportedPlan plan) {
@@ -103,7 +121,10 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
   Future<void> _choose() async {
     final PickedDocument? doc;
     try {
-      doc = await context.read<DocumentPicker>().pickDocument();
+      doc = await context.read<DocumentPicker>().pickDocument(maxBytes: CoachApi.maxImportBytes);
+    } on DocumentTooLarge {
+      if (mounted) setState(() => _error = messageFor(CoachApiError.pdfTooLarge));
+      return;
     } catch (e) {
       debugPrint('Import PDF: $e');
       if (mounted) setState(() => _error = tr("Couldn't open that file. Try again."));
@@ -114,26 +135,29 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
       setState(() => _error = messageFor(refused));
       return;
     }
-    final memory = _memory;
-    setState(() {
-      _reading = true;
-      _error = null;
-    });
-    final plan = await _controller.importPlan(doc.bytes);
-    if (plan != null) {
-      // Kept even when Back left meanwhile: the import is counted.
-      try {
-        await memory.keepPendingImport(_linkId, plan.toJson());
-      } catch (e) {
-        debugPrint('Import not kept: $e');
+    final memory = _memory, linkId = _linkId;
+    // One import a link at a time, across screens.
+    if (!memory.startImport(linkId)) return;
+    setState(() => _error = null);
+    final ImportedPlan? plan;
+    try {
+      plan = await _controller.importPlan(doc.bytes);
+      if (plan != null) {
+        // Kept even when Back left meanwhile: the import is counted.
+        try {
+          await memory.keepPendingImport(linkId, plan.toJson());
+        } catch (e) {
+          debugPrint('Import not kept: $e');
+        }
       }
+    } finally {
+      memory.endImport(linkId);
     }
     if (!mounted) return;
     setState(() {
-      _reading = false;
       if (plan == null) {
         _error = messageFor(_controller.error ?? CoachApiError.server);
-      } else {
+      } else if (_plan == null) {
         _show(plan);
       }
     });
@@ -141,14 +165,18 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
 
   /// Makes the days in the coach's "For {client}" folder, remembers them as
   /// the import being checked, and opens the editor's send mode on them. A
-  /// failure takes back the days made, so nothing is half-imported, and
-  /// keeps the answer to try again.
+  /// failure takes back what this call made (the days, the exercises it
+  /// added as the coach's own, and the folder if it made it), so nothing is
+  /// half-imported, and keeps the answer to try again.
   Future<void> _open() async {
     final plan = _plan;
     if (plan == null || _opening) return;
     final library = context.read<LibraryStore>();
     final routines = context.read<RoutineStore>();
-    final folders = RoutineFolders(routines, context.read<RoutineSectionsStore>());
+    final sections = context.read<RoutineSectionsStore>();
+    final folders = RoutineFolders(routines, sections);
+    final folder = clientFolderName(routines, widget.target.clientName);
+    final newFolder = !folders.names.any((f) => FolderNames.same(f, folder));
     final memory = _memory;
     final nav = Navigator.of(context);
     setState(() {
@@ -156,18 +184,26 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
       _error = null;
     });
     final created = <String, Future<Exercise>>{};
+    // What this call added to the coach's own exercises.
+    final made = <Exercise>[];
     // One of the coach's own by the name is used: addCustom refuses a second.
     Future<Exercise> create(NewExerciseSpec spec) =>
         created[spec.name.toLowerCase()] ??= switch (library.customNamed(spec.name)) {
           final mine? => Future.value(mine),
-          null => library.addCustom(
-            name: spec.name,
-            muscleGroup: spec.muscleGroup,
-            equipmentType: spec.equipment,
-            tracking: spec.tracking,
-          ),
+          null => library
+              .addCustom(
+                name: spec.name,
+                muscleGroup: spec.muscleGroup,
+                equipmentType: spec.equipment,
+                tracking: spec.tracking,
+              )
+              .then((e) {
+                made.add(e);
+                return e;
+              }),
         };
     final added = <Routine>[];
+    var kept = false;
     try {
       // Last first: each new routine goes to the top, so they end up in order.
       for (final day in _days.reversed) {
@@ -176,9 +212,10 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
         added.add(routine);
       }
       final ids = [for (final r in added.reversed) r.id];
-      await folders.move(ids, clientFolderName(routines, widget.target.clientName));
+      await folders.move(ids, folder);
       final name = clipProgramName(plan.name);
       await memory.keepImport(_linkId, name: name, daysPerWeek: plan.daysPerWeek, dayIds: ids);
+      kept = true;
       await memory.clearPendingImport(_linkId);
       // Left meanwhile: the plan tab's Continue checking opens them.
       if (!mounted) return;
@@ -198,18 +235,72 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
       );
     } catch (e) {
       debugPrint('Imported days not made: $e');
-      for (final r in added) {
-        try {
-          await routines.delete(r.id);
-        } catch (e) {
-          debugPrint('Imported day not taken back: $e');
-        }
-      }
+      await _takeBack(
+        routines: routines,
+        library: library,
+        sections: sections,
+        days: added,
+        exercises: made,
+        folder: newFolder ? folder : null,
+        importing: kept,
+      );
       if (mounted) {
         setState(() {
           _opening = false;
           _error = tr("Couldn't add the routines. Try again.");
         });
+      }
+    }
+  }
+
+  /// Undoes what a failed [_open] made: [days] deleted and left out of
+  /// Recently deleted (they were never the coach's), then [exercises] (now
+  /// unused), [folder] when this call made it, and the import memory when
+  /// it was written ([importing]). Each step is tried on its own.
+  Future<void> _takeBack({
+    required RoutineStore routines,
+    required LibraryStore library,
+    required RoutineSectionsStore sections,
+    required List<Routine> days,
+    required List<Exercise> exercises,
+    required String? folder,
+    required bool importing,
+  }) async {
+    final ids = {for (final r in days) r.id};
+    for (final id in ids) {
+      try {
+        await routines.delete(id);
+      } catch (e) {
+        debugPrint('Imported day not taken back: $e');
+      }
+    }
+    for (final d in [...routines.recentlyDeleted]) {
+      if (!d.removed.routines.any((r) => ids.contains(r['id']))) continue;
+      try {
+        await routines.forgetDeleted(d);
+      } catch (e) {
+        debugPrint('Imported day left in Recently deleted: $e');
+      }
+    }
+    for (final e in exercises) {
+      try {
+        await library.deleteCustom(e.id);
+      } catch (e) {
+        debugPrint('Imported exercise not taken back: $e');
+      }
+    }
+    if (folder != null && !routines.folderNames.contains(folder)) {
+      try {
+        await sections.forgetFolder(folder);
+      } catch (e) {
+        debugPrint('Imported folder not taken back: $e');
+      }
+    }
+    if (importing) {
+      try {
+        await _memory.clearImport(_linkId);
+      } catch (e) {
+        debugPrint('Import memory not cleared: $e');
       }
     }
   }

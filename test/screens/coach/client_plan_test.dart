@@ -294,6 +294,27 @@ void main() {
     });
   });
 
+  testWidgets('a template sent clears an import being checked', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      final memory = r.app.settings.coachSent;
+      await memory.keepImport('${r.me}_mona', name: 'Imported', dayIds: ['x']);
+      await memory.keepPendingImport('${r.me}_mona', {'name': 'Newer import'});
+      r.templates.put(r.me, CoachTemplate(id: 't1', program: _payload('Upper', ['A']), updatedAt: DateTime(2026, 11, 2)));
+      await _open(tester);
+      expect(find.text('Continue checking Newer import'), findsOneWidget);
+
+      await _tap(tester, 'Send a program');
+      await _tap(tester, 'Upper');
+      await _tap(tester, 'Send to Mona');
+
+      expect(r.api.sent.single.program.name, 'Upper');
+      expect(memory.importing('${r.me}_mona'), isNull);
+      expect(memory.pendingImport('${r.me}_mona'), isNull);
+      expect(find.textContaining('Continue checking'), findsNothing);
+    });
+  });
+
   testWidgets('deleting a template removes it live', (tester) async {
     await FakeClock(_now).run(() async {
       final r = await _rig(tester);

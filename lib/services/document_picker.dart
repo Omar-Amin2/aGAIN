@@ -12,11 +12,22 @@ class PickedDocument {
   final Uint8List bytes;
 }
 
+/// A picked file over the `maxBytes` its caller takes, refused before it is
+/// read into memory.
+class DocumentTooLarge implements Exception {
+  const DocumentTooLarge(this.bytes);
+  final int bytes;
+
+  @override
+  String toString() => 'DocumentTooLarge($bytes)';
+}
+
 /// Lets the lifter pick a file to import. An interface, so tests can hand
 /// over a fixture instead of opening the system picker.
 abstract class DocumentPicker {
-  /// The picked file, or null if the picker was closed.
-  Future<PickedDocument?> pickDocument();
+  /// The picked file, or null if the picker was closed. A file over
+  /// [maxBytes] throws [DocumentTooLarge] without being read.
+  Future<PickedDocument?> pickDocument({int? maxBytes});
 }
 
 /// The system file picker (`file_selector`): Android's document picker
@@ -28,16 +39,20 @@ class SystemDocumentPicker implements DocumentPicker {
   const SystemDocumentPicker();
 
   @override
-  Future<PickedDocument?> pickDocument() async {
+  Future<PickedDocument?> pickDocument({int? maxBytes}) async {
     final file = await openFile();
     if (file == null) return null;
-    final picked = PickedDocument(name: file.name, bytes: await file.readAsBytes());
     try {
-      await deleteTemporaryCopy(file.path, await getTemporaryDirectory());
-    } catch (e) {
-      debugPrint('Picked file copy not removed: $e');
+      final size = await file.length();
+      if (maxBytes != null && size > maxBytes) throw DocumentTooLarge(size);
+      return PickedDocument(name: file.name, bytes: await file.readAsBytes());
+    } finally {
+      try {
+        await deleteTemporaryCopy(file.path, await getTemporaryDirectory());
+      } catch (e) {
+        debugPrint('Picked file copy not removed: $e');
+      }
     }
-    return picked;
   }
 
   /// Deletes [path] if it is a copy the picker made in [temporary] (Android

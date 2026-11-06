@@ -1,15 +1,22 @@
 // Import a PDF (coach-4 T12): the coach's PDF read by the server into days the
 // coach checks here, then opens in the program editor's send mode. Nothing is
 // sent from this screen, and a counted import survives the app closing.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
+import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/screens/coach/import_plan_screen.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
+import 'package:workout_tracker/services/cloud/coach_api.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/public_profiles.dart';
 import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -44,8 +51,50 @@ PickedDocument _pdf({String name = 'plan.pdf', int size = 0}) {
   return PickedDocument(name: name, bytes: bytes);
 }
 
-Future<CoachRig> _rig(WidgetTester tester, {Size size = const Size(390, 1000), Map<String, Object> prefs = const {}}) async {
-  final r = await CoachRig.open(tester, size: size, prefs: prefs);
+/// Refuses to add an exercise named "Fail Me", as a full disk would.
+class _RefusingExercises extends ExerciseRepository {
+  _RefusingExercises(super.db);
+
+  @override
+  Future<void> insert(Exercise exercise) async {
+    if (exercise.name == 'Fail Me') throw StateError('insert failed (test)');
+    return super.insert(exercise);
+  }
+}
+
+/// A server whose import answers wait for the test.
+class _GatedImportApi extends FakeCoachApi {
+  _GatedImportApi({required super.links, required super.profiles, required super.uid});
+
+  final gate = Completer<void>();
+
+  @override
+  Future<ImportedPlan> importPlan(Uint8List pdf) async {
+    final answer = await super.importPlan(pdf);
+    await gate.future;
+    return answer;
+  }
+}
+
+Future<CoachRig> _rig(
+  WidgetTester tester, {
+  Size size = const Size(390, 1000),
+  Map<String, Object> prefs = const {},
+  ExerciseRepository Function(Database db)? exerciseRepository,
+  FakeCoachApi Function({
+    required FakeCoachLinks links,
+    required FakePublicProfiles profiles,
+    required String? Function() uid,
+    int maxClients,
+  })? apiBuilder,
+}) async {
+  final r = await CoachRig.open(
+    tester,
+    size: size,
+    prefs: prefs,
+    apiBuilder: apiBuilder,
+    exerciseRepository: exerciseRepository,
+  );
   await r.client('mona', name: 'Mona');
   r.api.importAnswer = _plan;
   r.api.importsUsed = 3;
@@ -163,6 +212,8 @@ void main() {
     await _choose(tester, r, _pdf(size: 15 * 1024 * 1024));
 
     expect(find.text('That PDF is over 14 MB. Try a smaller copy.'), findsOneWidget);
+    // The picker was told, so it needn't read the whole file in.
+    expect(r.app.picker.lastMaxBytes, 14 * 1024 * 1024);
     expect(r.api.imports, 0);
     expect(r.app.settings.coachSent.pendingImport('${r.me}_mona'), isNull);
   });
@@ -213,5 +264,111 @@ void main() {
     expect(find.byType(ProgramEditorScreen), findsOneWidget);
     expect(find.text(tr('Send to {0}', ['Mona'])), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('fix round 1', () {
+    testWidgets('a file of exactly 14 MiB is accepted', (tester) async {
+      final r = await _rig(tester);
+      await _openScreen(tester, r);
+
+      await _choose(tester, r, _pdf(size: 14 * 1024 * 1024));
+
+      expect(r.api.imports, 1);
+      expect(find.text('Strength Block'), findsOneWidget);
+      expect(find.text('That PDF is over 14 MB. Try a smaller copy.'), findsNothing);
+    });
+
+    testWidgets('a close name says "Check: closest is …"', (tester) async {
+      final r = await _rig(tester);
+      r.api.importAnswer = const CoachProgramPayload(
+        name: 'Arms',
+        days: [
+          SharedRoutine(name: 'Arms A', exercises: [
+            SharedExercise(name: 'Curl', muscleGroup: 'Biceps', equipment: 'Dumbbell', sets: 3, reps: 10),
+          ]),
+        ],
+      );
+      await _openScreen(tester, r);
+
+      await _choose(tester, r, _pdf());
+
+      expect(find.text('Check: closest is Dumbbell Bicep Curl'), findsOneWidget);
+      expect(find.text('Matched'), findsNothing);
+    });
+
+    testWidgets('a failure partway through Open in the editor takes back what it made', (tester) async {
+      final r = await _rig(tester, exerciseRepository: _RefusingExercises.new);
+      final mine = await r.app.library.addCustom(name: 'Old Mine', muscleGroup: 'Back', equipmentType: 'Cable');
+      // Day A is made last, and its second new exercise can't be added: Days
+      // B and C, and two new exercises, are in by then.
+      r.api.importAnswer = CoachProgramPayload(
+        name: 'Strength Block',
+        days: [
+          SharedRoutine(name: 'Day A', exercises: [_lift('Glorp Row'), _lift('Fail Me')]),
+          SharedRoutine(name: 'Day B', exercises: [_lift('Old Mine'), _lift('Zorblax Sled Shove')]),
+          SharedRoutine(name: 'Day C', exercises: [_lift('Back Squat')]),
+        ],
+      );
+      final before = {for (final e in r.app.library.all) e.id};
+      final print = debugPrint;
+      debugPrint = (String? m, {int? wrapWidth}) {};
+      await _openScreen(tester, r);
+      await _choose(tester, r, _pdf());
+
+      await _tap(tester, find.text('Open in the editor'));
+
+      expect(find.text("Couldn't add the routines. Try again."), findsOneWidget);
+      expect(find.byType(ProgramEditorScreen), findsNothing);
+      expect([for (final d in r.app.routines.routines) d.name], isNot(anyOf(contains('Day B'), contains('Day C'))));
+      expect(r.app.routines.recentlyDeleted, isEmpty, reason: 'never the coach\'s to restore');
+      expect({for (final e in r.app.library.all) e.id}, before, reason: 'the new exercises go; Old Mine stays');
+      expect(r.app.library.find(mine.id), isNotNull);
+      expect(r.app.routines.folderNames, isNot(contains('For Mona')));
+      expect(r.app.routineSections.keptFolders, isNot(contains('For Mona')));
+      // The answer is still there to try again.
+      final memory = r.app.settings.coachSent;
+      expect(memory.pendingImport('${r.me}_mona'), isNotNull);
+      expect(memory.importing('${r.me}_mona'), isNull);
+      expect(r.api.imports, 1);
+      debugPrint = print;
+    });
+
+    testWidgets('Back during the read: reopening shows Reading, and no second import', (tester) async {
+      late _GatedImportApi gated;
+      final r = await _rig(
+        tester,
+        apiBuilder: ({required links, required profiles, required uid, int maxClients = 50}) =>
+            gated = _GatedImportApi(links: links, profiles: profiles, uid: uid),
+      );
+      await _openScreen(tester, r);
+      r.app.picker.next = _pdf();
+      await tester.tap(find.text('Choose a PDF'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Reading the plan… this can take up to a minute.'), findsOneWidget);
+
+      // The spinner never settles: pump through the routes' transitions.
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ImportPlanScreen), findsNothing);
+      tester
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(MaterialPageRoute<void>(builder: (_) => ImportPlanScreen(target: _target(r))));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('Reading the plan… this can take up to a minute.'), findsOneWidget);
+      expect(find.text('Choose a PDF'), findsNothing);
+      expect(r.api.imports, 1);
+
+      gated.gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Strength Block'), findsOneWidget);
+      expect(find.text('Open in the editor'), findsOneWidget);
+      expect(r.api.imports, 1);
+      expect(r.app.picker.picks, 1);
+    });
   });
 }

@@ -38,6 +38,24 @@ class CoachSendMemory extends ChangeNotifier {
 
   Future<void> clearImport(String linkId) => _remove(importKeyFor(linkId));
 
+  /// Links whose import is with the server now: in memory only, as the call
+  /// itself is. A screen opened meanwhile shows it reading rather than start
+  /// a second import, which would be counted too.
+  final _reading = <String>{};
+
+  bool importReading(String linkId) => _reading.contains(linkId);
+
+  /// Marks [linkId]'s import as with the server; false when one already is.
+  bool startImport(String linkId) {
+    if (!_reading.add(linkId)) return false;
+    notifyListeners();
+    return true;
+  }
+
+  void endImport(String linkId) {
+    if (_reading.remove(linkId)) notifyListeners();
+  }
+
   /// The server's answer to an import not yet opened in the editor
   /// (`ImportedPlan.toJson`): an import is counted, so a closed app mustn't
   /// lose it. Null when there is none, or it can't be read.

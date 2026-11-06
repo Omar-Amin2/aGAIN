@@ -223,8 +223,18 @@ class _TemplatePreviewState extends State<_TemplatePreview> {
     final program = widget.template.program;
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
+    final memory = context.read<SettingsController>().coachSent;
+    final linkId = widget.target.linkId;
     final id = await _controller.sendProgram(widget.target.clientUid, program);
     if (id == null) return;
+    // A PDF import being checked for the client is done with, as after an
+    // editor send.
+    try {
+      await memory.clearImport(linkId);
+      await memory.clearPendingImport(linkId);
+    } catch (e) {
+      debugPrint('Import memory not cleared: $e');
+    }
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(

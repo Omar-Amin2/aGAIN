@@ -399,11 +399,17 @@ class FakeDocumentPicker implements DocumentPicker {
 
   int picks = 0;
 
+  /// The `maxBytes` the last pick was given.
+  int? lastMaxBytes;
+
   @override
-  Future<PickedDocument?> pickDocument() async {
+  Future<PickedDocument?> pickDocument({int? maxBytes}) async {
     picks++;
+    lastMaxBytes = maxBytes;
     if (error != null) throw error!;
-    return next;
+    final doc = next;
+    if (doc != null && maxBytes != null && doc.bytes.length > maxBytes) throw DocumentTooLarge(doc.bytes.length);
+    return doc;
   }
 }
 
