@@ -16,6 +16,7 @@ import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/route_guard.dart';
 import 'client_body_tab.dart';
+import 'client_checkins_tab.dart';
 import 'client_plan_tab.dart';
 import 'client_progress_tab.dart';
 import 'client_workouts_tab.dart';
@@ -25,12 +26,16 @@ Future<void> openClient(BuildContext context, String linkId) =>
     Navigator.of(context).pushNamed(AppRoutes.coachClient, arguments: {'linkId': linkId});
 
 /// One client on the coach's phone: who they are, a way to reach them, and
-/// their Workouts, Progress, Body and Plan, live from one [ClientFeed].
+/// their Workouts, Progress, Body, Check-ins and Plan, live from one [ClientFeed].
 /// Behind a [ClientLinkGate]; a feed that ends leaves the same way.
 class ClientScreen extends StatefulWidget {
-  const ClientScreen({super.key, required this.client});
+  const ClientScreen({super.key, required this.client, this.tab});
 
   final ClientSummary client;
+
+  /// The tab to open on: `'checkins'` ([AppRoutes.coachClient]'s `tab`);
+  /// anything else, or none, is the first.
+  final String? tab;
 
   /// Wide enough for a chart, narrow enough to read on a tablet.
   static const maxWidth = 960.0;
@@ -96,18 +101,20 @@ class _ClientScreenState extends State<ClientScreen> {
     if (_feed.state == ClientFeedState.ended) return const ClientLinkEnded();
     final p = context.palette;
     final tabs = TabBar(
-      // Large text would clip four fixed tabs on a phone.
+      // Large text would clip five fixed tabs on a phone.
       isScrollable: isLargeText(context),
       tabAlignment: isLargeText(context) ? TabAlignment.start : null,
       tabs: [
         Tab(text: tr('Workouts')),
         Tab(text: tr('Progress')),
         Tab(text: tr('Body')),
+        Tab(text: tr('Check-ins')),
         Tab(text: tr('Plan')),
       ],
     );
     return DefaultTabController(
-      length: 4,
+      length: 5,
+      initialIndex: widget.tab == 'checkins' ? 3 : 0,
       child: GlassScaffold(
         maxWidth: ClientScreen.maxWidth,
         appBar: AppBar(),
@@ -150,6 +157,7 @@ class _ClientScreenState extends State<ClientScreen> {
               ClientWorkoutsTab(feed: _feed),
               ClientProgressTab(feed: _feed),
               ClientBodyTab(feed: _feed, link: widget.client.link, name: _name),
+              ClientCheckinsTab(client: widget.client, name: _name),
               ClientPlanTab(feed: _feed, client: widget.client, name: _name),
             ],
           ),

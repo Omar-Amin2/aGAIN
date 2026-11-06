@@ -55,7 +55,8 @@ import 'widgets/route_guard.dart';
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
 /// | [acceptCoach] | `{'code': String}` (a scanned or typed invite code) | |
 /// | [clients] | none | |
-/// | [coachClient] | `{'linkId': String}` (the coach's link to the client) | |
+/// | [coachClient] | `{'linkId': String, 'tab': String?}` (the coach's link to the client; `'checkins'` opens on that tab) | |
+/// | [coachCheckin] | `{'linkId': String, 'checkinId': String}` (a client's check-in; Task 10 registers it) | |
 /// | [coachWorkout] | `{'linkId': String, 'sessionId': String}` (a workout of the coach's client) | |
 /// | [coachProgram] | `{'id': String}` (a program a coach sent this account) | |
 ///
@@ -117,6 +118,9 @@ abstract final class AppRoutes {
   /// One client's page on the coach's phone ([openClient]): behind a
   /// [ClientLinkGate], so a link that ends lands back on [clients].
   static const coachClient = '/coach/client';
+
+  /// One check-in a client sent the coach, from the client's Check-ins tab.
+  static const coachCheckin = '/coach/checkin';
 
   /// One workout of a client ([openClientWorkout]), behind the same
   /// [ClientLinkGate]; a push about it opens this.
@@ -182,10 +186,12 @@ abstract final class AppRoutes {
     myCoach: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const MyCoachScreen()),
     clients: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const ClientsScreen()),
     coachClient: (context) {
-      final linkId = _arguments(context)['linkId'] as String? ?? '';
+      final args = _arguments(context);
+      final linkId = args['linkId'] as String? ?? '';
+      final tab = args['tab'] as String?;
       return guarded(
         {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
-        (_) => ClientLinkGate(linkId: linkId, builder: (_, client) => ClientScreen(client: client)),
+        (_) => ClientLinkGate(linkId: linkId, builder: (_, client) => ClientScreen(client: client, tab: tab)),
       );
     },
     coachWorkout: (context) {

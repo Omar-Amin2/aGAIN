@@ -1,0 +1,380 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
+import 'package:provider/provider.dart';
+
+import '../../app_routes.dart';
+import '../../l10n/l10n.dart';
+import '../../models/checkin.dart';
+import '../../services/cloud/checkin_requests.dart';
+import '../../services/cloud/client_data.dart';
+import '../../services/cloud/coach_api.dart';
+import '../../services/cloud/shared_photos.dart';
+import '../../state/client_coach_controller.dart' show messageFor;
+import '../../state/client_data_store.dart';
+import '../../state/coach_controller.dart';
+import '../../state/coach_streams.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/buttons.dart';
+import '../../widgets/common.dart' show InlineError;
+import '../../widgets/glass.dart';
+import 'ask_checkin_sheet.dart';
+
+/// A client's Check-ins: Ask for a check-in, the weekly repeat with Stop, the
+/// requests of this link (newest first, an answered one opens the check-in)
+/// and the photos the client shares with the coach.
+///
+/// Live by the requests stream: each change reads the link's check-ins
+/// again (for when an answer came), and the photos stream is live because an
+/// unshare pushes nothing.
+class ClientCheckinsTab extends StatefulWidget {
+  const ClientCheckinsTab({super.key, required this.client, required this.name});
+
+  final ClientSummary client;
+
+  /// The client's name for "{0} hasn't shared any photos." and the like.
+  final String name;
+
+  /// The check-ins read of a link: the newest of its generation.
+  static const checkinLimit = 50;
+
+  @override
+  State<ClientCheckinsTab> createState() => _ClientCheckinsTabState();
+}
+
+class _ClientCheckinsTabState extends State<ClientCheckinsTab> {
+  late final CoachController _controller;
+  late final ClientDataSource _data;
+  late final Stream<List<SharedPhoto>> _photos;
+  StreamSubscription<List<PendingCheckin>>? _requestSub;
+
+  List<PendingCheckin>? _requests;
+  bool _requestsFailed = false;
+  var _checkins = const <String, Checkin>{};
+  bool _reading = false, _readAgain = false;
+
+  String get _clientUid => widget.client.link.clientUid;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = CoachController(api: context.read<CoachApi>())..addListener(_changed);
+    _data = context.read<ClientDataStore>().source;
+    _photos = context.read<SharedPhotos>().watch(_clientUid, widget.client.link.id);
+    _requestSub = context.read<CheckinRequests>().ofLink(_clientUid, widget.client.link.id).listen(
+      (list) {
+        _requests = list;
+        _requestsFailed = false;
+        _changed();
+        _readCheckins();
+      },
+      onError: (Object e) {
+        debugPrint('Check-in requests: $e');
+        _requestsFailed = true;
+        _changed();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _requestSub?.cancel();
+    _controller
+      ..removeListener(_changed)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  /// Reads the link's check-ins (this generation only, Ruling R5) when some
+  /// request has been answered; a read under way is followed by one more.
+  Future<void> _readCheckins() async {
+    if (_reading) {
+      _readAgain = true;
+      return;
+    }
+    if (!(_requests ?? const []).any((r) => r.status == 'answered')) return;
+    _reading = true;
+    try {
+      do {
+        _readAgain = false;
+        final link = widget.client.link;
+        final docs = await _data.whereEqualsNewest(
+          _clientUid,
+          'checkins',
+          'linkId',
+          link.id,
+          orderBy: 'submittedAt',
+          atLeast: link.createdAt.millisecondsSinceEpoch,
+          limit: ClientCheckinsTab.checkinLimit,
+        );
+        final found = <String, Checkin>{};
+        for (final d in docs) {
+          if (Checkin.fromFields(d.id, d.data) case final c?) found[c.id] = c;
+        }
+        if (!mounted) return;
+        setState(() => _checkins = found);
+      } while (_readAgain && mounted);
+    } on Object catch (e) {
+      // The rows then say "Answered" without a date, and can't be opened.
+      debugPrint('Check-ins: $e');
+    } finally {
+      _reading = false;
+    }
+  }
+
+  Future<void> _stop() async {
+    await _controller.requestCheckin(_clientUid, stopRepeat: true);
+  }
+
+  void _open(PendingCheckin r) {
+    Navigator.of(context).pushNamed(
+      AppRoutes.coachCheckin,
+      arguments: {'linkId': widget.client.link.id, 'checkinId': r.checkinId},
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final link = widget.client.link;
+    final repeat = link.checkinRepeat;
+    // Requests of an earlier generation of the link are not this coach's.
+    final requests = [
+      for (final r in _requests ?? const <PendingCheckin>[])
+        if (!r.createdAt.isBefore(link.createdAt)) r,
+    ];
+    return StreamBuilder<List<SharedPhoto>>(
+      stream: _photos,
+      builder: (context, photos) {
+        final shared = photos.data;
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+              sliver: SliverList.list(
+                children: [
+                  PrimaryButton(
+                    label: tr('Ask for a check-in'),
+                    icon: Icons.fact_check_rounded,
+                    onPressed: () => showAskCheckinSheet(context, widget.client),
+                    wrap: true,
+                  ),
+                  if (repeat != null) ...[const SizedBox(height: AppSpacing.md), _repeat(context, repeat)],
+                  if (_controller.error case final e?) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    InlineError(messageFor(e)),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  if (_requestsFailed && _requests == null)
+                    Text(tr("You're offline. Connect and try again."), style: TextStyle(color: p.textSecondary))
+                  else if (_requests == null)
+                    const Padding(
+                      padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.lg),
+                      child: Center(child: CircularProgressIndicator.adaptive()),
+                    )
+                  else
+                    for (final r in requests) _requestRow(context, r),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(tr('Shared photos'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+                  const SizedBox(height: AppSpacing.sm),
+                  if (shared == null && photos.hasError)
+                    Text(tr("You're offline. Connect and try again."), style: TextStyle(color: p.textSecondary))
+                  else if (shared == null)
+                    const Padding(
+                      padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.lg),
+                      child: Center(child: CircularProgressIndicator.adaptive()),
+                    )
+                  else if (shared.isEmpty)
+                    Text(tr("{0} hasn't shared any photos.", [widget.name]), style: TextStyle(color: p.textSecondary)),
+                ],
+              ),
+            ),
+            if (shared != null && shared.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xl),
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 140,
+                    mainAxisSpacing: AppSpacing.sm,
+                    crossAxisSpacing: AppSpacing.sm,
+                    childAspectRatio: 0.75,
+                  ),
+                  itemCount: shared.length,
+                  itemBuilder: (context, i) => _SharedTile(
+                    key: ValueKey(shared[i].id),
+                    photo: shared[i],
+                    images: context.read<SharedPhotos>(),
+                    clientUid: _clientUid,
+                  ),
+                ),
+              )
+            else
+              const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _repeat(BuildContext context, CheckinRepeatInfo repeat) {
+    final p = context.palette;
+    return GlassPanel(
+      radius: AppRadii.md,
+      padding: const EdgeInsetsDirectional.all(AppSpacing.cardInset),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('Every {0} at {1}', [weekdayName(repeat.weekday), minuteOfDayLabel(context, repeat.minute)]),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                // Whose clock that is (Ruling R8).
+                Text(
+                  repeatZoneLine(widget.name, clientTz: widget.client.profile?.tz, coachTz: repeat.tz),
+                  style: TextStyle(color: p.textSecondary, fontSize: 12.5),
+                ),
+                Text(
+                  checkinPartsLine(repeat.parts),
+                  style: TextStyle(color: p.textSecondary, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: _controller.busy ? null : _stop, child: Text(tr('Stop'))),
+        ],
+      ),
+    );
+  }
+
+  Widget _requestRow(BuildContext context, PendingCheckin r) {
+    final p = context.palette;
+    final answer = r.checkinId == null ? null : _checkins[r.checkinId];
+    final status = switch (r.status) {
+      'open' => tr('Waiting'),
+      'answered' =>
+        answer == null ? tr('Answered') : tr('Answered {0}', [DateFormat.MMMd().format(answer.submittedAt)]),
+      'replaced' => tr('Replaced'),
+      _ => '',
+    };
+    final openable = r.status == 'answered' && answer != null;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
+      child: GlassPanel(
+        radius: AppRadii.md,
+        padding: EdgeInsets.zero,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          onTap: openable ? () => _open(r) : null,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.all(AppSpacing.cardInset),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('Asked {0}: {1}', [DateFormat.MMMd().format(r.createdAt), checkinPartsLine(r.parts)]),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (status.isNotEmpty) Text(status, style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
+                    ],
+                  ),
+                ),
+                if (openable) Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One shared photo: its image from [SharedPhotos.image], read once.
+class _SharedTile extends StatefulWidget {
+  const _SharedTile({super.key, required this.photo, required this.images, required this.clientUid});
+
+  final SharedPhoto photo;
+  final SharedPhotos images;
+  final String clientUid;
+
+  @override
+  State<_SharedTile> createState() => _SharedTileState();
+}
+
+class _SharedTileState extends State<_SharedTile> {
+  late final Future<Uint8List> _image = widget.images.image(widget.clientUid, widget.photo.id);
+
+  String get _caption {
+    final date = DateFormat.MMMd().format(widget.photo.takenAt);
+    return switch (widget.photo.pose) {
+      null => date,
+      final pose => tr('{0} · {1}', [
+        switch (pose) {
+          PhotoPose.front => tr('Front'),
+          PhotoPose.side => tr('Side'),
+          PhotoPose.back => tr('Back'),
+        },
+        date,
+      ]),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      label: _caption,
+      image: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+              child: FutureBuilder<Uint8List>(
+                future: _image,
+                builder: (context, snap) {
+                  final bytes = snap.data;
+                  if (bytes != null) {
+                    return Image.memory(
+                      bytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => _placeholder(p, Icons.broken_image_outlined),
+                    );
+                  }
+                  if (snap.hasError) return _placeholder(p, Icons.broken_image_outlined);
+                  return _placeholder(p, null);
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: p.textSecondary, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _placeholder(AppPalette p, IconData? icon) => ColoredBox(
+    color: p.textSecondary.withValues(alpha: 0.12),
+    child: Center(child: icon == null ? const SizedBox.shrink() : Icon(icon, color: p.textSecondary)),
+  );
+}

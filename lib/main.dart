@@ -40,6 +40,7 @@ import 'services/cloud/coach_api.dart';
 import 'services/cloud/coach_events.dart';
 import 'services/cloud/coach_links.dart';
 import 'services/cloud/checkin_requests.dart';
+import 'services/cloud/shared_photos.dart';
 import 'services/cloud/coach_programs.dart';
 import 'services/cloud/fake_sync_remote.dart';
 import 'services/cloud/install_id_store.dart';
@@ -410,6 +411,7 @@ Future<void> main() async {
         photoSharing: photoSharing,
         coachPrograms: FirestoreCoachPrograms(cloud),
         checkinRequests: FirestoreCheckinRequests(cloud),
+        sharedPhotos: FirestoreSharedPhotos(cloud),
         coachTemplates: FirestoreCoachTemplates(cloud),
         clientData: FirestoreClientData(cloud),
         avatars: FirebaseAvatarStorage(cloud, photos.documents),
@@ -499,6 +501,7 @@ List<SingleChildWidget> appProviders({
   CoachLinks? coachLinks,
   CoachPrograms? coachPrograms,
   CheckinRequests? checkinRequests,
+  SharedPhotos? sharedPhotos,
   CoachTemplates? coachTemplates,
   ClientDataSource? clientData,
   CoachEvents? coachEvents,
@@ -527,6 +530,18 @@ List<SingleChildWidget> appProviders({
       // The programs coaches send and the coach's templates; in memory unless given.
       Provider<CoachPrograms>.value(value: coachPrograms ?? FakeCoachPrograms()),
       Provider<CheckinRequests>.value(value: checkinRequests ?? FakeCheckinRequests()),
+      // The photos a client shared with the coach; an empty in-memory set
+      // unless given.
+      Provider<SharedPhotos>(
+        create: (c) {
+          final links = c.read<CoachLinks>();
+          return sharedPhotos ??
+              FakeSharedPhotos(
+                links: links is FakeCoachLinks ? links : FakeCoachLinks(),
+                coachUid: () => account.user?.uid,
+              );
+        },
+      ),
       Provider<CoachTemplates>.value(value: coachTemplates ?? FakeCoachTemplates()),
       Provider.value(value: photos),
       Provider.value(value: demos),

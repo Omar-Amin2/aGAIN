@@ -6,11 +6,13 @@ import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/services/app_links.dart';
+import 'package:workout_tracker/services/cloud/checkin_requests.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/coach_programs.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
+import 'package:workout_tracker/services/cloud/shared_photos.dart';
 import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
 
@@ -18,7 +20,7 @@ import '../../support/harness.dart';
 
 class CoachRig {
   CoachRig._(this.app, this.links, this.profiles, this.api, this.gate, this.source, this._caller, this.programs,
-      this.templates);
+      this.templates, this.requests, this.shared);
 
   final AppHarness app;
   final FakeCoachLinks links;
@@ -28,6 +30,10 @@ class CoachRig {
   /// The sends and templates the fake server keeps (coach-2 T11).
   final FakeCoachPrograms programs;
   final FakeCoachTemplates templates;
+
+  /// The check-in requests and shared photos the fake server and app read (coach-4 T8).
+  final FakeCheckinRequests requests;
+  final FakeSharedPhotos shared;
   final CoachGate gate;
   final FakeCoachAccessSource source;
   final List<String?> _caller;
@@ -59,6 +65,8 @@ class CoachRig {
     final caller = <String?>[null];
     final programs = FakeCoachPrograms();
     final templates = FakeCoachTemplates();
+    final requests = FakeCheckinRequests();
+    final shared = FakeSharedPhotos(links: links, coachUid: () => caller[0]);
     final api = apiBuilder != null
         ? apiBuilder(links: links, profiles: profiles, uid: () => caller[0], maxClients: maxClients)
         : FakeCoachApi(
@@ -68,6 +76,7 @@ class CoachRig {
             maxClients: maxClients,
             programs: programs,
             templates: templates,
+            checkins: requests,
             remote: syncRemote,
           );
     late CoachGate gate;
@@ -80,6 +89,8 @@ class CoachRig {
       coachLinks: links,
       coachPrograms: programs,
       coachTemplates: templates,
+      checkinRequests: requests,
+      sharedPhotos: shared,
       syncRemote: syncRemote,
       push: push,
       appLinks: appLinks,
@@ -96,7 +107,7 @@ class CoachRig {
       await tester.pumpAndSettle();
       caller[0] = app.account.user!.uid;
     }
-    return CoachRig._(app, links, profiles, api, gate, source, caller, programs, templates);
+    return CoachRig._(app, links, profiles, api, gate, source, caller, programs, templates, requests, shared);
   }
 
   /// An invite from coach-1 (named Karim), as the coach would hand it over.
