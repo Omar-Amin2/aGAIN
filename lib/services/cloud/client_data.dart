@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../cloud/cloud_bootstrap.dart';
 import '../../models/body_measurement.dart';
+import '../../models/checkin.dart';
 import '../../models/exercise.dart';
 import '../../models/goal.dart';
 import '../../models/program.dart';
@@ -21,6 +22,7 @@ import 'sync_schema.dart';
 
 /// What a coach may read of a client's synced data (spec §11): never `meta`,
 /// `photos`, `devices` or the head; `measurements` only with `scopes.body`.
+/// `checkins` are read only of the coach's own link, by [ClientDataSource.whereEqualsNewest].
 enum ClientCollection {
   sessions('sessions'),
   sets('sets'),
@@ -28,7 +30,8 @@ enum ClientCollection {
   programs('programs'),
   exercises('exercises'),
   goals('goals'),
-  measurements('measurements');
+  measurements('measurements'),
+  checkins('checkins');
 
   const ClientCollection(this.collection);
 
@@ -87,6 +90,20 @@ abstract interface class ClientDataSource {
     String collection,
     String field,
     Object value, {
+    required int limit,
+  });
+
+  /// Up to [limit] documents of [collection] whose [field] is [value], the
+  /// newest [orderBy] (an integer field) first: one equality and one order,
+  /// the composite index firestore.indexes.json declares. The only read of
+  /// `checkins` the rules allow, with [field] `linkId`: a coach's query adds
+  /// the link's `createdAt` as a floor on `submittedAt` (Ruling R5).
+  Future<List<RemoteDoc>> whereEqualsNewest(
+    String clientUid,
+    String collection,
+    String field,
+    Object value, {
+    required String orderBy,
     required int limit,
   });
 }
@@ -167,6 +184,22 @@ class FirestoreClientData implements ClientDataSource {
   }
 
   @override
+  Future<List<RemoteDoc>> whereEqualsNewest(
+    String clientUid,
+    String collection,
+    String field,
+    Object value, {
+    required String orderBy,
+    required int limit,
+  }) async {
+    if (!await _cloud.ready) throw _unavailable;
+    return _docs(
+      collection,
+      _col(clientUid, collection).where(field, isEqualTo: value).orderBy(orderBy, descending: true).limit(limit),
+    );
+  }
+
+  @override
   Stream<int?> newestChange(String clientUid, String collection) async* {
     if (!await _cloud.ready) throw _unavailable;
     final Stream<QuerySnapshot<Map<String, dynamic>>> snapshots;
@@ -202,11 +235,17 @@ class FakeClientData implements ClientDataSource {
   final FakeCoachLinks links;
   final String? Function() _coachUid;
 
-  void _check(String clientUid, String collection) {
+  /// [byLink]: the read is a query on `linkId == '{coach}_{client}'`, the one
+  /// way the rules let a coach read `checkins`.
+  void _check(String clientUid, String collection, {bool byLink = false}) {
     final c = ClientCollection.of(collection);
     final coach = _coachUid();
     final link = coach == null ? null : links['${coach}_$clientUid'];
-    if (c == null || link == null || !link.active || (c == ClientCollection.measurements && !link.shareBody)) {
+    if (c == null ||
+        link == null ||
+        !link.active ||
+        (c == ClientCollection.measurements && !link.shareBody) ||
+        (c == ClientCollection.checkins && !byLink)) {
       throw SyncRemoteException(SyncErrorKind.permissionDenied, 'coach read of $collection');
     }
   }
@@ -246,6 +285,20 @@ class FakeClientData implements ClientDataSource {
   }) async {
     _check(clientUid, collection);
     return remote.whereEquals(clientUid, collection, field, value, limit: limit);
+  }
+
+  @override
+  Future<List<RemoteDoc>> whereEqualsNewest(
+    String clientUid,
+    String collection,
+    String field,
+    Object value, {
+    required String orderBy,
+    required int limit,
+  }) async {
+    final coach = _coachUid();
+    _check(clientUid, collection, byLink: field == 'linkId' && value == '${coach}_$clientUid');
+    return remote.whereEqualsNewest(clientUid, collection, field, value, orderBy: orderBy, limit: limit);
   }
 
   @override
@@ -426,6 +479,9 @@ class ClientRecords {
         case ClientCollection.measurements:
           final m = BodyMeasurement.fromMap(row);
           return m == null ? null : _Record(m);
+        case ClientCollection.checkins:
+          final checkin = Checkin.fromFields(doc.id, doc.data);
+          return checkin == null ? null : _Record(checkin);
       }
     } catch (_) {
       return null;

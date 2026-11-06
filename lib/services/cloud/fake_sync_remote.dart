@@ -264,6 +264,25 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
   }) async =>
       _billed(collection, _query(uid, collection, (d) => d.data[field] == value).take(limit).toList());
 
+  /// As `ClientDataSource.whereEqualsNewest`: [field] equals [value], the
+  /// largest integer [orderBy] first (then by id, largest first). A document
+  /// without [orderBy] never comes back. Counted like [newestBy].
+  Future<List<RemoteDoc>> whereEqualsNewest(
+    String uid,
+    String collection,
+    String field,
+    Object value, {
+    required String orderBy,
+    required int limit,
+  }) async {
+    final all = _query(uid, collection, (d) => d.data[field] == value && d.data[orderBy] is int)
+      ..sort((a, b) {
+        final byField = (b.$2.data[orderBy] as int).compareTo(a.$2.data[orderBy] as int);
+        return byField != 0 ? byField : b.$1.compareTo(a.$1);
+      });
+    return _billed(collection, all.take(limit).toList());
+  }
+
   List<(String, _Doc)> _query(String uid, String collection, bool Function(_Doc d) where) {
     _gate(uid);
     if (!syncedCollections.contains(collection)) throw _refused();

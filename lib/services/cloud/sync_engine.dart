@@ -250,8 +250,28 @@ class SyncEngine {
       for (final e in await t.outbox(limit: 1 << 30)) {
         if (SyncSchema.of(e.entity).bodyData) await t.dequeue(e.entity, e.id);
       }
+      await _clearCheckinBodyValues(t);
     });
   });
+
+  /// A check-in is not body data (a photos-and-note one needs no consent),
+  /// but the weight and InBody values it may carry are: they are set to null
+  /// here as a new version of the check-in and queued, so the next push
+  /// merges the nulls into the account's copy.
+  Future<void> _clearCheckinBodyValues(SyncTxn t) async {
+    for (final id in await t.ids(SyncEntity.checkin)) {
+      final local = await t.read(SyncEntity.checkin, id);
+      if (local == null || (local.fields['weightKg'] == null && local.fields['inbody'] == null)) continue;
+      final now = _nowMs;
+      await t.write(
+        SyncEntity.checkin,
+        id,
+        {'weightKg': null, 'inbody': null},
+        updatedAt: await t.stamp(now, previous: local.updatedAt),
+      );
+      await t.enqueue(SyncEntity.checkin, id, nowMs: now);
+    }
+  }
 
   static const _hardDeleteBatch = 400;
 

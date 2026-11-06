@@ -6,6 +6,7 @@ import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/schema.dart';
 import 'package:workout_tracker/db/sync_triggers.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -155,6 +156,17 @@ void main() {
           measuredAt: DateTime(2026, 10, 2, 7, 30),
           note: 'after the holidays',
         ).toMap(),
+        SyncEntity.checkin: Checkin(
+          id: 'c1',
+          linkId: 'coach_alice',
+          requestId: 'req-1',
+          submittedAt: DateTime(2026, 10, 3, 8),
+          weightKg: 81.4,
+          inbody: const {MeasurementKind.bodyFat: 18.5, MeasurementKind.bmr: 1650},
+          note: 'slept badly',
+          photoIds: const ['p1', 'p2'],
+          measurementIds: const ['m1'],
+        ).toRow(),
         SyncEntity.profile: const UserProfile(heightCm: 180, weightKg: 82.5).toMap(),
       };
       final item = const RoutineExercise(
@@ -295,6 +307,28 @@ void main() {
       expect(exercise.trackedColumns(6), containsAll(['tracking', 'bodyweight_factor', 'load_count',
           'primary_muscles', 'secondary_muscles', 'unit_override']));
       expect(exercise.trackedColumns(5), isNot(contains('tracking')));
+    });
+
+    test('v9: a check-in syncs as its own record, not as body data', () {
+      final checkin = SyncSchema.forTable('checkins')!;
+      expect((checkin.entity, checkin.collection, checkin.bodyData), (SyncEntity.checkin, 'checkins', false));
+      expect(checkin.trackedColumns(8), isEmpty, reason: 'the table arrives in v9');
+      expect(checkin.trackedColumns(9), [
+        'link_id', 'request_id', 'submitted_at', 'weight_kg', 'inbody', 'note', 'photo_ids', 'measurement_ids',
+      ]);
+      expect([for (final f in checkin.fields) f.name], [
+        'linkId', 'requestId', 'submittedAt', 'weightKg', 'inbody', 'note', 'photoIds', 'measurementIds',
+      ]);
+      expect([for (final f in checkin.fields) if (f.required) f.name], ['linkId', 'submittedAt']);
+      expect(SyncCodec.rowToFields(checkin, Checkin(
+        id: 'c', linkId: 'a_b', submittedAt: DateTime.fromMillisecondsSinceEpoch(5),
+        inbody: const {MeasurementKind.bodyFat: 18.5},
+      ).toRow()), {
+        'linkId': 'a_b', 'requestId': null, 'submittedAt': 5, 'weightKg': null,
+        'inbody': {'bodyFat': 18.5}, 'note': null, 'photoIds': <Object?>[], 'measurementIds': <Object?>[],
+      });
+      expect(SyncSchema.entities.map((s) => s.entity).toList().indexOf(SyncEntity.checkin),
+          SyncSchema.entities.map((s) => s.entity).toList().indexOf(SyncEntity.measurement) + 1);
     });
 
     test('v7: the old accounts are gone and the sync bookkeeping stays on the phone', () {

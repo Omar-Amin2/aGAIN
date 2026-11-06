@@ -28,6 +28,7 @@ import 'package:workout_tracker/cloud/cloud_bootstrap.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
+import 'package:workout_tracker/db/repositories/checkin_repository.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/goal_repository.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
@@ -88,6 +89,7 @@ import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/account_links.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/state/body_store.dart';
+import 'package:workout_tracker/state/checkin_store.dart';
 import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/goal_store.dart';
 import 'package:workout_tracker/state/history_store.dart';
@@ -686,6 +688,7 @@ class AppHarness {
     required this.history,
     required this.goals,
     required this.body,
+    required this.checkins,
     required this.cloud,
     required this.auth,
     required this.account,
@@ -727,6 +730,9 @@ class AppHarness {
 
   /// Weigh-ins and tape measurements (Measures).
   final BodyStore body;
+
+  /// The check-ins answered for a coach.
+  final CheckinStore checkins;
 
   /// Always unavailable: see [UnavailableCloud].
   final CloudBootstrap cloud;
@@ -949,6 +955,7 @@ Future<AppHarness> pumpApp(
       awaitingSet: await settings.rest.workoutsAwaitingSet(), withExercises: settings.sessionLayouts.withExercises());
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
   final body = BodyStore(BodyMeasurementRepository(db));
+  final checkins = CheckinStore(CheckinRepository(db));
   final cloud = UnavailableCloud();
   final auth = FakeAuthService(clock: now);
   // A phone that is already signed in as it starts (a reinstall that kept
@@ -977,6 +984,7 @@ Future<AppHarness> pumpApp(
     history: history,
     goals: goals,
     body: body,
+    checkins: checkins,
     installId: installId,
     network: network,
     prefs: sharedPrefs,
@@ -1000,7 +1008,7 @@ Future<AppHarness> pumpApp(
     auth.dispose();
     network.dispose();
   });
-  await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load()]);
+  await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load(), checkins.load()]);
   final favorites = await openTestFavorites();
   final progressPhotos = await openTestProgressPhotos(documents, canSave: photoBoxOpens);
   final routineSections = await openTestRoutineSections();
@@ -1091,6 +1099,7 @@ Future<AppHarness> pumpApp(
       history: history,
       goals: goals,
       body: body,
+      checkins: checkins,
       pro: pro,
       account: account,
       sync: sync,
@@ -1129,6 +1138,7 @@ Future<AppHarness> pumpApp(
     history: history,
     goals: goals,
     body: body,
+    checkins: checkins,
     cloud: cloud,
     auth: auth,
     account: account,

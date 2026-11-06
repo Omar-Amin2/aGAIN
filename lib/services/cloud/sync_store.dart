@@ -67,6 +67,10 @@ abstract class SyncTxn {
   Future<LocalRecord?> read(SyncEntity entity, String id);
   Future<bool> exists(SyncEntity entity, String id);
 
+  /// The ids of every row of [entity] (a single-row table's is its
+  /// `singletonId`), in no particular order.
+  Future<List<String>> ids(SyncEntity entity);
+
   /// Inserts or updates the row (UPDATE, then INSERT if nothing matched;
   /// never `INSERT OR REPLACE`, which would cascade). Only the fields given
   /// change; copied fields are ignored. A routine's items are matched by id:

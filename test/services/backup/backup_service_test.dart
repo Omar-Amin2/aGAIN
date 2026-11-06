@@ -168,6 +168,7 @@ Future<void> _fill(_Phone phone) async {
   await db.insert('body_measurements',
       {'id': 'bm1', 'measured_at': 1000, 'kind': 'weight', 'value': 80.5, 'note': 'Morning'});
   await db.insert('body_measurements', {'id': 'bm2', 'measured_at': 2000, 'kind': 'bodyFat', 'value': 18.0});
+  await db.insert('checkins', {'id': 'ck', 'link_id': 'c_u', 'submitted_at': 3000, 'weight_kg': 80, 'note': 'ok'});
   await db.insert('exercise_aliases',
       {'source': 'strong', 'external_name': 'Landmine Press (Barbell)', 'exercise_id': 'mine'});
   await db.insert('user_profile', {'id': 1, 'height_cm': 180.5, 'weight_kg': 80});
@@ -946,6 +947,8 @@ void main() {
       final json = jsonDecode(jsonEncode(entries[DatabaseBackupSection.entry])) as Map<String, Object?>;
       final tables = json['tables']! as Map<String, Object?>..remove('body_measurements');
       for (final t in Schema.tables) {
+        // A table a later version made (v9's check-ins) isn't in a v5 file.
+        if (!t.existsAt(5)) tables.remove(t.name);
         final table = tables[t.name] as Map<String, Object?>?;
         if (table == null) continue;
         final v5 = {for (final c in t.columnsAt(5)) c.name};

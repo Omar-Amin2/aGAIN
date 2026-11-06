@@ -238,6 +238,15 @@ class DatabaseHelper {
       "DELETE FROM sync_cursors WHERE collection = 'measurements'",
       'UPDATE sync_state SET last_pulled_head = NULL WHERE id = 1',
     ],
+    // Check-ins (coach-4): a new synced table. `SyncTriggers.create` makes
+    // every table's triggers, so v8's go first and every one is made again.
+    9: [
+      ...Schema.newTables(9),
+      ...Schema.addedColumns(9),
+      ...Schema.addedIndexes(9),
+      ...SyncTriggers.drop(8),
+      ...SyncTriggers.create(9),
+    ],
   };
 
   /// Work a migration needs Dart for, run in the upgrade transaction right

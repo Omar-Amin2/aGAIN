@@ -3,6 +3,7 @@
 // remote's newest-change listener.
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -65,6 +66,13 @@ Future<void> pull(FakeSyncRemote remote, ClientRecords records, ClientCollection
     after = page.next;
   } while (after != null);
 }
+
+
+/// A check-in document as a phone pushes it.
+Map<String, Object?> checkinDoc(String id, int submittedAt, {String link = linkId}) => pushed(
+  SyncEntity.checkin,
+  Checkin(id: id, linkId: link, submittedAt: DateTime.fromMillisecondsSinceEpoch(submittedAt)).toRow(),
+);
 
 CoachLink link({bool active = true, bool body = false, DateTime? at}) => CoachLink(
   id: linkId,
@@ -285,6 +293,48 @@ void main() {
       expect(await refusal(read('sessions')), SyncErrorKind.permissionDenied);
     });
 
+    test('FakeClientData refuses checkins by changedSince and whereEquals, allows whereEqualsNewest(linkId)',
+        () async {
+      links.put(link(body: true));
+      remote.seed(client, 'checkins', 'c1', checkinDoc('c1', 100));
+      expect(
+          await refusal(data.changedSince(client, 'checkins', sinceMicros: 0, limit: 10)), SyncErrorKind.permissionDenied);
+      expect(await refusal(data.whereEquals(client, 'checkins', 'linkId', linkId, limit: 10)),
+          SyncErrorKind.permissionDenied);
+      // Not by another link, another field, or another collection's rules.
+      expect(
+          await refusal(data.whereEqualsNewest(client, 'checkins', 'linkId', 'other_$client',
+              orderBy: 'submittedAt', limit: 10)),
+          SyncErrorKind.permissionDenied);
+      expect(
+          await refusal(data.whereEqualsNewest(client, 'checkins', 'requestId', linkId,
+              orderBy: 'submittedAt', limit: 10)),
+          SyncErrorKind.permissionDenied);
+      final docs = await data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
+          orderBy: 'submittedAt', limit: 10);
+      expect(docs.map((d) => d.id), ['c1']);
+      // Nor without an active link.
+      links.put(link(active: false));
+      expect(
+          await refusal(data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
+              orderBy: 'submittedAt', limit: 10)),
+          SyncErrorKind.permissionDenied);
+    });
+
+    test('whereEqualsNewest returns submittedAt 300, 200, 100 for three docs written 100, 300, 200', () async {
+      links.put(link());
+      remote.seed(client, 'checkins', 'a', checkinDoc('a', 100));
+      remote.seed(client, 'checkins', 'b', checkinDoc('b', 300));
+      remote.seed(client, 'checkins', 'c', checkinDoc('c', 200));
+      remote.seed(client, 'checkins', 'x', checkinDoc('x', 400, link: 'someone-else_$client'));
+      final docs = await data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
+          orderBy: 'submittedAt', limit: 10);
+      expect(docs.map((d) => d.data['submittedAt']), [300, 200, 100]);
+      final two = await data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
+          orderBy: 'submittedAt', limit: 2);
+      expect(two.map((d) => d.id), ['b', 'c']);
+    });
+
     test('a live listener fails when the link ends', () async {
       links.put(link());
       final seen = <int?>[];
@@ -325,6 +375,7 @@ void main() {
       'exercises',
       'goals',
       'measurements',
+      'checkins',
     ]);
   });
 }

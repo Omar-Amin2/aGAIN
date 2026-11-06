@@ -16,6 +16,7 @@ import 'db/database_helper.dart';
 import 'db/demo_seeder.dart';
 import 'db/library_seed.dart';
 import 'db/repositories/body_measurement_repository.dart';
+import 'db/repositories/checkin_repository.dart';
 import 'db/repositories/exercise_repository.dart';
 import 'db/repositories/goal_repository.dart';
 import 'db/repositories/profile_repository.dart';
@@ -72,6 +73,7 @@ import 'state/account_name.dart';
 import 'state/account_return.dart';
 import 'state/account_links.dart';
 import 'state/body_store.dart';
+import 'state/checkin_store.dart';
 import 'state/client_data_store.dart';
 import 'state/coach_gate.dart';
 import 'state/coach_workout_events.dart';
@@ -217,6 +219,8 @@ Future<void> main() async {
   // Weigh-ins and tape measurements (Measures, Settings' body weight, the
   // photo compare and, later, bodyweight volume).
   final body = BodyStore(BodyMeasurementRepository(db));
+  // The check-ins answered for a coach (synced).
+  final checkins = CheckinStore(CheckinRepository(db));
   // Pro shows from the cached entitlement at once; the store starts after
   // the first frame and never holds up launch (see ProController).
   final pro = ProController.create(prefs: prefs);
@@ -251,6 +255,7 @@ Future<void> main() async {
     history: history,
     goals: goals,
     body: body,
+    checkins: checkins,
     installId: installId,
     network: ConnectivityNetworkWatch(),
     prefs: prefs,
@@ -288,6 +293,7 @@ Future<void> main() async {
     history.load(),
     goals.load(),
     body.load(),
+    checkins.load(),
   ]);
   // Workouts that didn't reach Health yet go now, and on each return to the
   // app (access allowed again in the Health app): F274. One History couldn't
@@ -399,6 +405,7 @@ Future<void> main() async {
         history: history,
         goals: goals,
         body: body,
+        checkins: checkins,
         pro: pro,
         account: account,
         sync: sync,
@@ -440,6 +447,7 @@ List<SingleChildWidget> appProviders({
   required HistoryStore history,
   required GoalStore goals,
   required BodyStore body,
+  required CheckinStore checkins,
   required ProController pro,
   required AccountController account,
   required SyncController sync,
@@ -553,6 +561,7 @@ List<SingleChildWidget> appProviders({
       ),
       ChangeNotifierProvider.value(value: goals),
       ChangeNotifierProvider.value(value: body),
+      ChangeNotifierProvider.value(value: checkins),
       ChangeNotifierProvider.value(value: pro),
       ChangeNotifierProvider.value(value: account),
       // The lifter's name follows the account (owner, 21 Oct).

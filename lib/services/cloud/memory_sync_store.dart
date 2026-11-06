@@ -240,7 +240,11 @@ class MemorySyncStore implements SyncStore {
         } else {
           removed.addAll(_referencing(db, SyncEntity.goal, 'targetExerciseId', id));
         }
-      case SyncEntity.set || SyncEntity.goal || SyncEntity.measurement || SyncEntity.profile:
+      case SyncEntity.set ||
+      SyncEntity.goal ||
+      SyncEntity.measurement ||
+      SyncEntity.checkin ||
+      SyncEntity.profile:
         break;
     }
     return (removed: removed, detached: detached, restricted: restricted);
@@ -349,6 +353,9 @@ class _MemTxn implements SyncTxn {
 
   @override
   Future<bool> exists(SyncEntity entity, String id) async => _db.rows[entity]!.containsKey(id);
+
+  @override
+  Future<List<String>> ids(SyncEntity entity) async => [..._db.rows[entity]!.keys];
 
   @override
   Future<void> write(SyncEntity entity, String id, Map<String, Object?> fields, {required int updatedAt}) async {

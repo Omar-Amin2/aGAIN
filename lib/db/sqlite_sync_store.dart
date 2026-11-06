@@ -312,6 +312,15 @@ class _SqliteTxn implements SyncTxn {
   }
 
   @override
+  Future<List<String>> ids(SyncEntity entity) async {
+    final spec = SyncSchema.of(entity);
+    if (spec.singletonId != null) {
+      return await exists(entity, spec.singletonId!) ? [spec.singletonId!] : const [];
+    }
+    return [for (final r in await _t.query(spec.table, columns: ['id'])) r['id'] as String];
+  }
+
+  @override
   Future<void> write(SyncEntity entity, String id, Map<String, Object?> fields, {required int updatedAt}) async {
     await _write();
     final spec = SyncSchema.of(entity);
