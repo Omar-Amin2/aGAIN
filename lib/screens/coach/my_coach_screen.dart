@@ -16,6 +16,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
+import '../../widgets/coach_checkin_card.dart';
 import '../../widgets/coach_program_card.dart';
 import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
@@ -193,6 +194,8 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
       const SizedBox(height: AppSpacing.md),
       // What the coach sent and the client hasn't started, Not now or not.
       const CoachProgramCard(),
+      // A check-in the coach asked for that is still open.
+      const CoachCheckinCard(),
       GlassPanel(
         child: Material(
           type: MaterialType.transparency,

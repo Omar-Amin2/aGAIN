@@ -1112,6 +1112,7 @@ Future<AppHarness> pumpApp(
       pushTokens: pushTokens,
       coachEvents: coachEvents,
       photoSharing: photoSharing,
+      network: network,
       profiles: profiles,
       avatars: avatars,
       coachApi: coachApi,

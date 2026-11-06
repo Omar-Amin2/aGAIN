@@ -2,6 +2,7 @@
 // the client-side coach screens (coach-1 T11).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/coach_program.dart';
 import 'package:workout_tracker/models/public_profile.dart';
@@ -52,6 +53,7 @@ class CoachRig {
     PushMessaging? push,
     AppLinkSource? appLinks,
     FakeCoachLinks? coachLinks,
+    ImagePicker? imagePicker,
     FakeCoachApi Function({
       required FakeCoachLinks links,
       required FakePublicProfiles profiles,
@@ -97,6 +99,7 @@ class CoachRig {
       syncRemote: syncRemote,
       push: push,
       appLinks: appLinks,
+      imagePicker: imagePicker,
       coachGate: (a) => gate = CoachGate(account: a, source: source),
     );
     addTearDown(gate.dispose);

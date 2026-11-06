@@ -1,6 +1,12 @@
 // The lifter's side of a coach link (coach-1 T11): preview, accept, the body
 // switch and ending, with the body-data consent they depend on.
 import 'dart:async';
+import 'dart:io';
+
+import 'package:clock/clock.dart';
+import 'package:path/path.dart' as p;
+import 'package:workout_tracker/models/body_measurement.dart';
+import 'package:workout_tracker/models/checkin.dart';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
@@ -18,6 +24,7 @@ import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/state/client_coach_controller.dart';
 
 import 'package:workout_tracker/state/account_controller.dart';
+import 'package:workout_tracker/state/checkin_draft_store.dart';
 
 import '../support/harness.dart';
 
@@ -267,6 +274,7 @@ void main() {
     expect(messageFor(CoachApiError.programReplaced), 'Your coach sent a newer version. Open that one instead.');
     expect(messageFor(CoachApiError.programGone), "This program isn't available any more.");
     expect(messageFor(CoachApiError.tooManyTemplates), 'You have 100 templates. Delete one to save another.');
+    expect(messageFor(CoachApiError.checkinAnswered), "You've already sent this check-in.");
   });
 
   group('acceptProgram', () {
@@ -393,6 +401,157 @@ void main() {
       expect(await c.acceptProgram(send()), isNull);
       expect(c.error, CoachApiError.offline);
       expect(syncs, 0);
+    });
+  });
+
+  group('submitCheckin', () {
+    final at = DateTime(2026, 11, 6, 9, 30);
+
+    PendingCheckin request(String me, {Set<CheckinPart> parts = const {CheckinPart.photos, CheckinPart.weight}}) =>
+        PendingCheckin(
+          id: 'req-1',
+          linkId: 'coach-1_$me',
+          coachName: 'Karim',
+          parts: parts,
+          createdAt: DateTime(2026, 11, 5),
+          dueAt: DateTime(2026, 11, 5),
+        );
+
+    /// Mona signed in with Back up & sync and no body-data consent; a front
+    /// photo in her gallery and a draft that names it, with 80 kg.
+    Future<({AppHarness app, ClientCoachController c, CheckinDraftStore drafts, CheckinDraft draft, String me})>
+        rig(WidgetTester tester) async {
+      final app = await pumpApp(tester);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      await app.account.recordConsent(bodyData: false);
+      final me = app.account.user!.uid;
+      final source = File(p.join(app.documents.path, 'shot.jpg'))..writeAsBytesSync([0xFF, 0xD8, 0xFF, 1]);
+      final draft = CheckinDraft.start('req-1');
+      final photo = (await app.progressPhotos.add([source.path],
+              takenAt: DateTime(2026, 11, 6, 8), checkinId: draft.checkinId, pose: PhotoPose.front))
+          .single;
+      final drafts = CheckinDraftStore(app.prefs);
+      final filled = draft.copyWith(photoIds: {PhotoPose.front: photo.id}, weightKg: () => 80);
+      await drafts.save(me, filled);
+      final c = ClientCoachController(
+        api: FakeCoachApi(links: FakeCoachLinks(), profiles: FakePublicProfiles(), uid: () => me),
+        links: FakeCoachLinks(),
+        account: app.account,
+        linkId: () => 'coach-1_$me',
+        checkins: app.checkins,
+        drafts: drafts,
+        body: app.body,
+        photoSharing: app.photoSharing,
+        isOnline: app.network.isOnline,
+      );
+      addTearDown(c.dispose);
+      return (app: app, c: c, drafts: drafts, draft: filled, me: me);
+    }
+
+    List<BodyMeasurement> weights(AppHarness app) => app.body.history(MeasurementKind.weight);
+
+    testWidgets(
+        'submit writes one check-in with id = the draft\'s checkinId, linkId and requestId, '
+        'shares the photos without an event, and clears the draft', (tester) async {
+      final r = await rig(tester);
+      final ok = await withClock(Clock.fixed(at), () => r.c.submitCheckin(request(r.me), r.draft));
+
+      expect(ok, isTrue);
+      expect(r.c.error, isNull);
+      expect(r.app.checkins.all, hasLength(1));
+      final sent = r.app.checkins.all.single;
+      expect(sent.id, r.draft.checkinId);
+      expect(sent.linkId, 'coach-1_${r.me}');
+      expect(sent.requestId, 'req-1');
+      expect(sent.submittedAt, at);
+      expect(sent.weightKg, 80);
+      expect(sent.photoIds, [r.draft.photoIds[PhotoPose.front]]);
+      expect(weights(r.app).single.value, 80);
+      expect(sent.measurementIds, [weights(r.app).single.id]);
+      expect(r.app.progressPhotos.find(r.draft.photoIds[PhotoPose.front]!)!.sharedWith, 'coach-1_${r.me}');
+      expect(r.app.photoFiles.uploads, 1);
+      expect(r.app.events.photoEvents, isEmpty);
+      expect(r.drafts.of(r.me), isNull);
+    });
+
+    testWidgets('offline (NetworkWatch false): no check-in, no measurement, no upload, draft kept', (tester) async {
+      final r = await rig(tester);
+      r.app.network.online = false;
+
+      expect(await r.c.submitCheckin(request(r.me), r.draft), isFalse);
+
+      expect(r.c.error, CoachApiError.offline);
+      expect(r.app.checkins.all, isEmpty);
+      expect(weights(r.app), isEmpty);
+      expect(r.app.photoFiles.uploads, 0);
+      expect(r.app.progressPhotos.shared, isEmpty);
+      expect(r.app.account.consent!.includesBodyData, isFalse);
+      expect(r.drafts.of(r.me)!.checkinId, r.draft.checkinId);
+      expect(r.drafts.of(r.me)!.weightKg, 80);
+    });
+
+    testWidgets('a failed share writes no measurement and no check-in, and puts back a consent it turned on',
+        (tester) async {
+      final r = await rig(tester);
+      r.app.photoFiles.offline = true;
+
+      expect(await r.c.submitCheckin(request(r.me), r.draft), isFalse);
+
+      expect(r.c.error, CoachApiError.offline);
+      expect(r.app.checkins.all, isEmpty);
+      expect(weights(r.app), isEmpty);
+      expect(r.app.progressPhotos.shared, isEmpty);
+      expect(r.app.account.consent!.includesBodyData, isFalse);
+      expect(r.drafts.of(r.me), isNotNull);
+    });
+
+    testWidgets('weight with body consent off turns it on first', (tester) async {
+      final r = await rig(tester);
+      expect(r.app.account.consent!.includesBodyData, isFalse);
+
+      expect(await r.c.submitCheckin(request(r.me, parts: {CheckinPart.weight}), r.draft), isTrue);
+
+      expect(r.app.account.consent!.includesBodyData, isTrue);
+      // Only what was asked goes: no photos for a weight-only request.
+      expect(r.app.checkins.all.single.photoIds, isEmpty);
+      expect(r.app.photoFiles.uploads, 0);
+    });
+
+    testWidgets('a photos-only check-in leaves body consent alone', (tester) async {
+      final r = await rig(tester);
+      expect(await r.c.submitCheckin(request(r.me, parts: {CheckinPart.photos}), r.draft), isTrue);
+      expect(r.app.account.consent!.includesBodyData, isFalse);
+      expect(r.app.checkins.all.single.weightKg, isNull);
+      expect(weights(r.app), isEmpty);
+    });
+
+    testWidgets('a second submit for the same request → checkinAnswered', (tester) async {
+      final r = await rig(tester);
+      expect(await r.c.submitCheckin(request(r.me), r.draft), isTrue);
+      final again = CheckinDraft.start('req-1').copyWith(weightKg: () => 81);
+
+      expect(await r.c.submitCheckin(request(r.me), again), isFalse);
+
+      expect(r.c.error, CoachApiError.checkinAnswered);
+      expect(r.app.checkins.all, hasLength(1));
+      expect(weights(r.app), hasLength(1));
+    });
+
+    testWidgets("a request of another link isn't answered", (tester) async {
+      final r = await rig(tester);
+      final other = PendingCheckin(
+        id: 'req-1',
+        linkId: 'coach-9_${r.me}',
+        coachName: 'Sam',
+        parts: const {CheckinPart.weight},
+        createdAt: DateTime(2026, 11, 5),
+        dueAt: DateTime(2026, 11, 5),
+      );
+      expect(await r.c.submitCheckin(other, r.draft), isFalse);
+      expect(r.c.error, CoachApiError.notYourLink);
+      expect(r.app.checkins.all, isEmpty);
     });
   });
 }

@@ -78,6 +78,7 @@ import 'state/account_name.dart';
 import 'state/account_return.dart';
 import 'state/account_links.dart';
 import 'state/body_store.dart';
+import 'state/checkin_draft_store.dart';
 import 'state/checkin_store.dart';
 import 'state/client_data_store.dart';
 import 'state/coach_gate.dart';
@@ -252,6 +253,8 @@ Future<void> main() async {
     },
   );
   linkProToAccount(account, pro);
+  // Whether the phone has a network: sync's retries and a check-in's Send.
+  final network = ConnectivityNetworkWatch();
   sync = SyncController(
     engine: syncEngine,
     account: account,
@@ -263,7 +266,7 @@ Future<void> main() async {
     body: body,
     checkins: checkins,
     installId: installId,
-    network: ConnectivityNetworkWatch(),
+    network: network,
     prefs: prefs,
     bodyDataOnPhone: () => SqliteSyncStore.hasBodyData(db),
   );
@@ -409,6 +412,7 @@ Future<void> main() async {
         coachLinks: FirestoreCoachLinks(cloud),
         coachEvents: coachEvents,
         photoSharing: photoSharing,
+        network: network,
         coachPrograms: FirestoreCoachPrograms(cloud),
         checkinRequests: FirestoreCheckinRequests(cloud),
         sharedPhotos: FirestoreSharedPhotos(cloud),
@@ -493,6 +497,7 @@ List<SingleChildWidget> appProviders({
   HealthExport? health,
   PhotoBackupController? photoBackup,
   PhotoSharing? photoSharing,
+  NetworkWatch? network,
   AppUpdateCheck? updates,
   CoachGate? coachGate,
   PublicProfiles? profiles,
@@ -650,8 +655,9 @@ List<SingleChildWidget> appProviders({
         }),
       ),
       // Check-ins coaches asked this account for that are still open.
-      StreamProvider<List<PendingCheckin>>(
-        initialData: const [],
+      // Null until this account's first answer.
+      StreamProvider<List<PendingCheckin>?>(
+        initialData: null,
         create: (c) => openCheckinsStream(
           account: account,
           gate: c.read<CoachGate>(),
@@ -720,6 +726,11 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider<PhotoBackupController?>.value(value: photoBackup),
       // Share and unshare progress photos with the coach; none without one.
       Provider<PhotoSharing?>.value(value: photoSharing),
+      // Whether the phone has a network; none in tests that don't set it up
+      // (then it counts as online).
+      Provider<NetworkWatch?>.value(value: network),
+      // The check-in being filled in, per account (coach-4).
+      Provider<CheckinDraftStore>(create: (_) => CheckinDraftStore(prefs)),
       // Marks of links that ended go; follows the coach on a stream of its
       // own, so it hears each answer in order (Loading before the answer).
       if (photoSharing != null)

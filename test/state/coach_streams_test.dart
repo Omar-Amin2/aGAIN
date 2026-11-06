@@ -421,7 +421,7 @@ void main() {
       createdAt: at,
       dueAt: at,
     );
-    List<String> ids(List<PendingCheckin> l) => [for (final r in l) r.id];
+    List<String> ids(List<PendingCheckin>? l) => [for (final r in l!) r.id];
 
     testWidgets("a request of an ended link isn't shown", (tester) async {
       final r = await _rig(tester);
@@ -430,7 +430,7 @@ void main() {
         ..put(r.me, req('new', 'coach-1_${r.me}', DateTime(2026, 11, 4)))
         ..put(r.me, req('elsewhere', 'coach-9_${r.me}', DateTime(2026, 11, 4)));
       r.links.put(_link('coach-1', r.me, at: DateTime(2026, 11, 3)));
-      final seen = <List<PendingCheckin>>[];
+      final seen = <List<PendingCheckin>?>[];
       final sub = openCheckinsStream(account: r.app.account, gate: r.gate, requests: requests, links: r.links)
           .listen(seen.add);
       addTearDown(sub.cancel);
@@ -447,7 +447,7 @@ void main() {
         ..put(r.me, req('a', 'coach-1_${r.me}', DateTime(2026, 11, 2)))
         ..put(r.me, req('b', 'coach-1_${r.me}', DateTime(2026, 11, 4)));
       r.links.put(_link('coach-1', r.me));
-      final seen = <List<PendingCheckin>>[];
+      final seen = <List<PendingCheckin>?>[];
       final sub = openCheckinsStream(account: r.app.account, gate: r.gate, requests: requests, links: r.links)
           .listen(seen.add);
       addTearDown(sub.cancel);
@@ -462,7 +462,7 @@ void main() {
       final r = await _rig(tester, on: false);
       final requests = FakeCheckinRequests()..put(r.me, req('a', 'coach-1_${r.me}', DateTime(2026, 11, 2)));
       r.links.put(_link('coach-1', r.me));
-      final seen = <List<PendingCheckin>>[];
+      final seen = <List<PendingCheckin>?>[];
       final sub = openCheckinsStream(account: r.app.account, gate: r.gate, requests: requests, links: r.links)
           .listen(seen.add);
       addTearDown(sub.cancel);
@@ -475,7 +475,7 @@ void main() {
       final r = await _rig(tester);
       final requests = FakeCheckinRequests()..put(r.me, req('a', 'coach-1_${r.me}', DateTime(2026, 11, 2)));
       r.links.put(_link('coach-1', r.me));
-      final seen = <List<PendingCheckin>>[];
+      final seen = <List<PendingCheckin>?>[];
       final sub = openCheckinsStream(account: r.app.account, gate: r.gate, requests: requests, links: r.links)
           .listen(seen.add);
       addTearDown(sub.cancel);

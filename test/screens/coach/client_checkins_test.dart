@@ -680,6 +680,8 @@ void main() {
         r.requests.put('mona', _request(r, 'a'));
         await _open(tester);
         expect(find.text('Waiting'), findsOneWidget);
+        // This tab's, and Home's card's watch of the coach's own requests.
+        final listening = r.requests.listeners;
 
         r.requests.failWatchers(StateError('gone'), terminal: true);
         await tester.pump();
@@ -695,7 +697,7 @@ void main() {
         await tester.pump(const Duration(seconds: 3));
         await tester.pumpAndSettle();
         expect(find.text('Asked Nov 4: Note'), findsOneWidget);
-        expect(r.requests.listeners, 1);
+        expect(r.requests.listeners, listening, reason: 'each listened to again, once');
       });
     });
 

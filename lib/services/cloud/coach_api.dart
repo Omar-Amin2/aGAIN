@@ -48,6 +48,10 @@ enum CoachApiError {
 
   /// The coach already asked this client for 5 check-ins today.
   tooManyCheckins,
+
+  /// This phone already sent the check-in that answers the request (the
+  /// app's own refusal; the server never answers with it).
+  checkinAnswered,
 }
 
 class CoachApiException implements Exception {

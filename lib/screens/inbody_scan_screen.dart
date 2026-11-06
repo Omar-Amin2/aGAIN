@@ -42,10 +42,11 @@ bool inBodyScanUsable(ProController p) => p.salesOpen && p.isPro;
 /// "Scan a sheet" (Pro): a photo of an InBody result sheet from the camera
 /// or the library, read on the phone, then the check screen, where the
 /// lifter corrects every value before anything is saved. Without Pro it
-/// opens the Pro screen. Returns the scan saved; null when they backed
-/// out.
-Future<InBodyScan?> scanInBodySheet(BuildContext context) async {
-  if (!inBodyScanUsable(context.read<ProController>())) {
+/// opens the Pro screen, except [forCheckin]: a check-in a coach asked for
+/// is free (coach-4), its body fat % included. Returns the scan saved; null
+/// when they backed out.
+Future<InBodyScan?> scanInBodySheet(BuildContext context, {bool forCheckin = false}) async {
+  if (!forCheckin && !inBodyScanUsable(context.read<ProController>())) {
     await ProGate.open(context, from: UpsellPlace.measures);
     return null;
   }
@@ -82,13 +83,15 @@ Future<InBodyScan?> scanInBodySheet(BuildContext context) async {
   if (!context.mounted) return null;
   final (lines, reading, failure) = read;
   return Navigator.of(context).push<InBodyScan>(adaptiveFullscreenRoute(
-    builder: (_) => InBodyScanScreen.read(photoPath: path, lines: lines, reading: reading, failure: failure),
+    builder: (_) => InBodyScanScreen.read(
+        photoPath: path, lines: lines, reading: reading, failure: failure, forCheckin: forCheckin),
   ));
 }
 
-/// "Type in a scan" (free): the check screen with nothing read.
-Future<InBodyScan?> typeInBodyScan(BuildContext context) => Navigator.of(context)
-    .push<InBodyScan>(adaptiveFullscreenRoute(builder: (_) => const InBodyScanScreen.typed()));
+/// "Type in a scan" (free): the check screen with nothing read; [forCheckin]
+/// as [scanInBodySheet]'s.
+Future<InBodyScan?> typeInBodyScan(BuildContext context, {bool forCheckin = false}) => Navigator.of(context)
+    .push<InBodyScan>(adaptiveFullscreenRoute(builder: (_) => InBodyScanScreen.typed(forCheckin: forCheckin)));
 
 /// Corrects or deletes a saved scan.
 Future<void> editInBodyScan(BuildContext context, InBodyScan scan) => Navigator.of(context)
@@ -127,8 +130,9 @@ Future<T> _whileReading<T>(BuildContext context, Future<T> Function() read) asyn
 /// above, to check against, and kept with the scan on this phone.
 ///
 /// Typing a scan in is free; body fat % keeps its own rule (Pro to log
-/// once Pro is on sale), so without Pro its row says Pro. Masses show in
-/// Settings' unit and are stored in kg.
+/// once Pro is on sale), so without Pro its row says Pro, unless the scan is
+/// for a check-in ([forCheckin]). Masses show in Settings' unit and are
+/// stored in kg.
 class InBodyScanScreen extends StatefulWidget {
   const InBodyScanScreen.read({
     super.key,
@@ -136,9 +140,10 @@ class InBodyScanScreen extends StatefulWidget {
     required List<OcrLine> this.lines,
     required this.reading,
     this.failure,
+    this.forCheckin = false,
   }) : editing = null;
 
-  const InBodyScanScreen.typed({super.key})
+  const InBodyScanScreen.typed({super.key, this.forCheckin = false})
       : photoPath = null,
         lines = null,
         reading = null,
@@ -149,7 +154,8 @@ class InBodyScanScreen extends StatefulWidget {
       : photoPath = null,
         lines = null,
         reading = null,
-        failure = null;
+        failure = null,
+        forCheckin = false;
 
   /// The photo just taken or chosen.
   final String? photoPath;
@@ -161,6 +167,9 @@ class InBodyScanScreen extends StatefulWidget {
   final InBodyReading? reading;
   final SheetReadFailure? failure;
   final InBodyScan? editing;
+
+  /// Saved for a coach's check-in: body fat % is free here.
+  final bool forCheckin;
 
   bool get isRead => photoPath != null;
 
@@ -181,7 +190,8 @@ class _InBodyScanScreenState extends State<InBodyScanScreen> {
 
   /// Body fat % is Pro to log once Pro is on sale; one already saved stays
   /// editable (nothing you made is locked).
-  late final bool _fatLocked = !context.read<ProController>().earlyAccessUsable &&
+  late final bool _fatLocked = !widget.forCheckin &&
+      !context.read<ProController>().earlyAccessUsable &&
       widget.editing?.values[MeasurementKind.bodyFat] == null;
 
   String _initial(MeasurementKind k) {

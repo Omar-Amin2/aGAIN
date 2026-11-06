@@ -1,16 +1,25 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../config/app_info.dart';
 import '../l10n/l10n.dart';
+import '../models/body_measurement.dart';
+import '../models/checkin.dart';
 import '../models/coach_link.dart';
 import '../models/coach_program.dart';
 import '../services/cloud/coach_api.dart';
 import '../services/cloud/coach_links.dart';
+import '../services/cloud/photo_sharing.dart';
+import '../services/cloud/photo_storage.dart';
+import '../services/cloud/sync_remote.dart';
 import 'account_controller.dart';
+import 'body_store.dart';
+import 'checkin_draft_store.dart';
+import 'checkin_store.dart';
 
 /// What each [CoachApiError] says on the coach and lifter screens. `signedOut`
 /// can't happen where this is shown (the routes need an account), so it joins
@@ -40,11 +49,12 @@ String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.programGone => tr("This program isn't available any more."),
   CoachApiError.tooManyTemplates => tr('You have 100 templates. Delete one to save another.'),
   CoachApiError.tooManyCheckins => tr("You've asked for 5 check-ins today. Try again tomorrow."),
+  CoachApiError.checkinAnswered => tr("You've already sent this check-in."),
 };
 
 /// The lifter's side of a coach link: look an invite up, accept it, choose
-/// whether the coach sees body data, end it, and start a program the coach
-/// sent.
+/// whether the coach sees body data, end it, start a program the coach
+/// sent, and answer a check-in the coach asked for.
 ///
 /// [setShareBody] and [end] are the client's own writes to the link (what
 /// firestore.rules allows them), so they also work from Firestore's offline
@@ -58,13 +68,23 @@ class ClientCoachController extends ChangeNotifier {
     DateTime? Function()? linkCreatedAt,
     bool Function()? workoutInProgress,
     Future<void> Function()? syncNow,
+    CheckinStore? checkins,
+    CheckinDraftStore? drafts,
+    BodyStore? body,
+    PhotoSharing? photoSharing,
+    Future<bool> Function()? isOnline,
   })  : _api = api,
         _links = links,
         _account = account,
         _linkId = linkId,
         _linkCreatedAt = linkCreatedAt,
         _workoutInProgress = workoutInProgress,
-        _syncNow = syncNow;
+        _syncNow = syncNow,
+        _checkins = checkins,
+        _drafts = drafts,
+        _body = body,
+        _photoSharing = photoSharing,
+        _isOnline = isOnline;
 
   final CoachApi _api;
   final CoachLinks _links;
@@ -86,6 +106,15 @@ class ClientCoachController extends ChangeNotifier {
   /// Pulls what the server wrote, so the program is on this phone before
   /// the screen says it's ready (`SyncController.syncNow`).
   final Future<void> Function()? _syncNow;
+
+  /// What [submitCheckin] needs: where check-ins, drafts and the weight are
+  /// kept, the photo sharing they go to the coach through, and whether the
+  /// phone has a network (`NetworkWatch.isOnline`).
+  final CheckinStore? _checkins;
+  final CheckinDraftStore? _drafts;
+  final BodyStore? _body;
+  final PhotoSharing? _photoSharing;
+  final Future<bool> Function()? _isOnline;
 
   /// The longest [acceptProgram] waits for [_syncNow]: after that the
   /// program arrives with a later sync.
@@ -202,6 +231,100 @@ class ClientCoachController extends ChangeNotifier {
     });
   }
 
+  /// Sends [draft] as the answer to [request] (coach-4 F18), in this order:
+  /// refused with `checkinAnswered` when this phone already answered it;
+  /// offline, refused with nothing written; with a weight or InBody scan,
+  /// body-data consent on first; then the photos shared with the coach,
+  /// without a photosShared event (the check-in's own push tells the coach),
+  /// the only step that needs the network: when it fails nothing is written
+  /// here and a consent this call turned on is put back. Then the weight is
+  /// logged, the check-in saved with id `draft.checkinId`, a sync started and
+  /// the draft cleared. A share that half-succeeded leaves those photos
+  /// shared; sending again shares them again, harmlessly.
+  ///
+  /// [request] must be one of the client's current link
+  /// ([linkId] says which), signed in as the account it was read for.
+  Future<bool> submitCheckin(PendingCheckin request, CheckinDraft draft) async {
+    final ok = await _run(() async {
+      final checkins = _checkins!, drafts = _drafts!, body = _body!;
+      final uid = _account.user?.uid;
+      if (uid == null || _linkId() != request.linkId || draft.requestId != request.id) {
+        throw const CoachApiException(CoachApiError.notYourLink);
+      }
+      if (checkins.forRequest(request.id) != null) throw const CoachApiException(CoachApiError.checkinAnswered);
+      if (!await (_isOnline?.call() ?? Future.value(true))) throw const CoachApiException(CoachApiError.offline);
+
+      final parts = request.parts;
+      final weight = parts.contains(CheckinPart.weight) ? draft.weightKg : null;
+      final scan = parts.contains(CheckinPart.inbody) && draft.scanId != null ? body.scan(draft.scanId!) : null;
+      final photoIds = parts.contains(CheckinPart.photos)
+          ? [for (final pose in PhotoPose.values) ?draft.photoIds[pose]]
+          : const <String>[];
+      final note = parts.contains(CheckinPart.note) ? draft.note?.trim() : null;
+
+      var turnedOn = false;
+      try {
+        if (weight != null || scan != null) turnedOn = await _ensureBodyConsent();
+        if (photoIds.isNotEmpty) {
+          final sharing = _photoSharing;
+          if (sharing == null) throw const CoachApiException(CoachApiError.server);
+          await sharing.share(uid, request.linkId, photoIds, announce: false);
+        }
+        // Signed out or switched while the photos went: nothing for this
+        // account is written here.
+        if (_account.user?.uid != uid || _linkId() != request.linkId) {
+          throw const CoachApiException(CoachApiError.notYourLink);
+        }
+      } on Object {
+        if (turnedOn) {
+          try {
+            await _account.setBodyDataConsent(false);
+          } on Object catch (e) {
+            debugPrint("Couldn't put the body-data consent back: $e");
+          }
+        }
+        rethrow;
+      }
+
+      final now = clock.now();
+      final logged = weight == null
+          ? null
+          : await body.add(kind: MeasurementKind.weight, value: weight, measuredAt: now);
+      final checkin = Checkin(
+        id: draft.checkinId,
+        linkId: request.linkId,
+        requestId: request.id,
+        submittedAt: now,
+        weightKg: weight,
+        inbody: {for (final e in (scan?.values ?? const <MeasurementKind, BodyMeasurement>{}).entries) e.key: e.value.value},
+        note: note == null || note.isEmpty ? null : note,
+        photoIds: photoIds,
+        measurementIds: [?logged?.id, ...?scan?.values.values.map((m) => m.id)],
+      );
+      try {
+        if (!checkin.isValid) throw ArgumentError.value(checkin, 'draft', 'not a check-in a document may hold');
+        await checkins.add(checkin);
+      } on Object {
+        // No check-in names it: the weigh-in goes as well.
+        if (logged != null) {
+          try {
+            await body.delete(logged.id);
+          } on Object catch (e) {
+            debugPrint("Couldn't take back the check-in's weigh-in: $e");
+          }
+        }
+        rethrow;
+      }
+      final sync = _syncNow;
+      if (sync != null) {
+        unawaited(sync().catchError((Object e) => debugPrint('Sync after a check-in did not finish: $e')));
+      }
+      await drafts.clear(uid);
+      return true;
+    });
+    return ok ?? false;
+  }
+
   /// How long a write may take to be answered before it counts as made. The
   /// ones Firestore holds while the phone is offline are applied here at once
   /// but answered only on reconnecting, so waiting for them would lock the
@@ -233,11 +356,13 @@ class ClientCoachController extends ChangeNotifier {
     _endedCreatedAt = madeAt;
   }
 
-  static CoachApiError _errorFor(Object e) => e is CoachApiException
-      ? e.error
-      : e is FirebaseException && e.code == 'unavailable'
-          ? CoachApiError.offline
-          : CoachApiError.server;
+  static CoachApiError _errorFor(Object e) => switch (e) {
+    CoachApiException(:final error) => error,
+    FirebaseException(code: 'unavailable') => CoachApiError.offline,
+    SyncRemoteException(kind: SyncErrorKind.network) => CoachApiError.offline,
+    PhotoStorageException(kind: PhotoStorageErrorKind.network) => CoachApiError.offline,
+    _ => CoachApiError.server,
+  };
 
   /// True if it turned the consent on (it was off).
   Future<bool> _ensureBodyConsent() async {

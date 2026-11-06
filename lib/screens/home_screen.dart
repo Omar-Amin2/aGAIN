@@ -22,6 +22,7 @@ import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
+import '../widgets/coach_checkin_card.dart';
 import '../widgets/coach_program_card.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
@@ -219,6 +220,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const HomeNudges(),
               // A program a coach sent, until started or put off (Not now).
               const CoachProgramCard(home: true),
+              // A check-in a coach asked for, until it is sent.
+              const CoachCheckinCard(),
               // Once per install, right after onboarding (ProOffers).
               const ProWelcomeOffer(),
               if (noData) ...[

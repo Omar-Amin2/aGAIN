@@ -338,14 +338,15 @@ Stream<List<PendingProgram>> pendingProgramsStream({
   source: programs.pendingFor,
   keep: (p, l) => p.linkId == l.id && !p.sentAt.isBefore(l.createdAt),
   newestFirst: (a, b) => b.sentAt.compareTo(a.sentAt),
-);
+).map((sends) => sends ?? const []);
 
 /// The check-ins coaches ask the signed-in client for that are still open,
 /// newest first. As [pendingProgramsStream]: only requests of the active link
 /// made since it began (no card from a coach the client has left, nor from
 /// before a re-link); empty without Coach, without an active link, at once on
-/// sign-out and on the gate going off.
-Stream<List<PendingCheckin>> openCheckinsStream({
+/// sign-out and on the gate going off. Null while an account's first answer
+/// is awaited, so the Check-in screen can tell "not here yet" from "not open".
+Stream<List<PendingCheckin>?> openCheckinsStream({
   required AccountController account,
   required CoachGate gate,
   required CheckinRequests requests,
@@ -362,9 +363,9 @@ Stream<List<PendingCheckin>> openCheckinsStream({
 
 /// What a client's own account holds for a coach ([source], read by uid),
 /// narrowed to the active link's [keep] and sorted, once both the items and
-/// the link are known. Resubscribes with [Backoff] after an error, keeping the
-/// last list meanwhile.
-Stream<List<T>> _ofActiveLink<T>({
+/// the link are known (null before, for each account followed). Resubscribes
+/// with [Backoff] after an error, keeping the last list meanwhile.
+Stream<List<T>?> _ofActiveLink<T>({
   required AccountController account,
   required CoachGate gate,
   required CoachLinks links,
@@ -373,7 +374,7 @@ Stream<List<T>> _ofActiveLink<T>({
   required bool Function(T item, CoachLink link) keep,
   required int Function(T a, T b) newestFirst,
 }) {
-  late final StreamController<List<T>> out;
+  late final StreamController<List<T>?> out;
   VoidCallback? unfollow;
   StreamSubscription<List<T>>? programSub;
   StreamSubscription<CoachLink?>? linkSub;
@@ -452,7 +453,7 @@ Stream<List<T>> _ofActiveLink<T>({
     );
   };
 
-  out = StreamController<List<T>>(
+  out = StreamController<List<T>?>(
     sync: true,
     onListen: () {
       unfollow = followCoachAccount(account, gate, (uid) {
@@ -463,7 +464,7 @@ Stream<List<T>> _ofActiveLink<T>({
         }
         stop();
         // A direct switch of account must not leave the last one's sends.
-        out.add(<T>[]);
+        out.add(null);
         subscribe(uid);
       });
     },

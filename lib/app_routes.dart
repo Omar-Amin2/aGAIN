@@ -10,6 +10,7 @@ import 'state/program_draft_store.dart';
 import 'utils/units.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
+import 'screens/checkin_screen.dart';
 import 'screens/coach/accept_coach_screen.dart';
 import 'screens/coach/client_screen.dart';
 import 'screens/coach/client_workout_screen.dart';
@@ -59,6 +60,7 @@ import 'widgets/route_guard.dart';
 /// | [coachCheckin] | `{'linkId': String, 'checkinId': String}` (a client's check-in; Task 10 registers it) | |
 /// | [coachWorkout] | `{'linkId': String, 'sessionId': String}` (a workout of the coach's client) | |
 /// | [coachProgram] | `{'id': String}` (a program a coach sent this account) | |
+/// | [checkin] | `{'requestId': String}` (a check-in a coach asked this account for) | |
 ///
 /// A route that needs an account, Back up & sync or the coach switch is
 /// wrapped with [guarded], so it shows the way to meet the need (or pops, for
@@ -129,6 +131,10 @@ abstract final class AppRoutes {
   /// A program a coach sent the lifter, to preview and start; Home's and
   /// Coach's "sent you" card opens it (and plan 3's notification).
   static const coachProgram = '/coach/program';
+
+  /// The client's answer to a check-in their coach asked for; Home's and
+  /// Coach's "wants your check-in" card opens it (and plan 4's notification).
+  static const checkin = '/checkin';
 
   static final Map<String, WidgetBuilder> table = {
     home: (_) => const AppGate(),
@@ -209,6 +215,10 @@ abstract final class AppRoutes {
     coachProgram: (context) {
       final id = _arguments(context)['id'] as String? ?? '';
       return guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => CoachProgramScreen(id: id));
+    },
+    checkin: (context) {
+      final id = _arguments(context)['requestId'] as String? ?? '';
+      return guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => CheckinScreen(requestId: id));
     },
     acceptCoach: (context) {
       final code = _arguments(context)['code'] as String? ?? '';
