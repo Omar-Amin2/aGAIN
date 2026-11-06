@@ -11,6 +11,7 @@ import type { Request, Response } from '../mcp/server.ts';
 import type { Exercise } from '../mcp/library.ts';
 import type { Store } from '../mcp/store.ts';
 import { CoachError, createInvite } from './invites.ts';
+import { requestCheckin } from './checkins.ts';
 import { acceptInvite, endLink, previewInvite, setNotify } from './links.ts';
 import { acceptProgram, parseProgram, sendProgram } from './programs.ts';
 import { deleteTemplate, saveTemplate } from './templates.ts';
@@ -33,19 +34,19 @@ const maxProgramBytes = 256_000;
 
 const base = 'https://againgym.web.app';
 
-function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
+export function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }, body: JSON.stringify(body) };
 }
 
-const fail = (status: number, error: string, headers?: Record<string, string>) => json(status, { error }, headers);
+export const fail = (status: number, error: string, headers?: Record<string, string>) => json(status, { error }, headers);
 
 /** A coach-only route's gate. */
-async function requireCoach(store: Store, uid: string): Promise<void> {
+export async function requireCoach(store: Store, uid: string): Promise<void> {
   if ((await store.get(`coach_access/${uid}`)) === null) throw new CoachError(403, 'notAllowed');
 }
 
 /** The request's JSON object body; anything else is a 400. */
-function parseBody(raw: string): Record<string, unknown> {
+export function parseBody(raw: string): Record<string, unknown> {
   try {
     const v: unknown = JSON.parse(raw === '' ? '{}' : raw);
     if (typeof v === 'object' && v !== null && !Array.isArray(v)) return v as Record<string, unknown>;
@@ -53,6 +54,12 @@ function parseBody(raw: string): Record<string, unknown> {
     // falls through
   }
   throw new CoachError(400, 'badRequest');
+}
+
+/** The uid of the request's Bearer ID token, or null. */
+export async function bearerUid(req: Request, verifyIdToken: (token: string) => Promise<string | null>): Promise<string | null> {
+  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '');
+  return m ? verifyIdToken(m[1]) : null;
 }
 
 export async function handle(req: Request, deps: CoachDeps): Promise<Response> {
@@ -68,8 +75,7 @@ export async function handle(req: Request, deps: CoachDeps): Promise<Response> {
 
 async function route(req: Request, deps: CoachDeps): Promise<Response> {
   const path = req.path.replace(/\/+$/, '') || '/';
-  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '');
-  const uid = m ? await deps.verifyIdToken(m[1]) : null;
+  const uid = await bearerUid(req, deps.verifyIdToken);
   if (!uid) return fail(401, 'signedOut');
   const post = (): void => {
     if (req.method !== 'POST') throw new CoachError(405, 'methodNotAllowed');
@@ -115,6 +121,12 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
     const client = decodeId(send[1]);
     const payload = parseProgram(programBody(req.body), deps.library);
     return json(201, await sendProgram(deps.store, uid, client, payload, deps.now()));
+  }
+  const checkin = /^\/api\/coach\/clients\/([^/]+)\/checkins$/.exec(path);
+  if (checkin) {
+    post();
+    await requireCoach(deps.store, uid);
+    return json(201, await requestCheckin(deps.store, uid, decodeId(checkin[1]), parseBody(req.body), deps.now()));
   }
   const start = /^\/api\/coach\/programs\/([^/]+)\/accept$/.exec(path);
   if (start) {

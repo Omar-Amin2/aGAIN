@@ -9,7 +9,7 @@
 // expireAt 30 days out (a Firestore TTL policy deletes it, manual-steps.md).
 
 import { sha256 } from '../mcp/oauth.ts';
-import { type Data, serverTime } from '../mcp/store.ts';
+import { type Data, millis, serverTime } from '../mcp/store.ts';
 import { type PushDeps, notify } from './push.ts';
 
 /** A finished workout older than this pushes nothing (the coach sees it in Clients). */
@@ -37,10 +37,6 @@ const claimDoc = (deps: PushDeps, linkId: string, extra: Data = {}): Data => ({
   linkId,
   ...extra,
 });
-
-/** A server time's ms, as either store gives it back ({millis}); 0 for none. */
-const millis = (v: unknown): number =>
-  typeof v === 'number' ? v : typeof (v as { millis?: unknown } | null)?.millis === 'number' ? (v as { millis: number }).millis : 0;
 
 /**
  * True the first time [key] is claimed, false ever after. Pushes are

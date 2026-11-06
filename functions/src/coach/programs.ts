@@ -26,17 +26,13 @@ import {
   tombstone,
   touchHead,
 } from '../mcp/routines.ts';
-import { type Data, type Store, serverTime } from '../mcp/store.ts';
+import { type Data, type Store, millis, serverTime } from '../mcp/store.ts';
 import { CoachError } from './invites.ts';
 
 export const maxDays = 28;
 
 /** The device id accept writes as (firestore.rules: 1–64 characters). */
 export const coachDevice = 'coach';
-
-/** A server time's ms, as either store gives it back ({millis}); 0 for none. */
-const millis = (v: unknown): number =>
-  typeof v === 'number' ? v : typeof (v as { millis?: unknown } | null)?.millis === 'number' ? (v as { millis: number }).millis : 0;
 
 /**
  * Whether [send] belongs to [link]'s current generation: an ended and re-made
@@ -119,16 +115,15 @@ export function parseProgram(body: Record<string, unknown>, library: Exercise[])
 }
 
 /**
- * Stores [payload] as a pending program for [clientUid] and marks the link's
- * other pending sends replaced, in one transaction.
+ * The active link between [coachUid] and [clientUid] with the client's
+ * account: 403 notLinked unless the link is active and its own, 409 backupOff
+ * unless the client's backup is on. [coachName] is '' without a profile.
  */
-export async function sendProgram(
+export async function requireActiveLink(
   store: Store,
   coachUid: string,
   clientUid: string,
-  payload: ProgramPayload,
-  now: number,
-): Promise<{ id: string }> {
+): Promise<{ linkId: string; link: Data; account: Account; coachName: string }> {
   const linkId = `${coachUid}_${clientUid}`;
   const link = await store.get(`coachLinks/${linkId}`);
   if (link === null || link.status !== 'active' || link.coachUid !== coachUid || link.clientUid !== clientUid) {
@@ -141,7 +136,22 @@ export async function sendProgram(
     if (e instanceof ToolError) throw new CoachError(409, 'backupOff');
     throw e;
   }
-  const coachName = (await store.get(`profiles/${coachUid}`))?.name;
+  const name = (await store.get(`profiles/${coachUid}`))?.name;
+  return { linkId, link, account, coachName: typeof name === 'string' ? name : '' };
+}
+
+/**
+ * Stores [payload] as a pending program for [clientUid] and marks the link's
+ * other pending sends replaced, in one transaction.
+ */
+export async function sendProgram(
+  store: Store,
+  coachUid: string,
+  clientUid: string,
+  payload: ProgramPayload,
+  now: number,
+): Promise<{ id: string }> {
+  const { linkId, link, account, coachName } = await requireActiveLink(store, coachUid, clientUid);
   const id = randomUUID();
   await store.transact(async (t) => {
     const sends = await t.query(account.path('coachPrograms'), { where: [['linkId', '==', linkId]] });
@@ -152,7 +162,7 @@ export async function sendProgram(
     t.set(account.path('coachPrograms', id), {
       linkId,
       coachUid,
-      coachName: typeof coachName === 'string' ? coachName : '',
+      coachName,
       name: payload.name,
       daysPerWeek: payload.daysPerWeek,
       days: payload.days,

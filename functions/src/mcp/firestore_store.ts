@@ -7,8 +7,11 @@ import { FieldValue, type Firestore, Timestamp } from 'firebase-admin/firestore'
 
 import { type Data, type Query, type Store, serverTime } from './store.ts';
 
-function toFirestore(data: Data): Data {
-  return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v === serverTime ? FieldValue.serverTimestamp() : v]));
+function toFirestore(data: Data, mergeFields?: string[]): Data {
+  const out = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v === serverTime ? FieldValue.serverTimestamp() : v]));
+  // As in the memory store, a merged field with no value is removed.
+  for (const f of mergeFields ?? []) if (!(f in out)) out[f] = FieldValue.delete();
+  return out;
 }
 
 /** A document's data as the [Store] gives it back: Timestamps become {millis}. */
@@ -33,7 +36,7 @@ export class FirestoreStore implements Store {
   }
 
   async set(path: string, data: Data, mergeFields?: string[]): Promise<void> {
-    await this.db.doc(path).set(toFirestore(data), mergeFields ? { mergeFields } : {});
+    await this.db.doc(path).set(toFirestore(data, mergeFields), mergeFields ? { mergeFields } : {});
   }
 
   async delete(path: string): Promise<void> {
@@ -60,7 +63,7 @@ export class FirestoreStore implements Store {
           return (await t.get(ref)).docs.map((d) => [d.id, fromFirestore(d.data())!] as [string, Data]);
         },
         set: (path, data, mergeFields) => {
-          t.set(this.db.doc(path), toFirestore(data), mergeFields ? { mergeFields } : {});
+          t.set(this.db.doc(path), toFirestore(data, mergeFields), mergeFields ? { mergeFields } : {});
         },
       }),
     ) as Promise<T>;

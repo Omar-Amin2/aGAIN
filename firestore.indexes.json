@@ -29,6 +29,20 @@
       ]
     },
     {
+      "collectionGroup": "checkinRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "linkId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "coachPrograms",
       "queryScope": "COLLECTION",
       "fields": [

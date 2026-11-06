@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { handle, type CoachDeps } from '../src/coach/server.ts';
+import { linkCheckinFields } from '../src/coach/checkins.ts';
 import { alphabet, sha256 } from '../src/mcp/oauth.ts';
 import { seedExercises } from '../src/mcp/library.ts';
 import { MemoryStore } from '../src/mcp/store.ts';
@@ -457,4 +458,23 @@ test('notify without coach_access → 403 notAllowed', async () => {
   const r = await call(deps, 'coach', notifyPath, { prs: true });
   assert.equal(r.status, 403);
   assert.deepEqual(JSON.parse(r.body), { error: 'notAllowed' });
+});
+
+// ---- check-in fields on a re-made link (coach-4 Task 1) ----
+
+test('a re-made link carries none of the five check-in fields', async () => {
+  const { store, deps } = world();
+  store.docs.set('coachLinks/coach1_client1', {
+    ...link('ended'),
+    endedAt: { millis: 7 },
+    checkinRepeat: { parts: ['note'], weekday: 5, minute: 60, tz: 'Africa/Cairo' },
+    checkinNextAt: 9,
+    checkinOpen: 'r1',
+    checkinOpenAt: 8,
+    checkinRemindAt: 10,
+  });
+  assert.equal((await accept(deps, shown)).status, 201);
+  const d = store.docs.get('coachLinks/coach1_client1')!;
+  assert.equal(d.status, 'active');
+  assert.ok(linkCheckinFields.every((f) => !(f in d)));
 });

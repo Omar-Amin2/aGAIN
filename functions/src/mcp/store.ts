@@ -10,10 +10,14 @@ export const serverTime = Symbol('serverTime');
 export type Data = Record<string, unknown>;
 
 export interface Query {
-  where?: [field: string, op: '==', value: unknown][];
+  where?: [field: string, op: '==' | '<=', value: unknown][];
   orderBy?: [field: string, direction: 'asc' | 'desc'];
   limit?: number;
 }
+
+/** A server time's ms, as either store gives it back ({millis}); 0 for none. */
+export const millis = (v: unknown): number =>
+  typeof v === 'number' ? v : typeof (v as { millis?: unknown } | null)?.millis === 'number' ? (v as { millis: number }).millis : 0;
 
 /** Reads and writes inside one transaction. */
 export interface Txn {
@@ -75,7 +79,9 @@ export class MemoryStore implements Store {
     let rows: [string, Data][] = [];
     for (const [path, data] of this.docs) {
       if (!path.startsWith(prefix) || path.slice(prefix.length).includes('/')) continue;
-      if ((q.where ?? []).every(([f, , v]) => data[f] === v)) rows.push([path.slice(prefix.length), structuredClone(data)]);
+      if ((q.where ?? []).every(([f, op, v]) =>
+          op === '<=' ? typeof data[f] === 'number' && typeof v === 'number' && data[f] <= v : data[f] === v,
+        )) rows.push([path.slice(prefix.length), structuredClone(data)]);
     }
     if (q.orderBy) {
       const [f, dir] = q.orderBy;
