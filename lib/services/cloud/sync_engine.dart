@@ -250,6 +250,8 @@ class SyncEngine {
       for (final e in await t.outbox(limit: 1 << 30)) {
         if (SyncSchema.of(e.entity).bodyData) await t.dequeue(e.entity, e.id);
       }
+      // Like the measurements' phone copy, only this phone's rows (pulled ones
+      // included) are cleared; a check-in not pulled here is another phone's to clear. Accepted.
       await _clearCheckinBodyValues(t);
     });
   });

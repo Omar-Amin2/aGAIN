@@ -15,6 +15,7 @@ import '../services/opened_files.dart';
 import '../services/rest_alert_service.dart';
 import '../state/account_controller.dart';
 import '../state/body_store.dart';
+import '../state/checkin_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -422,6 +423,7 @@ class _BackupScreenState extends State<BackupScreen> {
       context.read<HistoryStore>(),
       context.read<GoalStore>(),
       context.read<BodyStore>(),
+      context.read<CheckinStore>(),
     );
     setState(() {
       _stage = _Stage.restoring;
@@ -474,8 +476,15 @@ class _BackupScreenState extends State<BackupScreen> {
     training.reload();
     // A backup always comes from a lifter past Welcome; this one is too.
     if (!training.isOnboarded) await training.completeOnboarding();
-    final (library, routines, history, goals, body) = stores;
-    await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load()]);
+    final (library, routines, history, goals, body, checkins) = stores;
+    await Future.wait([
+      library.load(),
+      routines.load(),
+      history.load(),
+      goals.load(),
+      body.load(),
+      checkins.load(),
+    ]);
     // What couldn't be restored is said by openBackupScreen once this is
     // closed and its caller has moved on.
     nav.pop(_Restored(incomplete));

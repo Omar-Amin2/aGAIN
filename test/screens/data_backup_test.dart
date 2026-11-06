@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart' show kHaveAccountLabel;
@@ -149,6 +150,7 @@ void main() {
       final app = await pumpApp(tester,
           seed: _seedWorkout, prefs: {SettingsController.themeModeKey: 'light'});
       await app.body.add(kind: MeasurementKind.weight, value: 82.4, measuredAt: _start);
+      await tester.runAsync(() => app.checkins.add(Checkin(id: 'ck', linkId: 'c_u', requestId: 'rq', submittedAt: _start)));
       final backup = (await tester.runAsync(app.backup.createBackup))!;
       final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
       await app.settings.setThemeMode(ThemeMode.system);
@@ -162,6 +164,9 @@ void main() {
       expect(app.history.sessions, isEmpty);
       await app.db.db.delete('body_measurements');
       await app.body.load();
+      await app.db.db.delete('checkins');
+      await app.checkins.load();
+      expect(app.checkins.forRequest('rq'), isNull);
 
       app.picker.next = PickedDocument(name: 'my backup.wtbackup', bytes: bytes);
       await _openBackup(tester);
@@ -198,6 +203,7 @@ void main() {
       expect(app.routines.routines.map((r) => r.name), ['Push']);
       expect(app.body.latest(MeasurementKind.weight)?.value, 82.4,
           reason: 'Measures reads the restored rows');
+      expect(app.checkins.forRequest('rq')?.id, 'ck', reason: 'the restored check-in answers its request');
       final copies = (await tester.runAsync(app.backup.safetyCopies))!;
       expect(copies, hasLength(1), reason: 'what was here before is kept');
 

@@ -120,8 +120,8 @@ class _FlakySessions implements ClientDataSource {
 
   @override
   Future<List<RemoteDoc>> whereEqualsNewest(String clientUid, String collection, String field, Object value,
-          {required String orderBy, required int limit}) =>
-      inner.whereEqualsNewest(clientUid, collection, field, value, orderBy: orderBy, limit: limit);
+          {required String orderBy, int? atLeast, required int limit}) =>
+      inner.whereEqualsNewest(clientUid, collection, field, value, orderBy: orderBy, atLeast: atLeast, limit: limit);
 
   @override
   Stream<int?> newestChange(String clientUid, String collection) {

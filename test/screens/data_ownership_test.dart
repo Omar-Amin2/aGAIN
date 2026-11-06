@@ -367,6 +367,7 @@ void main() {
             await db.insert('goals', {'id': 'g', 'type': 'weeklySessionCount', 'target_value': 3});
             await db.insert('body_measurements',
                 {'id': 'b', 'measured_at': 1, 'kind': 'weight', 'value': 80});
+            await db.insert('checkins', {'id': 'ck', 'link_id': 'c_u', 'submitted_at': 5});
           },
           prefs: {
             'settings.unit': 'lb',
@@ -378,6 +379,8 @@ void main() {
       File(p.join(photos.path, 'meadows.jpg')).writeAsStringSync('jpeg');
       expect(app.history.sessions, hasLength(1));
       expect(app.body.measurements, hasLength(1));
+      await app.checkins.load();
+      expect(app.checkins.all, hasLength(1));
 
       await _openSettings(tester);
       await _tapRow(tester, 'Erase all data on this phone');
@@ -400,6 +403,7 @@ void main() {
       expect(app.routines.routines, isEmpty);
       expect(app.goals.goals, isEmpty);
       expect(app.body.isEmpty, isTrue, reason: 'Measures reads the emptied table again');
+      expect(app.checkins.all, isEmpty, reason: 'no erased check-in answers a request');
       expect(app.library.find('meadows'), isNull);
       expect(app.library.all, hasLength(10), reason: 'the core seeds, as on a fresh install');
       for (final table in ['workout_sessions', 'set_entries', 'routines', 'goals', 'body_measurements',

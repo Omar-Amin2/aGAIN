@@ -16,6 +16,7 @@ import '../services/file_sharer.dart';
 import '../services/health_exporter.dart';
 import '../state/account_controller.dart';
 import '../state/body_store.dart';
+import '../state/checkin_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -299,6 +300,7 @@ Future<void> eraseAllData(BuildContext context) async {
   final history = context.read<HistoryStore>();
   final goals = context.read<GoalStore>();
   final body = context.read<BodyStore>();
+  final checkins = context.read<CheckinStore>();
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final account = context.read<AccountController>();
@@ -337,7 +339,7 @@ Future<void> eraseAllData(BuildContext context) async {
   settings.reload();
   training.reload();
   back.clear();
-  await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load()]);
+  await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load(), checkins.load()]);
   // Back to the root, which now shows Welcome.
   nav.popUntil((route) => route.isFirst);
   final root = nav.context;

@@ -96,14 +96,17 @@ abstract interface class ClientDataSource {
   /// Up to [limit] documents of [collection] whose [field] is [value], the
   /// newest [orderBy] (an integer field) first: one equality and one order,
   /// the composite index firestore.indexes.json declares. The only read of
-  /// `checkins` the rules allow, with [field] `linkId`: a coach's query adds
-  /// the link's `createdAt` as a floor on `submittedAt` (Ruling R5).
+  /// `checkins` the rules allow, with [field] `linkId` and [atLeast] the
+  /// link's `createdAt` in ms as a floor on [orderBy] `submittedAt`: the rules
+  /// deny the list without it (Ruling R5). [atLeast] keeps documents whose
+  /// [orderBy] is at least it.
   Future<List<RemoteDoc>> whereEqualsNewest(
     String clientUid,
     String collection,
     String field,
     Object value, {
     required String orderBy,
+    int? atLeast,
     required int limit,
   });
 }
@@ -190,13 +193,13 @@ class FirestoreClientData implements ClientDataSource {
     String field,
     Object value, {
     required String orderBy,
+    int? atLeast,
     required int limit,
   }) async {
     if (!await _cloud.ready) throw _unavailable;
-    return _docs(
-      collection,
-      _col(clientUid, collection).where(field, isEqualTo: value).orderBy(orderBy, descending: true).limit(limit),
-    );
+    var q = _col(clientUid, collection).where(field, isEqualTo: value);
+    if (atLeast != null) q = q.where(orderBy, isGreaterThanOrEqualTo: atLeast);
+    return _docs(collection, q.orderBy(orderBy, descending: true).limit(limit));
   }
 
   @override
@@ -294,11 +297,16 @@ class FakeClientData implements ClientDataSource {
     String field,
     Object value, {
     required String orderBy,
+    int? atLeast,
     required int limit,
   }) async {
     final coach = _coachUid();
-    _check(clientUid, collection, byLink: field == 'linkId' && value == '${coach}_$clientUid');
-    return remote.whereEqualsNewest(clientUid, collection, field, value, orderBy: orderBy, limit: limit);
+    // The rules allow a coach's list of check-ins only for his own link, from
+    // the link's createdAt on (ofLinkGeneration).
+    final byLink = field == 'linkId' && value == '${coach}_$clientUid' && orderBy == 'submittedAt' && atLeast != null;
+    _check(clientUid, collection, byLink: byLink);
+    return remote.whereEqualsNewest(clientUid, collection, field, value,
+        orderBy: orderBy, atLeast: atLeast, limit: limit);
   }
 
   @override

@@ -602,7 +602,7 @@ class SyncSchema {
 
   /// A check-in the client answered for their coach (schema v9, coach-4):
   /// the link it was sent for, when it was sent, and what the client chose to
-  /// include. `photoIds` are the shared progress photos (1 to 20 ids of at
+  /// include. `photoIds` are the shared progress photos (at most 20 ids of at
   /// most 128 characters, Ruling R5) and `measurementIds` the measurements
   /// logged with it. Not body data: a check-in of photos and a note needs no
   /// body consent; its weight and InBody values are cleared if the consent is

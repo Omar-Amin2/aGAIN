@@ -304,21 +304,39 @@ void main() {
       // Not by another link, another field, or another collection's rules.
       expect(
           await refusal(data.whereEqualsNewest(client, 'checkins', 'linkId', 'other_$client',
-              orderBy: 'submittedAt', limit: 10)),
+              orderBy: 'submittedAt', atLeast: 0, limit: 10)),
           SyncErrorKind.permissionDenied);
       expect(
           await refusal(data.whereEqualsNewest(client, 'checkins', 'requestId', linkId,
-              orderBy: 'submittedAt', limit: 10)),
+              orderBy: 'submittedAt', atLeast: 0, limit: 10)),
           SyncErrorKind.permissionDenied);
       final docs = await data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
-          orderBy: 'submittedAt', limit: 10);
+          orderBy: 'submittedAt', atLeast: 0, limit: 10);
       expect(docs.map((d) => d.id), ['c1']);
       // Nor without an active link.
       links.put(link(active: false));
       expect(
           await refusal(data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
-              orderBy: 'submittedAt', limit: 10)),
+              orderBy: 'submittedAt', atLeast: 0, limit: 10)),
           SyncErrorKind.permissionDenied);
+    });
+
+    test('a check-ins query without the link generation floor is refused, as the rules refuse it', () async {
+      links.put(link());
+      remote.seed(client, 'checkins', 'a', checkinDoc('a', 100));
+      expect(
+          await refusal(data.whereEqualsNewest(client, 'checkins', 'linkId', linkId, orderBy: 'submittedAt', limit: 10)),
+          SyncErrorKind.permissionDenied);
+    });
+
+    test('atLeast keeps only check-ins submitted at or after the link was made', () async {
+      links.put(link());
+      remote.seed(client, 'checkins', 'old', checkinDoc('old', 100));
+      remote.seed(client, 'checkins', 'edge', checkinDoc('edge', 200));
+      remote.seed(client, 'checkins', 'new', checkinDoc('new', 300));
+      final docs = await data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
+          orderBy: 'submittedAt', atLeast: 200, limit: 10);
+      expect(docs.map((d) => d.id), ['new', 'edge']);
     });
 
     test('whereEqualsNewest returns submittedAt 300, 200, 100 for three docs written 100, 300, 200', () async {
@@ -328,10 +346,10 @@ void main() {
       remote.seed(client, 'checkins', 'c', checkinDoc('c', 200));
       remote.seed(client, 'checkins', 'x', checkinDoc('x', 400, link: 'someone-else_$client'));
       final docs = await data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
-          orderBy: 'submittedAt', limit: 10);
+          orderBy: 'submittedAt', atLeast: 0, limit: 10);
       expect(docs.map((d) => d.data['submittedAt']), [300, 200, 100]);
       final two = await data.whereEqualsNewest(client, 'checkins', 'linkId', linkId,
-          orderBy: 'submittedAt', limit: 2);
+          orderBy: 'submittedAt', atLeast: 0, limit: 2);
       expect(two.map((d) => d.id), ['b', 'c']);
     });
 

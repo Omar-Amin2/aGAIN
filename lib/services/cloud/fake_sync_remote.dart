@@ -266,16 +266,21 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
 
   /// As `ClientDataSource.whereEqualsNewest`: [field] equals [value], the
   /// largest integer [orderBy] first (then by id, largest first). A document
-  /// without [orderBy] never comes back. Counted like [newestBy].
+  /// without [orderBy] never comes back; with [atLeast], only those whose
+  /// [orderBy] is at least it. Counted like [newestBy].
   Future<List<RemoteDoc>> whereEqualsNewest(
     String uid,
     String collection,
     String field,
     Object value, {
     required String orderBy,
+    int? atLeast,
     required int limit,
   }) async {
-    final all = _query(uid, collection, (d) => d.data[field] == value && d.data[orderBy] is int)
+    final all = _query(uid, collection, (d) {
+      final v = d.data[orderBy];
+      return d.data[field] == value && v is int && (atLeast == null || v >= atLeast);
+    })
       ..sort((a, b) {
         final byField = (b.$2.data[orderBy] as int).compareTo(a.$2.data[orderBy] as int);
         return byField != 0 ? byField : b.$1.compareTo(a.$1);
