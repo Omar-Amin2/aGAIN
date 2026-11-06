@@ -434,4 +434,86 @@ void main() {
       expect(await failing('badRequest', 400), CoachApiError.server);
     });
   });
+
+  group('importPlan (coach-4 T12)', () {
+    final pdf = Uint8List.fromList(utf8.encode('%PDF-1.7 a plan'));
+    Map<String, Object?> day(String name, String exercise) => {
+      'format': 'workout_tracker_routine',
+      'version': 2,
+      'name': name,
+      'weights': true,
+      'exercises': [
+        {'name': exercise, 'muscle_group': 'Chest', 'equipment': 'Barbell', 'sets': 3, 'reps': 8, 'reps_max': 12, 'rest_seconds': 120},
+      ],
+    };
+
+    test('importPlan posts the base64 PDF and parses days with SharedRoutine.fromJson', () async {
+      late http.Request seen;
+      final api = apiOn(MockClient((req) async {
+        seen = req;
+        return json({
+          'program': {'name': 'Push Pull', 'daysPerWeek': 2, 'days': [day('Push', 'Barbell Bench Press'), day('Pull', 'Lat Pulldown')]},
+          'used': 3,
+          'allowance': 100,
+        }, 200);
+      }));
+      final plan = await api.importPlan(pdf);
+      expect(seen.method, 'POST');
+      expect(seen.url.path, '/api/coach/import');
+      expect(seen.headers['authorization'], 'Bearer tok');
+      expect(jsonDecode(seen.body), {'pdf': base64Encode(pdf)});
+      expect((plan.name, plan.daysPerWeek, plan.used, plan.allowance), ('Push Pull', 2, 3, 100));
+      expect(plan.days.map((d) => d.name), ['Push', 'Pull']);
+      final bench = plan.days.first.exercises.single;
+      expect((bench.name, bench.sets, bench.reps, bench.repsMax, bench.restSeconds), ('Barbell Bench Press', 3, 8, 12, 120));
+
+      // Kept while pending: the same plan back from its JSON.
+      final again = ImportedPlan.fromJson(jsonDecode(jsonEncode(plan.toJson())) as Map<String, Object?>);
+      expect((again.name, again.daysPerWeek, again.used, again.allowance), ('Push Pull', 2, 3, 100));
+      expect(again.days.map((d) => d.toJson()), plan.days.map((d) => d.toJson()));
+    });
+
+    test('an answer without days or counts is a server error', () async {
+      Future<CoachApiError> answering(Map<String, Object?> body) =>
+          errorOf(apiOn(MockClient((_) async => json(body, 200))).importPlan(pdf));
+      expect(await answering({'program': {'name': 'X', 'daysPerWeek': null, 'days': []}, 'used': 1, 'allowance': 100}),
+          CoachApiError.server);
+      expect(await answering({'program': {'name': 'X', 'days': [day('A', 'Squat')]}}), CoachApiError.server);
+      expect(await answering({'program': {'name': 'X', 'days': [{'name': 'A'}]}, 'used': 1, 'allowance': 100}),
+          CoachApiError.server);
+    });
+
+    test('each error code maps', () async {
+      Future<CoachApiError> failing(String code, int status) =>
+          errorOf(apiOn(MockClient((_) async => json({'error': code}, status))).importPlan(pdf));
+      expect(await failing('notAPdf', 400), CoachApiError.notAPdf);
+      expect(await failing('pdfTooLarge', 413), CoachApiError.pdfTooLarge);
+      expect(await failing('tooManyPages', 400), CoachApiError.tooManyPages);
+      expect(await failing('importsUsedUp', 429), CoachApiError.importsUsedUp);
+      expect(await failing('importTimedOut', 504), CoachApiError.importTimedOut);
+      expect(await failing('importFailed', 502), CoachApiError.importFailed);
+      expect(await failing('notAPlan', 422), CoachApiError.notAPlan);
+      expect(await failing('importOff', 503), CoachApiError.server);
+      expect(await failing('notAllowed', 403), CoachApiError.notAllowed);
+    });
+
+    test('importTimeoutFor(0) is 65 s and importTimeoutFor(18 MiB) is 137 s', () {
+      expect(CoachApi.importTimeoutFor(0), const Duration(seconds: 65));
+      expect(CoachApi.importTimeoutFor(18 * 1024 * 1024), const Duration(seconds: 137));
+      expect(CoachApi.importTimeoutFor(256 * 1024), const Duration(seconds: 66));
+    });
+
+    test('silence past importTimeoutFor → offline', () {
+      fakeAsync((async) {
+        final api = apiOn(MockClient((_) => Completer<http.Response>().future));
+        final wait = CoachApi.importTimeoutFor(base64Encode(pdf).length);
+        CoachApiError? got;
+        errorOf(api.importPlan(pdf)).then((e) => got = e);
+        async.elapse(wait - const Duration(seconds: 1));
+        expect(got, isNull, reason: 'past the 15 s of the other calls, still waiting');
+        async.elapse(const Duration(seconds: 2));
+        expect(got, CoachApiError.offline);
+      });
+    });
+  });
 }

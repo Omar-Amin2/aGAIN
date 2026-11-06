@@ -69,6 +69,10 @@ class CoachController extends ChangeNotifier {
     () => _api.requestCheckin(clientUid, parts: parts, now: now, repeat: repeat, stopRepeat: stopRepeat),
   );
 
+  /// Reads the coach's [pdf] into a program on the server
+  /// ([CoachApi.importPlan]); null if it failed.
+  Future<ImportedPlan?> importPlan(Uint8List pdf) => _run(() => _api.importPlan(pdf));
+
   /// Saves [p] as a template (over template [id] when given); its id, null
   /// if it failed.
   Future<String?> saveTemplate(CoachProgramPayload p, {String? id}) => _run(() => _api.saveTemplate(p, id: id));

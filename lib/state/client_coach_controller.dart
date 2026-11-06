@@ -51,6 +51,13 @@ String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.tooManyCheckins => tr("You've asked for 5 check-ins today. Try again tomorrow."),
   CoachApiError.checkinAnswered => tr("You've already sent this check-in."),
   CoachApiError.checkinClosed => tr("This check-in isn't open any more."),
+  CoachApiError.notAPdf => tr("That file isn't a PDF."),
+  CoachApiError.pdfTooLarge => tr('That PDF is over 14 MB. Try a smaller copy.'),
+  CoachApiError.tooManyPages => tr("That PDF has more than 20 pages. Send the plan's pages only."),
+  CoachApiError.notAPlan => tr("That PDF doesn't look like a training plan."),
+  CoachApiError.importsUsedUp => tr("You've used this month's 100 PDF imports. They come back on the 1st."),
+  CoachApiError.importFailed => tr("Couldn't read a plan from that PDF. Try again, or build it in the editor."),
+  CoachApiError.importTimedOut => tr('That PDF took too long to read. Try a shorter one.'),
 };
 
 /// The lifter's side of a coach link: look an invite up, accept it, choose

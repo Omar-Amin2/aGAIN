@@ -1,6 +1,8 @@
 // The Plan tab of a client's page (coach-2 T11): the running program, what was
 // sent and whether it started, and sending a program: new, or from a template.
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,10 +13,12 @@ import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/screens/coach/import_plan_screen.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/sync_schema.dart';
+import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/utils/units.dart';
@@ -381,13 +385,64 @@ void main() {
     });
   });
 
-  testWidgets('there is no Import a PDF entry', (tester) async {
+  testWidgets('Import a PDF is in Send a program', (tester) async {
     await FakeClock(_now).run(() async {
       await _rig(tester);
       await _open(tester);
       await _tap(tester, 'Send a program');
+      await _tap(tester, 'Import a PDF');
 
-      expect(find.textContaining('PDF'), findsNothing);
+      expect(find.byType(ImportPlanScreen), findsOneWidget);
+      expect(find.text('Choose a PDF'), findsOneWidget);
+    });
+  });
+
+  testWidgets('Continue checking shows after an import and goes after a send', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      r.api.importAnswer = _payload('Strength Block', ['Day A', 'Day B']);
+      await _open(tester);
+      expect(find.textContaining('Continue checking'), findsNothing);
+
+      await _tap(tester, 'Send a program');
+      await _tap(tester, 'Import a PDF');
+      r.app.picker.next = PickedDocument(name: 'plan.pdf', bytes: Uint8List.fromList(utf8.encode('%PDF-1.7 plan')));
+      await _tap(tester, 'Choose a PDF');
+      // Back from the review, before Open in the editor: the answer waits.
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Continue checking Strength Block'), findsOneWidget);
+
+      // It goes back to the review, with no second import.
+      await _tap(tester, 'Continue checking Strength Block');
+      expect(find.byType(ImportPlanScreen), findsOneWidget);
+      await _tap(tester, 'Open in the editor');
+      expect(find.byType(ProgramEditorScreen), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      // Now it opens the editor on the days made.
+      expect(find.text('Continue checking Strength Block'), findsOneWidget);
+      await _tap(tester, 'Continue checking Strength Block');
+      final editor = tester.widget<ProgramEditorScreen>(find.byType(ProgramEditorScreen));
+      expect([for (final id in editor.draft!.days) r.app.routines.find(id)!.name], ['Day A', 'Day B']);
+      expect(r.api.imports, 1);
+
+      await _tap(tester, 'Send to Mona');
+      expect(r.api.sent.single.program.name, 'Strength Block');
+      expect(find.byType(ProgramEditorScreen), findsNothing);
+      expect(find.textContaining('Continue checking'), findsNothing);
+      expect(r.app.settings.coachSent.importing('${r.me}_mona'), isNull);
+    });
+  });
+
+  testWidgets('Continue checking goes once its days are deleted', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      await r.app.settings.coachSent.keepImport('${r.me}_mona', name: 'Gone Plan', dayIds: ['nope']);
+      await _open(tester);
+
+      expect(find.textContaining('Continue checking'), findsNothing);
     });
   });
 

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
@@ -13,7 +14,10 @@ import '../../services/coach/client_stats.dart';
 import '../../state/client_coach_controller.dart' show messageFor;
 import '../../state/client_data_store.dart';
 import '../../state/coach_controller.dart';
+import '../../state/coach_send_memory.dart';
 import '../../state/coach_streams.dart';
+import '../../state/program_draft_store.dart';
+import '../../state/routine_store.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
@@ -21,10 +25,13 @@ import '../../widgets/buttons.dart';
 import '../../widgets/common.dart' show InlineError;
 import '../../widgets/glass.dart';
 import '../../widgets/push_off_line.dart';
+import '../program_editor_screen.dart';
+import 'import_plan_screen.dart';
 import 'send_program_sheet.dart';
 
 /// A client's Plan: the program they are running, what the coach last sent and
-/// whether it started, and Send a program (new, or from a template).
+/// whether it started, and Send a program (new, from a PDF, or from a
+/// template); while a PDF import is being checked, Continue checking it.
 class ClientPlanTab extends StatefulWidget {
   const ClientPlanTab({super.key, required this.feed, required this.client, required this.name});
 
@@ -41,6 +48,7 @@ class ClientPlanTab extends StatefulWidget {
 class _ClientPlanTabState extends State<ClientPlanTab> {
   late final Stream<PendingProgram?> _latest;
   late final CoachController _controller;
+  late final CoachSendMemory _memory;
 
   // The notify switches: the value just tapped while its call runs (and until
   // the link shows it), and which tap is the newest, so a stale answer
@@ -60,6 +68,7 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
     widget.feed.addListener(_changed);
     _latest = context.read<CoachPrograms>().latestSent(_link.clientUid, _link.id);
     _controller = CoachController(api: context.read<CoachApi>());
+    _memory = context.read<SettingsController>().coachSent..addListener(_changed);
   }
 
   @override
@@ -96,17 +105,49 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
   @override
   void dispose() {
     widget.feed.removeListener(_changed);
+    _memory.removeListener(_changed);
     _controller.dispose();
     super.dispose();
   }
 
-  void _send() {
-    final unit = widget.client.profile?.unit ?? context.read<SettingsController>().unit;
-    showSendProgramSheet(
-      context,
-      SendTarget(linkId: _link.id, clientUid: _link.clientUid, clientName: widget.name, unit: unit),
+  SendTarget get _target => SendTarget(
+    linkId: _link.id,
+    clientUid: _link.clientUid,
+    clientName: widget.name,
+    unit: widget.client.profile?.unit ?? context.read<SettingsController>().unit,
+  );
+
+  void _send() => showSendProgramSheet(context, _target);
+
+  /// A PDF import still being checked: the server's answer not yet opened
+  /// in the editor (its review), else the days made from it that are still
+  /// here (the editor on them). Null when there is none.
+  ({String name, ProgramDraft? draft})? _checking(RoutineStore store) {
+    if (_memory.pendingImport(_link.id) case final kept?) {
+      final name = kept['name'];
+      if (name is String) return (name: name, draft: null);
+    }
+    final made = _memory.importing(_link.id);
+    if (made == null) return null;
+    final days = [for (final id in made.dayIds) if (store.find(id) != null) id];
+    if (days.isEmpty) return null;
+    return (
+      name: made.name,
+      draft: ProgramDraft(
+        programId: null,
+        name: made.name,
+        days: days,
+        daysPerWeek: made.daysPerWeek,
+        made: days,
+        openedAs: '',
+        savedAt: clock.now(),
+      ),
     );
   }
+
+  void _continue(ProgramDraft? draft) => draft == null
+      ? openImportPlan(context, _target)
+      : openProgramEditor(context, sendTo: _target, draft: draft);
 
   Future<void> _notify({bool? workouts, bool? prs}) async {
     final tap = workouts != null ? ++_workoutsTap : ++_prsTap;
@@ -218,6 +259,15 @@ class _ClientPlanTabState extends State<ClientPlanTab> {
           },
         ),
         const SizedBox(height: AppSpacing.lg),
+        if (_checking(context.watch<RoutineStore>()) case final checking?) ...[
+          GlassButton(
+            label: tr('Continue checking {0}', [checking.name]),
+            icon: Icons.picture_as_pdf_rounded,
+            expand: true,
+            onPressed: () => _continue(checking.draft),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         PrimaryButton(label: tr('Send a program'), icon: Icons.send_rounded, onPressed: _send, wrap: true),
         const SizedBox(height: AppSpacing.xl),
         _notifySection(context),

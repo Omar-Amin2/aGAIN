@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../models/checkin.dart';
 import '../../models/coach_program.dart';
+import '../routine_share.dart';
 import 'auth_service.dart';
 import 'mcp_pairing.dart';
 
@@ -56,6 +57,27 @@ enum CoachApiError {
   /// The request was answered elsewhere or replaced before this check-in was
   /// saved (the app's own refusal too).
   checkinClosed,
+
+  /// An import's file isn't a PDF (or one that can't be read).
+  notAPdf,
+
+  /// An import's PDF is over [CoachApi.maxImportBytes].
+  pdfTooLarge,
+
+  /// An import's PDF has more than 20 pages.
+  tooManyPages,
+
+  /// The model read the PDF as something other than a training plan.
+  notAPlan,
+
+  /// The coach used this month's 100 imports.
+  importsUsedUp,
+
+  /// The model's answer couldn't be made into a program.
+  importFailed,
+
+  /// The model took longer than the server waits.
+  importTimedOut,
 }
 
 class CoachApiException implements Exception {
@@ -84,6 +106,54 @@ class CoachPreview {
   final Uint8List? avatarJpeg;
 }
 
+/// A coach's PDF read into a program by the server (`/api/coach/import`),
+/// and this month's [used] imports of the [allowance]. Kept on the phone
+/// ([toJson]) until the coach opens it in the editor.
+class ImportedPlan {
+  const ImportedPlan({
+    required this.name,
+    this.daysPerWeek,
+    required this.days,
+    required this.used,
+    required this.allowance,
+  });
+
+  final String name;
+  final int? daysPerWeek;
+  final List<SharedRoutine> days;
+  final int used, allowance;
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'daysPerWeek': daysPerWeek,
+    'days': [for (final d in days) d.toJson()],
+    'used': used,
+    'allowance': allowance,
+  };
+
+  /// Throws [FormatException] on anything else, a day
+  /// [SharedRoutine.fromJson] refuses among them.
+  factory ImportedPlan.fromJson(Map<String, Object?> json) {
+    final name = json['name'], perWeek = json['daysPerWeek'], days = json['days'];
+    final used = json['used'], allowance = json['allowance'];
+    if (name is! String || name.trim().isEmpty) throw const FormatException('An import needs a name.');
+    if (perWeek != null && perWeek is! int) throw const FormatException('daysPerWeek is not a number.');
+    if (days is! List || days.isEmpty) throw const FormatException('An import needs days.');
+    if (used is! int || allowance is! int) throw const FormatException('An import needs its counts.');
+    try {
+      return ImportedPlan(
+        name: name,
+        daysPerWeek: perWeek as int?,
+        days: [for (final d in days) SharedRoutine.fromJson(d)],
+        used: used,
+        allowance: allowance,
+      );
+    } on RoutineShareException catch (e) {
+      throw FormatException(e.message);
+    }
+  }
+}
+
 /// The coach routes (`/api/coach/...`) with the lifter's ID token.
 class CoachApi {
   CoachApi({
@@ -98,6 +168,14 @@ class CoachApi {
   final Future<String?> Function() _idToken;
 
   static const timeout = Duration(seconds: 15);
+
+  /// The largest PDF an import takes (functions/src/coach/import.ts).
+  static const maxImportBytes = 14 * 1024 * 1024;
+
+  /// How long an import of a [bytes]-long request body waits: 65 s (the
+  /// server's 50 s for the model, and the rest) plus 1 s per 256 KB sent, so
+  /// a large PDF's upload on mobile data isn't cut as offline (F28).
+  static Duration importTimeoutFor(int bytes) => Duration(seconds: 65 + bytes ~/ (256 * 1024));
 
   /// The server's pairing alphabet (functions/src/mcp/oauth.ts): no 0/O,
   /// 1/I/L, so a scanned or typed character the server never issues is
@@ -249,6 +327,23 @@ class CoachApi {
     return (id: id is String ? id : null, repeat: info);
   }
 
+  /// Reads [pdf] into a program on the server; counted against the coach's
+  /// monthly allowance only when it worked. Waits [importTimeoutFor] the
+  /// upload.
+  Future<ImportedPlan> importPlan(Uint8List pdf) async {
+    final data = base64Encode(pdf);
+    final res = await _post('/api/coach/import', {'pdf': data}, false, false, importTimeoutFor(data.length));
+    final program = res['program'];
+    if (program is Map<String, Object?>) {
+      try {
+        return ImportedPlan.fromJson({...program, 'used': res['used'], 'allowance': res['allowance']});
+      } on FormatException {
+        // Below: nothing the coach can act on.
+      }
+    }
+    throw const CoachApiException(CoachApiError.server);
+  }
+
   /// The 8 raw characters of a scanned or typed invite: "K7Q2-MPX4",
   /// "k7q2mpx4" or "https://againgym.web.app/c/K7Q2MPX4"; null for anything
   /// else. An MCP pairing code has the same shape, so the server's
@@ -270,7 +365,7 @@ class CoachApi {
   }
 
   Future<Map<String, Object?>> _post(String path,
-      [Map<String, Object?>? body, bool endsLink = false, bool accepts = false]) async {
+      [Map<String, Object?>? body, bool endsLink = false, bool accepts = false, Duration wait = timeout]) async {
     final String? token;
     try {
       // A token refresh can hang offline too: the same bound as the call.
@@ -298,7 +393,7 @@ class CoachApi {
             },
             body: body == null ? null : jsonEncode(body),
           )
-          .timeout(timeout);
+          .timeout(wait);
     } on SocketException {
       throw const CoachApiException(CoachApiError.offline);
     } on TimeoutException {
@@ -343,6 +438,14 @@ class CoachApi {
         'replaced' => CoachApiError.programReplaced,
         'tooManyTemplates' => CoachApiError.tooManyTemplates,
         'tooManyCheckins' => CoachApiError.tooManyCheckins,
+        'notAPdf' => CoachApiError.notAPdf,
+        'pdfTooLarge' => CoachApiError.pdfTooLarge,
+        'tooManyPages' => CoachApiError.tooManyPages,
+        'notAPlan' => CoachApiError.notAPlan,
+        'importsUsedUp' => CoachApiError.importsUsedUp,
+        'importFailed' => CoachApiError.importFailed,
+        'importTimedOut' => CoachApiError.importTimedOut,
+        // importOff (no model set up) is nothing the coach can act on.
         _ => CoachApiError.server,
       };
 }

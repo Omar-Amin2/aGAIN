@@ -293,6 +293,18 @@ class FakeCoachApi implements CoachApi {
   /// Every call fails with [CoachApiError.offline].
   bool offline = false;
 
+  /// What [importPlan] reads from any PDF; none answers `importOff`, which
+  /// the app shows as [CoachApiError.server].
+  CoachProgramPayload? importAnswer;
+
+  /// This month's imports so far, of [importAllowance]: one that works
+  /// counts, as on the server.
+  int importsUsed = 0;
+  static const importAllowance = 100;
+
+  /// How many times [importPlan] was called, failures too.
+  int imports = 0;
+
   static const _alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   static const maxUnusedInvites = 20;
   final _invites = <String, _Invite>{};
@@ -541,6 +553,29 @@ class FakeCoachApi implements CoachApi {
     }
     sent.add((clientUid: clientUid, program: p));
     return id;
+  }
+
+  /// As functions/src/coach/import.ts: a coach's PDF, checked, read into
+  /// [importAnswer] and counted.
+  @override
+  Future<ImportedPlan> importPlan(Uint8List pdf) async {
+    imports++;
+    _coach();
+    final answer = importAnswer;
+    if (answer == null) throw const CoachApiException(CoachApiError.server);
+    if (pdf.length < 5 || String.fromCharCodes(pdf.sublist(0, 5)) != '%PDF-') {
+      throw const CoachApiException(CoachApiError.notAPdf);
+    }
+    if (pdf.length > CoachApi.maxImportBytes) throw const CoachApiException(CoachApiError.pdfTooLarge);
+    if (importsUsed >= importAllowance) throw const CoachApiException(CoachApiError.importsUsedUp);
+    importsUsed++;
+    return ImportedPlan(
+      name: answer.name,
+      daysPerWeek: answer.daysPerWeek,
+      days: answer.days,
+      used: importsUsed,
+      allowance: importAllowance,
+    );
   }
 
   @override

@@ -56,6 +56,20 @@ bool programDraftFresh(RoutineStore store, ProgramDraft draft) {
   return program != null && _fingerprint(store, program) == draft.openedAs;
 }
 
+/// [raw] cleaned and cut to a program or folder name's length.
+String clipProgramName(String raw) {
+  final name = FolderNames.clean(raw);
+  if (name.runes.length <= FolderNames.maxLength) return name;
+  return String.fromCharCodes(name.runes.take(FolderNames.maxLength)).trim();
+}
+
+/// Where a day made for client [clientName] is filed: "For Mona" (one of
+/// that name already, case not counting, if there is one).
+String clientFolderName(RoutineStore store, String clientName) {
+  final name = clipProgramName(tr('For {0}', [clientName]));
+  return store.folderNames.firstWhere((f) => FolderNames.same(f, name), orElse: () => name);
+}
+
 String _fingerprint(RoutineStore store, Program program) => ProgramDraft.fingerprint(
     program.name, [for (final r in store.routinesIn(program.id)) r.id], program.daysPerWeek);
 
@@ -162,7 +176,8 @@ class ProgramEditorScreen extends StatefulWidget {
   final ProgramDraft? draft;
 
   /// A coach's client to make a program for (coach-2 T10): it opens on the
-  /// days last sent them that are still here, its days are built in the
+  /// days last sent them that are still here (or on [draft]'s, a PDF
+  /// import's, coach-4 T12), its days are built in the
   /// client's unit, a day made here is filed in "For {client}", and its
   /// button sends it rather than starting it here. No draft is kept and
   /// nothing changes on this phone's own plan. Without [program].
@@ -229,13 +244,16 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     final program = widget.program;
     if (widget.sendTo case final to?) {
       _coach = CoachController(api: context.read<CoachApi>());
-      final last = context.read<SettingsController>().coachSent.lastSent(to.linkId);
-      final name = last?.name ?? _clip(tr('Program for {0}', [to.clientName]));
+      // An imported program's days, else the days last sent.
+      final draft = widget.draft;
+      final last = draft == null ? context.read<SettingsController>().coachSent.lastSent(to.linkId) : null;
+      final name = draft?.name ?? last?.name ?? clipProgramName(tr('Program for {0}', [to.clientName]));
       _name = TextEditingController(text: name)
         ..selection = TextSelection(baseOffset: 0, extentOffset: name.length);
       // A day deleted since is left out.
-      _days = [for (final id in last?.dayIds ?? const <String>[]) if (store.find(id) != null) id];
-      _daysPerWeek = last?.daysPerWeek;
+      _days = [for (final id in draft?.days ?? last?.dayIds ?? const <String>[]) if (store.find(id) != null) id];
+      _daysPerWeek = draft != null ? draft.daysPerWeek : last?.daysPerWeek;
+      if (draft != null) _made.addAll(draft.made);
     } else if (program != null) {
       _name = TextEditingController(text: program.name);
       _days = [for (final r in store.routinesIn(program.id)) r.id];
@@ -335,19 +353,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     _name.selection = TextSelection(baseOffset: 0, extentOffset: _name.text.length);
   }
 
-  /// [raw] cleaned and cut to a program or folder name's length.
-  static String _clip(String raw) {
-    final name = FolderNames.clean(raw);
-    if (name.runes.length <= FolderNames.maxLength) return name;
-    return String.fromCharCodes(name.runes.take(FolderNames.maxLength)).trim();
-  }
-
-  /// Where a day made for a client is filed: "For Mona" (one of that name
-  /// already, case not counting, if there is one).
-  String _clientFolder(RoutineStore store) {
-    final name = _clip(tr('For {0}', [widget.sendTo!.clientName]));
-    return store.folderNames.firstWhere((f) => FolderNames.same(f, name), orElse: () => name);
-  }
+  String _clientFolder(RoutineStore store) => clientFolderName(store, widget.sendTo!.clientName);
 
   /// Send mode's limit on days (the server's).
   bool _full(RoutineStore store) => _sending && _dayRoutines(store).length >= CoachProgramPayload.maxDays;
@@ -476,8 +482,9 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
         library: context.read<LibraryStore>().byId,
       );
 
-  /// Send mode's "Send to Mona": it is sent, remembered for next time, and
-  /// the editor closes; a failure (offline within the API's timeout) keeps
+  /// Send mode's "Send to Mona": it is sent, remembered for next time (a PDF
+  /// import being checked for the client is done with), and the editor
+  /// closes; a failure (offline within the API's timeout) keeps
   /// it open with the reason, and nothing is sent.
   Future<void> _send() async {
     final to = widget.sendTo!;
@@ -505,6 +512,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     try {
       await memory.remember(to.linkId,
           name: payload.name, daysPerWeek: payload.daysPerWeek, dayIds: [for (final r in _dayRoutines(store)) r.id]);
+      await memory.clearImport(to.linkId);
+      await memory.clearPendingImport(to.linkId);
     } catch (e) {
       debugPrint('What was sent is not remembered: $e');
     }

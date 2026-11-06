@@ -76,7 +76,8 @@ class PreferencePolicy {
   ///   restore replaces.
   /// - `coach.*`: what a coach last sent each client from this phone
   ///   (`coach.sent.<linkId>`, `CoachSendMemory`), naming this phone's
-  ///   routines, and the sends whose Home card a client put off on this
+  ///   routines, a PDF import being checked (`coach.import.<linkId>` and
+  ///   `coach.import.pending.<linkId>`, the same class), and the sends whose Home card a client put off on this
   ///   phone (`coach.programSeen.<id>`, `CoachProgramSeen`), and a check-in
   ///   being filled in (`coach.checkin.draft.<uid>`, `CheckinDraftStore`),
   ///   naming this phone's photos and scans.

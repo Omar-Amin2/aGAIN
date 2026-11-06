@@ -71,20 +71,29 @@ When we agree on the plan, write it as one code block of JSON like this:
 
 Rules for the JSON:
 - One entry in "routines" per workout day, in the order to do them. "folder" is optional: the app files the routines together under that name.
-- "sets" counts the working sets; "warmup_sets" (0 to 10) adds warm-ups before them.
-- "reps" is a number. For a range, put the low end in "reps" and the top in "reps_max".
-- "rest_seconds" is the rest after each set: 0 for none, else ${RestLimits.min} to ${RestLimits.max}.
-- A timed hold: "reps": 0, "duration_seconds" and "tracking": "duration". Cardio: "reps": 0, "distance_m" and/or "duration_seconds", and "tracking": "cardio". Bodyweight reps: "tracking": "bodyweight".
-- Two or more exercises done back to back (a superset) share a number: "superset": 1, then 2 for the next group.
-- Optional: "rpe" (6 to 10) for how hard the last set should feel.
-- Leave weights out: the app fills them in from my history.
-- "muscle_group" is one of: ${MuscleGroups.all.join(', ')}. "equipment" is one of: ${EquipmentTypes.all.join(', ')}.
-- Use these exercises from my app whenever one fits, spelled exactly as here. Any other exercise is added under the name you give it.
+${[for (final rule in formatRules()) '- $rule'].join('\n')}
 
 ${exercises.join('\n')}
 
 I will copy your whole answer and paste it into ${AppInfo.name} (Routines › Create › Plan with AI › Copy & paste › Paste the answer), which shows the routines and adds them.''';
   }
+
+  /// The rules for each exercise's JSON, every rule of [build] but its
+  /// first (which describes the paste's "routines" and "folder"), with the
+  /// app's values written in. A coach's PDF import asks for the same
+  /// (functions/src/coach/import_prompt.ts `formatRules`, kept equal by a
+  /// test), under a container of its own.
+  static List<String> formatRules() => [
+    '"sets" counts the working sets; "warmup_sets" (0 to 10) adds warm-ups before them.',
+    '"reps" is a number. For a range, put the low end in "reps" and the top in "reps_max".',
+    '"rest_seconds" is the rest after each set: 0 for none, else ${RestLimits.min} to ${RestLimits.max}.',
+    'A timed hold: "reps": 0, "duration_seconds" and "tracking": "duration". Cardio: "reps": 0, "distance_m" and/or "duration_seconds", and "tracking": "cardio". Bodyweight reps: "tracking": "bodyweight".',
+    'Two or more exercises done back to back (a superset) share a number: "superset": 1, then 2 for the next group.',
+    'Optional: "rpe" (6 to 10) for how hard the last set should feel.',
+    'Leave weights out: the app fills them in from my history.',
+    '"muscle_group" is one of: ${MuscleGroups.all.join(', ')}. "equipment" is one of: ${EquipmentTypes.all.join(', ')}.',
+    'Use these exercises from my app whenever one fits, spelled exactly as here. Any other exercise is added under the name you give it.',
+  ];
 
   /// The exercises the prompt names: the core library (`seed-`), every
   /// starter plan's, the lifter's own and [inRoutines], hidden ones left

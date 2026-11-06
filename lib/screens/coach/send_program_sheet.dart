@@ -14,13 +14,15 @@ import '../../theme/app_theme.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../program_editor_screen.dart';
+import 'import_plan_screen.dart';
 
 /// "Push · 3 exercises": a day of a program, as the Plan and a template's
 /// preview list it.
 String programDayLine(String name, int exercises) => tr('{0} · {1}', [name, plural(exercises, 'exercise')]);
 
-/// Sending a program to [target]: a new one made in the editor, or one of the
-/// coach's templates, previewed first.
+/// Sending a program to [target]: a new one made in the editor, one read from
+/// a PDF ([ImportPlanScreen]), or one of the coach's templates, previewed
+/// first.
 Future<void> showSendProgramSheet(BuildContext context, SendTarget target) =>
     showGlassSheet<void>(context, builder: (_) => SendProgramSheet(target: target));
 
@@ -56,6 +58,13 @@ class _SendProgramSheetState extends State<SendProgramSheet> {
     final nav = Navigator.of(context);
     nav.pop();
     openProgramEditor(nav.context, sendTo: widget.target);
+  }
+
+  /// Import a PDF opens over the Plan too.
+  void _importPdf() {
+    final nav = Navigator.of(context);
+    nav.pop();
+    openImportPlan(nav.context, widget.target);
   }
 
   Future<void> _preview(CoachTemplate t) async {
@@ -103,6 +112,13 @@ class _SendProgramSheetState extends State<SendProgramSheet> {
                 icon: Icons.edit_note_rounded,
                 onPressed: _newProgram,
                 wrap: true,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              GlassButton(
+                label: tr('Import a PDF'),
+                icon: Icons.picture_as_pdf_rounded,
+                expand: true,
+                onPressed: _importPdf,
               ),
               const SizedBox(height: AppSpacing.lg),
               Text(tr('From my templates'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
