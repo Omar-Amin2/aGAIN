@@ -23,8 +23,12 @@ const claims = 'coach_pushes';
 /** How long a claim is kept (the TTL policy on coach_pushes.expireAt). */
 export const claimTtlMs = 30 * 86_400_000;
 
-/** A session finished further ahead of the server's clock than this is refused. */
-const futureSlackMs = 5 * 60_000;
+/**
+ * A session finished further ahead of the server's clock than this is refused.
+ * The same 24 h the rules allow the phone's clock: a fast phone clock still
+ * pushes (the 12 h window stays measured from finishedAt).
+ */
+const futureSlackMs = 24 * 3_600_000;
 
 /** A new claim's document: a Date, so Firestore stores the Timestamp TTL needs. */
 const claimDoc = (deps: PushDeps, linkId: string, extra: Data = {}): Data => ({
@@ -104,7 +108,7 @@ const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
  * finished workout synced. Only the id is taken on trust, and the PR count
  * (only the phone can compute it): the session must exist in the synced copy,
  * live and finished, within [eventWindowMs] of its own finishedAt (and not
- * more than 5 min ahead of the clock). One push per
+ * more than 24 h ahead of the clock). One push per
  * session ever, at most [maxWorkoutPushesPerDay] per link a day.
  */
 export async function onWorkoutEvent(deps: PushDeps, clientUid: string, sessionId: string, doc: Data): Promise<void> {

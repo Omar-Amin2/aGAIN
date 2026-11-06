@@ -123,6 +123,20 @@ test('deleting a coach ends links and deletes invites and profile', async () => 
   assert.equal(store.docs.has('profiles/client1'), true);
 });
 
+test("the profile goes before the links end, so the 'ended' push can't name the deleted person", async () => {
+  const store = coachWorld();
+  const order: string[] = [];
+  const set = store.set.bind(store);
+  const del = store.delete.bind(store);
+  store.set = async (path, data, fields) => { order.push(`set ${path}`); return set(path, data, fields); };
+  store.delete = async (path) => { order.push(`delete ${path}`); return del(path); };
+  await cleanUpCoachData(store, 'client1');
+  const profile = order.indexOf('delete profiles/client1');
+  const ended = order.findIndex((o) => o.startsWith('set coachLinks/'));
+  assert.ok(profile >= 0 && ended >= 0);
+  assert.ok(profile < ended, order.join(', '));
+});
+
 test("deleting a client or a coach removes their links' coach_pushes", async () => {
   const store = coachWorld();
   store.docs.set('coach_pushes/p1', { linkId: 'coach1_client1', at: { millis: 1 } });

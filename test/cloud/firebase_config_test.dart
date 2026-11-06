@@ -96,6 +96,15 @@ void main() {
     expect((rc['projects'] as Map)['default'], projectId);
   });
 
+  test('firestore.indexes.json declares the TTL policies (claims and coach events)', () {
+    final json = jsonDecode(read('firestore.indexes.json')) as Map<String, dynamic>;
+    final ttl = [
+      for (final o in json['fieldOverrides'] as List)
+        if ((o as Map)['ttl'] == true) '${o['collectionGroup']}.${o['fieldPath']}',
+    ];
+    expect(ttl, containsAll(['mcp_deleted.expireAt', 'coach_pushes.expireAt', 'coachEvents.at']));
+  });
+
   test('the rules deny by default and never open a path to everyone', () {
     final rules = read('firestore.rules');
     expect(rules, contains("rules_version = '2';"));

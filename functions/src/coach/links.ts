@@ -144,6 +144,9 @@ export async function setNotify(
  * deletes those links' push claims, their invites, templates and profile. Safe to run twice.
  */
 export async function cleanUpCoachData(store: Store, uid: string): Promise<void> {
+  // First: the "ended coaching" push (coach/triggers.ts) reads this profile
+  // for the name, and a deleted account has none to show.
+  await store.delete(`profiles/${uid}`);
   for (const field of ['coachUid', 'clientUid']) {
     for (const [id, d] of await store.query('coachLinks', { where: [[field, '==', uid]] })) {
       if (d.status === 'active') await store.set(`coachLinks/${id}`, ended(uid), endedFields);
@@ -160,5 +163,4 @@ export async function cleanUpCoachData(store: Store, uid: string): Promise<void>
   for (const [id] of await store.query(`coaches/${uid}/templates`)) {
     await store.delete(`coaches/${uid}/templates/${id}`);
   }
-  await store.delete(`profiles/${uid}`);
 }

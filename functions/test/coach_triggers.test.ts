@@ -260,13 +260,13 @@ test('a session capped today never pushes on a later day', async () => {
   assert.equal(w.sent().length, 10);
 });
 
-test('a session finished more than 5 min in the future → nothing', async () => {
-  const { deps, sent } = workoutWorld({ workouts: true, finishedAt: t0 + 6 * 60_000 });
-  await onWorkoutEvent(deps, 'client1', 'w1', event());
-  assert.equal(sent().length, 0);
-  const ok = workoutWorld({ workouts: true, finishedAt: t0 + 4 * 60_000 });
-  await onWorkoutEvent(ok.deps, 'client1', 'w1', event());
-  assert.equal(ok.sent().length, 1);
+test('a session finished up to 24 h ahead of the clock (a fast phone) still pushes; beyond that, nothing', async () => {
+  const fast = workoutWorld({ workouts: true, finishedAt: t0 + 23 * hour });
+  await onWorkoutEvent(fast.deps, 'client1', 'w1', event());
+  assert.equal(fast.sent().length, 1);
+  const tooFar = workoutWorld({ workouts: true, finishedAt: t0 + 25 * hour });
+  await onWorkoutEvent(tooFar.deps, 'client1', 'w1', event());
+  assert.equal(tooFar.sent().length, 0);
 });
 
 test('every claim carries its linkId and expires in 30 days, and holds no names', async () => {
