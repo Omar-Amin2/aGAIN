@@ -30,6 +30,8 @@ export const eventWindowMs = 12 * 3_600_000;
 /** The most workout and PR pushes one link sends in a UTC day. */
 export const maxWorkoutPushesPerDay = 10;
 
+const dayMs = 86_400_000;
+
 /** The most shared-photo pushes one link sends in a UTC day (its own count). */
 export const maxPhotoPushesPerDay = 10;
 
@@ -325,17 +327,21 @@ async function runRepeat(deps: PushDeps, now: number, linkId: string, link: Data
   }
 
   let result: 'created' | 'skipped' | null = 'skipped';
+  let requested = false;
   if (now - dueAt <= eventWindowMs && (await backupOn(deps, clientUid))) {
     const id = `r_${pushTag('repeat', linkId)}_${dueAt}`;
     const coachName = (typeof link.coachUid === 'string' ? await nameOf(deps, link.coachUid) : null) ?? '';
     try {
       result = (await createRequest(deps.store, linkId, link, repeat.parts, dueAt, true, id, coachName)) ? 'created' : null;
+      requested = true;
     } catch (e) {
       if (!(e instanceof CoachError)) throw e;
       return null; // The link ended meanwhile: the next run clears it.
     }
   }
-  const next = nextDue(now, repeat.weekday, repeat.minute, tz);
+  // With a request for this due time, the next is at least a day on: a zone
+  // moved west would otherwise put a second one later the same day.
+  const next = nextDue(requested ? Math.max(now, dueAt + dayMs) : now, repeat.weekday, repeat.minute, tz);
   await deps.store.transact(async (t) => {
     const current = await t.get(path);
     // Unless the coach changed or cleared the repeat meanwhile.

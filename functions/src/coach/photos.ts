@@ -23,6 +23,10 @@ export interface MediaDeps {
  */
 export async function unshareLink(deps: MediaDeps, linkId: string, clientUid: string): Promise<number> {
   const account = new Account(deps.store, clientUid);
+  if ((await deps.store.get(`coachLinks/${linkId}`))?.status === 'active') {
+    // A late run after the link was made again: unsharing anyway fails safe.
+    console.warn(`unshareLink: ${linkId} is active again; unsharing its photos anyway`);
+  }
   const dir = account.path('photos');
   const shared = { where: [['sharedWithLink', '==', linkId]] as [string, '==', unknown][] };
   const head = await deps.store.get(`users/${clientUid}`);

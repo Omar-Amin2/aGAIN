@@ -290,6 +290,8 @@ test('a due repeat creates one request and moves checkinNextAt a week on', async
   const l = store.docs.get(`coachLinks/${id}`)!;
   assert.equal(l.checkinNextAt, due + 7 * day);
   assert.equal(l.checkinOpen, path.split('/').pop());
+  assert.equal(l.checkinOpenAt, due);
+  assert.equal(l.checkinRemindAt, due + 2 * day);
 });
 
 test('run twice at the same now → one request', async () => {
@@ -323,13 +325,26 @@ test('client backup off → skipped, next week set, no request', async () => {
   assert.equal(store.docs.get(`coachLinks/${id}`)!.checkinNextAt, due + 7 * day);
 });
 
-test("the profile's tz moved to Europe/London: the next due time is Friday 18:00 London", async () => {
-  const { store, deps } = repeatWorld();
+test("the profile's tz moved to Europe/London: one request, and the next due time is the following Friday 18:00 London", async () => {
+  const { store, deps, requests } = repeatWorld();
   store.docs.set('profiles/client1', { name: 'Mona', tz: 'Europe/London' });
-  await runCheckinSchedule(deps, t0);
+  assert.equal((await runCheckinSchedule(deps, t0)).created, 1);
   const next = store.docs.get(`coachLinks/${id}`)!.checkinNextAt as number;
-  assert.equal(next, Date.UTC(2026, 10, 6, 18));
-  assert.equal(next, nextDue(t0, 5, 18 * 60, 'Europe/London'));
+  assert.equal(next, Date.UTC(2026, 10, 13, 18));
+  // Later that Friday (18:00 London has passed) nothing more is due.
+  assert.equal((await runCheckinSchedule(deps, Date.UTC(2026, 10, 6, 18, 5))).created, 0);
+  assert.equal(requests().length, 1);
+});
+
+test('a malformed repeat (weekday 9) or one with no valid zone is cleared and creates no request', async () => {
+  for (const bad of [{ ...repeat, weekday: 9 }, { ...repeat, tz: 'Not/AZone' }]) {
+    const { store, deps, requests } = repeatWorld();
+    store.docs.set(`coachLinks/${id}`, link('active', { checkinRepeat: bad, checkinNextAt: due }));
+    await runCheckinSchedule(deps, t0);
+    const l = store.docs.get(`coachLinks/${id}`)!;
+    assert.ok(!('checkinRepeat' in l) && !('checkinNextAt' in l), JSON.stringify(bad));
+    assert.equal(requests().length, 0, JSON.stringify(bad));
+  }
 });
 
 test("an ended link's five fields are cleared", async () => {
@@ -445,11 +460,26 @@ test('unshareLink: a second run changes nothing', async () => {
   }
 });
 
-test('unshareLink leaves a re-made (active) link\'s check-in fields alone', async () => {
+test('unshareLink after a re-link still unshares, warns, and leaves the active link\'s check-in fields alone', async () => {
   const { store, deps } = mediaWorld(1);
   store.docs.set(`coachLinks/${id}`, link('active', { checkinRepeat: repeat, checkinNextAt: due }));
-  await unshareLink(deps, id, 'client1');
+  const warned: unknown[][] = [];
+  const orig = console.warn;
+  console.warn = (...a: unknown[]) => void warned.push(a);
+  try {
+    assert.equal(await unshareLink(deps, id, 'client1'), 1);
+  } finally {
+    console.warn = orig;
+  }
+  assert.equal(warned.length, 1);
+  assert.equal(store.docs.get('users/client1/photos/p1')!.sharedWithLink, null);
   assert.equal(store.docs.get(`coachLinks/${id}`)!.checkinNextAt, due);
+});
+
+test('coachLinkPush unshares before it pushes', () => {
+  const src = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('export const coachLinkPush'));
+  assert.ok(body.indexOf('unshareLink(') < body.indexOf('onLinkWritten('));
 });
 
 // ---- wiring ----

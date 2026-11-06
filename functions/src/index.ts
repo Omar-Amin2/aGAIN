@@ -200,8 +200,8 @@ function mediaDeps(): MediaDeps {
 }
 
 /**
- * A coach link accepted or ended: the other side hears it, and an ended link's
- * shared photos are unshared (src/coach/photos.ts). Retried on failure: the
+ * A coach link accepted or ended: an ended link's shared photos are unshared
+ * first (src/coach/photos.ts), then the other side hears it. Retried on failure: the
  * push claims and the unsharing are both idempotent, and a dropped delivery
  * would leave photos readable after the same link is made again.
  */
@@ -212,10 +212,11 @@ export const coachLinkPush = functions
   .onWrite(async (change, context) => {
     const before = fromFirestore(change.before.data());
     const after = fromFirestore(change.after.data());
-    await onLinkWritten(pushDeps(), context.params.id, before, after);
+    // Unshare first, so privacy never waits on a push; a failure throws and the delivery retries.
     if (before?.status === 'active' && after?.status === 'ended' && typeof after.clientUid === 'string') {
       await unshareLink(mediaDeps(), context.params.id, after.clientUid);
     }
+    await onLinkWritten(pushDeps(), context.params.id, before, after);
   });
 
 /** A program a coach sent: the client hears it. */
