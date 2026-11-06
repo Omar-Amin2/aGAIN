@@ -215,6 +215,35 @@ void main() {
       expect(profiles[uid]!.tz, 'Asia/Tokyo');
     });
 
+    testWidgets('a zone change during a write in flight is written after it', (tester) async {
+      final (_, profiles, uid) = await signedIn(tester);
+      var asked = 0;
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async => ++asked == 1 ? 'Asia/Tokyo' : 'Europe/London');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      // A second trigger while the first is still running must not be lost.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(profiles[uid]!.tz, 'Europe/London');
+    });
+
+    testWidgets('the sent-zone cache is dropped when the gate goes off, so it writes again', (tester) async {
+      final (_, profiles, uid) = await signedIn(tester);
+      expect(profiles[uid]!.tz, 'Africa/Cairo');
+      source.fleet = false;
+      await gate.refresh();
+      await _settle(tester);
+      expect(gate.enabled, isFalse);
+      // Someone else (or a failed write) left the profile without a zone.
+      await profiles.save(profiles[uid]!.copyWith(bio: 'x'));
+      profiles.saveRaw(uid, {'name': 'Mona', 'bio': 'x'});
+      expect(profiles[uid]!.tz, isNull);
+      source.fleet = true;
+      await gate.refresh();
+      await _settle(tester);
+      expect(profiles[uid]!.tz, 'Africa/Cairo');
+    });
+
     testWidgets('a platform that cannot say its zone writes nothing and does not throw', (tester) async {
       final (_, profiles, uid) = await signedIn(tester);
       tester.binding.defaultBinaryMessenger

@@ -78,6 +78,7 @@ class AccountName with WidgetsBindingObserver {
   /// means the next chance writes it.
   String? _sentTz;
   var _mirroringTz = false;
+  var _tzAgain = false;
 
   /// How long after the last keystroke a new name goes up.
   static const saveDelay = Duration(milliseconds: 800);
@@ -143,6 +144,10 @@ class AccountName with WidgetsBindingObserver {
   }
 
   void _onGate() {
+    // A gate that is off or unsettled may have been the cause of a lost
+    // write: what was sent before it can't be trusted afterwards.
+    final g = gate;
+    if (g != null && (!g.enabled || !g.settled)) _sentTz = null;
     if (_uid case final uid?) unawaited(_mirrorTz(uid));
   }
 
@@ -157,7 +162,12 @@ class AccountName with WidgetsBindingObserver {
   Future<void> _mirrorTz(String uid) async {
     final g = gate;
     if (profiles == null || g == null || !g.enabled || !g.settled || _uid != uid) return;
-    if (settings.displayName.trim().isEmpty || _mirroringTz) return;
+    if (settings.displayName.trim().isEmpty) return;
+    if (_mirroringTz) {
+      // A write is in flight: run once more when it is done.
+      _tzAgain = true;
+      return;
+    }
     _mirroringTz = true;
     try {
       final tz = await _timeZone();
@@ -170,6 +180,10 @@ class AccountName with WidgetsBindingObserver {
       debugPrint("Couldn't mirror the time zone to the profile: $e");
     } finally {
       _mirroringTz = false;
+    }
+    if (_tzAgain) {
+      _tzAgain = false;
+      await _mirrorTz(uid);
     }
   }
 
