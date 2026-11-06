@@ -150,6 +150,19 @@ that is what people understand.
   "fitness" and "app activity" shared with a processor for app functionality.
 - Region: Firestore is `eur3`. Check whether the API's `inference_geo` offers an EU option at
   build time; if not, the consent says processing happens in the US.
+- **Pre-beta, from the human coach's plan 4** (the policy text waits: the feature is behind the
+  switch). `docs/legal/privacy.md` says progress photos are never uploaded while their switch is
+  off, but photos shared with a coach, and a check-in's photos, are uploaded (shrunk, no location)
+  with it off; the policy needs a coaching section saying so. (Its "every copy deleted" lines were
+  made accurate in plan 4: a shared photo stays until it is unshared or coaching ends.)
+- **Pre-beta:** Google's Gemini API reads the PDFs coaches import (`coachImport`); name it in the
+  policy as a processor, with what is sent (the PDF), and check Google's terms for how long it is
+  kept and whether it trains on it before writing that.
+- **Known gaps (plan 4):** the coach's `coach.sent.*`, `coach.import.*` and `coach.import.pending.*`
+  preferences stay on the coach's phone after a link ends (keyed by the link id; nothing clears
+  them); and imports running in parallel can
+  pass the 100-a-month allowance by up to `coachImport`'s `maxInstances` (5), since the count is
+  checked before the model call and added after it.
 
 ### 1.5 What it costs us
 

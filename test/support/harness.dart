@@ -903,6 +903,7 @@ Future<AppHarness> pumpApp(
   PushMessaging? push,
   PushTokens? pushTokens,
   FakeCoachEvents? coachEvents,
+  FakePhotoStorage? photoFiles,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
@@ -1084,7 +1085,9 @@ Future<AppHarness> pumpApp(
   // Sharing photos needs photo backup's pass lock; the controller is not
   // started, so it never runs a pass here.
   coachEvents ??= FakeCoachEvents();
-  final photoFiles = FakePhotoStorage();
+  // Storage: the phone's own unless one is given (two phones of one account,
+  // or a client's images that the coach's fake reads).
+  photoFiles ??= FakePhotoStorage();
   final shrinker = FakeImageShrinker();
   final photoSharing = PhotoSharing(
     store: progressPhotos,

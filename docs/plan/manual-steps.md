@@ -2660,3 +2660,52 @@ are done.
   the code on both platforms (installed), and the web page (not installed).
 
 **Owner STOP:** steps 1 to 6, then the two-phone check (7 and 8), before plan 4.
+
+## Coach check-ins, shared photos and PDF import (plan 4, 6 Nov)
+
+Nothing here is deployed yet (Omar runs these, in order, after the plan 1 to plan 3 steps above).
+All commands use `-P workout-tracker-csen1114`. Steps 1 to 4 are owner-only STOPs: check-ins,
+shared photos and imports do nothing on a phone until they are done.
+
+- [ ] **1. STOP, Gemini key:** Google AI Studio (or Google Cloud console › APIs › Generative Language
+  API) in a project with billing: create an API key restricted to the Generative Language API, then
+  `firebase functions:secrets:set GEMINI_API_KEY -P workout-tracker-csen1114`. Without it the
+  `coachImport` deploy fails.
+- [ ] **2. STOP, model:** put `IMPORT_MODEL=<the Gemini Flash model id from AI Studio's model list>` in
+  `functions/.env` (the spec's Gemini 3.8 Flash; a `models/` prefix is accepted); empty keeps
+  imports off (the app shows its server-error line).
+- [ ] **3. STOP, PDF test (spec "Decided later"):** 3–5 real coach PDFs, one Arabic, one scanned, one
+  near 14 MB: each imports in under 50 s of model time with the right days and exercises. Send the
+  near-14 MB one from a phone on mobile data, **through the app** (it posts to
+  `https://againgym.web.app/api/coach/import`, Hosting's rewrite to `coachImport`, not to the
+  function's own URL; the PDF goes base64 in JSON, so a 14 MB file is a request of about 19 MB):
+  Hosting's request-body limit for a rewrite is not verified, and neither is
+  whether its 60 s counts the upload (the app waits `importTimeoutFor(bytes)`: 65 s plus 1 s per
+  256 KB). If it is refused or times out at Hosting, note the size that works. Write the result,
+  and any provider change, in `docs/plan/decisions.md`.
+- [ ] **4. STOP, Deploy:**
+  `firebase deploy --only functions:coach,functions:coachImport,functions:deleteUserData,functions:coachLinkPush,functions:coachProgramPush,functions:coachWorkoutPush,functions:coachCheckinRequestPush,functions:coachCheckinPush,functions:coachCheckinSchedule -P workout-tracker-csen1114`
+  (every coach export in `functions/src/index.ts`; `coachProgramPush` and `coachWorkoutPush` share
+  the changed `triggers.ts`), then
+  `firebase deploy --only firestore:rules,firestore:indexes,storage,hosting -P workout-tracker-csen1114`
+  (hosting carries the `/api/coach/import` rewrite, ahead of `/api/coach/**`). Check: Cloud
+  Scheduler lists the `coachCheckinSchedule` job, every 15 minutes, in `europe-west1` (the deploy
+  enables the Cloud Scheduler API on Blaze); `coachLinkPush` shows "Retry on failure" in the
+  Functions console; Firestore › Indexes shows the `checkinRequests (linkId, createdAt desc)` and
+  `checkins (linkId, submittedAt desc)` indexes as Enabled. The phone's photos-shared events are
+  `coachEvents` documents, so the existing `coachEvents.at` TTL policy deletes them too.
+- [ ] **5. Two phones** (coach A, client B, both on `coach_access`): A asks now for photos and
+  weight → B's push opens the Check-in screen; B answers with the app closed midway (the draft comes
+  back) → A's push opens the review; A sets a repeat a few minutes ahead in B's zone → B's push at
+  that local time; no answer → a reminder 2 days later (or move the request's `dueAt` and the
+  link's `checkinRemindAt` back in the console); B shares and unshares a gallery photo with photo
+  backup off, then on; B ends coaching → A's grid is empty. B's phone in Arabic gets Arabic copy.
+- [ ] **6. Import:** A imports one of step 3's PDFs on B's client page (Plan › Send a program ›
+  Import a PDF), checks it, opens it in the editor and sends it; B starts it.
+
+Known gaps, not blockers: the coach's `coach.sent.*`, `coach.import.*` and `coach.import.pending.*`
+preferences stay on the coach's phone after a link ends; imports running at the same time can pass
+the 100-a-month allowance by up to `coachImport`'s `maxInstances` (5). Both are in
+`docs/plan/coach.md` §1.4.
+
+**Owner STOP:** steps 1 to 4, then the two-phone check (5 and 6), before plan 5.

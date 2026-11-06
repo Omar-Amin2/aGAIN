@@ -47,8 +47,9 @@ to your account:
 - progress photos **only** if you turn on "Back up progress photos" (a Pro feature; off unless you
   turn it on, in Settings › Back up & sync or on the Progress photos screen): each image, and its
   date, note and the measurements it is linked to. Deleting a photo in the app deletes its copy
-  from your account; turning the switch off deletes every copy from your account (the photos on
-  your phones stay); deleting your account deletes them all. If Pro ends, new photos stay on the
+  from your account; turning the switch off deletes every copy from your account except the
+  photos you are sharing with your coach, which stay until you stop sharing them or coaching ends
+  (the photos on your phones stay); deleting your account deletes them all. If Pro ends, new photos stay on the
   phone and the ones already backed up stay in your account until you delete them;
 - for each phone, a small status record (app version, time of the last sync, how many changes
   are waiting), so sync problems can be found.
@@ -97,7 +98,8 @@ don't receive it. The app doesn't read anything from Health.
 ## Your choices
 
 - Turn backup off at any time in Settings › Back up & sync, and choose to erase the cloud copy.
-- Turn "Back up progress photos" off at any time: every copy in your account is deleted.
+- Turn "Back up progress photos" off at any time: every copy in your account is deleted, except
+  photos you are sharing with your coach, until you stop sharing them or coaching ends.
 - Sign out and keep your workouts on the phone, or remove them from the phone.
 - Delete your account in the app (Settings › Back up & sync › Delete account), or see
   [how to delete your account](delete-account.md) without the app. Deleting it erases

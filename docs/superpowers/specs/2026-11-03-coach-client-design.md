@@ -481,6 +481,57 @@ Where building the notifications (plan 3) settled something this spec left open 
 - §14 hides Coach without the switch; an invite link tapped on such an account says invites aren't
   open for it rather than doing nothing.
 
+## Changed in plan 4
+
+Where building check-ins, shared photos and the PDF import (plan 4) settled something this spec left
+open or got wrong:
+
+- §7 / "Decided later" provider: the app has no model call to reuse (Plan with AI is copy-paste;
+  MCP is inbound); `importPlan` calls Gemini Flash over REST with a secret key, behind `PlanReader`,
+  the model id a parameter; the PDF test picks the final one.
+- §7 "PDF up to … 15 MB": 14 MB, to fit Gemini's 20 MB inline request; 20 pages counted with `pdf-lib`.
+- §7/§12 `importPlan` in the `coach` function: its own `coachImport` function (memory, time, the key);
+  a 50 s model deadline under Hosting's 60 s rewrite limit.
+- §7 "validates it with the same decoder (`SharedRoutine.decodeAll`)": the server validates with
+  `parseProgram`, the send route's twin of the decoder; the app decodes with `SharedRoutine.fromJson`.
+- "Left to the builder" prompt: a TypeScript twin of `AiRoutinePrompt`'s format rules, kept equal by a
+  Dart test.
+- The import prompt reuses `formatRules` verbatim, in the lifter's voice ("your routine"), each prompt
+  stating its own container, rather than a coach-worded copy that could drift (Ruling R11).
+- §12 "monthly usage reset": a month key in `coaches/{uid}.usage`, no job.
+- §11 `checkinRequests` as a synced collection: function-written and read live instead; `checkins` is
+  synced (v9).
+- §11 `checkins` fields: plus `linkId` (coach reads his link's only), `submittedAt`, `weightKg`,
+  `inbody`; sending body values needs the body-data cloud consent.
+- §6 repeats "in the client's time zone": `profiles/{uid}.tz`; one repeat per link, on the link;
+  a due time 12 h past is skipped.
+- §6 repeats for a client without a profile name (so no profile, no zone): the coach's zone is used,
+  and the coach's sheet labels the time "your time" rather than the client's (Ruling R8).
+- §8 reminder and "photos shared" rows belong to §6's features and ship here; photos shared reaches
+  the server as a phone-written `coachEvents` doc.
+- §8 a tapped push that cold-starts the app: the tap is held until `CoachGate` is on and the client's
+  `MyCoach` has loaded, so it doesn't land on a false "coaching ended" (Ruling R9).
+- §2 "Every photo goes back to unshared" on end: done by the link trigger on the server (link ids
+  repeat on a re-link) and by the phone for its own marks. The trigger unshares every photo of the
+  ended link unconditionally, even on a retried run after the same link is made again (it logs a
+  warning), since no bound is safe without a phone-written share time (Ruling R3).
+- §6 sharing "works … without the photo backup switch": backup's purge keeps shared photos.
+- §10 "Clients of a Starter coach get everything coaching needs": InBody scanning in a check-in skips
+  the Pro gate.
+- §6 "camera with a pose outline": the outline shows before the system camera opens.
+- §6 "Mona sent her check-in": the copy says "their" (no gender is known).
+- §9 drafts "(Hive, as `builder_draft_store.dart` does)": that store is SharedPreferences, and so are
+  these drafts.
+- §11 rules "a photo record … only when the record's `sharedWithLink` is that link": also, only the
+  server and the sharing code ever write that field, and a link's end is retried until every photo is
+  unshared.
+- §2 body scope vs check-ins: a check-in carries the weight and InBody values the client sent (readable
+  without `scopes.body`); withdrawing the body-data consent clears them.
+- §2 body scope off: a check-in's weight and InBody still reach the coach, because the client sends
+  them one check-in at a time, and the Check-in screen says so (Ruling R4(b)).
+- §7 "Coach › Templates › Import": the editor's Save as template after an import; no Templates screen
+  exists.
+
 ## Left to the builder
 
 - Which QR, QR-render and video-compression packages (recorded in `decisions.md`).
