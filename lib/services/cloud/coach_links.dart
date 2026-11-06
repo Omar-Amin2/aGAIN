@@ -94,6 +94,9 @@ class FirestoreCoachLinks implements CoachLinks {
 /// In memory, with what firestore.rules allows.
 class FakeCoachLinks implements CoachLinks {
   final _links = <String, CoachLink>{};
+
+  /// Who ended each ended link (the server's `endedBy`), by link id.
+  final endedBy = <String, String>{};
   final _changes = StreamController<void>.broadcast(sync: true);
   final _errors = StreamController<(Object, bool)>.broadcast(sync: true);
 
@@ -221,6 +224,7 @@ class FakeCoachLinks implements CoachLinks {
     if (failWrites) throw StateError('permission-denied');
     final l = _links[linkId];
     if (l == null || !l.active) throw StateError('permission-denied: not an active link');
+    endedBy[linkId] = l.clientUid;
     put(l.copyWith(active: false, endedAt: clock.now()));
     await _ack(l);
   }
@@ -388,6 +392,7 @@ class FakeCoachApi implements CoachApi {
       throw const CoachApiException(CoachApiError.notYourLink);
     }
     if (!l.active) return;
+    links.endedBy[linkId] = me;
     links.put(l.copyWith(active: false, endedAt: clock.now()));
   }
 

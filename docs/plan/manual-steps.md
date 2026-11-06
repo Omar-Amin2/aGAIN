@@ -2607,11 +2607,50 @@ commands use `-P workout-tracker-csen1114`.
 
 **Owner STOP:** deploy the function, rules and index, then try the flow on two phones before plan 3.
 
-## Coach notifications (plan 3)
+## Coach notifications and invite links (plan 3, 5 Nov)
 
-- [ ] **TTL on push claims:** in the Firebase console (Firestore › Time-to-live), add a policy on the
+Nothing here is deployed yet (Omar runs these, in order, after the plan 1 and plan 2 steps above).
+All commands use `-P workout-tracker-csen1114`. Steps 1 to 4 are owner-only STOPs: pushes and
+invite links do nothing on a phone until they are done.
+
+- [ ] **1. STOP, Apple Developer:** on App ID `com.againgym.app` (team `7CSS4WLJ7Y`) turn on **Push
+  Notifications** and **Associated Domains**; let Xcode's automatic signing regenerate the profiles
+  (or regenerate them by hand), for Runner only.
+- [ ] **2. STOP, APNs key:** Apple Developer › Keys › new key with Apple Push Notifications service
+  (.p8); Firebase console › Project settings › Cloud Messaging › Apple app configuration › upload
+  it with its Key ID and Team ID `7CSS4WLJ7Y` (development and production share it).
+- [ ] **3. STOP, Android fingerprints:** Play Console › Test and release › App integrity › App signing:
+  copy the **app signing key** SHA-256 and the **upload key** SHA-256 into
+  `docs/site/app-links/assetlinks.json` (`AA:BB:…` upper case), run
+  `flutter test test/cloud/app_links_config_test.dart`, commit. For a debug build on a test
+  phone, also add the SHA-256 of
+  `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`
+  (remove it before release).
+- [ ] **4. Firebase Cloud Messaging API (V1):** check it is enabled (Google Cloud console › APIs ›
+  Firebase Cloud Messaging API) for `workout-tracker-csen1114`.
+- [ ] **5. TTL on push claims:** in the Firebase console (Firestore › Time-to-live), add a policy on the
   `coach_pushes` collection group, field `expireAt` (or
   `gcloud firestore fields ttls update expireAt --collection-group=coach_pushes --enable-ttl
   --project=workout-tracker-csen1114`). Each push the coach triggers send writes one small claim
   there (no names, only the link id), so a retried trigger never pushes twice; the policy deletes
   each one 30 days on. Account deletion already removes a deleted account's claims.
+- [ ] **6. Deploy:**
+  `firebase deploy --only functions:coach,functions:deleteUserData,functions:coachLinkPush,functions:coachProgramPush,functions:coachWorkoutPush -P workout-tracker-csen1114`,
+  then `firebase deploy --only firestore:rules,hosting -P workout-tracker-csen1114`.
+- [ ] **7. Check hosting:** `curl -sI https://againgym.web.app/.well-known/apple-app-site-association`
+  answers 200 with `content-type: application/json` and no redirect; the same for
+  `/.well-known/assetlinks.json`; Apple's CDN copy
+  `https://app-site-association.cdn-apple.com/a/v1/againgym.web.app` shows `/c/*` (it can take a
+  day); `https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://againgym.web.app&relation=delegate_permission/common.handle_all_urls`
+  lists `com.againgym.app`.
+- [ ] **8. Two phones** (coach A, client B, both on `coach_access`), each in foreground, background and
+  closed (swiped away): B accepts → A's push; A sends a program → B's push opens the preview;
+  A turns on PR pushes, B finishes a workout with a PR → one push on A that opens the workout;
+  B ends coaching → A's push opens Clients. Also: the permission prompt shows after accept (B)
+  and on the first invite (A), not at launch; B's phone in Arabic gets Arabic copy; airplane mode
+  on B during the workout, then online: one push, after the sync.
+- [ ] **9. Invite links:** on Android `adb shell pm get-app-links com.againgym.app` shows
+  `againgym.web.app: verified`; a link tapped in WhatsApp or Notes opens the accept screen with
+  the code on both platforms (installed), and the web page (not installed).
+
+**Owner STOP:** steps 1 to 7, then the two-phone check (8 and 9), before plan 4.

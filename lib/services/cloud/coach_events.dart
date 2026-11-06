@@ -46,7 +46,7 @@ class FirestoreCoachEvents implements CoachEvents {
 /// In memory, for tests. Refuses a second write of an id, as the rules do
 /// (the real one reports that as done; a test sees it as a failure).
 class FakeCoachEvents implements CoachEvents {
-  final List<({String uid, String sessionId, int prs})> written = [];
+  final List<({String uid, String sessionId, int finishedAtMs, int prs})> written = [];
 
   /// The next this many writes fail, as offline.
   int failNext = 0;
@@ -65,6 +65,6 @@ class FakeCoachEvents implements CoachEvents {
     if (written.any((w) => w.uid == uid && w.sessionId == sessionId)) {
       throw StateError('permission-denied');
     }
-    written.add((uid: uid, sessionId: sessionId, prs: prs));
+    written.add((uid: uid, sessionId: sessionId, finishedAtMs: finishedAtMs, prs: prs));
   }
 }

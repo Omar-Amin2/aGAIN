@@ -459,6 +459,28 @@ phones with two seeded accounts.
   comment) for the demo.
 - Widgets in English and Arabic, large text, phone and tablet widths.
 
+## Changed in plan 3
+
+Where building the notifications (plan 3) settled something this spec left open or got wrong:
+
+- §8 "registers its token in `users/{uid}/devices/{id}`": that registry is replaced whole daily and
+  its rule needs `lastSeenAt == request.time`, so tokens live in their own owner-only
+  `users/{uid}/pushTokens/{installId}` (still never readable by a coach, §11).
+- §8 "when the account is a coach or is coached": a coach without clients must hear the first
+  accept, so registration follows `CoachGate` instead.
+- §8/§12 "triggers that push on … workout finished/PR": the server can't know a PR without the
+  client's history and the app's rules, so the client's phone writes `coachEvents/{sessionId}` with
+  its PR count, and the trigger is on that document.
+- §8 "Tapping … into an ended link opens Settings › Account › Coach": right for the client; the
+  coach side lands on Clients (plan 2's `ClientLinkGate`), the coach's own coaching home.
+- §8 "Payloads carry only ids": the data does (`{type, linkId, targetId}`), but the notification
+  text carries names and the program name, as §3's own example; no workout content.
+- §9's route list has no coach workout route; `/coach/workout` is added for workout and PR taps.
+- §11's `coachLinks` doesn't say who ended a link; `endedBy` is added so the right side is told.
+- The spec never says where the recipient's language is known on the server: the token document's `lang`.
+- §14 hides Coach without the switch; an invite link tapped on such an account says invites aren't
+  open for it rather than doing nothing.
+
 ## Left to the builder
 
 - Which QR, QR-render and video-compression packages (recorded in `decisions.md`).
