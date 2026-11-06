@@ -21,6 +21,9 @@ import { parseOpensAt, revenueCatPro } from './mcp/pro.ts';
 import { cleanUpCoachData } from './coach/links.ts';
 import { type MediaDeps, unshareLink } from './coach/photos.ts';
 import { type PushDeps, type SendResult, toFcm } from './coach/push.ts';
+import { GeminiPlanReader } from './coach/gemini.ts';
+import { handleImport, pdfPageCount } from './coach/import.ts';
+import { importPrompt } from './coach/import_prompt.ts';
 import { handle as handleCoach } from './coach/server.ts';
 import {
   onCheckinCreated,
@@ -165,6 +168,55 @@ export const coach = onRequest({ region: 'europe-west1', cors: false, maxInstanc
   );
   res.status(out.status).set(out.headers).send(out.body);
 });
+
+/**
+ * Gemini's API key, for reading a coach's PDF (src/coach/gemini.ts). Created
+ * once with `firebase functions:secrets:set GEMINI_API_KEY`; a deploy of
+ * coachImport fails until it exists.
+ */
+const geminiKey = defineSecret('GEMINI_API_KEY');
+
+/** The model that reads an imported PDF, set in functions/.env. Empty (the default) keeps imports off. */
+const importModel = defineString('IMPORT_MODEL', { default: '' });
+
+/**
+ * A coach's PDF read by AI into a program (src/coach/import.ts): POST
+ * /api/coach/import, rewritten by Hosting ahead of /api/coach/**. Its own
+ * function for the memory, the time and the key.
+ */
+export const coachImport = onRequest(
+  { region: 'europe-west1', cors: false, maxInstances: 5, memory: '1GiB', timeoutSeconds: 120, secrets: [geminiKey] },
+  async (req, res) => {
+    const model = importModel.value();
+    const lib = loadLibrary();
+    const out = await handleImport(
+      {
+        method: req.method,
+        path: req.path,
+        query: Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, typeof v === 'string' ? v : undefined])),
+        headers: Object.fromEntries(
+          Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v]),
+        ),
+        body: req.rawBody?.toString('utf8') ?? '',
+      },
+      {
+        store: new FirestoreStore(getFirestore()),
+        reader: model === '' ? null : new GeminiPlanReader({ apiKey: geminiKey.value(), model, prompt: importPrompt(lib), fetch }),
+        library: lib,
+        now: () => Date.now(),
+        pageCount: pdfPageCount,
+        verifyIdToken: async (token) => {
+          try {
+            return (await getAuth().verifyIdToken(token)).uid;
+          } catch {
+            return null;
+          }
+        },
+      },
+    );
+    res.status(out.status).set(out.headers).send(out.body);
+  },
+);
 
 /** What the push triggers send with: Firestore, FCM (Admin SDK) and the clock. */
 function pushDeps(): PushDeps {

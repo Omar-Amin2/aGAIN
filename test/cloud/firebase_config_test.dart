@@ -96,6 +96,21 @@ void main() {
     expect((rc['projects'] as Map)['default'], projectId);
   });
 
+  test('both hosting sites rewrite /api/coach/import to coachImport before /api/coach/**', () {
+    final json = jsonDecode(read('firebase.json')) as Map<String, dynamic>;
+    final sites = (json['hosting'] as List).cast<Map<String, dynamic>>();
+    expect(sites.map((s) => s['site']), ['againgym', projectId]);
+    for (final site in sites) {
+      final rewrites = (site['rewrites'] as List).cast<Map<String, dynamic>>();
+      int at(String source) => rewrites.indexWhere((r) => r['source'] == source);
+      final import = at('/api/coach/import');
+      expect(import, isNot(-1), reason: site['site'] as String);
+      expect(rewrites[import]['function'], {'functionId': 'coachImport', 'region': 'europe-west1'});
+      // Hosting takes the first match, so the import's rule must come first.
+      expect(import, lessThan(at('/api/coach/**')), reason: site['site'] as String);
+    }
+  });
+
   test('firestore.indexes.json declares the TTL policies (claims and coach events)', () {
     final json = jsonDecode(read('firestore.indexes.json')) as Map<String, dynamic>;
     final ttl = [

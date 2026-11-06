@@ -62,15 +62,23 @@ export async function bearerUid(req: Request, verifyIdToken: (token: string) => 
   return m ? verifyIdToken(m[1]) : null;
 }
 
-export async function handle(req: Request, deps: CoachDeps): Promise<Response> {
+/**
+ * [run]'s answer, with a [CoachError] as its status and anything else as a
+ * 500 internal, logged under [name].
+ */
+export async function answer(name: string, run: () => Promise<Response>): Promise<Response> {
   try {
-    return await route(req, deps);
+    return await run();
   } catch (e) {
     if (e instanceof CoachError) return fail(e.status, e.message);
     // Never rethrown: the app gets JSON it can read, and the log gets the cause.
-    console.error('coach: unexpected error', e);
+    console.error(`${name}: unexpected error`, e);
     return fail(500, 'internal');
   }
+}
+
+export function handle(req: Request, deps: CoachDeps): Promise<Response> {
+  return answer('coach', () => route(req, deps));
 }
 
 async function route(req: Request, deps: CoachDeps): Promise<Response> {

@@ -14045,3 +14045,36 @@ Source: `docs/superpowers/plans/2026-11-06-coach-4-checkins-import.md` Task 5.
 - Why this one: pure Dart and already in the lock through another dependency, so no new code is
   fetched; no native plugin for a single resize; the decode and encode run in an isolate so the
   screen doesn't stall. A shared photo stays small enough for a coach's phone to load quickly.
+
+## Gemini reads a coach's PDF, through its REST API (coach-4 T11, 6 Nov)
+
+Source: `docs/superpowers/plans/2026-11-06-coach-4-checkins-import.md` Decisions and Task 11; spec §7.
+
+- **A coach's PDF is read by Gemini Flash over its REST API (`generateContent`, plain `fetch`, no SDK),
+  with the key as the `GEMINI_API_KEY` secret and the model id as the `IMPORT_MODEL` parameter (empty
+  keeps imports off), in its own function `coachImport` (1 GiB, 120 s, the key only there).**
+- Why: no AI provider exists in the app to reuse. Plan with AI is a prompt the lifter copies into any chat AI,
+  and the MCP server is called *by* an outside AI; nothing in the app calls a model. The plumbing reused is
+  RevenueCat's: a `defineSecret` key and `fetch` from the function.
+- Why Gemini first: it is the spec's starting choice, and it reads PDFs natively, scanned and Arabic ones
+  included, sent inline as `application/pdf` with no upload step.
+- **14 MB a PDF, not the spec's 15**: Gemini's inline request holds 20 MB and base64 adds a third, so 14 MB is
+  the largest that fits with the prompt without a Files API round trip.
+- **A 50 s model deadline** (`importTimedOut`): Hosting cuts a rewritten request at 60 s. The app waits 65 s
+  plus 1 s per 256 KB it sends, scaled to the upload (a 14 MB PDF is about 18.7 MB of base64 to send first),
+  so a slow but working upload is not taken for offline.
+- **Switching provider is one class**: everything goes through `PlanReader` (`src/coach/import.ts`); Gemini is
+  `GeminiPlanReader` (`src/coach/gemini.ts`). The answer is checked with the send route's `parseProgram`
+  either way, and only a good answer counts against the coach's 100 a month.
+
+## `pdf-lib` counts an imported PDF's pages (coach-4 T11, 6 Nov)
+
+Source: `docs/superpowers/plans/2026-11-06-coach-4-checkins-import.md` Task 11.
+
+- **`pdf-lib` 1.17.1 (functions only, exact) loads the coach's PDF and counts its pages (at most 20) before
+  any model call.**
+- Why this one: pure JavaScript, no native binary or system tool in the function, and a page count before
+  paying for a model call; a file that starts with `%PDF-` but doesn't load is refused as not a PDF.
+- Encrypted PDFs load with `ignoreEncryption` when their page tree sits outside object streams (counted as
+  usual). One whose page tree is in encrypted object streams won't load, so it reads as not a PDF. pdf-lib
+  can't encrypt, so the test's encrypted PDF is a committed fixture made once with qpdf.
