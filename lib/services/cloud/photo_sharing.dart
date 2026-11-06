@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
 import '../../models/progress_photo.dart';
@@ -83,7 +84,8 @@ class PhotoSharing {
     if (unique.length > maxPerShare) {
       throw ArgumentError.value(ids.length, 'ids', 'at most $maxPerShare photos at once');
     }
-    final shared = await backup.exclusive(() => _share(uid, linkId, unique));
+    _checkIds(unique);
+    final shared = await backup.exclusive(() => _share(uid, linkId, unique), uid: uid);
     if (announce && shared.isNotEmpty) {
       try {
         await events.photosShared(uid, const Uuid().v4(), shared);
@@ -99,8 +101,20 @@ class PhotoSharing {
   /// does, with the marks that were not cleared left in place.
   Future<void> unshare(String uid, List<String> ids) async {
     final unique = ids.toSet().toList();
+    _checkIds(unique);
     if (unique.isEmpty) return;
-    await backup.exclusive(() => _unshare(uid, unique));
+    await backup.exclusive(() => _unshare(uid, unique), uid: uid);
+  }
+
+  /// Photo ids are UUIDs; the rules take at most [maxIdLength] characters.
+  static const maxIdLength = 128;
+
+  static void _checkIds(List<String> ids) {
+    for (final id in ids) {
+      if (id.isEmpty || id.length > maxIdLength) {
+        throw ArgumentError.value(id, 'ids', 'a photo id is 1 to $maxIdLength characters');
+      }
+    }
   }
 
   /// Clears the local marks of every link but [activeLinkId] (the server
@@ -183,10 +197,19 @@ class PhotoSharing {
         _ledger.inCloud(uid, photo.id) && _ledger.skipped(uid, photo.id) != 'missing';
     try {
       for (final photo in photos) {
-        final file = store.fileOf(photo);
+        var file = store.fileOf(photo);
         if (file == null) {
-          if (recordOnly(photo)) continue;
-          throw const PhotoStorageException(PhotoStorageErrorKind.notFound, 'the image is not on this phone');
+          if (!recordOnly(photo)) {
+            throw const PhotoStorageException(PhotoStorageErrorKind.notFound, 'the image is not on this phone');
+          }
+          // Backup keeps the original, location and all, and its image is not
+          // on this phone: bring it down to shrink it, then it goes up over
+          // the same object, so the coach never reads the original. A failed
+          // download (offline) refuses the share.
+          temp.createSync(recursive: true);
+          file = File(p.join(temp.path, 'download_${photo.id}.jpg'));
+          scratch.add(file);
+          await files.download(uid, photo.id, file);
         }
         final File small;
         try {
@@ -296,6 +319,9 @@ class PhotoSharing {
     }
 
     if (drop.isNotEmpty) {
+      // Image first: if the record delete then fails, the marks stay and a
+      // retry finds the image gone (a delete of nothing counts as done) and
+      // finishes the record.
       for (final photo in drop) {
         await files.delete(uid, photo.id);
       }

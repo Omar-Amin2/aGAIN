@@ -16,6 +16,9 @@ import 'package:workout_tracker/models/coach_link.dart';
 import 'package:workout_tracker/models/progress_photo.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/coach_events.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/public_profiles.dart';
+import 'package:workout_tracker/services/cloud/sync_remote.dart';
 import 'package:workout_tracker/services/cloud/fake_photo_storage.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/photo_backup.dart';
@@ -331,6 +334,119 @@ void main() {
     expect(writers, ['lib/services/cloud/photo_sharing.dart']);
   });
 
+  group('the lock and the images', () {
+    t('a backed-up photo whose image is not on the phone is downloaded, shrunk and sent over the original',
+        (tester) async {
+      final a = await open(tester);
+      final photo = await a.add();
+      await backupOn(tester, a);
+      // The original, location and all, is what backup holds.
+      files.seed(a.uid, photo.id, [0xFF, 0xD8, 0x47, 0x50, 0x53], contentType: 'image/jpeg');
+      a.store.fileOf(photo)!.deleteSync();
+      final uploads = files.uploads;
+
+      await drive(tester, a.sharing.share(a.uid, a.link, [photo.id]));
+
+      expect(files.imagesOf(a.uid)[photo.id], _Shrinker.shrunkBytes, reason: 'the shared object is the stripped one');
+      expect(files.uploads, uploads + 1);
+      expect(Directory(p.join(a.dir.path, 'shared')).listSync(), isEmpty);
+      await drive(tester, a.phone.sync.syncNow());
+      await settle(tester);
+      await drive(tester, a.backup.runNow());
+      expect(files.imagesOf(a.uid)[photo.id], _Shrinker.shrunkBytes, reason: 'backup does not send an original');
+    });
+
+    t('offline, that download refuses the share with the offline error and marks nothing', (tester) async {
+      final a = await open(tester);
+      final photo = await a.add();
+      await backupOn(tester, a);
+      a.store.fileOf(photo)!.deleteSync();
+      files.failNext(PhotoStorageErrorKind.network);
+
+      final e = await failure(tester, a.sharing.share(a.uid, a.link, [photo.id]));
+
+      expect(e, isA<PhotoStorageException>());
+      expect((e! as PhotoStorageException).kind, PhotoStorageErrorKind.network);
+      expect(a.store.shared, isEmpty);
+      expect(docs(a)[photo.id], isNot(contains('sharedWithLink')));
+    });
+
+    t('signing out while a share waits: the share does nothing', (tester) async {
+      final a = await open(tester);
+      final uid = a.uid;
+      final photo = await a.add();
+      final hold = Completer<void>();
+      final holder = a.backup.exclusive(() => hold.future);
+      var outcome = 'pending';
+      final share = a.sharing.share(a.uid, a.link, [photo.id]).then<void>((_) {
+        outcome = 'shared';
+      }, onError: (Object e) {
+        outcome = e is SyncRemoteException ? 'refused' : 'other';
+      });
+      await settle(tester);
+      expect(outcome, 'pending');
+
+      // The account leaves while it waits (the sign-out's own stop would wait for the lock).
+      await drive(tester, a.phone.auth.signOut());
+      await settle(tester);
+      expect(a.phone.account.isSignedIn, isFalse);
+      hold.complete();
+      await holder;
+      await drive(tester, share);
+
+      expect(outcome, 'refused');
+      expect(a.store.shared, isEmpty);
+      expect(files.uploads, 0);
+      expect(remote.docs(uid, PhotoBackup.collection), isEmpty);
+    });
+
+    t('exclusive inside exclusive is refused, not a deadlock', (tester) async {
+      final a = await open(tester);
+      Object? caught;
+      await a.backup.exclusive(() async {
+        try {
+          await a.backup.exclusive(() async {});
+        } catch (e) {
+          caught = e;
+        }
+      });
+      expect(caught, isA<StateError>());
+    });
+
+    t('a restore during a pass waits for it before clearing marks', (tester) async {
+      final a = await open(tester);
+      final photo = await a.add();
+      await backupOn(tester, a);
+      await a.store.setShared([photo.id], a.link);
+      final reached = Completer<void>();
+      final release = Completer<void>();
+      files.beforeDelete = (_) async {
+        if (!reached.isCompleted) reached.complete();
+        await release.future;
+      };
+      unawaited(a.backup.setOn(false));
+      await settle(tester);
+      expect(reached.isCompleted, isTrue);
+
+      await a.store.replaceAll([
+        ProgressPhoto(id: photo.id, imagePath: photo.imagePath, takenAt: photo.takenAt, sharedWith: a.link),
+      ]);
+      await settle(tester);
+      expect(a.store.find(photo.id)!.sharedWith, a.link, reason: 'not while the pass runs');
+
+      files.beforeDelete = null;
+      release.complete();
+      await settle(tester);
+      expect(a.store.find(photo.id)!.sharedWith, isNull);
+    });
+
+    t('an id over 128 characters is refused', (tester) async {
+      final a = await open(tester);
+      await expectLater(a.sharing.share(a.uid, a.link, ['x' * 129]), throwsArgumentError);
+      await expectLater(a.sharing.unshare(a.uid, ['x' * 129]), throwsArgumentError);
+    });
+  });
+
   group('unsharing', () {
     t('unshare with backup off deletes image and record', (tester) async {
       final a = await open(tester);
@@ -553,7 +669,7 @@ void main() {
       expect(a.store.find(p['one']!.id)!.sharedWith, isNotNull);
     });
 
-    t('an unsettled gate (an offline start) clears nothing', (tester) async {
+    t('an unsettled gate (an offline start) clears nothing, and nothing from before it settles', (tester) async {
       final a = await open(tester);
       final photo = await a.add();
       await a.store.setShared([photo.id], a.link);
@@ -568,16 +684,83 @@ void main() {
         gate.dispose();
       });
 
+      // What the stream says before it follows anyone.
       links.follow(const NoCoach());
       await settle(tester);
       expect(a.store.find(photo.id)!.sharedWith, a.link);
 
-      // The check answers: now NoCoach is true.
+      // The check answers. That NoCoach was a placeholder, not an answer.
       source
         ..fails = false
         ..fleet = true
         ..allowed.add(a.uid);
       await gate.refresh();
+      await settle(tester);
+      expect(a.store.find(photo.id)!.sharedWith, a.link, reason: 'no fresh answer yet');
+
+      links.follow(const NoCoach());
+      await settle(tester);
+      expect(a.store.find(photo.id)!.sharedWith, isNull, reason: 'a fresh answer');
+    });
+
+    t('a link of another account is a stale answer', (tester) async {
+      final (a, p) = await rig(tester, {'one': 'coach-1_<uid>'});
+      links.follow(HasCoach(linkOf('coach-2_someone-else'), null));
+      await settle(tester);
+      expect(a.store.find(p['one']!.id)!.sharedWith, isNotNull);
+    });
+
+    t('the real myCoachStream across a cold start and a gate flip keeps the marks the server holds',
+        (tester) async {
+      final a = await open(tester);
+      final photo = await a.add();
+      await a.store.setShared([photo.id], a.link);
+      final coachLinks = FakeCoachLinks()
+        ..put(CoachLink(
+          id: a.link,
+          coachUid: 'coach-1',
+          clientUid: a.uid,
+          active: true,
+          shareBody: false,
+          createdAt: DateTime(2026, 11, 1),
+        ));
+      source = FakeCoachAccessSource()
+        ..fleet = true
+        ..allowed.add(a.uid);
+      // Cold start: the gate is closed and unsettled, and the stream's first
+      // word is NoCoach, as it follows no one yet.
+      gate = CoachGate(account: a.phone.account, source: source);
+      links = PhotoShareLinks(
+        account: a.phone.account,
+        gate: gate,
+        sharing: a.sharing,
+        coach: myCoachStream(
+          account: a.phone.account,
+          gate: gate,
+          links: coachLinks,
+          profiles: FakePublicProfiles(),
+        ),
+      );
+      addTearDown(() {
+        links.dispose();
+        gate.dispose();
+      });
+      await settle(tester);
+      await gate.refresh();
+      await settle(tester);
+      expect(gate.enabled && gate.settled, isTrue);
+      expect(a.store.find(photo.id)!.sharedWith, a.link, reason: 'cold start');
+
+      source.fleet = false;
+      await gate.refresh();
+      await settle(tester);
+      source.fleet = true;
+      await gate.refresh();
+      await settle(tester);
+      expect(a.store.find(photo.id)!.sharedWith, a.link, reason: 'off, then on again');
+
+      // The link really ends: that answer is acted on.
+      await coachLinks.endAsClient(a.link);
       await settle(tester);
       expect(a.store.find(photo.id)!.sharedWith, isNull);
     });

@@ -685,13 +685,22 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider<PhotoBackupController?>.value(value: photoBackup),
       // Share and unshare progress photos with the coach; none without one.
       Provider<PhotoSharing?>.value(value: photoSharing),
-      // Marks of links that ended go (needs MyCoach above).
+      // Marks of links that ended go; follows the coach on a stream of its
+      // own, so it hears each answer in order (Loading before the answer).
       if (photoSharing != null)
-        ProxyProvider<MyCoach, PhotoShareLinks?>(
+        Provider<PhotoShareLinks?>(
           lazy: false,
-          update: (c, me, previous) =>
-              (previous ?? PhotoShareLinks(account: account, gate: c.read<CoachGate>(), sharing: photoSharing))
-                ..follow(me),
+          create: (c) => PhotoShareLinks(
+            account: account,
+            gate: c.read<CoachGate>(),
+            sharing: photoSharing,
+            coach: myCoachStream(
+              account: account,
+              gate: c.read<CoachGate>(),
+              links: c.read<CoachLinks>(),
+              profiles: c.read<PublicProfiles>(),
+            ),
+          ),
           dispose: (_, links) => links?.dispose(),
         ),
       // Tells the coach of each finished workout once it has synced

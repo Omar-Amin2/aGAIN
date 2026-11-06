@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../models/progress_photo.dart';
 import '../services/cloud/photo_backup.dart';
 import '../services/cloud/sync_models.dart';
+import '../services/cloud/sync_remote.dart';
 import 'account_controller.dart';
 import 'progress_photo_store.dart';
 import 'sync_controller.dart';
@@ -271,12 +272,16 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
   /// cleared here, and the pull starts over (the ledger forgets its cursor),
   /// so the next pass brings back the account's real marks.
   @override
-  void replaced() => unawaited(() async {
+  void replaced() => unawaited(exclusive(() async {
+    // Under the lock: a pass under way ends first, so it can't write marks
+    // or ledger entries from before the replacement over these.
     await ledger.resetAll();
     final marked = [for (final photo in store.shared) photo.id];
     if (marked.isNotEmpty) await store.setShared(marked, null);
     _schedule(Duration.zero);
-  }());
+  }).catchError((Object e) {
+    debugPrint('Photo backup: could not clear the shares after a restore: $e');
+  }));
 
   // ---- running -------------------------------------------------------------------------
 
@@ -364,14 +369,26 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
   /// end, and starts no pass until [body] has. Photo sharing writes under
   /// it, so a switch-off purge that has listed the records can't delete a
   /// photo that is being shared, and the next pass sees the share done.
-  Future<T> exclusive<T>(Future<T> Function() body) async {
+  ///
+  /// With [uid], the account must still be backing up as that user once the
+  /// wait is over (it may have signed out or turned backup off meanwhile):
+  /// otherwise [body] does not run and this throws
+  /// [SyncErrorKind.unauthenticated]. [body] must not call [exclusive]
+  /// itself: it would wait for itself, so that is a [StateError].
+  Future<T> exclusive<T>(Future<T> Function() body, {String? uid}) async {
+    if (Zone.current[_exclusiveZone] == this) {
+      throw StateError('exclusive() inside exclusive() would wait for itself');
+    }
     while (_exclusive != null || _running != null) {
       await (_exclusive ?? _running)!;
+    }
+    if (uid != null && (_disposed || _account != uid)) {
+      throw const SyncRemoteException(SyncErrorKind.unauthenticated, 'the account left while waiting');
     }
     final done = Completer<void>();
     _exclusive = done.future;
     try {
-      return await body();
+      return await runZoned(body, zoneValues: {_exclusiveZone: this});
     } finally {
       _exclusive = null;
       done.complete();
@@ -381,6 +398,8 @@ class PhotoBackupController extends ChangeNotifier implements ProgressPhotoHooks
       }
     }
   }
+
+  static final _exclusiveZone = Object();
 
   /// One pass now, if one may run, and waits for it (tests, "Back up now").
   Future<void> runNow() {

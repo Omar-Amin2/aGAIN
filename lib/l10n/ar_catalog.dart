@@ -36,7 +36,7 @@ const arCatalog = <String, String>{
   'Select photos': 'حدّد الصور',
   'Share up to {0} photos at a time.': 'شارك حتى {0} صورة في المرة الواحدة.',
   'Share with coach': 'شارك مع المدرّب',
-  'Shared': 'المشاركة',
+  'Shared': 'المُشارَكة',
   'Shared with Coach {0}': 'مشاركة مع المدرّب {0}',
   'Shared with your coach': 'مشاركة مع مدرّبك',
   'Shared {0} with Coach {1}.': 'تمت مشاركة {0} مع المدرّب {1}.',
