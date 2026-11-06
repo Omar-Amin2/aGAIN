@@ -159,6 +159,13 @@ class AccountController extends ChangeNotifier {
   final DateTime Function() _now;
   final Future<void> Function()? _stopSync;
   final Future<void> Function()? _eraseLocalData;
+
+  /// Awaited (for at most [beforeSignOutWait]) while the account is still
+  /// signed in, just before [signOut] ends the session: what only the signed-in
+  /// account may do, such as deleting this phone's push token document
+  /// (PushRegistrar). A failure doesn't stop the sign-out.
+  Future<void> Function()? beforeSignOut;
+  static const beforeSignOutWait = Duration(seconds: 3);
   SharedPreferences? _prefs;
   CloudConsentStore? _consentStore;
 
@@ -586,6 +593,14 @@ class AccountController extends ChangeNotifier {
     try {
       // Cancel the engine first, then let go of the account (money.md §3.10).
       await _stopSyncQuietly();
+      final before = beforeSignOut;
+      if (before != null) {
+        try {
+          await before().timeout(beforeSignOutWait);
+        } catch (e) {
+          debugPrint('Before sign-out: $e');
+        }
+      }
       await _auth.signOut();
       await _forgetAccount();
       _onUser(null);

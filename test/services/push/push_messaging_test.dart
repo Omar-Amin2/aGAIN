@@ -71,10 +71,12 @@ void main() {
           'android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_rest"'));
     });
 
-    test('iOS: auto-init off, remote notifications, APNs entitlement', () {
+    test('iOS: auto-init off, no silent-push background mode, APNs entitlement', () {
       final plist = File('ios/Runner/Info.plist').readAsStringSync().replaceAll(RegExp(r'\s+'), '');
       expect(plist, contains('<key>FirebaseMessagingAutoInitEnabled</key><false/>'));
-      expect(plist, contains('<string>remote-notification</string>'));
+      // Every push is a visible alert (functions/src/coach/push.ts), none is silent.
+      expect(plist, isNot(contains('<string>remote-notification</string>')));
+      expect(plist, contains('<string>audio</string>'));
       final entitlements = File('ios/Runner/Runner.entitlements').readAsStringSync().replaceAll(RegExp(r'\s+'), '');
       expect(entitlements, contains('<key>aps-environment</key><string>development</string>'));
     });

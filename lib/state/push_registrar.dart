@@ -20,7 +20,8 @@ import 'settings_controller.dart';
 /// write is tried again after a [Backoff].
 ///
 /// When any of the three goes off, the document goes (while the account is
-/// still signed in, as the rules need) and the FCM token with it, so no
+/// still signed in, as the rules need: a sign-out runs
+/// [AccountController.beforeSignOut] first) and the FCM token with it, so no
 /// push reaches this phone after a sign-out. FCM being on is remembered
 /// ([fcmOnKey]), so an app closed while Coach was on and opened after it went
 /// off (the allow-list, the fleet switch) turns it off once the gate has
@@ -47,6 +48,7 @@ class PushRegistrar {
     _account.addListener(_onChange);
     _gate.addListener(_onChange);
     _settings.addListener(_onChange);
+    _account.beforeSignOut = _deleteTokenDocument;
     _schedule();
   }
 
@@ -200,6 +202,19 @@ class PushRegistrar {
     await _prefs.remove(fcmOnKey);
   }
 
+  /// Sign-out is about to end the session (AccountController.beforeSignOut):
+  /// the last moment the rules let this phone delete its own document.
+  Future<void> _deleteTokenDocument() async {
+    final uid = _activeUid;
+    if (uid == null || _installId == null) return;
+    if (_account.status != AccountStatus.signedIn || _account.user?.uid != uid) return;
+    try {
+      await _tokens.delete(uid, _installId);
+    } catch (e) {
+      debugPrint("Couldn't remove this phone's push token: $e");
+    }
+  }
+
   void _retryLater() {
     if (_disposed) return;
     _retry?.cancel();
@@ -211,6 +226,7 @@ class PushRegistrar {
     _retry?.cancel();
     unawaited(_refreshes?.cancel());
     _account.removeListener(_onChange);
+    if (_account.beforeSignOut == _deleteTokenDocument) _account.beforeSignOut = null;
     _gate.removeListener(_onChange);
     _settings.removeListener(_onChange);
   }

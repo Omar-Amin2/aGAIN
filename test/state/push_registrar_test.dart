@@ -129,15 +129,14 @@ void main() {
     expect(r.tokens.byUid[r.uid]!.length, 1);
   });
 
-  testWidgets('sign-out deletes the FCM token', (tester) async {
+  testWidgets('sign-out deletes the FCM token and the token document', (tester) async {
     final r = await _rig(tester);
     final uid = r.uid;
     await drive(tester, r.app.account.signOut());
     await r.settle(tester);
     expect(r.messaging.log, contains('deleteToken'));
-    // Signed out, the rules let no one delete the document: it stays, with a
-    // token FCM no longer knows, which the server drops on its next send.
-    expect(r.tokens.byUid[uid]!['install1']!.token, 'tok1');
+    // AccountController.beforeSignOut deleted it while still signed in.
+    expect(r.tokens.byUid[uid]?['install1'], isNull);
     expect(r.app.prefs.getString(PushRegistrar.fcmOnKey), isNull);
   });
 

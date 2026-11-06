@@ -52,6 +52,8 @@ class _PushOffLineState extends State<PushOffLine> {
       permission = await messaging.permission();
     } on Object catch (e) {
       debugPrint('Notification permission: $e');
+      // Not knowing is not "denied": drop the older answer, show nothing.
+      if (mounted && read == _reads && _permission != null) setState(() => _permission = null);
       return;
     }
     // A later read is the newer answer.

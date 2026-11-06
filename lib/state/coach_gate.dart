@@ -122,13 +122,14 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
       // had; a first check or a new account is already off, so it fails closed.
       // Nor is it an answer: [settled] waits for one that succeeds.
       debugPrint("Couldn't check the coach switch: $e");
-      if (check != _check || uid != _uid || _disposed) return;
+      if (check != _check || _disposed) return;
       _checkFailed = true;
       // A settled account keeps its answer; only an unsettled one is waited on.
       if (!settled) _retry = Timer(_backoff.next(null), () => unawaited(refresh()));
       return _publish();
     }
-    if (check != _check || uid != _uid) return;
+    // A new account always starts a new check, so [check] covers it.
+    if (check != _check) return;
     // The answer and its being settled, heard at once.
     _enabled = on;
     _checkedUid = uid;

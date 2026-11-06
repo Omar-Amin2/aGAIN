@@ -2,6 +2,7 @@
 // has answered, nothing unless it said denied, and Turn on goes to the phone's
 // notification settings.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
@@ -108,6 +109,25 @@ void main() {
     expect(find.text('Turn on'), findsOneWidget);
   });
 
+  testWidgets('a later read that fails hides the line instead of keeping the old answer', (tester) async {
+    push.state = PushPermission.denied;
+    await pump(tester);
+    await tester.pump();
+    expect(find.text('Turn on'), findsOneWidget);
+
+    background();
+    push.permissionError = StateError('no answer');
+    resume();
+    final saved = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) {};
+    try {
+      await tester.pump();
+    } finally {
+      debugPrint = saved;
+    }
+    expect(find.text('Turn on'), findsNothing);
+  });
+
   testWidgets('Arabic at text scale 2.0 on 320×568: the line wraps and Turn on stays reachable', (tester) async {
     L10n.apply(AppLanguage.arabic);
     tester.view
@@ -123,7 +143,12 @@ void main() {
     final line = find.textContaining('AGAIN');
     expect(line, findsOneWidget, reason: 'AGAIN stays in Latin letters');
     expect(find.textContaining('الإشعارات'), findsOneWidget);
-    expect(tester.getSize(line).height, greaterThan(20 * 2), reason: 'wrapped over several lines');
+    final paragraph = tester.renderObject<RenderParagraph>(line);
+    final tops = {
+      for (final b in paragraph.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: paragraph.text.toPlainText().length)))
+        b.top.round(),
+    };
+    expect(tops.length, greaterThanOrEqualTo(2), reason: 'wrapped over several lines');
     final turnOn = find.text('تفعيل');
     expect(turnOn, findsOneWidget);
     final box = tester.getRect(turnOn);

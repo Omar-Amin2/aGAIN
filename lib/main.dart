@@ -631,7 +631,7 @@ List<SingleChildWidget> appProviders({
       Provider<PushMessaging?>.value(value: push),
       // When to show the OS notification prompt (after accepting a coach,
       // when inviting a client); none without a PushMessaging.
-      Provider<PushPermissionAsk?>.value(value: push == null ? null : PushPermissionAsk(prefs, push)),
+      Provider<PushPermissionAsk?>(create: (_) => push == null ? null : PushPermissionAsk(prefs, push)),
       // This phone's push token, while signed in with Coach and backup on
       // (coach-3); none without a PushMessaging.
       Provider<PushRegistrar?>(

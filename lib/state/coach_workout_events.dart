@@ -122,7 +122,7 @@ class CoachWorkoutEvents {
   }
 
   Future<void> _once() async {
-    _dropExpired();
+    await _dropExpired();
     final uid = _uid;
     if (uid == null || !_gate.enabled || _disposed) return;
     final entries = _read(uid);
@@ -158,22 +158,22 @@ class CoachWorkoutEvents {
   /// with `async*` may not finish.
   Future<CoachLink?> _firstLink(String uid) {
     final answer = Completer<CoachLink?>();
-    late final StreamSubscription<CoachLink?> sub;
+    StreamSubscription<CoachLink?>? sub;
     sub = _links.coachOf(uid).listen(
       (link) {
         if (!answer.isCompleted) answer.complete(link);
-        unawaited(sub.cancel());
+        unawaited(sub?.cancel());
       },
       onError: (Object e, StackTrace st) {
         if (!answer.isCompleted) answer.completeError(e, st);
-        unawaited(sub.cancel());
+        unawaited(sub?.cancel());
       },
       onDone: () {
         if (!answer.isCompleted) answer.completeError(StateError('The coach link stream ended.'));
       },
     );
     return answer.future.timeout(linkTimeout, onTimeout: () {
-      unawaited(sub.cancel());
+      unawaited(sub?.cancel());
       throw TimeoutException('The coach link took too long.', linkTimeout);
     });
   }
@@ -231,13 +231,13 @@ class CoachWorkoutEvents {
       _write(uid, _read(uid).where((e) => e.id != id).toList());
 
   /// Entries past [maxAge], of every account that has any.
-  void _dropExpired() {
+  Future<void> _dropExpired() async {
     final cutoff = clock.now().subtract(maxAge).millisecondsSinceEpoch;
     for (final key in _prefs.getKeys().where((k) => k.startsWith(keyPrefix)).toList()) {
       final uid = key.substring(keyPrefix.length);
       final all = _read(uid);
       final kept = all.where((e) => e.finishedAtMs >= cutoff).toList();
-      if (kept.length != all.length) unawaited(_write(uid, kept));
+      if (kept.length != all.length) await _write(uid, kept);
     }
   }
 

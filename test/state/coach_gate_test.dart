@@ -6,8 +6,8 @@ import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/widgets.dart' show WidgetsBinding, debugPrint;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/coach_gate.dart';

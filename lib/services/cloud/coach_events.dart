@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../cloud/cloud_bootstrap.dart';
 
@@ -39,6 +40,9 @@ class FirestoreCoachEvents implements CoachEvents {
       }).timeout(timeout);
     } on FirebaseException catch (e) {
       if (e.code != 'permission-denied') rethrow;
+      // Also what a real denial looks like (rules not deployed, a shape the
+      // rules refuse): counted as done, so leave a trace.
+      debugPrint('coachEvents/$sessionId: permission-denied, counted as already written');
     }
   }
 }

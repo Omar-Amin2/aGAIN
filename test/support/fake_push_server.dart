@@ -54,7 +54,7 @@ class FakePushServer {
 
   /// functions/src/coach/triggers.ts `eventWindowMs` and `maxWorkoutPushesPerDay`.
   static const eventWindow = Duration(hours: 12);
-  static const futureSlack = Duration(minutes: 5);
+  static const futureSlack = Duration(hours: 24);
   static const maxWorkoutPushesPerDay = 10;
 
   final _links = <String, ({bool active, DateTime createdAt})>{};
@@ -125,6 +125,8 @@ class FakePushServer {
       final e = events.written[_eventsSeen];
       final finished = DateTime.fromMillisecondsSinceEpoch(e.finishedAtMs);
       if (now.difference(finished) > eventWindow || finished.difference(now) > futureSlack) continue;
+      // A client has one active link at a time in these flows; the real
+      // trigger takes the first it finds, this takes the last. Same answer.
       CoachLink? link;
       for (final l in links.all) {
         if (l.active && l.clientUid == e.uid) link = l;

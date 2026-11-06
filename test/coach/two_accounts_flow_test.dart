@@ -21,6 +21,7 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/coach/client_screen.dart';
 import 'package:workout_tracker/screens/coach/clients_screen.dart';
 import 'package:workout_tracker/screens/coach/coach_program_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/widgets/coach_program_card.dart';
 import 'package:workout_tracker/screens/coach/accept_coach_screen.dart';
@@ -389,6 +390,8 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(find.text('$name is your plan. Up next: Push.'), findsOneWidget);
+      expect(find.byType(CoachProgramScreen), findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
       final program = app.routines.activeProgram!;
       final days = app.routines.routinesIn(program.id);
       expect([for (final d in days) d.name], ['Push', 'Pull', 'Legs']);

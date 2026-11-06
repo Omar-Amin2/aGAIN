@@ -204,6 +204,9 @@ class FakePushMessaging implements PushMessaging {
   String? nextToken = 'fake-token';
   PushPermission state = PushPermission.notAsked;
 
+  /// When set, [permission] throws it (an OS read that fails).
+  Object? permissionError;
+
   /// What [askable] answers; [requestPermission] clears it.
   bool canAsk = true;
 
@@ -248,7 +251,11 @@ class FakePushMessaging implements PushMessaging {
   }
 
   @override
-  Future<PushPermission> permission() async => state;
+  Future<PushPermission> permission() async {
+    final error = permissionError;
+    if (error != null) throw error;
+    return state;
+  }
 
   @override
   Future<bool> askable() async => canAsk;
