@@ -7,7 +7,7 @@ import { type PlanReader, PlanReadError, modelDeadlineMs } from './import.ts';
 
 export interface GeminiOptions {
   apiKey: string;
-  /** The model id (IMPORT_MODEL), e.g. a Gemini Flash. */
+  /** The model id (IMPORT_MODEL), e.g. a Gemini Flash; a leading `models/` (as AI Studio lists it) is dropped. */
   model: string;
   prompt: string;
   fetch: typeof fetch;
@@ -28,7 +28,8 @@ export class GeminiPlanReader implements PlanReader {
   }
 
   async read(pdf: Buffer): Promise<unknown> {
-    const { apiKey, model, prompt, fetch, deadlineMs = modelDeadlineMs } = this.o;
+    const { apiKey, prompt, fetch, deadlineMs = modelDeadlineMs } = this.o;
+    const model = this.o.model.replace(/^models\//, '');
     let body: unknown;
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {

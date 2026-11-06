@@ -123,6 +123,15 @@ test('deleting a coach ends links and deletes invites and profile', async () => 
   assert.equal(store.docs.has('profiles/client1'), true);
 });
 
+test("deleting a coach deletes their import usage (coaches/{uid}), and only theirs", async () => {
+  const store = coachWorld();
+  store.docs.set('coaches/coach1', { usage: { imports: 3, month: '2026-11' } });
+  store.docs.set('coaches/coach2', { usage: { imports: 5, month: '2026-11' } });
+  await cleanUpCoachData(store, 'coach1');
+  assert.equal(store.docs.has('coaches/coach1'), false);
+  assert.equal(store.docs.has('coaches/coach2'), true);
+});
+
 test("the profile goes before the links end, so the 'ended' push can't name the deleted person", async () => {
   const store = coachWorld();
   const order: string[] = [];

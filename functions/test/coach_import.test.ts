@@ -274,6 +274,21 @@ test('GeminiPlanReader posts the PDF inline with the key header and parses the c
   });
 });
 
+test('a model id given as models/… is posted once under models/', async () => {
+  const urls: string[] = [];
+  const reader = new GeminiPlanReader({
+    apiKey: 'k1',
+    model: 'models/gemini-flash-x',
+    prompt: 'p',
+    fetch: (async (url: string | URL | globalThis.Request) => {
+      urls.push(String(url));
+      return geminiOk('{"plan": false}');
+    }) as typeof fetch,
+  });
+  assert.deepEqual(await reader.read(Buffer.from('%PDF-')), { plan: false });
+  assert.deepEqual(urls, ['https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-x:generateContent']);
+});
+
 const readerWith = (fetch: typeof globalThis.fetch, deadlineMs?: number) =>
   new GeminiPlanReader({ apiKey: 'k1', model: 'm', prompt: 'p', fetch, deadlineMs });
 

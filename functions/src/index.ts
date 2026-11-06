@@ -89,6 +89,11 @@ let library: Exercise[] | undefined;
 const loadLibrary = (): Exercise[] =>
   (library ??= bundledLibrary(JSON.parse(readFileSync(new URL('../data/exercises.json', import.meta.url), 'utf8'))));
 
+/** The import's prompt (src/coach/import_prompt.ts), made once from the bundled library. */
+let prompt: string | undefined;
+
+const loadImportPrompt = (): string => (prompt ??= importPrompt(loadLibrary()));
+
 /**
  * The MCP server for AI apps (Claude, ChatGPT, …): OAuth with a pairing code
  * from the app, then tools that read and write the lifter's routines in
@@ -188,7 +193,6 @@ export const coachImport = onRequest(
   { region: 'europe-west1', cors: false, maxInstances: 5, memory: '1GiB', timeoutSeconds: 120, secrets: [geminiKey] },
   async (req, res) => {
     const model = importModel.value();
-    const lib = loadLibrary();
     const out = await handleImport(
       {
         method: req.method,
@@ -201,8 +205,8 @@ export const coachImport = onRequest(
       },
       {
         store: new FirestoreStore(getFirestore()),
-        reader: model === '' ? null : new GeminiPlanReader({ apiKey: geminiKey.value(), model, prompt: importPrompt(lib), fetch }),
-        library: lib,
+        reader: model === '' ? null : new GeminiPlanReader({ apiKey: geminiKey.value(), model, prompt: loadImportPrompt(), fetch }),
+        library: loadLibrary(),
         now: () => Date.now(),
         pageCount: pdfPageCount,
         verifyIdToken: async (token) => {

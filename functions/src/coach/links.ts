@@ -141,7 +141,8 @@ export async function setNotify(
 
 /**
  * Account deletion: ends every active link where [uid] is coach or client,
- * deletes those links' push claims, their invites, templates and profile. Safe to run twice.
+ * deletes those links' push claims, their invites, templates, import usage
+ * (coaches/{uid}) and profile. Safe to run twice.
  */
 export async function cleanUpCoachData(store: Store, uid: string): Promise<void> {
   // First: the "ended coaching" push (coach/triggers.ts) reads this profile
@@ -163,4 +164,6 @@ export async function cleanUpCoachData(store: Store, uid: string): Promise<void>
   for (const [id] of await store.query(`coaches/${uid}/templates`)) {
     await store.delete(`coaches/${uid}/templates/${id}`);
   }
+  // The import allowance's count (coach/import.ts).
+  await store.delete(`coaches/${uid}`);
 }
