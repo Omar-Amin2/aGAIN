@@ -33,7 +33,7 @@ import '../support/harness.dart';
 
 /// An account whose body-data consent can be turned on but not back off.
 class _StuckAccount implements AccountController {
-  CloudConsent? _consent;
+  CloudConsent? _consent = CloudConsent(version: CloudConsent.currentVersion, cloudAt: DateTime(2026, 11));
 
   @override
   CloudConsent? get consent => _consent;
@@ -47,7 +47,55 @@ class _StuckAccount implements AccountController {
   }
 
   @override
+  Future<void> restoreConsent(CloudConsent previous, {required CloudConsent replacing}) async =>
+      throw StateError('disk full');
+
+  @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+/// Re-review of concern 2: this phone's own body-data "off" is stale; the
+/// account turned it on on another phone a second later, and this phone
+/// hasn't synced since. A check-in of the account holds a weight.
+Future<CloudConsent> _staleOffHere(WidgetTester tester, AppHarness app) async {
+  final local = app.account.consent!;
+  expect(local.includesBodyData, isFalse);
+  final uid = app.account.user!.uid;
+  final onAt = local.changedAt.add(const Duration(seconds: 1));
+  final on = CloudConsent(version: local.version, cloudAt: local.cloudAt, bodyDataAt: onAt, changedAt: onAt);
+  app.remote.seedHead(uid, {...?app.remote.headData(uid), 'consent': on.toFirestore()});
+  await app.checkins.add(Checkin(
+    id: 'ck-old',
+    linkId: 'coach-1_$uid',
+    submittedAt: local.changedAt,
+    weightKg: 80.4,
+    inbody: const {MeasurementKind.bodyFat: 18.5},
+  ));
+  return local;
+}
+
+/// A minute after [_staleOffHere]'s "on" elsewhere: an "off" dated then
+/// would be the account's newest decision.
+Clock _aMinuteLater(CloudConsent before) => Clock.fixed(before.changedAt.add(const Duration(minutes: 1)));
+
+/// The phone holds [before] again, its date and all, or the account's "on"
+/// (adopted by a sync during the call): never an "off" newer than [before].
+void _noNewOff(AppHarness app, CloudConsent before) {
+  final now = app.account.consent!;
+  expect(now == before || now.includesBodyData, isTrue, reason: '$now after $before');
+}
+
+/// After a sync: body data still on, here and in the account, and the
+/// check-in's weight and InBody untouched.
+Future<void> _bodyDataSurvives(WidgetTester tester, AppHarness app) async {
+  await app.sync.syncNow();
+  await tester.pumpAndSettle();
+  final uid = app.account.user!.uid;
+  expect(app.account.consent!.includesBodyData, isTrue, reason: "the account's decision, adopted");
+  expect((app.remote.headData(uid)!['consent'] as Map)['bodyDataAt'], isNotNull);
+  await app.checkins.load();
+  final old = app.checkins.all.firstWhere((c) => c.id == 'ck-old');
+  expect((old.weightKg, old.inbody[MeasurementKind.bodyFat]), (80.4, 18.5));
 }
 
 class _Rig {
@@ -209,6 +257,19 @@ void main() {
     await r.app.account.setBodyDataConsent(true);
     expect(await r.controller.accept(code, body: true), isFalse);
     expect(r.app.account.consent!.includesBodyData, isTrue);
+  });
+
+  testWidgets("a failed accept on a phone whose body-data off is stale puts back that record, not a new off",
+      (tester) async {
+    final r = await _rig(tester);
+    final code = await r.invite();
+    final before = await _staleOffHere(tester, r.app);
+    r.api.offline = true;
+
+    expect(await withClock(_aMinuteLater(before), () => r.controller.accept(code, body: true)), isFalse);
+
+    _noNewOff(r.app, before);
+    await _bodyDataSurvives(tester, r.app);
   });
 
   testWidgets('a consent revert that fails does not replace the accept\'s own error', (tester) async {
@@ -539,6 +600,36 @@ void main() {
       expect(r.app.progressPhotos.shared, isEmpty);
       expect(r.app.account.consent!.includesBodyData, isFalse);
       expect(r.drafts.of(r.me), isNotNull);
+    });
+
+    testWidgets("a failed send on a phone whose body-data off is stale puts back that record, not a new off",
+        (tester) async {
+      final r = await rig(tester);
+      final before = await _staleOffHere(tester, r.app);
+      r.app.photoFiles.offline = true;
+
+      expect(await withClock(_aMinuteLater(before), () => r.c.submitCheckin(request(r.me), r.draft)), isFalse);
+
+      _noNewOff(r.app, before);
+      await _bodyDataSurvives(tester, r.app);
+    });
+
+    testWidgets('a failed send on an account whose body data is off: it stays off, here and in the account',
+        (tester) async {
+      final r = await rig(tester);
+      await r.app.sync.syncNow();
+      await tester.pumpAndSettle();
+      final before = r.app.account.consent!;
+      r.app.photoFiles.offline = true;
+
+      expect(await r.c.submitCheckin(request(r.me), r.draft), isFalse);
+
+      expect(r.app.account.consent, before);
+      await r.app.sync.syncNow();
+      await tester.pumpAndSettle();
+      expect(r.app.account.consent!.includesBodyData, isFalse);
+      final head = r.app.remote.headData(r.me)?['consent'] as Map?;
+      expect(head?['bodyDataAt'], isNull, reason: 'nothing turned it on in the account');
     });
 
     testWidgets('weight with body consent off turns it on first', (tester) async {

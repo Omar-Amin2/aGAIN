@@ -11,6 +11,7 @@ import '../models/body_measurement.dart';
 import '../models/checkin.dart';
 import '../models/coach_link.dart';
 import '../models/coach_program.dart';
+import '../services/cloud/cloud_consent.dart';
 import '../services/cloud/coach_api.dart';
 import '../services/cloud/coach_links.dart';
 import '../services/cloud/photo_sharing.dart';
@@ -188,22 +189,14 @@ class ClientCoachController extends ChangeNotifier {
   /// is turned on first: without it nothing the coach would see reaches
   /// Firestore.
   Future<bool> accept(String code, {required bool body}) async {
-    var turnedOn = false;
     final ok = await _run(() async {
-      if (body) turnedOn = await _ensureBodyConsent();
+      final turnedOn = body ? await _ensureBodyConsent() : null;
       try {
         await _api.accept(code, body: body);
         _endedLinkId = null;
       } on Object {
         // No link, so nothing to share with: put the consent back as it was.
-        if (turnedOn) {
-          try {
-            await _account.setBodyDataConsent(false);
-          } on Object catch (e) {
-            // The accept's own failure is what the lifter needs to hear.
-            debugPrint("Couldn't put the body-data consent back: $e");
-          }
-        }
+        await _putBack(turnedOn);
         rethrow;
       }
       return true;
@@ -301,7 +294,7 @@ class ClientCoachController extends ChangeNotifier {
           : const <String>[];
       final note = parts.contains(CheckinPart.note) ? draft.note?.trim() : null;
 
-      var turnedOn = false;
+      ({CloudConsent previous, CloudConsent made})? turnedOn;
       try {
         if (weight != null || scan != null) turnedOn = await _ensureBodyConsent();
         if (photoIds.isNotEmpty) {
@@ -322,13 +315,7 @@ class ClientCoachController extends ChangeNotifier {
           throw const CoachApiException(CoachApiError.checkinClosed);
         }
       } on Object {
-        if (turnedOn) {
-          try {
-            await _account.setBodyDataConsent(false);
-          } on Object catch (e) {
-            debugPrint("Couldn't put the body-data consent back: $e");
-          }
-        }
+        await _putBack(turnedOn);
         rethrow;
       }
 
@@ -411,16 +398,35 @@ class ClientCoachController extends ChangeNotifier {
     _ => CoachApiError.server,
   };
 
-  /// True if it turned the consent on (it was off).
-  Future<bool> _ensureBodyConsent() async {
-    if (_account.consent?.includesBodyData ?? false) return false;
+  /// Turns body-data consent on when it is off: the record it replaced and
+  /// the one it made, or null when it was on already.
+  Future<({CloudConsent previous, CloudConsent made})?> _ensureBodyConsent() async {
+    final previous = _account.consent;
+    if (previous?.includesBodyData ?? false) return null;
     await _account.setBodyDataConsent(true);
     // Without Back up & sync's agreement it does nothing; then the coach
     // would be promised data that never arrives.
-    if (!(_account.consent?.includesBodyData ?? false)) {
+    final made = _account.consent;
+    if (previous == null || made == null || !made.includesBodyData) {
       throw const CoachApiException(CoachApiError.server);
     }
-    return true;
+    return (previous: previous, made: made);
+  }
+
+  /// After a failed send or accept, the consent [turnedOn] replaced, put back
+  /// as it was, its date and all (`AccountController.restoreConsent`). Never
+  /// a new "off" dated now: on a phone whose "off" is stale (body data turned
+  /// on on another phone since its last sync), that would be the account's
+  /// newest decision, and withdrawing body data erases every check-in's
+  /// weight for good (coach-4 final review, concern 2).
+  Future<void> _putBack(({CloudConsent previous, CloudConsent made})? turnedOn) async {
+    if (turnedOn == null) return;
+    try {
+      await _account.restoreConsent(turnedOn.previous, replacing: turnedOn.made);
+    } on Object catch (e) {
+      // The call's own failure is what the lifter needs to hear.
+      debugPrint("Couldn't put the body-data consent back: $e");
+    }
   }
 
   /// Runs [op], keeping [busy] and [error]; null when it failed.

@@ -437,6 +437,23 @@ class AccountController extends ChangeNotifier {
     await _consentStore?.save(consent);
   }
 
+  /// Puts [previous] back as this phone's agreement, exactly (its dates
+  /// too), in place of [replacing], which this phone recorded since: a
+  /// change taken back because what it was for failed. Kept at its own date,
+  /// it never outranks a decision made on another phone meanwhile, as a new
+  /// one dated now would. Nothing changes when the agreement isn't
+  /// [replacing] any more (another phone's was adopted, the lifter changed
+  /// it), or while this phone erases its cloud copy or deletes the account.
+  Future<void> restoreConsent(CloudConsent previous, {required CloudConsent replacing}) async {
+    if (_consent != replacing || !previous.isCurrent) return;
+    if (cloudErasePending || deletePending || _busy == AccountTask.withdraw || _busy == AccountTask.delete) {
+      return;
+    }
+    _consent = previous;
+    _notify();
+    await _consentStore?.save(previous);
+  }
+
   /// Backup was turned off on another phone of the account at [at] (its
   /// cloud copy erased there): this phone stops too and its agreement goes,
   /// unless the lifter agreed here after that. The workouts stay on the
