@@ -3,6 +3,7 @@
 // No Firebase import: the Admin SDK Messenger lives with the triggers.
 import { sha256 } from '../mcp/oauth.ts';
 import type { Data, Store } from '../mcp/store.ts';
+import type { CheckinPart } from './checkins.ts';
 
 export type PushKind =
   | 'inviteAccepted'
@@ -11,7 +12,11 @@ export type PushKind =
   | 'workoutFinished'
   | 'newRecord'
   | 'linkEndedByCoach'
-  | 'linkEndedByClient';
+  | 'linkEndedByClient'
+  | 'checkinRequested'
+  | 'checkinReminder'
+  | 'checkinSubmitted'
+  | 'photosShared';
 
 export type Lang = 'en' | 'ar';
 export const langOf = (v: unknown): Lang => (v === 'ar' ? 'ar' : 'en');
@@ -20,6 +25,23 @@ export interface CopyArgs {
   client?: string | null;
   coach?: string | null;
   program?: string;
+  /** What a check-in asks for, in the request's order. */
+  parts?: CheckinPart[];
+  /** How many photos were shared. */
+  count?: number;
+}
+
+const partNames: Record<Lang, Record<CheckinPart, string>> = {
+  en: { inbody: 'InBody', photos: 'photos', weight: 'weight', note: 'a note' },
+  ar: { inbody: 'InBody', photos: 'الصور', weight: 'الوزن', note: 'ملاحظة' },
+};
+
+/** "A and B" / "A, B and C" (Arabic: "A و B" / "A، B و C"). */
+function partList(lang: Lang, parts: CheckinPart[] = []): string {
+  const words = parts.filter((p) => p in partNames[lang]).map((p) => partNames[lang][p]);
+  if (words.length <= 1) return words.join('');
+  const [sep, and] = lang === 'ar' ? ['، ', ' و '] : [', ', ' and '];
+  return words.slice(0, -1).join(sep) + and + words[words.length - 1];
 }
 
 // First-strong isolates keep a Latin name from reordering Arabic text.
@@ -34,12 +56,16 @@ function names(lang: Lang, a: CopyArgs) {
       client: client ? isolate(client) : 'عميلك',
       coach: coach ? `المدرّب ${isolate(coach)}` : 'مدرّبك',
       program: isolate(program),
+      parts: partList(lang, a.parts),
+      count: a.count ?? 0,
     };
   }
   return {
     client: client ?? 'Your client',
     coach: coach ? `Coach ${coach}` : 'Your coach',
     program,
+    parts: partList(lang, a.parts),
+    count: a.count ?? 0,
   };
 }
 
@@ -64,6 +90,14 @@ export function pushCopy(kind: PushKind, lang: Lang, args: CopyArgs): Copy {
       case 'linkEndedByClient':
         // No name once their account is deleted: "one of your clients", not "your client".
         return { title: `أنهى ${args.client ? n.client : 'أحد عملائك'} التدريب`, body: 'لم يعد ضمن عملائك.' };
+      case 'checkinRequested':
+        return { title: `يطلب ${n.coach} متابعتك: ${n.parts}`, body: 'افتحها لترسلها.' };
+      case 'checkinReminder':
+        return { title: `ينتظر ${n.coach} متابعتك`, body: `تستغرق دقيقة: ${n.parts}.` };
+      case 'checkinSubmitted':
+        return { title: `أرسل ${n.client} متابعته`, body: 'اضغط لتراها بجانب السابقة.' };
+      case 'photosShared':
+        return { title: `شارك ${n.client} صورًا (${n.count})`, body: 'اضغط لتراها.' };
     }
   }
   switch (kind) {
@@ -82,6 +116,14 @@ export function pushCopy(kind: PushKind, lang: Lang, args: CopyArgs): Copy {
     case 'linkEndedByClient':
       // No name once their account is deleted: "A client", not "Your client".
       return { title: `${args.client ? n.client : 'A client'} ended coaching`, body: "They're no longer in your Clients." };
+    case 'checkinRequested':
+      return { title: `${n.coach} wants your check-in: ${n.parts}`, body: 'Open it to send it.' };
+    case 'checkinReminder':
+      return { title: `${n.coach} is waiting for your check-in`, body: `It takes a minute: ${n.parts}.` };
+    case 'checkinSubmitted':
+      return { title: `${n.client} sent their check-in`, body: 'Tap to see it beside the last one.' };
+    case 'photosShared':
+      return { title: `${n.client} shared ${n.count === 1 ? 'a photo' : `${n.count} photos`}`, body: 'Tap to see them.' };
   }
 }
 

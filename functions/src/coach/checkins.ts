@@ -29,6 +29,19 @@ export const reminderAfterMs = 2 * 86_400_000;
 /** The link fields a check-in uses; ending a link clears exactly these. */
 export const linkCheckinFields = ['checkinRepeat', 'checkinNextAt', 'checkinOpen', 'checkinOpenAt', 'checkinRemindAt'];
 
+/**
+ * Clears [linkCheckinFields] from link [linkId] unless it is active again (a
+ * re-made link keeps the repeat its coach set since). Nothing when it's gone.
+ */
+export async function clearEndedCheckinFields(store: Store, linkId: string): Promise<void> {
+  const path = `coachLinks/${linkId}`;
+  await store.transact(async (t) => {
+    const link = await t.get(path);
+    if (link === null || link.status === 'active' || !linkCheckinFields.some((f) => f in link)) return;
+    t.set(path, {}, linkCheckinFields);
+  });
+}
+
 const dayMs = 86_400_000;
 const badRequest = () => new CoachError(400, 'badRequest');
 

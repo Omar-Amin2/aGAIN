@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import * as functions from 'firebase-functions/v1';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -18,9 +19,17 @@ import { type Exercise, bundledLibrary } from './mcp/library.ts';
 import { revokeAll } from './mcp/oauth.ts';
 import { parseOpensAt, revenueCatPro } from './mcp/pro.ts';
 import { cleanUpCoachData } from './coach/links.ts';
+import { type MediaDeps, unshareLink } from './coach/photos.ts';
 import { type PushDeps, type SendResult, toFcm } from './coach/push.ts';
 import { handle as handleCoach } from './coach/server.ts';
-import { onLinkWritten, onProgramCreated, onWorkoutEvent } from './coach/triggers.ts';
+import {
+  onCheckinCreated,
+  onCheckinRequestCreated,
+  onCoachEvent,
+  onLinkWritten,
+  onProgramCreated,
+  runCheckinSchedule,
+} from './coach/triggers.ts';
 import { handle } from './mcp/server.ts';
 
 initializeApp();
@@ -174,17 +183,62 @@ function pushDeps(): PushDeps {
 
 const coachTrigger = functions.region('europe-west1').firestore;
 
-/** A coach link accepted or ended: the other side hears it (src/coach/triggers.ts). */
-export const coachLinkPush = coachTrigger.document('coachLinks/{id}').onWrite((change, context) =>
-  onLinkWritten(pushDeps(), context.params.id, fromFirestore(change.before.data()), fromFirestore(change.after.data())),
-);
+/** What unsharing writes and deletes with: Firestore, Storage and the clock. */
+function mediaDeps(): MediaDeps {
+  return {
+    store: new FirestoreStore(getFirestore()),
+    deleteFile: async (path) => {
+      try {
+        await getStorage().bucket().file(path).delete();
+      } catch (e) {
+        // Already gone (or never uploaded): nothing to delete.
+        if ((e as { code?: number }).code !== 404) throw e;
+      }
+    },
+    now: () => Date.now(),
+  };
+}
+
+/**
+ * A coach link accepted or ended: the other side hears it, and an ended link's
+ * shared photos are unshared (src/coach/photos.ts). Retried on failure: the
+ * push claims and the unsharing are both idempotent, and a dropped delivery
+ * would leave photos readable after the same link is made again.
+ */
+export const coachLinkPush = functions
+  .region('europe-west1')
+  .runWith({ failurePolicy: true })
+  .firestore.document('coachLinks/{id}')
+  .onWrite(async (change, context) => {
+    const before = fromFirestore(change.before.data());
+    const after = fromFirestore(change.after.data());
+    await onLinkWritten(pushDeps(), context.params.id, before, after);
+    if (before?.status === 'active' && after?.status === 'ended' && typeof after.clientUid === 'string') {
+      await unshareLink(mediaDeps(), context.params.id, after.clientUid);
+    }
+  });
 
 /** A program a coach sent: the client hears it. */
 export const coachProgramPush = coachTrigger.document('users/{uid}/coachPrograms/{id}').onCreate((snap, context) =>
   onProgramCreated(pushDeps(), context.params.uid, context.params.id, fromFirestore(snap.data()) ?? {}),
 );
 
-/** A client's finished workout (the phone's event): the coach hears it if they asked. */
+/** A client's finished workout or shared photos (the phone's event): the coach hears it. */
 export const coachWorkoutPush = coachTrigger.document('users/{uid}/coachEvents/{id}').onCreate((snap, context) =>
-  onWorkoutEvent(pushDeps(), context.params.uid, context.params.id, fromFirestore(snap.data()) ?? {}),
+  onCoachEvent(pushDeps(), context.params.uid, context.params.id, fromFirestore(snap.data()) ?? {}),
 );
+
+/** A check-in a coach asked for (or the weekly repeat made): the client hears it. */
+export const coachCheckinRequestPush = coachTrigger.document('users/{uid}/checkinRequests/{id}').onCreate((snap, context) =>
+  onCheckinRequestCreated(pushDeps(), context.params.uid, context.params.id, fromFirestore(snap.data()) ?? {}),
+);
+
+/** A client's check-in answering a request: the coach hears it. */
+export const coachCheckinPush = coachTrigger.document('users/{uid}/checkins/{id}').onCreate((snap, context) =>
+  onCheckinCreated(pushDeps(), context.params.uid, context.params.id, fromFirestore(snap.data()) ?? {}),
+);
+
+/** Weekly check-in repeats and two-day reminders (src/coach/triggers.ts). */
+export const coachCheckinSchedule = onSchedule({ schedule: 'every 15 minutes', region: 'europe-west1', timeZone: 'UTC' }, async () => {
+  await runCheckinSchedule(pushDeps(), Date.now());
+});

@@ -53,10 +53,12 @@ test('copy: every kind has both languages, non-empty', () => {
   const kinds: PushKind[] = [
     'inviteAccepted', 'programSent', 'programUpdated', 'workoutFinished',
     'newRecord', 'linkEndedByCoach', 'linkEndedByClient',
+    'checkinRequested', 'checkinReminder', 'checkinSubmitted', 'photosShared',
   ];
+  assert.equal(kinds.length, 11);
   for (const k of kinds) {
     for (const lang of ['en', 'ar'] as const) {
-      const c = pushCopy(k, lang, { client: 'A', coach: 'B', program: 'P' });
+      const c = pushCopy(k, lang, { client: 'A', coach: 'B', program: 'P', parts: ['weight'], count: 2 });
       assert.ok(c.title.length > 0 && c.body.length > 0, `${k} ${lang}`);
     }
   }
@@ -190,4 +192,39 @@ test('copy: a client ended coaching without a name (their account was deleted) s
   assert.equal(pushCopy('linkEndedByClient', 'ar', { client: '' }).title, 'أنهى أحد عملائك التدريب');
   assert.equal(pushCopy('linkEndedByClient', 'en', { client: 'Mona' }).title, 'Mona ended coaching');
   assert.equal(pushCopy('linkEndedByCoach', 'en', { coach: null }).title, 'Your coach ended coaching');
+});
+
+test('copy: checkinRequested en with InBody and photos', () => {
+  assert.deepEqual(pushCopy('checkinRequested', 'en', { coach: 'Karim', parts: ['inbody', 'photos'] }), {
+    title: 'Coach Karim wants your check-in: InBody and photos',
+    body: 'Open it to send it.',
+  });
+});
+
+test('copy: three parts read "InBody, photos and weight"', () => {
+  assert.equal(
+    pushCopy('checkinReminder', 'en', { coach: 'Karim', parts: ['inbody', 'photos', 'weight'] }).body,
+    'It takes a minute: InBody, photos and weight.',
+  );
+  assert.equal(pushCopy('checkinRequested', 'en', { coach: null, parts: ['note'] }).title, 'Your coach wants your check-in: a note');
+  assert.equal(
+    pushCopy('checkinReminder', 'ar', { coach: 'Karim', parts: ['inbody', 'photos', 'weight'] }).body,
+    'تستغرق دقيقة: InBody، الصور و الوزن.',
+  );
+});
+
+test('copy: Arabic isolates the coach name', () => {
+  assert.deepEqual(pushCopy('checkinRequested', 'ar', { coach: 'Karim', parts: ['weight', 'note'] }), {
+    title: 'يطلب المدرّب \u2068Karim\u2069 متابعتك: الوزن و ملاحظة',
+    body: 'افتحها لترسلها.',
+  });
+  assert.equal(pushCopy('checkinReminder', 'ar', { coach: 'Karim', parts: ['weight'] }).title, 'ينتظر المدرّب \u2068Karim\u2069 متابعتك');
+  assert.equal(pushCopy('checkinSubmitted', 'ar', { client: 'Mona' }).title, 'أرسل \u2068Mona\u2069 متابعته');
+  assert.equal(pushCopy('photosShared', 'ar', { client: 'Mona', count: 3 }).title, 'شارك \u2068Mona\u2069 صورًا (3)');
+});
+
+test('copy: photosShared count 1 reads "Mona shared a photo"', () => {
+  assert.deepEqual(pushCopy('photosShared', 'en', { client: 'Mona', count: 1 }), { title: 'Mona shared a photo', body: 'Tap to see them.' });
+  assert.equal(pushCopy('photosShared', 'en', { client: 'Mona', count: 2 }).title, 'Mona shared 2 photos');
+  assert.equal(pushCopy('checkinSubmitted', 'en', { client: 'Mona' }).title, 'Mona sent their check-in');
 });
