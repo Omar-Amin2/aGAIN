@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -37,6 +38,10 @@ class CoachCheckinScreen extends StatefulWidget {
   final ClientSummary client;
   final String checkinId;
 
+  /// The start of a key on the cell of a photo whose shared record isn't
+  /// known yet (the watch hasn't answered, or failed).
+  static const pendingPhotoKey = 'checkin.photo.pending';
+
   @override
   State<CoachCheckinScreen> createState() => _CoachCheckinScreenState();
 }
@@ -49,7 +54,14 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
   /// The link's check-ins, newest first, once read.
   List<Checkin>? _checkins;
   Object? _readError;
-  Map<String, SharedPhoto> _shared = const {};
+
+  /// Whether the read brought as many check-ins as it asks for: the oldest
+  /// of them may have one before it that wasn't read.
+  bool _full = false;
+
+  /// The shared photo records by id; null until the watch first answers.
+  Map<String, SharedPhoto>? _shared;
+  Object? _photoError;
 
   final _readBackoff = Backoff(), _photoBackoff = Backoff();
   Timer? _readRetry, _photoRetry;
@@ -69,7 +81,7 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    if (_readError != null) _read();
+    if (_readError case final e? when !ClientCheckinsTab.refused(e)) _read();
     if (_photoSub == null) _watchPhotos();
   }
 
@@ -101,13 +113,15 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
       _readBackoff.reset();
       setState(() {
         _checkins = found;
+        _full = docs.length >= ClientCheckinsTab.checkinLimit;
         _readError = null;
       });
     } on Object catch (e) {
       debugPrint('Check-in: $e');
       if (!mounted) return;
       setState(() => _readError = e);
-      _readRetry ??= Timer(_readBackoff.next(null), _read);
+      // Refused: the link has ended, and the gate takes the coach back.
+      if (!ClientCheckinsTab.refused(e)) _readRetry ??= Timer(_readBackoff.next(null), _read);
     }
   }
 
@@ -115,19 +129,27 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
     _photoRetry?.cancel();
     _photoRetry = null;
     _photoSub?.cancel();
-    _photoSub = _photoSource.watch(_clientUid, widget.client.link.id).listen(
-      (list) {
-        _photoBackoff.reset();
-        if (mounted) setState(() => _shared = {for (final p in list) p.id: p});
-      },
-      onError: (Object e) {
-        // The photos then show as missing until the watch comes back.
-        debugPrint('Check-in photos: $e');
-        _photoSub?.cancel();
-        _photoSub = null;
-        _photoRetry ??= Timer(_photoBackoff.next(null), _watchPhotos);
-      },
-    );
+    _photoSub = _photoSource
+        .watch(_clientUid, widget.client.link.id)
+        .listen(
+          (list) {
+            _photoBackoff.reset();
+            if (mounted) {
+              setState(() {
+                _shared = {for (final p in list) p.id: p};
+                _photoError = null;
+              });
+            }
+          },
+          onError: (Object e) {
+            // What was known stays; the line under the photos says why it may be old.
+            debugPrint('Check-in photos: $e');
+            if (mounted) setState(() => _photoError = e);
+            _photoSub?.cancel();
+            _photoSub = null;
+            _photoRetry ??= Timer(_photoBackoff.next(null), _watchPhotos);
+          },
+        );
   }
 
   String get _name {
@@ -160,11 +182,20 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
     return GlassScaffold(
       maxWidth: ClientScreen.maxWidth,
       appBar: AppBar(title: Text(tr('Check-in'))),
-      body: body ?? _review(context, list![at], at + 1 < list.length ? list[at + 1] : null),
+      body:
+          body ??
+          _review(
+            context,
+            list![at],
+            at + 1 < list.length ? list[at + 1] : null,
+            first: at + 1 == list.length && !_full,
+          ),
     );
   }
 
-  Widget _review(BuildContext context, Checkin c, Checkin? before) {
+  /// [c] beside [before]; [first] when there is none before it at all
+  /// (not merely none in what was read).
+  Widget _review(BuildContext context, Checkin c, Checkin? before, {required bool first}) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     const heading = TextStyle(fontWeight: FontWeight.w700, fontSize: 17);
@@ -175,19 +206,32 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
           if (c.inbody[kind] case final value?) _inbodyLine(kind, value, before?.inbody[kind], unit),
     ];
     final note = (c.note ?? '').trim();
-    final poses = [
-      for (final pose in PhotoPose.values)
-        if (_photoOf(c, pose) != null || (before != null && _photoOf(before, pose) != null)) pose,
-    ];
+    final shared = _shared;
+    final poses = shared == null
+        ? const <PhotoPose>[]
+        : [
+            for (final pose in PhotoPose.values)
+              if (_photoOf(shared, c, pose) != null || (before != null && _photoOf(shared, before, pose) != null)) pose,
+          ];
+    // Records not known yet: a row a photo, by its place in each check-in.
+    final pendingRows = shared == null ? [c.photoIds.length, before?.photoIds.length ?? 0].reduce(math.max) : 0;
+    final anyPhotos = c.photoIds.isNotEmpty || (before?.photoIds.isNotEmpty ?? false);
     return ListView(
       padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
       children: [
         Text(DateFormat.MMMd().format(c.submittedAt), style: const TextStyle(fontWeight: FontWeight.w600)),
-        if (before == null)
-          Text(tr("This is {0}'s first check-in.", [_name]), style: TextStyle(color: p.textSecondary)),
+        if (first) Text(tr("This is {0}'s first check-in.", [_name]), style: TextStyle(color: p.textSecondary)),
         for (final pose in poses) ...[
           const SizedBox(height: AppSpacing.md),
-          _poseRow(context, pose, c, before),
+          _poseRow(context, pose, c, before, shared!),
+        ],
+        for (var i = 0; i < pendingRows; i++) ...[
+          const SizedBox(height: AppSpacing.md),
+          _pendingRow(context, i, c, before),
+        ],
+        if (_photoError case final e? when anyPhotos) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(ClientCheckinsTab.errorLine(e), style: TextStyle(color: p.textSecondary)),
         ],
         if (weight != null) ...[
           const SizedBox(height: AppSpacing.lg),
@@ -217,9 +261,9 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
 
   /// [c]'s photo of [pose]: one of its photos still shared, whose record has
   /// that pose.
-  SharedPhoto? _photoOf(Checkin c, PhotoPose pose) {
+  static SharedPhoto? _photoOf(Map<String, SharedPhoto> shared, Checkin c, PhotoPose pose) {
     for (final id in c.photoIds) {
-      final photo = _shared[id];
+      final photo = shared[id];
       if (photo != null && photo.pose == pose) return photo;
     }
     return null;
@@ -227,9 +271,9 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
 
   /// The previous check-in's photo of [pose] (when there is one), then
   /// [c]'s, side by side; a missing one says "No front photo".
-  Widget _poseRow(BuildContext context, PhotoPose pose, Checkin c, Checkin? before) {
+  Widget _poseRow(BuildContext context, PhotoPose pose, Checkin c, Checkin? before, Map<String, SharedPhoto> shared) {
     Widget cell(Checkin of) {
-      final photo = _photoOf(of, pose);
+      final photo = _photoOf(shared, of, pose);
       return Expanded(
         child: AspectRatio(
           aspectRatio: 0.75,
@@ -240,6 +284,31 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
       );
     }
 
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (before != null) ...[cell(before), const SizedBox(width: AppSpacing.sm)],
+        cell(c),
+      ],
+    );
+  }
+
+  /// Row [i] while the photos' records aren't known: the previous check-in's
+  /// [i]th photo and [c]'s, each a blank until its pose is known.
+  Widget _pendingRow(BuildContext context, int i, Checkin c, Checkin? before) {
+    final p = context.palette;
+    Widget cell(Checkin of) => Expanded(
+      child: AspectRatio(
+        aspectRatio: 0.75,
+        child: i < of.photoIds.length
+            ? ClipRRect(
+                key: ValueKey('${CoachCheckinScreen.pendingPhotoKey}/${of.id}/$i'),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+                child: ColoredBox(color: p.textSecondary.withValues(alpha: 0.12)),
+              )
+            : const SizedBox.shrink(),
+      ),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -1,17 +1,22 @@
 // The coach's review of a check-in (coach-4 T10): beside the one before it of
 // the same link generation, photos by pose, weight and InBody with their
 // change, in the coach's unit.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/public_profile.dart';
-import 'package:workout_tracker/screens/coach/client_checkins_tab.dart' show SharedPhotoTile;
+import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/screens/coach/client_checkins_tab.dart' show ClientCheckinsTab, SharedPhotoTile;
 import 'package:workout_tracker/screens/coach/coach_checkin_screen.dart';
 import 'package:workout_tracker/services/cloud/shared_photos.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/sync_remote.dart';
 import 'package:workout_tracker/services/cloud/sync_schema.dart';
-import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 
 import '../../cloud/client_data_test.dart' show pushed;
 import '../../support/harness.dart' show FakeClock;
@@ -20,9 +25,41 @@ import 'coach_rig.dart';
 // Friday 6 November 2026, 7 pm.
 final _now = DateTime(2026, 11, 6, 19);
 
+/// Shared photos whose watch fails with [failure] while it is set.
+class _FlakyPhotos extends FakeSharedPhotos {
+  _FlakyPhotos({required super.links, required super.coachUid});
+
+  Object? failure;
+
+  @override
+  Stream<List<SharedPhoto>> watch(String clientUid, String linkId) =>
+      failure != null ? Stream.error(failure!) : super.watch(clientUid, linkId);
+}
+
+/// Shared photos whose watch hasn't said anything yet.
+class _SilentPhotos extends FakeSharedPhotos {
+  _SilentPhotos({required super.links, required super.coachUid});
+
+  final _never = StreamController<List<SharedPhoto>>.broadcast();
+
+  @override
+  Stream<List<SharedPhoto>> watch(String clientUid, String linkId) => _never.stream;
+}
+
+/// The cells of photos whose shared record isn't known yet.
+final _pending = find.byWidgetPredicate(
+  (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith(CoachCheckinScreen.pendingPhotoKey),
+);
+
 /// Mona, a client since [since] (1 Oct by default), with a profile.
-Future<CoachRig> _rig(WidgetTester tester, {DateTime? since, Map<String, Object> prefs = const {}}) async {
-  final r = await CoachRig.open(tester, size: const Size(390, 1000), prefs: prefs);
+Future<CoachRig> _rig(
+  WidgetTester tester, {
+  DateTime? since,
+  Map<String, Object> prefs = const {},
+  Size size = const Size(390, 1000),
+  FakeSharedPhotos Function(FakeCoachLinks links, String? Function() coachUid)? sharedBuilder,
+}) async {
+  final r = await CoachRig.open(tester, size: size, prefs: prefs, sharedBuilder: sharedBuilder);
   await r.profiles.save(const PublicProfile(uid: 'mona', name: 'Mona'));
   await r.client('mona', since: since ?? DateTime(2026, 10, 1));
   await tester.pumpAndSettle();
@@ -152,11 +189,8 @@ void main() {
       _checkin(r, 'k2', DateTime(2026, 11, 6, 9), weightKg: 80.4);
       await _open(tester, r, 'k2');
 
-      const w = MeasurementKind.weight;
-      final line = '${w.format(80.4, WeightUnit.lb)}, ${w.formatChange(-0.8, WeightUnit.lb)} since Oct 30';
-      expect(line, contains('lb'));
-      expect(line, isNot(contains('kg')));
-      expect(find.text(line), findsOneWidget);
+      // 80.4 kg is 177.25 lb (2.2046 lb a kg): 177.3 shown.
+      expect(find.text('177.3 lb, −1.8 lb since Oct 30'), findsOneWidget);
     });
   });
 
@@ -197,6 +231,141 @@ void main() {
       await tester.pumpAndSettle();
       await _open(tester, r, 'nope');
       expect(find.text("This check-in isn't available."), findsOneWidget);
+    });
+  });
+
+  group('fix round 1', () {
+    testWidgets("photos whose records aren't known yet keep their rows", (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await _rig(tester, sharedBuilder: (links, uid) => _SilentPhotos(links: links, coachUid: uid));
+        _checkin(r, 'k1', DateTime(2026, 10, 30, 9), photoIds: ['f1', 's1']);
+        _checkin(r, 'k2', DateTime(2026, 11, 6, 9), photoIds: ['f2', 's2', 'b2']);
+        await _open(tester, r, 'k2');
+
+        expect(_pending, findsNWidgets(5));
+        expect(find.byType(SharedPhotoTile), findsNothing);
+        expect(find.text('No front photo'), findsNothing);
+      });
+    });
+
+    testWidgets('a failed photo watch keeps the rows, says so under them, and recovers', (tester) async {
+      await FakeClock(_now).run(() async {
+        _FlakyPhotos? made;
+        final r = await _rig(
+          tester,
+          sharedBuilder: (links, uid) => made = _FlakyPhotos(links: links, coachUid: uid)
+            ..failure = const SyncRemoteException(SyncErrorKind.network, 'x'),
+        );
+        final oct30 = DateTime(2026, 10, 30, 9), nov6 = DateTime(2026, 11, 6, 9);
+        _checkin(r, 'k1', oct30, photoIds: ['f1']);
+        _checkin(r, 'k2', nov6, photoIds: ['f2'], weightKg: 80.4);
+        await _open(tester, r, 'k2');
+
+        expect(_pending, findsNWidgets(2));
+        final line = find.text(ClientCheckinsTab.errorLine(made!.failure!));
+        expect(line, findsOneWidget);
+        expect(tester.getTopLeft(line).dy, greaterThan(tester.getBottomLeft(_pending.first).dy));
+        expect(tester.getTopLeft(line).dy, lessThan(tester.getTopLeft(find.text('Weight')).dy));
+
+        made!.failure = null;
+        _share(r, 'f1', PhotoPose.front, oct30, 'k1');
+        _share(r, 'f2', PhotoPose.front, nov6, 'k2');
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(_pending, findsNothing);
+        expect(find.byType(SharedPhotoTile), findsNWidgets(2));
+        expect(line, findsNothing);
+      });
+    });
+
+    testWidgets("the oldest of a full read isn't called the first check-in", (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await _rig(tester);
+        // One more than a read brings: the oldest read has one before it.
+        for (var i = 0; i <= ClientCheckinsTab.checkinLimit; i++) {
+          _checkin(r, 'k$i', DateTime(2026, 10, 2).add(Duration(hours: 12 * i)), weightKg: 80);
+        }
+        await _open(tester, r, 'k1');
+        expect(find.byType(CoachCheckinScreen), findsOneWidget);
+        expect(find.text('80 kg'), findsOneWidget);
+        expect(find.text("This is Mona's first check-in."), findsNothing);
+      });
+    });
+
+    testWidgets('a read the rules refuse says so and is not tried again', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await _rig(tester);
+        _checkin(r, 'k1', DateTime(2026, 11, 6, 9), weightKg: 80.4);
+        r.app.remote.revokeAccess('mona');
+        await _open(tester, r, 'k1');
+        expect(find.text('You no longer coach this client.'), findsOneWidget);
+
+        // Were it read again, the check-in would show now.
+        r.app.remote.restoreAccess('mona');
+        await tester.pump(const Duration(minutes: 10));
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        expect(find.text('80.4 kg'), findsNothing);
+        expect(find.text('You no longer coach this client.'), findsOneWidget);
+      });
+    });
+
+    testWidgets('an offline read is tried again', (tester) async {
+      await FakeClock(_now).run(() async {
+        final r = await _rig(tester);
+        _checkin(r, 'k1', DateTime(2026, 11, 6, 9), weightKg: 80.4);
+        r.app.remote.offline = true;
+        await _open(tester, r, 'k1');
+        expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+
+        r.app.remote.offline = false;
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(find.text('80.4 kg'), findsOneWidget);
+      });
+    });
+
+    testWidgets('Arabic at text scale 2.0 on 320×568: the note can be scrolled to', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      addTearDown(L10n.reset);
+      await FakeClock(_now).run(() async {
+        final r = await _rig(
+          tester,
+          size: const Size(320, 568),
+          prefs: {SettingsController.languageKey: 'arabic'},
+        );
+        expect(L10n.isArabic, isTrue);
+        final oct30 = DateTime(2026, 10, 30, 9), nov6 = DateTime(2026, 11, 6, 9);
+        _checkin(r, 'k1', oct30, weightKg: 81.2, inbody: {MeasurementKind.bodyFat: 18.8}, photoIds: ['f1', 's1']);
+        _checkin(
+          r,
+          'k2',
+          nov6,
+          weightKg: 80.4,
+          inbody: {MeasurementKind.bodyFat: 18.2, MeasurementKind.skeletalMuscle: 32.1, MeasurementKind.bmr: 1650},
+          photoIds: ['f2', 's2', 'b2'],
+          note: 'نمت قليلًا هذا الأسبوع لكن التمارين كانت جيدة.',
+        );
+        _share(r, 'f1', PhotoPose.front, oct30, 'k1');
+        _share(r, 's1', PhotoPose.side, oct30, 'k1');
+        _share(r, 'f2', PhotoPose.front, nov6, 'k2');
+        _share(r, 's2', PhotoPose.side, nov6, 'k2');
+        _share(r, 'b2', PhotoPose.back, nov6, 'k2');
+        await _open(tester, r, 'k2');
+        expect(tester.takeException(), isNull);
+
+        final note = find.text('نمت قليلًا هذا الأسبوع لكن التمارين كانت جيدة.');
+        await tester.scrollUntilVisible(note, 200, scrollable: find.byType(Scrollable).last);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final box = tester.getRect(note);
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(320));
+        expect(box.bottom, lessThanOrEqualTo(568));
+        expect(find.text(tr('Note')), findsOneWidget);
+      });
     });
   });
 }

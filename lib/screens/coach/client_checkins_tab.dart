@@ -46,12 +46,13 @@ class ClientCheckinsTab extends StatefulWidget {
   /// The check-ins read of a link: the newest of its generation.
   static const checkinLimit = 50;
 
+  /// Whether the rules refused [e]: the link has ended, so trying again won't help.
+  static bool refused(Object e) =>
+      (e is SyncRemoteException && e.kind == SyncErrorKind.permissionDenied) ||
+      (e is FirebaseException && e.code == 'permission-denied');
+
   /// What a failed watch or read says: the link having ended is not "offline".
-  static String errorLine(Object e) {
-    final denied = (e is SyncRemoteException && e.kind == SyncErrorKind.permissionDenied) ||
-        (e is FirebaseException && e.code == 'permission-denied');
-    return messageFor(denied ? CoachApiError.notLinked : CoachApiError.offline);
-  }
+  static String errorLine(Object e) => messageFor(refused(e) ? CoachApiError.notLinked : CoachApiError.offline);
 
   @override
   State<ClientCheckinsTab> createState() => _ClientCheckinsTabState();
