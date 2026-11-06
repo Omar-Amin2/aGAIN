@@ -14033,3 +14033,15 @@ Source: `docs/superpowers/plans/2026-11-05-coach-3-notifications.md` Task 4; rul
   allow-list (or the fleet switch went off) turns FCM off and deletes this install's document, but
   only once `CoachGate.settled` (account past `starting`, its first check answered), since the gate
   is off until it knows.
+
+## `image` shrinks a photo shared with a coach (coach-4 T5, 6 Nov)
+
+Source: `docs/superpowers/plans/2026-11-06-coach-4-checkins-import.md` Task 5.
+
+- **`image` 4.10.1 (a direct dependency now, at the version the lock already holds) shrinks a photo to
+  a JPEG of at most 1600 px on its long side, quality 85, before it is shared with a coach**
+  (`ImageShrinker`, `IsolateImageShrinker`, run with `Isolate.run`; a JPEG already within 1600 px goes
+  as it is).
+- Why this one: pure Dart and already in the lock through another dependency, so no new code is
+  fetched; no native plugin for a single resize; the decode and encode run in an isolate so the
+  screen doesn't stall. A shared photo stays small enough for a coach's phone to load quickly.

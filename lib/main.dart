@@ -25,6 +25,7 @@ import 'db/repositories/session_repository.dart';
 import 'db/sqlite_sync_store.dart';
 import 'models/coach_program.dart';
 import 'services/block_weeks.dart';
+import 'services/image_shrinker.dart';
 import 'services/app_storage.dart';
 import 'services/app_update.dart';
 import 'services/backup/backup_exclusion.dart';
@@ -459,6 +460,7 @@ List<SingleChildWidget> appProviders({
   required ProgressPhotoStore progressPhotos,
   required RoutineSectionsStore routineSections,
   FileSharer fileSharer = const SystemFileSharer(),
+  ImageShrinker imageShrinker = const IsolateImageShrinker(),
   DocumentPicker documentPicker = const SystemDocumentPicker(),
   RoutineShareFiles routineFiles = const RoutineShareFiles(),
   ScreenAwake screenAwake = const WakelockScreenAwake(),
@@ -692,6 +694,8 @@ List<SingleChildWidget> appProviders({
       Provider.value(value: eraser),
       // Typed as the interface so tests can record what is shared.
       Provider<FileSharer>.value(value: fileSharer),
+      // Photos shared with a coach are shrunk to 1600 px first (coach-4).
+      Provider<ImageShrinker>.value(value: imageShrinker),
       Provider.value(value: importService),
       // Typed as the interface so tests can hand over a file.
       Provider<DocumentPicker>.value(value: documentPicker),

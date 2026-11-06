@@ -43,6 +43,9 @@ dependencies:
   path: ^1.9.1
   path_provider: ^2.1.5
   image_picker: ^1.2.1
+  # Shrinks a photo shared with a coach to 1600 px (ImageShrinker): pure
+  # Dart, in an isolate. Exactly the locked version.
+  image: 4.10.1
   shared_preferences: ^2.5.3
   # Already in the tree under shared_preferences: RestStore reads the lock
   # screen's queue (`rest.actionQueue`) from the platform, past this
