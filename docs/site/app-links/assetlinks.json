@@ -1,1 +1,1 @@
-[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.againgym.app","sha256_cert_fingerprints":[]}}]
+[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.againgym.app","sha256_cert_fingerprints":["53:11:51:9B:54:60:9B:7C:3A:AC:81:18:8F:30:FE:BD:7C:2D:99:19:C9:C9:65:32:03:F5:8E:F4:EA:05:98:52","F1:FF:DA:87:4A:73:A6:7F:3C:75:03:20:8A:50:A9:0E:9D:C4:6F:DA:3C:9D:4B:C8:D9:A4:50:85:31:51:62:8D"]}}]
