@@ -14,7 +14,17 @@ import '../state/coach_streams.dart';
 import 'buttons.dart';
 
 /// What a guarded route needs before it shows its screen.
-enum RouteNeed { signedIn, backupOn, coach }
+enum RouteNeed {
+  signedIn,
+  backupOn,
+
+  /// The coach switch ([CoachGate.enabled]): a client's screens.
+  coach,
+
+  /// The switch and the allow-list ([CoachGate.canCoach]): a coach's own
+  /// screens.
+  coaching,
+}
 
 /// Stands in front of a route that needs an account, Back up & sync or the
 /// coach switch (`AppRoutes.guarded`), so a deep link or a stale tap lands on
@@ -51,7 +61,8 @@ class RouteGuard extends StatelessWidget {
     // no message, back to where they came from.
     // Never routed on a guess: until this account's own check answers, wait
     // (or say it can't, with a way to ask again) rather than pop or show.
-    if (needs.contains(RouteNeed.coach) && !gate.settled) {
+    final coachNeed = needs.contains(RouteNeed.coach) || needs.contains(RouteNeed.coaching);
+    if (coachNeed && !gate.settled) {
       if (!gate.checkFailed) {
         return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator.adaptive()));
       }
@@ -62,6 +73,7 @@ class RouteGuard extends StatelessWidget {
       );
     }
     if (needs.contains(RouteNeed.coach) && !gate.enabled) return const _PopBack();
+    if (needs.contains(RouteNeed.coaching) && !gate.canCoach) return const _PopBack();
     return builder(context);
   }
 }

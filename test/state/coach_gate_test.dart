@@ -59,6 +59,32 @@ void main() {
     expect(gate.enabled, isTrue);
   });
 
+  testWidgets('fleet on, not on the allow-list: a client, not a coach (owner, 17 Nov)', (tester) async {
+    final (app, source, gate) = await _app(tester);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    source.fleet = true;
+    await gate.refresh();
+    await tester.pumpAndSettle();
+    expect(gate.enabled, isTrue, reason: 'any account can be coached');
+    expect(gate.canCoach, isFalse);
+
+    source.allowed.add(_uid(app));
+    await gate.refresh();
+    await tester.pumpAndSettle();
+    expect(gate.canCoach, isTrue);
+  });
+
+  testWidgets('fleet off: neither side, even on the allow-list', (tester) async {
+    final (app, source, gate) = await _app(tester);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    source.allowed.add(_uid(app));
+    await gate.refresh();
+    await tester.pumpAndSettle();
+    expect(gate.canCoach, isFalse);
+  });
+
   testWidgets('turns off on sign-out and back on for an allowed account', (tester) async {
     final (app, source, gate) = await _app(tester);
     app.auth.signInAs('mona@example.com');

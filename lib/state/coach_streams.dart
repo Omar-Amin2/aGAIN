@@ -47,18 +47,20 @@ class ClientSummary {
   final PublicProfile? profile;
 }
 
-/// The uid both streams follow: the signed-in account while Coach is on
-/// (fleet switch and allow-list, Ruling 7), otherwise none.
-String? _followedUid(AccountController account, CoachGate gate) =>
-    gate.enabled && account.status == AccountStatus.signedIn ? account.user?.uid : null;
+/// The uid a stream follows: the signed-in account while Coach is on,
+/// otherwise none. A client's streams need the fleet switch; a coach's
+/// ([asCoach]) the allow-list too ([CoachGate.canCoach]).
+String? _followedUid(AccountController account, CoachGate gate, {bool asCoach = false}) =>
+    (asCoach ? gate.canCoach : gate.enabled) && account.status == AccountStatus.signedIn ? account.user?.uid : null;
 
 /// Runs [onUid] now and each time the followed uid changes. The returned
 /// function stops it.
-VoidCallback followCoachAccount(AccountController account, CoachGate gate, void Function(String? uid) onUid) {
+VoidCallback followCoachAccount(AccountController account, CoachGate gate, void Function(String? uid) onUid,
+    {bool asCoach = false}) {
   var started = false;
   String? current;
   void check() {
-    final next = _followedUid(account, gate);
+    final next = _followedUid(account, gate, asCoach: asCoach);
     if (started && next == current) return;
     started = true;
     current = next;
@@ -307,7 +309,7 @@ Stream<List<ClientSummary>?> myClientsStream({
         // A direct switch of account must not leave the last one's clients.
         out.add(null);
         subscribe(uid);
-      });
+      }, asCoach: true);
     },
     onCancel: () {
       unfollow?.call();

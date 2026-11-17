@@ -378,7 +378,8 @@ class ClientDataStore {
     required CoachGate gate,
     required this.links,
   }) {
-    _unfollow = followCoachAccount(account, gate, _onUid);
+    // The coach's view of their clients: the allow-list's, not a client's.
+    _unfollow = followCoachAccount(account, gate, _onUid, asCoach: true);
   }
 
   static const pageSize = 500;

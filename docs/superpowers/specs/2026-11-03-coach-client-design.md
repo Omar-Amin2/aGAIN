@@ -425,6 +425,13 @@ the demo accounts and off for store users until a closed beta with real trainers
 rules deploy to the production project but refuse coach calls from accounts without the flag.
 Store builds such as 1.0.1 are unaffected.
 
+**Clients need no flag** (Omar, 17 Nov: testers couldn't accept his invite). With the fleet switch
+on, any signed-in account sees the client's side: accepting an invite, My coach, programs and
+check-ins sent to it (`CoachGate.enabled`). The `coach_access/{uid}` document now only decides who
+coaches: Clients, inviting, sending programs, a coach's bio and gym (`CoachGate.canCoach`,
+`RouteNeed.coaching`). The server already worked this way: preview, accept, end and accepting a
+program were open to any signed-in account.
+
 **Cut line for 15 December: steps 1–9.** Step 10 (selling the Coach plan) comes after the demo;
 until then every coach is treated as Starter's limits raised to Pro Coach's, and clients don't get
 promotional Pro.
