@@ -63,7 +63,7 @@ void main() {
     final s = await pumpSession(tester, prefs: {'settings.effortScale': 'rir'});
     expect(find.bySemanticsLabel('Reps in reserve for set 1: 2'), findsOneWidget, reason: 'rated before Log too');
     await logSet1(tester);
-    expect(find.text('Effort · set 1'), findsOneWidget);
+    expect(find.text('Reps left? RIR · set 1'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Reps in reserve for set 1: 2'));
     await tester.pump();
     expect(((await onlySet(s)).rpe, (await onlySet(s)).effort), (8.0, null));

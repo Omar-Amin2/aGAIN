@@ -1667,6 +1667,10 @@ class ActiveSessionController extends ChangeNotifier {
   /// [e]'s exercise as currently edited ([resolveExercise]).
   Exercise exerciseOf(SessionExercise e) => resolveExercise?.call(e.exercise.id) ?? e.exercise;
 
+  /// Whether [e] has a set left to log: the focus view's ✓ and its step
+  /// onto [e] go by it.
+  bool hasPending(SessionExercise e) => _hasPending(e);
+
   bool _hasPending(SessionExercise e, [Exercise? exercise]) {
     final ex = exercise ?? exerciseOf(e);
     return e.hasPendingRow(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);

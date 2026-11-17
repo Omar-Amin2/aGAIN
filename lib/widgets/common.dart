@@ -35,8 +35,10 @@ class ScreenHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.md,
-          AppSpacing.gutter, AppSpacing.md),
+      // Tight under the status bar and over the first card (tester
+      // feedback, 17 Nov: the Home header had too much space).
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.xs,
+          AppSpacing.gutter, AppSpacing.sm),
       child: Row(
         children: [
           Expanded(
@@ -78,7 +80,7 @@ class SectionLabel extends StatelessWidget {
     final title = Text(text, style: AppType.title(22, color: context.palette.textPrimary));
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
+          AppSpacing.cardInset, AppSpacing.lg, AppSpacing.cardInset, AppSpacing.sm),
       child: trailing != null && isLargeText(context)
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,

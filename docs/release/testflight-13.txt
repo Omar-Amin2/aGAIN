@@ -1,0 +1,8 @@
+AGAIN 1.0.1 (13). Changes from your feedback:
+- One exercise at a time: a workout now shows just the exercise you're on, with its sets. Use ‹ › to move between exercises, or the button at the top to see them all. When you finish an exercise's last set, the next one opens by itself.
+- A set ticked by accident: tap Undo on the bar at the bottom (the curved arrow) to take it back.
+- RPE explained: the effort row asks "How hard? RPE". Tap ⓘ to see what 6 to 10 mean.
+- Lighter colors: the default dark look is less black, and cards stand out more. Want it lighter still? Settings › Appearance › Light.
+- Tighter spacing at the top of Home and other screens.
+- Also in this build: Coach (link with a coach, receive programs, check-ins).
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.

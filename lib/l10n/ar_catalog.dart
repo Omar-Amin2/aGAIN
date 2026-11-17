@@ -3630,4 +3630,14 @@ const arCatalog = <String, String>{
   'Open in the editor': 'افتح في المحرر',
   'Continue checking {0}': 'تابع مراجعة {0}',
   'This phone doesn\'t back up, so your coach can\'t get it from here. Send it from the phone your account backs up, or turn on live sync on all your phones.': 'هذا الهاتف لا يُنسخ احتياطيًا، فلا يصل منه شيء إلى مدرّبك. أرسله من الهاتف الذي ينسخه حسابك احتياطيًا، أو شغّل المزامنة المباشرة على كل هواتفك.',
+  // Tester feedback, 17 Nov: the focus view and the effort row's question.
+  'Exercise {0} of {1}': 'التمرين {0} من {1}',
+  'Previous exercise': 'التمرين السابق',
+  'Next exercise': 'التمرين التالي',
+  'Show all exercises': 'عرض كل التمارين',
+  'Show one exercise at a time': 'عرض تمرين واحد في كل مرة',
+  'How hard? RPE': 'ما مدى الصعوبة؟ RPE',
+  'Reps left? RIR': 'كم تكرارًا بقي؟ RIR',
+  'How did it feel?': 'كيف كان شعورك؟',
+  '{0} · {1}, {2}': '{0} · {1}، {2}',
 };
