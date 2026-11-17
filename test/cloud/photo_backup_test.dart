@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/progress_photo.dart';
 import 'package:workout_tracker/services/cloud/cloud_consent.dart';
 import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
@@ -427,6 +428,116 @@ void main() {
       await b.run(consent: consentOff);
       expect(b.store.find(photo.id), isNotNull, reason: "the other phone's copy stays too");
       expect(b.store.fileOf(b.store.find(photo.id)!), isNotNull);
+    });
+  });
+
+  /// What the server does to a record: sets (or, with null, clears) its
+  /// `sharedWithLink` and moves the head, as the coach functions do.
+  void serverMarks(String id, String? link) {
+    final record = {...docs()[id]!}..remove('serverUpdatedAt');
+    remote.seed(uid, PhotoBackup.collection, id, {...record, 'sharedWithLink': link});
+    remote.seedHead(uid, {...remote.headData(uid)!, 'lastWriteAt': remote.nowMicros});
+  }
+
+  group('sharing with a coach', () {
+    test("an untagged photo's fingerprint is what it was before check-ins (ledgers don't re-upload)", () {
+      final photo = ProgressPhoto(
+        id: 'a',
+        imagePath: 'progress/1.jpg',
+        takenAt: DateTime(2026, 10, 3, 7, 45),
+        note: 'Morning',
+        measurementIds: const ['m1'],
+        sharedWith: 'coach_me',
+      );
+      expect(PhotoBackup.fingerprint(photo), '[${DateTime(2026, 10, 3, 7, 45).millisecondsSinceEpoch},"Morning",["m1"]]');
+      expect(PhotoBackup.fingerprint(photo.copyWith(pose: () => PhotoPose.front)), isNot(PhotoBackup.fingerprint(photo)));
+    });
+
+    test('an upload never names sharedWithLink', () async {
+      final a = await _Phone.open('A', remote, files);
+      final shared = await a.add();
+      final plain = await a.add();
+      await a.store.setShared([shared.id], 'coach_$uid');
+      await a.store.tag(shared.id, checkinId: 'c1', pose: PhotoPose.front);
+
+      await a.run();
+
+      expect(docs()[shared.id], isNot(contains('sharedWithLink')));
+      expect(docs()[shared.id], containsPair('pose', 'front'));
+      expect(docs()[shared.id], containsPair('checkinId', 'c1'));
+      expect(docs()[plain.id], containsPair('pose', null));
+      expect(docs()[plain.id], containsPair('checkinId', null));
+      expect(PhotoBackup.fieldsOf(a.store.find(shared.id)!), isNot(contains('sharedWithLink')));
+    });
+
+    test('a record the server marked keeps its mark through an edit upload', () async {
+      final a = await _Phone.open('A', remote, files);
+      final photo = await a.add();
+      await a.run();
+      serverMarks(photo.id, 'coach_$uid');
+      await a.store.setNote(photo.id, 'Edit');
+      await a.run();
+
+      expect(docs()[photo.id], containsPair('note', 'Edit'));
+      expect(docs()[photo.id], containsPair('sharedWithLink', 'coach_$uid'), reason: 'merged fields only');
+    });
+
+    test('a pulled record with sharedWithLink marks the photo shared', () async {
+      final a = await _Phone.open('A', remote, files);
+      final b = await _Phone.open('B', remote, files);
+      final photo = await a.add();
+      await a.run();
+      await b.run();
+      expect(b.store.find(photo.id)!.sharedWith, isNull);
+
+      serverMarks(photo.id, 'coach_$uid');
+      await b.run();
+
+      expect(b.store.find(photo.id)!.sharedWith, 'coach_$uid');
+      expect(b.store.shared.single.id, photo.id);
+    });
+
+    test('a pulled sharedWithLink: null clears a local mark even while a local note edit is pending, '
+        "and that edit's upload names no sharedWithLink", () async {
+      final a = await _Phone.open('A', remote, files);
+      final photo = await a.add();
+      await a.run();
+      serverMarks(photo.id, 'coach_$uid');
+      await a.run();
+      expect(a.store.find(photo.id)!.sharedWith, 'coach_$uid');
+      await a.store.setNote(photo.id, 'Pending');
+      serverMarks(photo.id, null);
+
+      await a.run();
+
+      expect(a.store.find(photo.id)!.sharedWith, isNull);
+      expect(a.store.find(photo.id)!.note, 'Pending');
+      expect(docs()[photo.id], containsPair('note', 'Pending'));
+      expect(docs()[photo.id]!['sharedWithLink'], isNull);
+    });
+
+    test("turning backup off keeps shared photos' images and records and deletes the rest", () async {
+      final a = await _Phone.open('A', remote, files);
+      final keep = await a.add(bytes: [0xFF, 0xD8, 9]);
+      final drop = await a.add();
+      await a.run();
+      serverMarks(keep.id, 'coach_$uid');
+
+      await a.ledger.setPurge(uid);
+      final report = await a.run(consent: consentOff);
+
+      expect(report.outcome, PhotoBackupOutcome.done);
+      expect(files.imagesOf(uid).keys, [keep.id]);
+      expect(docs().keys, [keep.id]);
+      expect(docs()[keep.id], containsPair('sharedWithLink', 'coach_$uid'));
+      expect(a.ledger.purgeFor, isNull);
+      expect(a.store.find(drop.id), isNotNull, reason: 'the phone keeps its own');
+
+      // Switched on again: the photo that went is sent again, the kept one is not.
+      final uploads = files.uploads;
+      await a.run();
+      expect(files.uploads, uploads + 1);
+      expect(files.imagesOf(uid).keys, unorderedEquals([keep.id, drop.id]));
     });
   });
 

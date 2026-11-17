@@ -1,0 +1,30 @@
+{
+  "name": "برنامج دفع سحب أرجل",
+  "daysPerWeek": 3,
+  "days": [
+    {
+      "name": "اليوم 1: دفع",
+      "exercises": [
+        {"name": "Barbell Bench Press", "muscle_group": "Chest", "equipment": "Barbell", "sets": 4, "reps": 6, "reps_max": 8, "rest_seconds": 150, "warmup_sets": 1},
+        {"name": "Overhead Press", "muscle_group": "Shoulders", "equipment": "Barbell", "sets": 3, "reps": 8, "reps_max": 10, "rest_seconds": 120},
+        {"name": "Tricep Pushdown", "muscle_group": "Arms", "equipment": "Cable", "sets": 3, "reps": 12, "rest_seconds": 60}
+      ]
+    },
+    {
+      "name": "اليوم 2: سحب",
+      "exercises": [
+        {"name": "Lat Pulldown", "muscle_group": "Back", "equipment": "Machine", "sets": 4, "reps": 10, "rest_seconds": 90},
+        {"name": "Seated Cable Row", "muscle_group": "Back", "equipment": "Cable", "sets": 3, "reps": 10, "rest_seconds": 90},
+        {"name": "Dumbbell Bicep Curl", "muscle_group": "Arms", "equipment": "Dumbbell", "sets": 3, "reps": 12, "rest_seconds": 60}
+      ]
+    },
+    {
+      "name": "اليوم 3: أرجل",
+      "exercises": [
+        {"name": "Back Squat", "muscle_group": "Legs", "equipment": "Barbell", "sets": 4, "reps": 5, "rest_seconds": 180, "warmup_sets": 2},
+        {"name": "Bulgarian Split Squat", "muscle_group": "Legs", "equipment": "Dumbbell", "sets": 3, "reps": 10, "rest_seconds": 90},
+        {"name": "Cable Crunch", "muscle_group": "Core", "equipment": "Cable", "sets": 3, "reps": 15, "rest_seconds": 60}
+      ]
+    }
+  ]
+}

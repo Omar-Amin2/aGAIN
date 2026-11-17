@@ -87,6 +87,32 @@ void main() {
     expect(progress, orderedEquals([...progress]..sort()));
   });
 
+  test('eraseUserData deletes pushTokens and coachEvents', () async {
+    final docs = _Docs({'sessions': 1, 'pushTokens': 2, 'coachEvents': 4});
+    await FirestoreDataEraser(documents: docs).eraseUserData('u');
+    expect(docs.left, 0);
+    expect(docs.calls, contains('delete pushTokens 2'));
+    expect(docs.calls, contains('delete coachEvents 4'));
+    expect(docs.calls.last, 'head');
+  });
+
+  test("what a coach sent the account is erased too (backup off leaves nothing behind)", () async {
+    final docs = _Docs({'sessions': 2, 'coachPrograms': 3});
+    await FirestoreDataEraser(documents: docs).eraseUserData('u');
+    expect(docs.left, 0);
+    expect(docs.calls, contains('delete coachPrograms 3'));
+    expect(docs.calls.last, 'head');
+  });
+
+  test('eraseUserData deletes checkins and checkinRequests', () async {
+    final docs = _Docs({'sessions': 1, 'checkins': 2, 'checkinRequests': 3});
+    await FirestoreDataEraser(documents: docs).eraseUserData('u');
+    expect(docs.left, 0);
+    expect(docs.calls, contains('delete checkins 2'));
+    expect(docs.calls, contains('delete checkinRequests 3'));
+    expect(docs.calls.last, 'head');
+  });
+
   test('an exact multiple of the page size reads one more, empty page', () async {
     final docs = _Docs({'sets': 800});
     await FirestoreDataEraser(documents: docs).eraseUserData('u');

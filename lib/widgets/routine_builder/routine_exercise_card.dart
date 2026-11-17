@@ -91,6 +91,7 @@ class RoutineExerciseCard extends StatelessWidget {
     required this.exercise,
     required this.unit,
     required this.settingsUnit,
+    this.unitFixed = false,
     required this.routineRest,
     this.keepsOwnRest = false,
     required this.onRemove,
@@ -110,6 +111,10 @@ class RoutineExerciseCard extends StatelessWidget {
 
   /// Settings' unit: switching back to it clears the exercise's own.
   final WeightUnit settingsUnit;
+
+  /// [unit] is the routine's, not this phone's (a coach's client's): the
+  /// exercise's own unit can't be switched here.
+  final bool unitFixed;
 
   /// The routine's rest after each set (a Beginner's "Rest between sets"):
   /// a Beginner's card with another rest says it has its own.
@@ -176,7 +181,7 @@ class RoutineExerciseCard extends StatelessWidget {
                 row(draft.startPlan, Icons.format_list_numbered_rounded, tr('Plan set by set')),
               if (draft.plan != null && advanced)
                 row(draft.clearPlan, Icons.horizontal_rule_rounded, tr('Back to one target')),
-              if (exercise.tracking.usesWeight)
+              if (exercise.tracking.usesWeight && !unitFixed)
                 row(() => toggleExerciseUnit(context, exercise, settingsUnit), Icons.swap_horiz_rounded,
                     tr('Use {0} for this exercise', [other.label])),
               row(onRemove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
@@ -268,7 +273,7 @@ class RoutineExerciseCard extends StatelessWidget {
                 onPlanReps: (row) => _editPlanReps(context, row),
                 onRepsMode: () => _pickRepsMode(context),
                 onRangeInfo: () => _explainRange(context),
-                onUnitTap: () => toggleExerciseUnit(context, exercise, settingsUnit, offerUndo: true),
+                onUnitTap: unitFixed ? null : () => toggleExerciseUnit(context, exercise, settingsUnit, offerUndo: true),
               ),
               _AddSetButton(
                 exercise: exercise.displayName,
@@ -922,8 +927,9 @@ class _TargetTable extends StatelessWidget {
 
   final RoutineItemDraft draft;
 
-  /// The KG header's ⇄: the exercise's weights in the other unit.
-  final VoidCallback onUnitTap;
+  /// The KG header's ⇄: the exercise's weights in the other unit; none
+  /// when the unit is fixed.
+  final VoidCallback? onUnitTap;
 
   /// A set plan's own set: its load and its reps.
   final ValueChanged<_PlanRow> onPlanWeight;

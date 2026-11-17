@@ -6,9 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_routes.dart';
+import '../models/coach_program.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
+import '../services/cloud/coach_api.dart';
 import '../services/routine_sections.dart';
+import '../state/client_coach_controller.dart' show messageFor;
+import '../state/coach_controller.dart';
 import '../state/library_store.dart';
 import '../state/program_draft_store.dart';
 import '../state/routine_store.dart';
@@ -16,6 +20,7 @@ import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
+import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
@@ -34,8 +39,11 @@ const kCreateProgramLabel = 'Create a program';
 /// Programs' "Create a program"), else [program]'s ⋯ › Edit days. The
 /// named route [AppRoutes.programEditor] with `{'program': program}`. With
 /// [draft], it opens on the work kept when the app last left it (F69).
-Future<void> openProgramEditor(BuildContext context, {Program? program, ProgramDraft? draft}) =>
-    Navigator.of(context).pushNamed(AppRoutes.programEditor, arguments: {'program': program, 'draft': ?draft});
+/// With [sendTo], it makes a program for a coach's client and sends it
+/// ([ProgramEditorScreen.sendTo]).
+Future<void> openProgramEditor(BuildContext context, {Program? program, ProgramDraft? draft, SendTarget? sendTo}) =>
+    Navigator.of(context).pushNamed(AppRoutes.programEditor,
+        arguments: {'program': program, 'draft': ?draft, 'sendTo': ?sendTo});
 
 /// Whether [draft] still applies: a new program's, or its program's as it
 /// is now ([ProgramDraft.openedAs]). One deleted or changed since (a sync,
@@ -46,6 +54,20 @@ bool programDraftFresh(RoutineStore store, ProgramDraft draft) {
   if (id == null) return true;
   final program = store.findProgram(id);
   return program != null && _fingerprint(store, program) == draft.openedAs;
+}
+
+/// [raw] cleaned and cut to a program or folder name's length.
+String clipProgramName(String raw) {
+  final name = FolderNames.clean(raw);
+  if (name.runes.length <= FolderNames.maxLength) return name;
+  return String.fromCharCodes(name.runes.take(FolderNames.maxLength)).trim();
+}
+
+/// Where a day made for client [clientName] is filed: "For Mona" (one of
+/// that name already, case not counting, if there is one).
+String clientFolderName(RoutineStore store, String clientName) {
+  final name = clipProgramName(tr('For {0}', [clientName]));
+  return store.folderNames.firstWhere((f) => FolderNames.same(f, name), orElse: () => name);
 }
 
 String _fingerprint(RoutineStore store, Program program) => ProgramDraft.fingerprint(
@@ -145,13 +167,21 @@ class UnsavedProgramCard extends StatelessWidget {
 /// "My routines" if the program is then discarded. Edits not saved are kept
 /// as the app goes to the background ([ProgramDraftStore], F69).
 class ProgramEditorScreen extends StatefulWidget {
-  const ProgramEditorScreen({super.key, this.program, this.draft});
+  const ProgramEditorScreen({super.key, this.program, this.draft, this.sendTo});
 
   /// Null for a new program.
   final Program? program;
 
   /// The work kept when the app last left the editor (F69), to open on.
   final ProgramDraft? draft;
+
+  /// A coach's client to make a program for (coach-2 T10): it opens on the
+  /// days last sent them that are still here (or on [draft]'s, a PDF
+  /// import's, coach-4 T12), its days are built in the
+  /// client's unit, a day made here is filed in "For {client}", and its
+  /// button sends it rather than starting it here. No draft is kept and
+  /// nothing changes on this phone's own plan. Without [program].
+  final SendTarget? sendTo;
 
   @override
   State<ProgramEditorScreen> createState() => _ProgramEditorScreenState();
@@ -177,6 +207,12 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
   final _undo = ScreenUndo();
 
   bool get _isEdit => widget.program != null;
+
+  /// Making a program for [ProgramEditorScreen.sendTo].
+  bool get _sending => widget.sendTo != null;
+
+  /// The server calls of send mode; null otherwise.
+  CoachController? _coach;
 
   /// Days a week is the lifter's own programs' (a starter program's
   /// template id names its template).
@@ -206,7 +242,19 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     super.initState();
     final store = context.read<RoutineStore>();
     final program = widget.program;
-    if (program != null) {
+    if (widget.sendTo case final to?) {
+      _coach = CoachController(api: context.read<CoachApi>());
+      // An imported program's days, else the days last sent.
+      final draft = widget.draft;
+      final last = draft == null ? context.read<SettingsController>().coachSent.lastSent(to.linkId) : null;
+      final name = draft?.name ?? last?.name ?? clipProgramName(tr('Program for {0}', [to.clientName]));
+      _name = TextEditingController(text: name)
+        ..selection = TextSelection(baseOffset: 0, extentOffset: name.length);
+      // A day deleted since is left out.
+      _days = [for (final id in draft?.days ?? last?.dayIds ?? const <String>[]) if (store.find(id) != null) id];
+      _daysPerWeek = draft != null ? draft.daysPerWeek : last?.daysPerWeek;
+      if (draft != null) _made.addAll(draft.made);
+    } else if (program != null) {
       _name = TextEditingController(text: program.name);
       _days = [for (final r in store.routinesIn(program.id)) r.id];
       _daysPerWeek = program.daysPerWeek;
@@ -220,7 +268,9 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
       _days = [];
     }
     _openedAs = program == null ? '' : _fingerprint(store, store.findProgram(program.id) ?? program);
-    if (widget.draft case final draft?) {
+    if (_sending) {
+      // A program for someone else keeps no draft (and offers none).
+    } else if (widget.draft case final draft?) {
       _applyDraft(draft);
       _ownsDraft = true;
     } else if (_draftStore.draft case final kept? when kept.programId == program?.id) {
@@ -249,7 +299,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
   /// Keeps the edits not saved, while there are any (F69): written when the
   /// app is hidden, not on each edit.
   void _keepDraft() {
-    if (!_dirty || _saving || !mounted) return;
+    if (_sending || !_dirty || _saving || !mounted) return;
     _ownsDraft = true;
     _draftStore
         .save(ProgramDraft(
@@ -278,6 +328,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     _undo.disposeLater();
     _name.dispose();
     _nameFocus.dispose();
+    _coach?.dispose();
     super.dispose();
   }
 
@@ -302,6 +353,11 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     _name.selection = TextSelection(baseOffset: 0, extentOffset: _name.text.length);
   }
 
+  String _clientFolder(RoutineStore store) => clientFolderName(store, widget.sendTo!.clientName);
+
+  /// Send mode's limit on days (the server's).
+  bool _full(RoutineStore store) => _sending && _dayRoutines(store).length >= CoachProgramPayload.maxDays;
+
   /// "New routine": the builder, on a routine called "Day N"; the routine
   /// it saves becomes the next day.
   Future<void> _newDay() async {
@@ -311,10 +367,18 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     final name = RoutineNames.suggest(tr('Day'), [
       for (final r in store.routines) r.name,
     ], from: _dayRoutines(store).length + 1);
-    await openRoutineBuilder(context, name: name);
+    await openRoutineBuilder(context, name: name, unit: widget.sendTo?.unit);
     if (!mounted || store.saveCount == saves) return;
     final made = store.find(store.lastSavedId);
     if (made == null || before.contains(made.id) || _days.contains(made.id)) return;
+    if (_sending) {
+      try {
+        await store.moveToFolder([made.id], _clientFolder(store));
+      } catch (e) {
+        debugPrint('Day not filed for the client: $e');
+      }
+      if (!mounted) return;
+    }
     _changed(() {
       _days.add(made.id);
       _made.add(made.id);
@@ -325,10 +389,13 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
   Future<void> _pickDays() async {
     final picked = await showGlassSheet<List<String>>(
       context,
-      builder: (_) => _PickDaysSheet(program: widget.program, chosen: _days.toSet()),
+      builder: (_) => _PickDaysSheet(program: widget.program, chosen: _days.toSet(), sending: _sending),
     );
     if (picked == null || picked.isEmpty || !mounted) return;
-    _changed(() => _days.addAll(picked.where((id) => !_days.contains(id))));
+    final room = _sending
+        ? math.max(0, CoachProgramPayload.maxDays - _dayRoutines(context.read<RoutineStore>()).length)
+        : picked.length;
+    _changed(() => _days.addAll(picked.where((id) => !_days.contains(id)).take(room)));
   }
 
   void _remove(Routine day) {
@@ -407,6 +474,84 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     }
   }
 
+  /// The days as the server takes them: weights in kg, each day's items.
+  CoachProgramPayload _payload(RoutineStore store) => CoachProgramPayload.fromRoutines(
+        name: FolderNames.clean(_name.text),
+        daysPerWeek: _daysPerWeek,
+        days: [for (final r in _dayRoutines(store)) (r, store.itemsFor(r.id))],
+        library: context.read<LibraryStore>().byId,
+      );
+
+  /// Send mode's "Send to Mona": it is sent, remembered for next time (a PDF
+  /// import being checked for the client is done with), and the editor
+  /// closes; a failure (offline within the API's timeout) keeps
+  /// it open with the reason, and nothing is sent.
+  Future<void> _send() async {
+    final to = widget.sendTo!;
+    final store = context.read<RoutineStore>();
+    if (_saving || _problem(store) != null) return;
+    FocusScope.of(context).unfocus();
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final memory = context.read<SettingsController>().coachSent;
+    final payload = _payload(store);
+    setState(() {
+      _saving = true;
+      _failed = null;
+    });
+    final id = await _coach!.sendProgram(to.clientUid, payload);
+    if (id == null) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _failed = messageFor(_coach!.error ?? CoachApiError.server);
+        });
+      }
+      return;
+    }
+    try {
+      await memory.remember(to.linkId,
+          name: payload.name, daysPerWeek: payload.daysPerWeek, dayIds: [for (final r in _dayRoutines(store)) r.id]);
+      await memory.clearImport(to.linkId);
+      await memory.clearPendingImport(to.linkId);
+    } catch (e) {
+      debugPrint('What was sent is not remembered: $e');
+    }
+    _dirty = false;
+    _undo.dismiss();
+    _say(messenger, tr('Sent {0} to {1}. It starts when they accept it.', [payload.name, to.clientName]));
+    if (mounted) nav.pop();
+  }
+
+  /// Send mode's "Save as template": kept on the server to send again; the
+  /// editor stays open.
+  Future<void> _saveTemplate() async {
+    final store = context.read<RoutineStore>();
+    if (_saving || _problem(store) != null) return;
+    FocusScope.of(context).unfocus();
+    final messenger = ScaffoldMessenger.of(context);
+    final payload = _payload(store);
+    setState(() {
+      _saving = true;
+      _failed = null;
+    });
+    final id = await _coach!.saveTemplate(payload);
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _failed = id == null ? messageFor(_coach!.error ?? CoachApiError.server) : null;
+    });
+    if (id != null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(tr('Saved {0} as a template.', [payload.name])),
+          behavior: SnackBarBehavior.floating,
+          margin: _aboveSave(),
+        ));
+    }
+  }
+
   /// "Or browse starter plans": the starter plans; one started closes
   /// the editor, as it is the program now.
   Future<void> _starterPlan() async {
@@ -443,13 +588,19 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     }
     final store = context.read<RoutineStore>();
     final made = [for (final id in _made) ?store.find(id)];
+    // Where the days made here are: a client's in "For Mona".
+    final kept = _sending ? _clientFolder(store) : tr(RoutineSection.mineTitle);
     final discard = await confirmDialog(
       context,
       title: _isEdit ? tr('Discard changes?') : tr('Discard this program?'),
       message: [
-        _isEdit ? tr('Your edits to this program haven\'t been saved.') : tr('It hasn\'t been started.'),
-        if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, tr(RoutineSection.mineTitle)]),
-        if (made.length > 1) tr('The routines you made stay in {0}.', [tr(RoutineSection.mineTitle)]),
+        _isEdit
+            ? tr('Your edits to this program haven\'t been saved.')
+            : _sending
+            ? tr("It hasn't been sent.")
+            : tr('It hasn\'t been started.'),
+        if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, kept]),
+        if (made.length > 1) tr('The routines you made stay in {0}.', [kept]),
       ].join(' '),
       // Not "Discard": in Arabic both it and Cancel are إلغاء, two buttons alike.
       confirmLabel: _isEdit ? tr('Discard changes') : tr('Discard program'),
@@ -514,6 +665,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     final problem = _problem(store);
     final running = store.activeProgram;
     final ends = !_isEdit && running != null ? running : null;
+    final to = widget.sendTo;
+    final full = _full(store);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -522,8 +675,18 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
       child: GlassScaffold(
         maxWidth: kFormMaxWidth,
         appBar: AppBar(
-          title: Text(_isEdit ? tr('Edit program') : tr('New program')),
+          title: Text(to != null
+              ? tr('Program for {0}', [to.clientName])
+              : _isEdit
+              ? tr('Edit program')
+              : tr('New program')),
           actions: [
+            if (to != null)
+              IconButton(
+                icon: const Icon(Icons.bookmark_add_outlined),
+                tooltip: tr('Save as template'),
+                onPressed: problem == null && !_saving ? _saveTemplate : null,
+              ),
             if (_isEdit)
               IconButton(
                 icon: Icon(AppIcons.delete),
@@ -547,7 +710,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_offered case final offered?) _offeredBanner(offered, p),
-              if (!_isEdit) ...[
+              if (!_isEdit && !_sending) ...[
                 Text(
                   tr('Pick the routines you do in turn. Up next on Home goes through them in order, then starts again. Folders just group routines.'),
                   style: context.secondaryText,
@@ -613,9 +776,22 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
           ),
           footer: Padding(
             padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: _AddDayButtons(
-              onNew: _saving ? null : _newDay,
-              onPick: _saving ? null : _pickDays,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _AddDayButtons(
+                  onNew: _saving || full ? null : _newDay,
+                  onPick: _saving || full ? null : _pickDays,
+                ),
+                if (full) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    tr('A program has at most {0} days.', [CoachProgramPayload.maxDays]),
+                    textAlign: TextAlign.center,
+                    style: context.secondaryText,
+                  ),
+                ],
+              ],
             ),
           ),
           itemCount: days.length,
@@ -631,6 +807,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                   day: day,
                   number: i + 1,
                   index: i,
+                  unit: to?.unit,
                   onRemove: _saving ? null : () => _remove(day),
                 ),
               ),
@@ -652,7 +829,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
               if (_failed != null) ...[
                 InlineError(_failed!, textAlign: TextAlign.center),
                 const SizedBox(height: AppSpacing.sm),
-              ] else if (!_isEdit && days.isNotEmpty) ...[
+              ] else if (!_isEdit && !_sending && days.isNotEmpty) ...[
                 Text(
                   [
                     tr('Up next follows it.'),
@@ -664,10 +841,18 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 const SizedBox(height: AppSpacing.sm),
               ],
               PrimaryButton(
-                label: _isEdit ? tr('Save changes') : tr('Start program'),
-                icon: _isEdit ? Icons.check_rounded : Icons.play_arrow_rounded,
+                label: to != null
+                    ? tr('Send to {0}', [to.clientName])
+                    : _isEdit
+                    ? tr('Save changes')
+                    : tr('Start program'),
+                icon: to != null
+                    ? Icons.send_rounded
+                    : _isEdit
+                    ? Icons.check_rounded
+                    : Icons.play_arrow_rounded,
                 loading: _saving,
-                onPressed: problem == null && !_saving ? _save : null,
+                onPressed: problem == null && !_saving ? (to != null ? _send : _save) : null,
               ),
             ],
           ),
@@ -771,12 +956,16 @@ class _DayTile extends StatelessWidget {
     required this.number,
     required this.index,
     required this.onRemove,
+    this.unit,
   });
 
   final Routine day;
   final int number;
   final int index;
   final VoidCallback? onRemove;
+
+  /// The unit the builder opens in; Settings' when null.
+  final WeightUnit? unit;
 
   @override
   Widget build(BuildContext context) {
@@ -793,7 +982,7 @@ class _DayTile extends StatelessWidget {
         AppSpacing.xs,
         AppSpacing.xs,
       ),
-      onTap: () => openRoutineBuilder(context, routine: day),
+      onTap: () => openRoutineBuilder(context, routine: day, unit: unit),
       child: Row(
         children: [
           ExcludeSemantics(
@@ -861,10 +1050,13 @@ class _DayTile extends StatelessWidget {
 /// where it is now (a routine moves into the program; a day of another
 /// program leaves that one).
 class _PickDaysSheet extends StatefulWidget {
-  const _PickDaysSheet({required this.program, required this.chosen});
+  const _PickDaysSheet({required this.program, required this.chosen, this.sending = false});
 
   final Program? program;
   final Set<String> chosen;
+
+  /// For a client (send mode): nothing moves here.
+  final bool sending;
 
   @override
   State<_PickDaysSheet> createState() => _PickDaysSheetState();
@@ -908,7 +1100,9 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
           const SizedBox(height: 4),
           Text(
             others.isNotEmpty
-                ? tr('They move into the program, as its next days.')
+                ? widget.sending
+                      ? tr("They're sent as its next days. Yours stay where they are.")
+                      : tr('They move into the program, as its next days.')
                 : store.routines.isEmpty
                 ? tr('You have no routines yet. Make a new one instead.')
                 : tr('Every routine you have is a day already. Make a new one instead.'),

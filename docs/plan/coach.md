@@ -150,6 +150,20 @@ that is what people understand.
   "fitness" and "app activity" shared with a processor for app functionality.
 - Region: Firestore is `eur3`. Check whether the API's `inference_geo` offers an EU option at
   build time; if not, the consent says processing happens in the US.
+- **Pre-beta, from the human coach's plan 4** (the policy text waits: the feature is behind the
+  switch). `docs/legal/privacy.md` says progress photos are never uploaded while their switch is
+  off, but photos shared with a coach, and a check-in's photos, are uploaded (shrunk, no location)
+  with it off; the policy needs a coaching section saying so. (Its "every copy deleted" lines were
+  made accurate in plan 4: a shared photo stays until it is unshared or coaching ends.)
+- **Pre-beta:** Google's Gemini API reads the PDFs coaches import (`coachImport`); name it in the
+  policy as a processor, with what is sent (the PDF), and check Google's terms for how long it is
+  kept and whether it trains on it before writing that.
+- **Known gaps (plan 4):** the coach's `coach.sent.*`, `coach.import.*` and `coach.import.pending.*`
+  preferences stay on the coach's phone after a link ends (keyed by the link id; nothing clears
+  them); and imports running in parallel can
+  pass the 100-a-month allowance by the calls in flight, since the count is checked before the
+  model call and added after it. `coachImport` takes one request an instance (`concurrency: 1`)
+  with `maxInstances` 5, so that is at most 5.
 
 ### 1.5 What it costs us
 
@@ -213,6 +227,8 @@ Recommended starting point (owner decides; section 4):
 
 ## 2. Human coach (P10)
 
+> Replaced by `docs/superpowers/specs/2026-11-03-coach-client-design.md` (coach and client in the phone app first; the web dashboard comes later). Read the spec; this section is the earlier idea.
+
 ### 2.1 Who uses what
 
 - **The coach** (a personal trainer, many in Egyptian gyms running clients over WhatsApp and PDFs
@@ -239,7 +255,7 @@ Coach: Invite client ─► a code "K7Q2-MPX4" and a link againgym.web.app/c/K7Q
    (send it over WhatsApp)
         │
 Client taps the link ─► app opens (or the store, then the app)
-   ─► Settings › Coach › Enter a code (also reachable by hand)
+   ─► Settings › Account › Coach › Enter a code (also reachable by hand)
    ─► one screen: "Coach Ahmed will see: workouts and sets, routines, PRs.
       Body weight: [off]  Progress photos: [off]   You can end this at any time."
    ─► needs an account and Back up & sync on (the coach reads the cloud copy); if
@@ -272,7 +288,7 @@ Dashboard: client list with last workout, workouts this week vs planned, PRs,
  ─► client can reply under it (a thread per workout, not a general chat in v1)
 ```
 
-**Either side ends it**: client Settings › Coach › End coaching, or coach removes the client.
+**Either side ends it**: client Settings › Account › Coach › End coaching, or coach removes the client.
 Access stops at once (the rules check the link). The client keeps everything, including the
 coach's routines, which become ordinary routines.
 

@@ -90,6 +90,7 @@ void main() {
         {'source': 'strong', 'external_name': 'Landmine Press (Barbell)', 'exercise_id': 'mine'});
     await db.insert('user_profile', {'id': 1, 'height_cm': 180, 'weight_kg': 80});
     await db.insert('body_measurements', {'id': 'bm', 'measured_at': 1, 'kind': 'weight', 'value': 80});
+    await db.insert('checkins', {'id': 'ck', 'link_id': 'c_u', 'submitted_at': 3000, 'weight_kg': 80, 'note': 'ok'});
     // Sync's bookkeeping (v7): signed in, a change waiting, a delete, a
     // cursor and a parked document.
     await db.update('sync_state', {'device_id': 'install-a', 'owner_uid': 'u1', 'hlc': 5000,

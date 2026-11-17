@@ -126,6 +126,14 @@ void main() {
       for (final c in FirestoreDataEraser.registryCollections) {
         expect(rules, contains('match /users/{userId}/$c/{deviceId}'), reason: c);
       }
+      // What a coach sent: the owner may delete it (the generic match), and
+      // the coach-programs match lets the owner list it.
+      expect(FirestoreDataEraser.coachCollections, ['coachPrograms', 'pushTokens', 'coachEvents', 'checkinRequests']);
+      // The phone's own writes: the owner lists (reads) and deletes both.
+      expect(rules, contains(RegExp(r'match /users/\{userId\}/pushTokens/\{installId\} \{\s*allow read, delete: if isOwner\(userId\)')));
+      expect(rules, contains(RegExp(r'match /users/\{userId\}/coachEvents/\{sessionId\} \{\s*allow read, delete: if isOwner\(userId\)')));
+      expect(rules, contains('match /users/{userId}/coachPrograms/{id}'));
+      expect(rules, contains(RegExp(r'match /users/\{userId\}/coachPrograms/\{id\} \{\s*(//[^\n]*\s*)*allow read: if isOwner\(userId\)')));
       for (final key in BackupPhone.headFields) {
         expect(rules, contains(RegExp("opt(String|Int)\\(data, '$key'")), reason: key);
       }

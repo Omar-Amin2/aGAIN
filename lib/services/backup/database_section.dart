@@ -616,6 +616,8 @@ class BackupTables {
     'exercise_aliases': TableBackupPolicy.included(),
     // The lifter's body weight and measurements (logging.md §16).
     'body_measurements': TableBackupPolicy.included(),
+    // Check-ins answered for a coach (coach-4): the lifter's history, synced.
+    'checkins': TableBackupPolicy.included(),
     // v7's sync bookkeeping describes this install's link to the account.
     // A restore leaves it as it is, and the sync engine's after-restore
     // step queues the restored rows itself.

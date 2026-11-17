@@ -6,6 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
+import '../models/checkin.dart' show PhotoPose;
 import '../models/progress_photo.dart';
 import 'hive_boxes.dart';
 
@@ -110,8 +111,14 @@ class ProgressPhotoStore {
 
   /// Copies the images at [sourcePaths] (the picker's temporary files) into
   /// [folder] and records them as taken at [takenAt]. Returns the new
-  /// photos, in the order given. Throws when ![canSave].
-  Future<List<ProgressPhoto>> add(List<String> sourcePaths, {required DateTime takenAt}) async {
+  /// photos, in the order given, each tagged with [checkinId] and [pose]
+  /// when given. Throws when ![canSave].
+  Future<List<ProgressPhoto>> add(
+    List<String> sourcePaths, {
+    required DateTime takenAt,
+    String? checkinId,
+    PhotoPose? pose,
+  }) async {
     if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
     final dir = Directory(p.join(_root.path, folder));
     if (!dir.existsSync()) dir.createSync(recursive: true);
@@ -125,7 +132,13 @@ class ProgressPhotoStore {
       }
       final relative = p.join(folder, '$stamp$ext');
       File(source).copySync(p.join(_root.path, relative));
-      final photo = ProgressPhoto(id: const Uuid().v4(), imagePath: relative, takenAt: takenAt);
+      final photo = ProgressPhoto(
+        id: const Uuid().v4(),
+        imagePath: relative,
+        takenAt: takenAt,
+        checkinId: checkinId,
+        pose: pose,
+      );
       try {
         await _box.put(photo.id, photo.toMap());
       } catch (_) {
@@ -145,6 +158,45 @@ class ProgressPhotoStore {
     if (photo == null) return;
     final text = note?.trim();
     await _box.put(id, photo.copyWith(note: () => text == null || text.isEmpty ? null : text).toMap());
+  }
+
+  /// Marks the photos [ids] as shared with the coach link [linkId], or as
+  /// shared with no one when it is null; an id with no photo is skipped.
+  /// Photo backup never uploads this: the server and photo sharing write it.
+  /// Throws when ![canSave].
+  Future<void> setShared(List<String> ids, String? linkId) async {
+    if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
+    final changes = <String, Map<String, Object?>>{};
+    for (final id in ids) {
+      final photo = find(id);
+      if (photo == null || photo.sharedWith == linkId) continue;
+      changes[id] = photo.copyWith(sharedWith: () => linkId).toMap();
+    }
+    if (changes.isNotEmpty) await _box.putAll(changes);
+  }
+
+  /// The photos shared with a coach, newest first.
+  List<ProgressPhoto> get shared => [
+        for (final photo in photos)
+          if (photo.sharedWith != null) photo,
+      ];
+
+  /// An existing photo picked into the check-in [checkinId], showing [pose].
+  /// Throws when ![canSave].
+  Future<void> tag(String id, {required String checkinId, required PhotoPose pose}) async {
+    if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
+    final photo = find(id);
+    if (photo == null) return;
+    await _box.put(id, photo.copyWith(checkinId: () => checkinId, pose: () => pose).toMap());
+  }
+
+  /// Takes [id] out of the check-in [checkinId] (its pose replaced by
+  /// another photo); nothing when it isn't in it. Throws when ![canSave].
+  Future<void> untag(String id, {required String checkinId}) async {
+    if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
+    final photo = find(id);
+    if (photo == null || photo.checkinId != checkinId) return;
+    await _box.put(id, photo.copyWith(checkinId: () => null, pose: () => null).toMap());
   }
 
   /// Dates [id] [at], exactly as given (the caller picks midday for a past
@@ -213,6 +265,9 @@ class ProgressPhotoStore {
             takenAt: photo.takenAt,
             note: photo.note,
             measurementIds: photo.measurementIds,
+            sharedWith: photo.sharedWith,
+            checkinId: photo.checkinId,
+            pose: photo.pose,
           );
     await _box.put(photo.id, kept.toMap());
   }

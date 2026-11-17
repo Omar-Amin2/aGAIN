@@ -28,6 +28,7 @@ import 'package:workout_tracker/cloud/cloud_bootstrap.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
+import 'package:workout_tracker/db/repositories/checkin_repository.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/goal_repository.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
@@ -35,6 +36,20 @@ import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/db/sqlite_sync_store.dart';
+import 'package:workout_tracker/services/cloud/avatar_storage.dart';
+import 'package:workout_tracker/services/cloud/coach_api.dart';
+import 'package:workout_tracker/services/cloud/coach_events.dart';
+import 'package:workout_tracker/services/cloud/coach_links.dart';
+import 'package:workout_tracker/services/cloud/checkin_requests.dart';
+import 'package:workout_tracker/services/cloud/shared_photos.dart';
+import 'package:workout_tracker/services/cloud/coach_programs.dart';
+import 'package:workout_tracker/services/cloud/fake_photo_storage.dart';
+import 'package:workout_tracker/services/cloud/photo_backup.dart';
+import 'package:workout_tracker/services/cloud/photo_sharing.dart';
+import 'package:workout_tracker/services/image_shrinker.dart';
+import 'package:workout_tracker/state/photo_backup_controller.dart';
+import 'package:workout_tracker/services/cloud/public_profiles.dart';
+import 'package:workout_tracker/state/coach_gate.dart';
 import 'package:workout_tracker/main.dart' show appProviders, linkRestSoundToSettings, startCloudAfterFirstFrame;
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
@@ -54,6 +69,7 @@ import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
 import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
+import 'package:workout_tracker/services/cloud/client_data.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
 import 'package:workout_tracker/services/cloud/network_watch.dart';
 import 'package:workout_tracker/services/cloud/sync_engine.dart';
@@ -67,6 +83,7 @@ import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/health_exporter.dart';
 import 'package:workout_tracker/services/live_activity_service.dart';
+import 'package:workout_tracker/services/app_links.dart';
 import 'package:workout_tracker/services/opened_files.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
@@ -79,6 +96,7 @@ import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/account_links.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/state/body_store.dart';
+import 'package:workout_tracker/state/checkin_store.dart';
 import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/goal_store.dart';
 import 'package:workout_tracker/state/history_store.dart';
@@ -91,6 +109,8 @@ import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/session_layout_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/services/push/push_messaging.dart';
+import 'package:workout_tracker/services/push/push_tokens.dart';
 import 'package:workout_tracker/state/tips.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
@@ -379,11 +399,17 @@ class FakeDocumentPicker implements DocumentPicker {
 
   int picks = 0;
 
+  /// The `maxBytes` the last pick was given.
+  int? lastMaxBytes;
+
   @override
-  Future<PickedDocument?> pickDocument() async {
+  Future<PickedDocument?> pickDocument({int? maxBytes}) async {
     picks++;
+    lastMaxBytes = maxBytes;
     if (error != null) throw error!;
-    return next;
+    final doc = next;
+    if (doc != null && maxBytes != null && doc.bytes.length > maxBytes) throw DocumentTooLarge(doc.bytes.length);
+    return doc;
   }
 }
 
@@ -584,13 +610,15 @@ LibrarySeed? _bundled;
 /// `testWidgets`, where work on another isolate never completes.
 ///
 /// sqflite keeps one open database per path, so a second call in the same
-/// test returns the first database; a second one needs a file.
-Future<DatabaseHelper> openTestDatabase({LibrarySeed library = LibrarySeed.empty}) async {
+/// test returns the first database, unless [own]: then it is a database of
+/// its own (another phone, in a test of two).
+Future<DatabaseHelper> openTestDatabase({LibrarySeed library = LibrarySeed.empty, bool own = false}) async {
   sqfliteFfiInit();
   final helper = await DatabaseHelper.open(
     factory: databaseFactoryFfiNoIsolate,
     path: inMemoryDatabasePath,
     library: library,
+    singleInstance: !own,
   );
   addTearDown(helper.close);
   return helper;
@@ -675,6 +703,7 @@ class AppHarness {
     required this.history,
     required this.goals,
     required this.body,
+    required this.checkins,
     required this.cloud,
     required this.auth,
     required this.account,
@@ -696,6 +725,12 @@ class AppHarness {
     required this.documents,
     required this.demos,
     required this.screenAwake,
+    required this.push,
+    required this.pushTokens,
+    required this.events,
+    required this.photoSharing,
+    required this.photoFiles,
+    required this.shrinker,
     this.liveActivities,
     this.cards,
   });
@@ -713,6 +748,9 @@ class AppHarness {
 
   /// Weigh-ins and tape measurements (Measures).
   final BodyStore body;
+
+  /// The check-ins answered for a coach.
+  final CheckinStore checkins;
 
   /// Always unavailable: see [UnavailableCloud].
   final CloudBootstrap cloud;
@@ -766,6 +804,21 @@ class AppHarness {
   /// Whether the workout screen keeps the screen on (H22).
   final FakeScreenAwake screenAwake;
 
+  /// FCM and `users/{uid}/pushTokens`, in memory (coach-3).
+  final PushMessaging push;
+  final PushTokens pushTokens;
+
+  /// `users/{uid}/coachEvents`, in memory (coach-3): the finished workouts the
+  /// app told the coach of.
+  final FakeCoachEvents events;
+
+  /// Sharing progress photos with the coach (coach-4), on [photoFiles]
+  /// (Cloud Storage in memory) and [remote], with an identity [shrinker].
+  /// Photo backup itself isn't started in the harness: no backup row shows.
+  final PhotoSharing photoSharing;
+  final FakePhotoStorage photoFiles;
+  final FakeImageShrinker shrinker;
+
   /// The iOS lock-screen card's service, on [cards]; null unless
   /// [pumpApp] was given a [FakeLiveActivities] (Android, and most tests).
   final LiveActivityService? liveActivities;
@@ -809,7 +862,14 @@ const testInstallId = 'install-test';
 /// [liveActivities] stands in for ActivityKit: the app then keeps the
 /// workout's iOS lock-screen card on it, as `main` does on iOS (the launch's
 /// clean-up included). [updates] is what the update modal reads (Remote
-/// Config in the app); without it the modal never shows.
+/// Config in the app); without it the modal never shows. [syncRemote] is the
+/// in-memory Firestore the app syncs with (a fresh one unless given), so a
+/// [FakeCoachApi] given the same one writes where this phone pulls. [push]
+/// and [pushTokens] are FCM and the token documents, a [FakePushMessaging]
+/// and a [FakePushTokens] unless given; the app registers on them only while
+/// Coach and backup are on.
+/// [ownDatabase]: a database of this app's own, not the one an earlier
+/// [pumpApp] of the test opened (another phone of a two-phone test).
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
@@ -828,11 +888,28 @@ Future<AppHarness> pumpApp(
   bool photoBoxOpens = true,
   DemoService? demos,
   OpenedFiles? openedFiles,
+  AppLinkSource? appLinks,
   FakeLiveActivities? liveActivities,
   FakeHealthExporter? health,
   bool proOnSale = false,
   UpdateSource? updates,
+  CoachGate Function(AccountController account)? coachGate,
+  PublicProfiles? profiles,
+  AvatarStorage? avatars,
+  CoachApi? coachApi,
+  CoachLinks? coachLinks,
+  CoachPrograms? coachPrograms,
+  CheckinRequests? checkinRequests,
+  SharedPhotos? sharedPhotos,
+  CoachTemplates? coachTemplates,
+  ClientDataSource? clientData,
+  FakeSyncRemote? syncRemote,
+  PushMessaging? push,
+  PushTokens? pushTokens,
+  FakeCoachEvents? coachEvents,
+  FakePhotoStorage? photoFiles,
   void Function(FakeAuthService auth, FakeSyncRemote remote)? beforeLaunch,
+  bool ownDatabase = false,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -850,7 +927,7 @@ Future<AppHarness> pumpApp(
   });
   final sharedPrefs = await SharedPreferences.getInstance();
   final dbHelper = v3Seed == null
-      ? await openTestDatabase(library: librarySeed)
+      ? await openTestDatabase(library: librarySeed, own: ownDatabase)
       // A file, whose open waits on real I/O that fake time never finishes.
       : (await tester.runAsync(() => openUpgradedV3Database(v3Seed, prefs: sharedPrefs)))!;
   final db = dbHelper.db;
@@ -880,7 +957,7 @@ Future<AppHarness> pumpApp(
   // wall clock, as the v7 triggers do (SQLite's own time), so a test's
   // FakeClock can't put one phone's edits on two clocks; the controller's
   // timers and lines follow the test's clock.
-  final remote = FakeSyncRemote();
+  final remote = syncRemote ?? FakeSyncRemote();
   final installIds = MemoryInstallIdStore(testInstallId);
   final syncEngine = SyncEngine(
     store: SqliteSyncStore.forApp(db, library: () async => LibrarySeed.empty),
@@ -909,6 +986,7 @@ Future<AppHarness> pumpApp(
       awaitingSet: await settings.rest.workoutsAwaitingSet(), withExercises: settings.sessionLayouts.withExercises());
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
   final body = BodyStore(BodyMeasurementRepository(db));
+  final checkins = CheckinStore(CheckinRepository(db));
   final cloud = UnavailableCloud();
   final auth = FakeAuthService(clock: now);
   // A phone that is already signed in as it starts (a reinstall that kept
@@ -937,6 +1015,7 @@ Future<AppHarness> pumpApp(
     history: history,
     goals: goals,
     body: body,
+    checkins: checkins,
     installId: installId,
     network: network,
     prefs: sharedPrefs,
@@ -960,7 +1039,7 @@ Future<AppHarness> pumpApp(
     auth.dispose();
     network.dispose();
   });
-  await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load()]);
+  await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load(), checkins.load()]);
   final favorites = await openTestFavorites();
   final progressPhotos = await openTestProgressPhotos(documents, canSave: photoBoxOpens);
   final routineSections = await openTestRoutineSections();
@@ -1008,10 +1087,62 @@ Future<AppHarness> pumpApp(
   addTearDown(unlinkSound);
 
   startCloudAfterFirstFrame(pro: pro, account: account, sync: sync);
+  // Sharing photos needs photo backup's pass lock; the controller is not
+  // started, so it never runs a pass here.
+  coachEvents ??= FakeCoachEvents();
+  // Storage: the phone's own unless one is given (two phones of one account,
+  // or a client's images that the coach's fake reads).
+  photoFiles ??= FakePhotoStorage();
+  final shrinker = FakeImageShrinker();
+  final photoSharing = PhotoSharing(
+    store: progressPhotos,
+    remote: remote,
+    files: photoFiles,
+    backup: PhotoBackupController(
+      backup: PhotoBackup(store: progressPhotos, remote: remote, files: photoFiles, ledger: PhotoBackupLedger.memory()),
+      account: account,
+      sync: sync,
+      proUsable: () => pro.earlyAccessUsable,
+    ),
+    shrinker: shrinker,
+    events: coachEvents,
+    installId: testInstallId,
+    temp: Directory(p.join(documents.path, 'shared_photos')),
+  );
+  push ??= FakePushMessaging();
+  pushTokens ??= FakePushTokens();
+  // One set of links for the app and the coach's reads of its clients.
+  final links = coachLinks ?? FakeCoachLinks();
   await tester.pumpWidget(MultiProvider(
     providers: appProviders(
       dbHelper: dbHelper,
       cloud: cloud,
+      // A gate left on a failed check retries on a timer. A test that ends on
+      // one must dispose the gate in its body: the pending-timer check runs
+      // before addTearDown callbacks.
+      coachGate: coachGate?.call(account),
+      prefs: sharedPrefs,
+      push: push,
+      pushTokens: pushTokens,
+      coachEvents: coachEvents,
+      photoSharing: photoSharing,
+      network: network,
+      profiles: profiles,
+      avatars: avatars,
+      coachApi: coachApi,
+      coachLinks: links,
+      coachPrograms: coachPrograms,
+      checkinRequests: checkinRequests,
+      sharedPhotos: sharedPhotos,
+      coachTemplates: coachTemplates,
+      // The coach reads other accounts in the same in-memory Firestore, by
+      // the links the app is given.
+      clientData: clientData ??
+          FakeClientData(
+            remote,
+            links: links is FakeCoachLinks ? links : FakeCoachLinks(),
+            coachUid: () => account.user?.uid,
+          ),
       photos: photos,
       demos: demos,
       restAlerts: alerts,
@@ -1024,6 +1155,7 @@ Future<AppHarness> pumpApp(
       history: history,
       goals: goals,
       body: body,
+      checkins: checkins,
       pro: pro,
       account: account,
       sync: sync,
@@ -1039,6 +1171,7 @@ Future<AppHarness> pumpApp(
       routineSections: routineSections,
       screenAwake: screenAwake,
       openedFiles: openedFiles,
+      appLinks: appLinks ?? FakeAppLinks(),
       liveActivities: cardService,
       health: health == null ? null : HealthExport(sharedPrefs, health),
       updates: updates == null
@@ -1061,6 +1194,7 @@ Future<AppHarness> pumpApp(
     history: history,
     goals: goals,
     body: body,
+    checkins: checkins,
     cloud: cloud,
     auth: auth,
     account: account,
@@ -1082,6 +1216,12 @@ Future<AppHarness> pumpApp(
     documents: documents,
     demos: demos,
     screenAwake: screenAwake,
+    push: push,
+    pushTokens: pushTokens,
+    events: coachEvents,
+    photoSharing: photoSharing,
+    photoFiles: photoFiles,
+    shrinker: shrinker,
     liveActivities: cardService,
     cards: liveActivities,
   );

@@ -54,6 +54,17 @@ class CloudConsent {
   /// before phones compared them has none and counts from its latest date.
   DateTime get changedAt => _changedAt ?? _later(cloudAt, bodyDataAt);
 
+  /// The [changedAt] of a choice made before the account's own agreement
+  /// was known (`AccountController.recordConsent`'s `beforeAccountKnown`):
+  /// older than any decision, so the account's body-data and photo choices
+  /// win the merge, and it stands only where the account has none.
+  static final undecided = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// When this phone last agreed or decided: [changedAt], or [cloudAt] for
+  /// an agreement whose body-data choice is [undecided]. A withdrawal on
+  /// another phone before it clears it; one after it doesn't.
+  DateTime get decidedAt => _later(changedAt, cloudAt);
+
   bool get isCurrent => version >= currentVersion;
   bool get includesBodyData => bodyDataAt != null;
   bool get includesPhotos => photosAt != null;
@@ -236,7 +247,7 @@ ConsentDecision reconcileConsent(CloudConsent? local, AccountConsent? account) {
   if (remote == null) {
     final withdrawnAt = account.withdrawnAt!;
     if (local == null) return const AskForConsent(outdated: false);
-    if (!local.changedAt.isAfter(withdrawnAt)) return ConsentWithdrawnElsewhere(withdrawnAt);
+    if (!local.decidedAt.isAfter(withdrawnAt)) return ConsentWithdrawnElsewhere(withdrawnAt);
     return local.isCurrent ? const KeepConsent() : const AskForConsent(outdated: true);
   }
   if (local == null) {

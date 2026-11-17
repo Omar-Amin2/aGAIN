@@ -13964,3 +13964,117 @@ romanian deadlift" found, and the import put Hevy's "Romanian Deadlift (Dumbbell
   migration is unchanged: no phone that old has these rows.
 - **The AI connector** copies the asset when the functions deploy: deploy after build 12 is out,
   or an AI could put these in the routine of a phone on build 11 or older, which hasn't got them.
+
+## `mobile_scanner` scans a coach's invite QR code (coach-1 T11, 4 Nov)
+
+Source: `docs/superpowers/specs/2026-11-03-coach-client-design.md` §2.
+
+- **`mobile_scanner` 7.5.0 reads the QR code on Settings › Account › Coach › Scan code**; the code goes through
+  `CoachApi.codeFrom`, and anything that isn't an invite shows the "That isn't an AGAIN coach code"
+  line and keeps scanning. Typing the code is the other way in, so a denied camera loses nothing.
+- Why this one: the maintained Flutter QR scanner on both stores, with a live preview widget and no
+  extra view of our own. It reads the camera itself (CameraX and ML Kit on Android, AVFoundation on
+  iOS), so no image leaves the phone.
+- **Platform floors, checked**: Android `minSdk` 23 (the project builds on `flutter.minSdkVersion`,
+  24 or above, so unchanged) and its manifest adds `CAMERA` with `camera` not required; iOS 12.0
+  (the Podfile's floor is 15.0). `NSCameraUsageDescription` already existed; its sentence now says
+  the camera also scans a coach's QR code. The project doesn't localise `Info.plist` (no `ar.lproj`),
+  so there is no Arabic string to keep in step.
+- Cost: ML Kit's barcode model adds to the Android download; accepted, since Coach is behind
+  `CoachGate` and the scanner screen is the only user.
+
+## `qr_flutter` draws the coach's invite QR code (coach-1 T12, 4 Nov)
+
+Source: `docs/superpowers/specs/2026-11-03-coach-client-design.md` §2.
+
+- **`qr_flutter` 4.1.0 draws the QR code on Settings › Account › Clients › Invite**, from the invite's
+  link, on a white background so it scans in dark mode. The code is the other way in.
+- Why this one: the established pure-Dart, Flutter-only QR painter (no platform code, no camera, no
+  network); the link never leaves the phone except through the share sheet the coach chooses.
+
+## `firebase_messaging` carries coach pushes (coach-3 T4, 5 Nov)
+
+Source: `docs/superpowers/plans/2026-11-05-coach-3-notifications.md` Task 4; rulings Q5, Q6.
+
+- **`firebase_messaging` 16.7.0 receives the coach pushes the Cloud Functions send** (coach-3 T1–T2):
+  `FirebasePushMessaging` behind the `PushMessaging` interface (`FakePushMessaging` in tests), and
+  `PushRegistrar` keeps this phone's token in `users/{uid}/pushTokens/{installId}`
+  (`{token, lang, platform, updatedAt}`) in the app's language.
+- Why this one: FCM is the only push service the Firebase project already has (Functions, Auth,
+  Firestore), and FlutterFire's plugin is the one that delivers to both Android and iOS (APNs
+  through FCM) from the Admin SDK the functions use. Nothing else was added: the Android channel
+  `coach` is made with `flutter_local_notifications`, which the rest timer already uses.
+- **Auto-init is off** (`firebase_messaging_auto_init_enabled` false in the manifest,
+  `FirebaseMessagingAutoInitEnabled` false in `Info.plist`): no FCM token exists, and nothing talks
+  to FCM, until the lifter is signed in with Coach (`CoachGate`) and backup on (Ruling Q6). Then
+  `enable()` turns auto-init on; when any of them goes off the token document is deleted (while
+  still signed in) and `deleteToken()` turns auto-init off again. People without a coach run
+  no FCM at all.
+- **No background handler**: a push is a notification message the OS shows by itself in the
+  background (Android on the `coach` channel with `ic_stat_rest`); its data is only
+  `{type, linkId, targetId}`, read when the app opens (`opened`, `initial`) or while it is open
+  (`foreground`, iOS's own banner off). Nothing runs Dart in the background for a push.
+- **Pinned exactly, 16.7.0**: its Swift package pins the Firebase iOS SDK at 12.19.0, the same
+  `firebase_remote_config` 6.7.0 and `firebase_storage` 13.6.0 pin (and `firebase_core` 4.15.0's);
+  16.7.1 needs `firebase_core` 4.15.1 and 17.x needs `firebase_core` 5.
+- iOS: `aps-environment` `development` in `Runner.entitlements` (the App Store export signs it as
+  production) and `remote-notification` in `UIBackgroundModes`. The APNs key upload to Firebase is
+  an owner step.
+- **iOS swizzling stays on** (no `FirebaseAppDelegateProxyEnabled` in `Info.plist`, so the Firebase
+  default, true): Firebase's proxy hands the APNs token to FCM, and FlutterFire's plugin, registered
+  through `FlutterAppDelegate`, gets the remote-notification callbacks. `AppDelegate` already sets
+  `UNUserNotificationCenter.current().delegate` (for the rest alerts) to the `FlutterAppDelegate`,
+  which forwards to every plugin, so the rest alerts and the pushes share it; `SceneDelegate` plays no
+  part (remote notifications reach the application delegate, not the scene). No Swift changed. Turning
+  swizzling off later would mean passing the APNs token to `Messaging.messaging().apnsToken` in
+  `AppDelegate` by hand.
+- **FCM on is remembered** (`push.fcmOn`, the account it is on for): set before `enable()`, removed
+  after `deleteToken()`. An app closed while Coach was on and opened after the account left the
+  allow-list (or the fleet switch went off) turns FCM off and deletes this install's document, but
+  only once `CoachGate.settled` (account past `starting`, its first check answered), since the gate
+  is off until it knows.
+
+## `image` shrinks a photo shared with a coach (coach-4 T5, 6 Nov)
+
+Source: `docs/superpowers/plans/2026-11-06-coach-4-checkins-import.md` Task 5.
+
+- **`image` 4.10.1 (a direct dependency now, at the version the lock already holds) shrinks a photo to
+  a JPEG of at most 1600 px on its long side, quality 85, before it is shared with a coach**
+  (`ImageShrinker`, `IsolateImageShrinker`, run with `Isolate.run`; a JPEG already within 1600 px goes
+  as it is).
+- Why this one: pure Dart and already in the lock through another dependency, so no new code is
+  fetched; no native plugin for a single resize; the decode and encode run in an isolate so the
+  screen doesn't stall. A shared photo stays small enough for a coach's phone to load quickly.
+
+## Gemini reads a coach's PDF, through its REST API (coach-4 T11, 6 Nov)
+
+Source: `docs/superpowers/plans/2026-11-06-coach-4-checkins-import.md` Decisions and Task 11; spec §7.
+
+- **A coach's PDF is read by Gemini Flash over its REST API (`generateContent`, plain `fetch`, no SDK),
+  with the key as the `GEMINI_API_KEY` secret and the model id as the `IMPORT_MODEL` parameter (empty
+  keeps imports off), in its own function `coachImport` (1 GiB, 120 s, the key only there).**
+- Why: no AI provider exists in the app to reuse. Plan with AI is a prompt the lifter copies into any chat AI,
+  and the MCP server is called *by* an outside AI; nothing in the app calls a model. The plumbing reused is
+  RevenueCat's: a `defineSecret` key and `fetch` from the function.
+- Why Gemini first: it is the spec's starting choice, and it reads PDFs natively, scanned and Arabic ones
+  included, sent inline as `application/pdf` with no upload step.
+- **14 MB a PDF, not the spec's 15**: Gemini's inline request holds 20 MB and base64 adds a third, so 14 MB is
+  the largest that fits with the prompt without a Files API round trip.
+- **A 50 s model deadline** (`importTimedOut`): Hosting cuts a rewritten request at 60 s. The app waits 65 s
+  plus 1 s per 256 KB it sends, scaled to the upload (a 14 MB PDF is about 18.7 MB of base64 to send first),
+  so a slow but working upload is not taken for offline.
+- **Switching provider is one class**: everything goes through `PlanReader` (`src/coach/import.ts`); Gemini is
+  `GeminiPlanReader` (`src/coach/gemini.ts`). The answer is checked with the send route's `parseProgram`
+  either way, and only a good answer counts against the coach's 100 a month.
+
+## `pdf-lib` counts an imported PDF's pages (coach-4 T11, 6 Nov)
+
+Source: `docs/superpowers/plans/2026-11-06-coach-4-checkins-import.md` Task 11.
+
+- **`pdf-lib` 1.17.1 (functions only, exact) loads the coach's PDF and counts its pages (at most 20) before
+  any model call.**
+- Why this one: pure JavaScript, no native binary or system tool in the function, and a page count before
+  paying for a model call; a file that starts with `%PDF-` but doesn't load is refused as not a PDF.
+- Encrypted PDFs load with `ignoreEncryption` when their page tree sits outside object streams (counted as
+  usual). One whose page tree is in encrypted object streams won't load, so it reads as not a PDF. pdf-lib
+  can't encrypt, so the test's encrypted PDF is a committed fixture made once with qpdf.

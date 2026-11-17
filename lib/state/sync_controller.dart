@@ -22,6 +22,7 @@ import '../services/cloud/sync_remote.dart';
 import '../services/cloud/sync_schema.dart';
 import 'account_controller.dart';
 import 'body_store.dart';
+import 'checkin_store.dart';
 import 'goal_store.dart';
 import 'history_store.dart';
 import 'library_store.dart';
@@ -204,6 +205,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     required HistoryStore history,
     required GoalStore goals,
     BodyStore? body,
+    CheckinStore? checkins,
     this.installId,
     NetworkWatch? network,
     SharedPreferences? prefs,
@@ -219,6 +221,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
        _history = history,
        _goals = goals,
        _body = body,
+       _checkins = checkins,
        _network = network,
        _prefs = prefs,
        _now = now ?? clock.now,
@@ -246,6 +249,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   final HistoryStore _history;
   final GoalStore _goals;
   final BodyStore? _body;
+  final CheckinStore? _checkins;
   final NetworkWatch? _network;
   final SharedPreferences? _prefs;
   final DateTime Function() _now;
@@ -963,6 +967,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       if (changed.contains(SyncEntity.session) || changed.contains(SyncEntity.set))
         quietly('history', _history.load),
       if (changed.contains(SyncEntity.goal)) quietly('goals', _goals.load),
+      if (_checkins != null && changed.contains(SyncEntity.checkin)) quietly('check-ins', _checkins.load),
     ]);
   }
 

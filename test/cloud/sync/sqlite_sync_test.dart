@@ -20,6 +20,8 @@ import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/db/sync_triggers.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
+import 'package:workout_tracker/models/checkin.dart';
+import 'package:workout_tracker/db/repositories/checkin_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -375,6 +377,43 @@ void main() {
       expect(remote.doc(uid, 'meta', 'profile'), isNull);
       expect(await a.db.outbox(), isEmpty);
       expect(await (await database(a)).query('body_measurements'), hasLength(2), reason: 'the phone keeps its copy');
+    });
+  });
+
+  group('check-ins and the body-data consent (SQLite)', () {
+    test("purgeBodyData clears a stored check-in's weight and InBody values and queues it; note and photos stay",
+        () async {
+      final a = await phone('A');
+      await a.signIn();
+      a.account = SyncAccount(uid: uid, consent: bodyConsent);
+      final adb = await database(a);
+      await CheckinRepository(adb).insert(Checkin(
+        id: 'ck',
+        linkId: 'coach_alice',
+        submittedAt: clock.now(),
+        weightKg: 80.5,
+        inbody: const {MeasurementKind.bodyFat: 18.5},
+        note: 'good week',
+        photoIds: const ['p1'],
+      ));
+      await CheckinRepository(adb).insert(Checkin(
+          id: 'plain', linkId: 'coach_alice', submittedAt: clock.now(), note: 'only a note', photoIds: const ['p2']));
+      await a.sync();
+      expect(remote.doc(uid, 'checkins', 'ck')!['weightKg'], 80.5);
+      expect(await a.db.outbox(), isEmpty);
+
+      clock.advance(const Duration(hours: 1));
+      a.account = SyncAccount(uid: uid, consent: bodyOffConsent);
+      await a.engine.purgeBodyData(uid);
+      final row = (await adb.query('checkins', where: 'id = ?', whereArgs: ['ck'])).single;
+      expect((row['weight_kg'], row['inbody']), (null, null));
+      expect((row['note'], row['photo_ids']), ('good week', '["p1"]'));
+      expect([for (final e in await a.db.outbox()) e.id], ['ck'], reason: 'the plain one had nothing to clear');
+
+      await a.sync();
+      final doc = remote.doc(uid, 'checkins', 'ck')!;
+      expect((doc['weightKg'], doc['inbody'], doc['note']), (null, null, 'good week'));
+      expect(await a.db.outbox(), isEmpty);
     });
   });
 

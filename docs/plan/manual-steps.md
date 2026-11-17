@@ -2512,3 +2512,267 @@ backstop):
 - **Erase all data while signed in:** signed out, a fresh Welcome, nothing downloads back; signing in
   again restores the account.
 
+## Coach foundation (plan 1, 4 Nov)
+
+Nothing here is deployed yet (Omar runs these, in order). All commands use
+`-P workout-tracker-csen1114`. Coach is invisible to everyone until the last two switches.
+
+- [ ] **Tests first:** `npm --prefix functions test` and `npm --prefix tool/firestore_rules_test run test:emulator`.
+- [ ] **Deploy the `coach` function:**
+  `firebase deploy --only functions:coach,functions:deleteUserData -P workout-tracker-csen1114`
+  (region europe-west1). `deleteUserData` is in the list because it changed too (it now ends the
+  account's coach links); `functions:coach` alone would skip it. The first deploy asks to enable
+  APIs; say yes.
+- [ ] **Firestore rules and indexes:**
+  `firebase deploy --only firestore:rules,firestore:indexes -P workout-tracker-csen1114`. Wait until
+  the console (Firestore → Indexes) shows the new indexes as Enabled, not Building.
+- [ ] **Storage rules:** `firebase deploy --only storage -P workout-tracker-csen1114`. The CLI asks to
+  grant the Storage service agent access to Firestore (the rules read `coachLinks` across services):
+  **approve it**, otherwise linked avatars are denied and the coach and client see initials only.
+- [ ] **Hosting, both sites:** `firebase deploy --only hosting -P workout-tracker-csen1114` publishes
+  `againgym` and `workout-tracker-csen1114` with the `/api/coach/**` rewrite (to `coach`) and the
+  `/c/**` rewrite (to `docs/site/c/index.html`, the invite landing page). Check
+  `curl -i -X POST https://againgym.web.app/api/coach/invites/preview` answers 401 (the function, not the hosting 404 page) and
+  https://againgym.web.app/c/K7Q2MPX4 opens the invite page.
+- [ ] **Remote Config:** Firebase console → Remote Config → add parameter `coach_enabled`, type
+  Boolean, value `true` → Publish changes. **Publish it at least an hour before the demo:** a
+  phone fetches at most every few minutes in a release build, but an older build (or one that is
+  offline at launch) keeps its last value, so Coach may not appear at first. If it doesn't,
+  reinstall the app or clear its data, then sign in again.
+- [ ] **Allow the two demo accounts (both sides need it):** Firestore console → Start
+  collection `coach_access` (then Add document) with the document ID set to the **UID** of the coach
+  account (Authentication → Users → copy User UID), no fields needed (add `note`: string if you like).
+  Add the second document for the client demo account the same way. Without the client's, the
+  client never sees Coach. (The same list is the coach permission, so the client demo account also
+  shows the Clients row in Settings; that's expected, not a bug.)
+- [ ] **Try it on two phones** (coach account on phone A, client account on phone B, both signed in
+  with Back up & sync on, both restarted once so Remote Config and the allow-list are read):
+  1. A: Settings › Account › Profile: name, WhatsApp, gym, a photo; Save.
+  2. A: Settings › Account › Clients › Invite: a code and QR show.
+  3. B: Settings › Account › Coach › Scan code (or Enter code): the coach's name and photo show.
+  4. B: Accept with body data off. B lands on Coach showing the coach and WhatsApp.
+  5. A: the client appears in Clients within a moment.
+  6. B: turn on "Body weight and InBody" (consent turns on with it).
+  7. A: Clients › the client's menu › Remove. B: Coach flips to Scan code / Enter code, no error.
+  8. Also: B ends coaching from Coach; a used or expired code shows its own line; airplane mode
+     on Invite shows the offline line with Try again.
+
+## Coach programs and progress (plan 2, 4 Nov)
+
+Nothing here is deployed yet (Omar runs these, in order, after the plan 1 steps above). All
+commands use `-P workout-tracker-csen1114`.
+
+- [ ] **Tests first:** `npm --prefix functions test` and `npm --prefix tool/firestore_rules_test run test:emulator`.
+- [ ] **Deploy the function** (the new routes and the template cleanup on account delete):
+  `firebase deploy --only functions:coach,functions:deleteUserData -P workout-tracker-csen1114`
+- [ ] **Optional: `functions:mcp`.** routines.ts and index.ts (`loadLibrary`) changed under it for
+  the coach routes, with no behaviour change for the AI app; redeploy it with
+  `firebase deploy --only functions:mcp -P workout-tracker-csen1114` when convenient, or leave it.
+- [ ] **Rules and indexes:**
+  `firebase deploy --only firestore:rules,firestore:indexes -P workout-tracker-csen1114`. Wait until
+  the console (Firestore › Indexes) shows the `coachPrograms` index as Enabled, not Building:
+  sends don't list until it is. The same deploy exempts the `days` field of `coachPrograms` and
+  `templates` from indexing (Indexes › Single field › Exemptions lists both). The Clients row's
+  reads (this week's sessions, the newest few sessions and programs, a program's days) use
+  Firestore's automatic single-field indexes: no other index to wait for.
+- [ ] **Check the route:** `curl -i -X POST https://againgym.web.app/api/coach/templates` answers 401
+  (the function, not the hosting 404 page).
+- [ ] **Try it on two phones** (coach on phone A, client on phone B, both signed in with Back up &
+  sync on and on the allow-list):
+  1. A: Clients › the client › Plan › Send a program › New program: add days from your routines,
+     Send. A shows "Sent …" and the Plan line says it is waiting.
+  2. B: Home shows "{coach} sent you …". Open, Start this program: "… is your plan." and the folder
+     "From Coach {name}" holds the days.
+  3. B: do day 1 (log a set, finish). A: Clients shows the week line ("1/3 workouts this week ·
+     Last workout Today"); the client's page lists the workout with its set, and a second workout
+     appears while the page is open. Plan says "Started on …".
+  4. A: send a second version of the same program (Plan › Send a new version). B: the card offers
+     the new version; Start: "Coach updated …".
+  5. B: a new send, then Not now: the card goes away and the program doesn't start.
+  6. B: with a workout in progress, Start is off ("Finish your workout first."); finish it and
+     start works.
+  7. B: Settings › Account › Coach: turn body data off. A: the Body tab stays and says "{name}
+     hasn't shared body data."; turn it back on and the body data shows again.
+  8. A: airplane mode on the client's page shows the offline line with Try again, no endless
+     spinner; sending fails with "You're offline.". Reconnect: the page comes back by itself once
+     a listener gets through, or at once with Try again, without the client doing anything.
+  9. B: End coaching while A has the client's page open: A goes back to Clients with "You no longer
+     coach this client.".
+  10. Both phones in Arabic (Settings › Language): repeat steps 1–3 and 7. The Clients row, the
+      client's page and its four tabs, the send sheet and the program card read in Arabic, right
+      to left, with nothing cut off.
+  11. B: Settings › Back up & sync off (erase the cloud copy). Then, in the Firebase console
+      (Firestore › users › B's uid), no collection is left under it, `coachPrograms` included
+      (only the head's `consent` record, which says backup was turned off).
+
+**Owner STOP:** deploy the function, rules and index, then try the flow on two phones before plan 3.
+
+## Coach notifications and invite links (plan 3, 5 Nov)
+
+Nothing here is deployed yet (Omar runs these, in order, after the plan 1 and plan 2 steps above).
+All commands use `-P workout-tracker-csen1114`. Steps 1 to 5 are owner-only STOPs (the Apple,
+Firebase and Play consoles, and the deploy): pushes and invite links do nothing on a phone until they
+are done.
+
+- [ ] **1. STOP, Apple Developer:** on App ID `com.againgym.app` (team `7CSS4WLJ7Y`) turn on **Push
+  Notifications** and **Associated Domains**; let Xcode's automatic signing regenerate the profiles
+  (or regenerate them by hand), for Runner only.
+- [ ] **2. STOP, APNs key:** Apple Developer › Keys › new key with Apple Push Notifications service
+  (.p8); Firebase console › Project settings › Cloud Messaging › Apple app configuration › upload
+  it with its Key ID and Team ID `7CSS4WLJ7Y` (development and production share it).
+- [ ] **3. STOP, Android fingerprints:** Play Console › Test and release › App integrity › App signing:
+  copy the **app signing key** SHA-256 and the **upload key** SHA-256 into
+  `docs/site/app-links/assetlinks.json` (`AA:BB:…` upper case), run
+  `flutter test test/cloud/app_links_config_test.dart`, commit. For a debug build on a test
+  phone, also add the SHA-256 of
+  `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`
+  (remove it before release).
+- [ ] **4. Firebase Cloud Messaging API (V1):** check it is enabled (Google Cloud console › APIs ›
+  Firebase Cloud Messaging API) for `workout-tracker-csen1114`.
+- [ ] **5. STOP, Deploy:**
+  `firebase deploy --only functions:coach,functions:deleteUserData,functions:coachLinkPush,functions:coachProgramPush,functions:coachWorkoutPush -P workout-tracker-csen1114`,
+  then `firebase deploy --only firestore:rules,firestore:indexes,hosting -P workout-tracker-csen1114`.
+  `firestore:indexes` also turns on the two TTL policies declared in `firestore.indexes.json`
+  (no console click): `coach_pushes.expireAt` (each trigger send writes one small claim, no names,
+  only the link id, so a retried trigger never pushes twice; deleted 30 days on) and
+  `coachEvents.at` (the phone's finished-workout events, deleted a day or so after they are
+  written). Check Firestore › Time-to-live lists both as Active (it can take a few minutes).
+  Account deletion already removes a deleted account's claims and events.
+- [ ] **6. Check hosting:** `curl -sI https://againgym.web.app/.well-known/apple-app-site-association`
+  answers 200 with `content-type: application/json` and no redirect; the same for
+  `/.well-known/assetlinks.json`; Apple's CDN copy
+  `https://app-site-association.cdn-apple.com/a/v1/againgym.web.app` shows `/c/*` (it can take a
+  day); `https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://againgym.web.app&relation=delegate_permission/common.handle_all_urls`
+  lists `com.againgym.app`.
+- [ ] **7. Two phones** (coach A, client B, both on `coach_access`), each in foreground, background and
+  closed (swiped away): B accepts → A's push; A sends a program → B's push opens the preview;
+  A turns on PR pushes, B finishes a workout with a PR → one push on A that opens the workout;
+  B ends coaching → A's push opens Clients. Also: the permission prompt shows after accept (B)
+  and on the first invite (A), not at launch; B's phone in Arabic gets Arabic copy; airplane mode
+  on B during the workout, then online: one push, after the sync.
+  Then, on a phone with Coach **off** (never turned on): the rest-timer alert still shows and
+  sounds with the app open, and with the app closed its **Complete set** button from the
+  notification still logs the set (`firebase_messaging` now sits in front of the notification
+  delegate, `AppDelegate.swift`). And on iOS, with the app swiped away, tap a coach push: it cold
+  starts on the right screen (the preview, the workout, Clients).
+- [ ] **8. Invite links:** on Android `adb shell pm get-app-links com.againgym.app` shows
+  `againgym.web.app: verified`; a link tapped in WhatsApp or Notes opens the accept screen with
+  the code on both platforms (installed), and the web page (not installed).
+
+**Owner STOP:** steps 1 to 6, then the two-phone check (7 and 8), before plan 4.
+
+## Coach check-ins, shared photos and PDF import (plan 4, 6 Nov)
+
+Nothing here is deployed yet (Omar runs these, in order, after the plan 1 to plan 3 steps above).
+All commands use `-P workout-tracker-csen1114`. Steps 1 to 4 are owner-only STOPs: check-ins,
+shared photos and imports do nothing on a phone until they are done.
+
+- [ ] **1. STOP, Gemini key:** Google AI Studio (or Google Cloud console › APIs › Generative Language
+  API) in a project with billing: create an API key restricted to the Generative Language API, then
+  `firebase functions:secrets:set GEMINI_API_KEY -P workout-tracker-csen1114`. Without it the
+  `coachImport` deploy fails.
+- [ ] **2. STOP, model:** put `IMPORT_MODEL=<the Gemini Flash model id from AI Studio's model list>` in
+  `functions/.env` (the spec's Gemini 3.8 Flash; a `models/` prefix is accepted); empty keeps
+  imports off (the app shows its server-error line).
+- [ ] **3. STOP, PDF test (spec "Decided later"):** 3–5 real coach PDFs, one Arabic, one scanned, one
+  near 14 MB: each imports in under 50 s of model time with the right days and exercises. Send the
+  near-14 MB one from a phone on mobile data, **through the app** (it posts to
+  `https://againgym.web.app/api/coach/import`, Hosting's rewrite to `coachImport`, not to the
+  function's own URL; the PDF goes base64 in JSON, so a 14 MB file is a request of about 19 MB):
+  Hosting's request-body limit for a rewrite is not verified, and neither is
+  whether its 60 s counts the upload (the app waits `importTimeoutFor(bytes)`: 65 s plus 1 s per
+  256 KB). If it is refused or times out at Hosting, note the size that works. Write the result,
+  and any provider change, in `docs/plan/decisions.md`.
+- [ ] **4. STOP, Deploy:**
+  `firebase deploy --only functions:coach,functions:coachImport,functions:deleteUserData,functions:coachLinkPush,functions:coachProgramPush,functions:coachWorkoutPush,functions:coachCheckinRequestPush,functions:coachCheckinPush,functions:coachCheckinSchedule -P workout-tracker-csen1114`
+  (every coach export in `functions/src/index.ts`; `coachProgramPush` and `coachWorkoutPush` share
+  the changed `triggers.ts`), then
+  `firebase deploy --only firestore:rules,firestore:indexes,storage,hosting -P workout-tracker-csen1114`
+  (hosting carries the `/api/coach/import` rewrite, ahead of `/api/coach/**`). Check: Cloud
+  Scheduler lists the `coachCheckinSchedule` job, every 15 minutes, in `europe-west1` (the deploy
+  enables the Cloud Scheduler API on Blaze); `coachLinkPush` shows "Retry on failure" in the
+  Functions console; Firestore › Indexes shows the `checkinRequests (linkId, createdAt desc)` and
+  `checkins (linkId, submittedAt desc)` indexes as Enabled. The phone's photos-shared events are
+  `coachEvents` documents, so the existing `coachEvents.at` TTL policy deletes them too.
+- [ ] **5. Two phones** (coach A, client B, both on `coach_access`): A asks now for photos and
+  weight → B's push opens the Check-in screen; B answers with the app closed midway (the draft comes
+  back) → A's push opens the review; A sets a repeat a few minutes ahead in B's zone → B's push at
+  that local time; no answer → a reminder 2 days later (or move the request's `dueAt` and the
+  link's `checkinRemindAt` back in the console); B shares and unshares a gallery photo with photo
+  backup off, then on; B ends coaching → A's grid is empty. B's phone in Arabic gets Arabic copy.
+- [ ] **6. Import:** A imports one of step 3's PDFs on B's client page (Plan › Send a program ›
+  Import a PDF), checks it, opens it in the editor and sends it; B starts it.
+
+Known gaps, not blockers: the coach's `coach.sent.*`, `coach.import.*` and `coach.import.pending.*`
+preferences stay on the coach's phone after a link ends; imports running at the same time can pass
+the 100-a-month allowance by up to `coachImport`'s `maxInstances` (5). Both are in
+`docs/plan/coach.md` §1.4.
+
+**Owner STOP:** steps 1 to 4, then the two-phone check (5 and 6), before plan 5.
+
+## Coach: everything left for Omar, plans 1–4 in one list (6 Nov)
+
+Plans 1–4 are built and reviewed on `coach-client` (last commit `bb73662`; flutter 5417, functions
+252, rules emulator 107, analyze clean). **Nothing is pushed, deployed or merged.** Plan 5 (comments,
+form-check videos, nutrition targets, paid-until, flags: spec §14 steps 8–9) is written
+(`docs/superpowers/plans/2026-11-06-coach-5-comments-nutrition.md`) but **not built**; it is inside
+the 15 December cut line. Since nothing has been deployed, the deploys of the four sections above
+collapse into one pass (step D). The plan sections above keep the detailed two-phone checks; this
+list is the order to do it all in. All commands use `-P workout-tracker-csen1114`.
+
+**A. Git**
+- [ ] Push `coach-client` (it is local only), and open a PR into `main` when you want the review there.
+
+**B. Accounts and consoles (no code)**
+- [ ] **Apple Developer:** App ID `com.againgym.app` → turn on Push Notifications and Associated Domains; regenerate the Runner profiles (plan 3 step 1).
+- [ ] **APNs key:** new .p8 with APNs → upload to Firebase › Cloud Messaging with its Key ID and team `7CSS4WLJ7Y` (plan 3 step 2).
+- [ ] **Android fingerprints:** Play Console app-signing and upload SHA-256 into `docs/site/app-links/assetlinks.json`, run `flutter test test/cloud/app_links_config_test.dart`, commit (plan 3 step 3).
+- [ ] **FCM API (V1)** enabled for the project (plan 3 step 4).
+- [ ] **Gemini key:** AI Studio key restricted to the Generative Language API → `firebase functions:secrets:set GEMINI_API_KEY -P workout-tracker-csen1114` (plan 4 step 1). Without it the `coachImport` deploy fails.
+- [ ] **Import model:** `IMPORT_MODEL=<Gemini Flash id>` in `functions/.env`; empty keeps imports off (plan 4 step 2).
+
+**C. Tests before deploying**
+- [ ] `npm --prefix functions test` and `npm --prefix tool/firestore_rules_test run test:emulator`.
+
+**D. One deploy pass (covers plans 1–4)**
+- [ ] Functions:
+  `firebase deploy --only functions:coach,functions:coachImport,functions:deleteUserData,functions:coachLinkPush,functions:coachProgramPush,functions:coachWorkoutPush,functions:coachCheckinRequestPush,functions:coachCheckinPush,functions:coachCheckinSchedule -P workout-tracker-csen1114`
+  (say yes to enabling APIs, Cloud Scheduler included). Optional: `functions:mcp` (plan 2; no behaviour change).
+- [ ] Rules, indexes, storage, hosting:
+  `firebase deploy --only firestore:rules,firestore:indexes,storage,hosting -P workout-tracker-csen1114`.
+  **Approve** the prompt granting the Storage service agent access to Firestore (plan 1), or linked avatars and shared photos are denied.
+- [ ] Check after deploy:
+  - Firestore › Indexes: every new index Enabled (`coachPrograms`, `checkinRequests (linkId, createdAt desc)`, `checkins (linkId, submittedAt desc)`).
+  - Firestore › Time-to-live: `coach_pushes.expireAt` and `coachEvents.at` Active.
+  - Cloud Scheduler: `coachCheckinSchedule` every 15 min in `europe-west1`.
+  - Functions console: `coachLinkPush` shows "Retry on failure".
+  - `curl -i -X POST https://againgym.web.app/api/coach/invites/preview` → 401; `https://againgym.web.app/c/K7Q2MPX4` opens the invite page.
+  - `.well-known/apple-app-site-association` and `assetlinks.json` answer 200 JSON, no redirect (plan 3 step 6).
+
+**E. Turn Coach on for the demo accounts**
+- [ ] Remote Config `coach_enabled` = true, published at least an hour before any demo.
+- [ ] Firestore `coach_access/{uid}` for the coach account **and** the client account.
+
+**F. Real-world checks (two phones, coach A and client B)**
+- [ ] Plan 1 flow: profile, invite, scan/enter code, accept, body data, remove, end (plan 1 section).
+- [ ] Plan 2 flow: send a program, start it, live progress, versions, offline, end, Arabic (plan 2 section, steps 1–11).
+- [ ] Plan 3 flow: pushes in foreground, background and closed; cold-start taps on iOS; invite links verified on Android; **with Coach off, the rest-timer alert and its Complete set button still work** (plan 3 steps 7–8).
+- [ ] Plan 4 PDF test: 3–5 real coach PDFs (one Arabic, one scanned, one near 14 MB sent **through the app** on mobile data, via the againgym.web.app rewrite); write the result in `docs/plan/decisions.md` (plan 4 step 3).
+- [ ] Plan 4 flow: check-in asked, answered with the app closed midway, reviewed; a repeat in B's zone; a reminder; share and unshare a photo with photo backup off then on; end coaching empties A's grid; Arabic (plan 4 steps 5–6).
+- [ ] New in the plan 4 final fixes, worth one look each:
+  - Sign in on a second phone while the account has body data on: it stays on and check-in weights stay.
+  - On a free account, Send on a phone that isn't the backed-up one is refused with its line and the draft kept.
+
+**G. Wording and docs (owner decisions)**
+- [ ] Check the Arabic word "متابعات" for check-ins.
+- [ ] Gemini prompt rules speak as the lifter ("from my history"): keep, or reword on both sides (`AiRoutinePrompt.formatRules()` and `functions/src/coach/import_prompt.ts`, kept equal by a test).
+- [ ] Arabic catalog drift (~1413 keys, older than the coach work): run `tool/l10n/build_catalog.py` and its check as a separate cleanup, then review the diff.
+
+**H. Before a closed beta with real trainers (not needed for the demo)**
+- [ ] `docs/legal/privacy.md`: a coaching section. It still says photos upload "only" with their switch on, but shared and check-in photos upload (shrunk, no location) with it off; and name Google's Gemini API as the processor of imported PDFs after checking its retention and training terms (`docs/plan/coach.md` §1.4).
+- [ ] Known gaps, accepted (`docs/plan/coach.md` §1.4): the coach's `coach.sent.*` / `coach.import.*` prefs stay on the phone after a link ends; parallel imports can pass 100 a month by at most 5.
+- [ ] Workouts logged on a phone that isn't the backed-up one (free accounts, no live sync) still don't reach the coach (plan 3 behaviour).
+- [ ] Spec step 10 (the Coach plan in RevenueCat, promotional Pro, limits) comes after the demo.
+
+**I. Plan 5, when there is usage for it**
+- [ ] Run its pre-flight and build it (subagent-driven, as plans 1–4). Rule first on the five points the plan's author raised: videos written straight to Firestore (not synced); retention extras (60 days unopened, 7 days after unpin, cleared on link end); `coaches/{uid}.videoBytes`; "By Friday" on a Saturday-start week; comment rules that don't check the author.

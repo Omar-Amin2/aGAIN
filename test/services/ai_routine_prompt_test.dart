@@ -1,5 +1,7 @@
 // "Ask your AI" (owner, 12 Oct): the prompt a chat AI is given, and its
 // answer read back by Add a shared routine, however the AI wraps it.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/models/exercise.dart';
@@ -112,5 +114,31 @@ Paste this into the app and let me know how the first week goes. Want a deload w
         refused("isn't a shared routine"));
     expect(() => SharedRoutine.decodeAll('{"name": "Push", "exercises": [{"name": "Squat", "sets": 3, "reps": "lots"}]}'),
         refused('damaged'));
+  });
+
+  group('formatRules (coach-4 T12)', () {
+    test('the import prompt carries the app\'s format rules', () {
+      final ts = File('functions/src/coach/import_prompt.ts').readAsStringSync();
+      final rules = AiRoutinePrompt.formatRules();
+      expect(rules, hasLength(9));
+      for (final rule in rules) {
+        expect(ts, contains('`$rule`'));
+      }
+    });
+
+    test('no formatRules line names "routines" or "folder"', () {
+      for (final rule in AiRoutinePrompt.formatRules()) {
+        expect(rule, isNot(contains('"routines"')));
+        expect(rule, isNot(contains('"folder"')));
+      }
+    });
+
+    test('build still contains them, after its "routines" line', () {
+      const first = '- One entry in "routines" per workout day, in the order to do them. '
+          '"folder" is optional: the app files the routines together under that name.';
+      final rules = [for (final r in AiRoutinePrompt.formatRules()) '- $r'].join('\n');
+      expect(prompt(), contains('Rules for the JSON:\n$first\n$rules\n\n'));
+      expect(prompt(), contains('"rest_seconds" is the rest after each set: 0 for none, else 15 to 900.'));
+    });
   });
 }

@@ -1,0 +1,77 @@
+{
+  "program": {
+    "id": "51428a7a-7696-48c3-8445-9411ce7716b0",
+    "templateId": "custom:3",
+    "name": "Strength",
+    "startedAt": 1793696400000,
+    "archivedAt": null,
+    "coachLinkId": "coach1_client1",
+    "coachProgramId": "3d32be32-d319-4371-886f-25ea7997def8",
+    "updatedAt": 1793696400000,
+    "deviceId": "coach",
+    "deleted": false
+  },
+  "routine": {
+    "id": "13ce9873-7f52-440e-ba8e-0104810c597d",
+    "name": "Push A",
+    "createdAt": 1793696400000,
+    "position": 0,
+    "folder": "From Coach Karim",
+    "programId": "51428a7a-7696-48c3-8445-9411ce7716b0",
+    "programDay": 0,
+    "items": [
+      {
+        "id": "d1384f08-467b-42f0-b184-e2f9d88c872c",
+        "exerciseId": "seed-bench-press",
+        "exerciseName": "Barbell Bench Press",
+        "muscleGroup": "Chest",
+        "equipmentType": "Barbell",
+        "targetSets": 3,
+        "targetReps": 8,
+        "targetRepsMax": null,
+        "targetWeightKg": 0,
+        "order": 0,
+        "restSeconds": 90,
+        "warmupSets": 0,
+        "targetRpe": null,
+        "supersetGroup": null,
+        "targetDurationSeconds": null,
+        "targetDistanceM": null
+      },
+      {
+        "id": "e6d4cba2-57d6-4e62-bccf-b19bcf9d717f",
+        "exerciseId": "d17d3e11-4303-4960-9874-915a9880b7d5",
+        "exerciseName": "Banded Face Pull",
+        "muscleGroup": "Shoulders",
+        "equipmentType": "Band",
+        "targetSets": 3,
+        "targetReps": 15,
+        "targetRepsMax": null,
+        "targetWeightKg": 0,
+        "order": 1,
+        "restSeconds": 90,
+        "warmupSets": 0,
+        "targetRpe": null,
+        "supersetGroup": null,
+        "targetDurationSeconds": null,
+        "targetDistanceM": null
+      }
+    ],
+    "coachLinkId": "coach1_client1",
+    "coachProgramId": "3d32be32-d319-4371-886f-25ea7997def8",
+    "updatedAt": 1793696400000,
+    "deviceId": "coach",
+    "deleted": false
+  },
+  "exercise": {
+    "id": "d17d3e11-4303-4960-9874-915a9880b7d5",
+    "name": "Banded Face Pull",
+    "muscleGroup": "Shoulders",
+    "equipmentType": "Band",
+    "isCustom": true,
+    "tracking": "weightReps",
+    "updatedAt": 1793696400000,
+    "deviceId": "coach",
+    "deleted": false
+  }
+}

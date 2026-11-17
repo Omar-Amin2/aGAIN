@@ -21,6 +21,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+  private var appLinks: AppLinkChannel? = null
   private var openFiles: OpenFileChannel? = null
 
   /// Recreated from saved state: the intent it was started with was handled
@@ -36,16 +37,21 @@ class MainActivity : FlutterActivity() {
     super.configureFlutterEngine(flutterEngine)
     registerDeviceChannel(flutterEngine)
     registerTextRecognition(flutterEngine)
+    appLinks = AppLinkChannel(flutterEngine.dartExecutor.binaryMessenger).also {
+      if (!restored) it.receive(intent)
+    }
     openFiles = OpenFileChannel(this, flutterEngine.dartExecutor.binaryMessenger).also {
       if (!restored) it.receive(intent)
     }
   }
 
   /// A file opened while the app runs: OpenFileActivity forwards it here
-  /// (`singleTop`, with CLEAR_TOP, so this activity gets it).
+  /// (`singleTop`, with CLEAR_TOP, so this activity gets it); so does an
+  /// invite link tapped in a message (the manifest's App Links filter).
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
+    appLinks?.receive(intent)
     openFiles?.receive(intent)
   }
 
@@ -124,6 +130,41 @@ class MainActivity : FlutterActivity() {
   }
 }
 
+/// `MethodChannelAppLinks` in Dart (lib/services/app_links.dart), on channel
+/// `workout_tracker/app_links`: a coach's invite link,
+/// `https://againgym.web.app/c/…` (the manifest's App Links filter on
+/// OpenFileActivity, which forwards it here; nothing else is forwarded). Dart asks for the link the app
+/// was opened with (`takeLink`, once); from then on each new one is sent
+/// (`link`, the URL as a string). Until Dart asks, the newest waits here.
+private class AppLinkChannel(messenger: BinaryMessenger) {
+  private val channel = MethodChannel(messenger, "workout_tracker/app_links")
+  private var pending: String? = null
+  private var ready = false
+
+  init {
+    channel.setMethodCallHandler { call, result ->
+      if (call.method == "takeLink") {
+        ready = true
+        result.success(pending)
+        pending = null
+      } else {
+        result.notImplemented()
+      }
+    }
+  }
+
+  fun receive(intent: Intent?) {
+    if (intent == null || intent.action != Intent.ACTION_VIEW) return
+    // Reopened from Recents: the same intent again, already handled.
+    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+    val uri = intent.data ?: return
+    if (uri.scheme != "https" || uri.host != "againgym.web.app") return
+    if (uri.path?.startsWith("/c/") != true) return
+    val url = uri.toString()
+    if (ready) channel.invokeMethod("link", url) else pending = url
+  }
+}
+
 /// `PlatformOpenedFiles` in Dart (lib/services/opened_files.dart): a
 /// `.wtroutine` or `.wtbackup` opened from Files, Drive, Gmail or a chat app
 /// (OpenFileActivity's ACTION_VIEW intent filters, forwarded here). The file is
@@ -161,6 +202,8 @@ private class OpenFileChannel(private val activity: Activity, messenger: BinaryM
     // Reopened from Recents: the same intent again, already handled.
     if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
     val uri = intent.data ?: return
+    // A web link is AppLinkChannel's (an invite), never a file to copy.
+    if (uri.scheme == "http" || uri.scheme == "https") return
     io.execute {
       val file = copy(uri)
       main.post { deliver(file) }

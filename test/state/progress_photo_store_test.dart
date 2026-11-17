@@ -1,11 +1,13 @@
 // ProgressPhotoStore on a real Hive box and real files in a temporary
 // folder (`Hive.init`, as `Hive.initFlutter` needs a phone).
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:path/path.dart' as p;
+import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/progress_photo.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
 
@@ -275,6 +277,39 @@ void main() {
       'note': 'End of cut',
       'measurementIds': ['m1'],
     });
+  });
+
+  test('tag sets checkinId and pose on an existing photo', () async {
+    final store = await ProgressPhotoStore.open(documents);
+    final photo = (await store.add([picked('a.jpg')], takenAt: DateTime(2026, 9, 1))).single;
+    await store.setNote(photo.id, 'Morning');
+
+    await store.tag(photo.id, checkinId: 'c1', pose: PhotoPose.front);
+
+    final tagged = store.find(photo.id)!;
+    expect((tagged.checkinId, tagged.pose, tagged.note), ('c1', PhotoPose.front, 'Morning'));
+    expect(Hive.box<dynamic>(ProgressPhotoStore.boxName).get(photo.id), containsPair('pose', 'front'));
+  });
+
+  test('add can tag a batch; setShared marks and unmarks, shared lists the marked', () async {
+    final store = await ProgressPhotoStore.open(documents);
+    final added = await store.add([picked('a.jpg'), picked('b.jpg')],
+        takenAt: DateTime(2026, 9, 1), checkinId: 'c9', pose: PhotoPose.back);
+    expect(added.map((p) => (p.checkinId, p.pose)), everyElement(('c9', PhotoPose.back)));
+    expect(store.find(added.first.id)!.pose, PhotoPose.back);
+
+    await store.setShared([added.first.id, 'gone'], 'coach_me');
+    expect(store.shared.map((p) => p.id), [added.first.id]);
+    expect(store.find(added.first.id)!.sharedWith, 'coach_me');
+    await store.setShared([added.first.id], null);
+    expect(store.shared, isEmpty);
+  });
+
+  test('tag and setShared throw when nothing can be saved', () async {
+    final store = ProgressPhotoStore(await Hive.openBox<dynamic>('nosave', bytes: Uint8List(0)), documents,
+        canSave: false);
+    await expectLater(store.tag('a', checkinId: 'c', pose: PhotoPose.side), throwsStateError);
+    await expectLater(store.setShared(['a'], 'l'), throwsStateError);
   });
 
   test("a box file that can't be opened opens empty, with adding off so no photo is lost",

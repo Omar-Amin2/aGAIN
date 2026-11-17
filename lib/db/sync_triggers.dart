@@ -76,6 +76,8 @@ class SyncTriggers {
     assert(version >= 7, 'change tracking starts at v7');
     final out = <String>[];
     for (final spec in SyncSchema.entities) {
+      // A table a later migration adds has no synced column yet.
+      if (spec.fieldsAt(version).isEmpty) continue;
       out.addAll(_entity(spec, version, now));
       if (spec.children case final c?) out.addAll(_children(spec, c, version, now));
     }

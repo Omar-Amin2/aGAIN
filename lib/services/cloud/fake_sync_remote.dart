@@ -44,6 +44,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     'measurements',
     'meta',
     'photos',
+    'checkins',
   ];
 
   static const _dayMs = 86400000;
@@ -79,6 +80,9 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
   int commits = 0;
   int queries = 0;
 
+  /// [queries] per collection.
+  final queriesBy = <String, int>{};
+
   /// Server time now, in microseconds; strictly increasing.
   int get nowMicros => _serverMicros();
 
@@ -102,6 +106,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
   /// Writes a document directly, bypassing the rules (existing server state).
   void seed(String uid, String collection, String id, Map<String, Object?> data, {int? serverMicros}) {
     _user(uid).docs(collection)[id] = _Doc(Map.of(data), serverMicros ?? _serverMicros());
+    _collectionChanged(uid, collection);
   }
 
   /// Writes the head document directly.
@@ -196,6 +201,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     _gate(uid);
     if (!syncedCollections.contains(collection)) throw _refused();
     queries++;
+    queriesBy.update(collection, (n) => n + 1, ifAbsent: () => 1);
     final all = [
       for (final MapEntry(key: id, value: d) in (_users[uid]?.cols[collection] ?? const <String, _Doc>{}).entries)
         if (d.serverMicros > sinceMicros) (id, d),
@@ -217,6 +223,85 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
       docs,
       next: page.length == limit ? PageToken(page.last.$2.serverMicros, page.last.$1) : null,
     );
+  }
+
+  /// As `ClientDataSource.newestBy`: the documents with the integer
+  /// [field] (at least [atLeast]), largest first then by id, after [after].
+  /// Counted in [queries], [queriesBy] and [reads].
+  Future<List<RemoteDoc>> newestBy(
+    String uid,
+    String collection,
+    String field, {
+    int? atLeast,
+    RemoteDoc? after,
+    required int limit,
+  }) async {
+    int order((String, _Doc) a, (String, _Doc) b) {
+      final byField = (b.$2.data[field] as int).compareTo(a.$2.data[field] as int);
+      return byField != 0 ? byField : b.$1.compareTo(a.$1);
+    }
+
+    final all = _query(uid, collection, (d) {
+      final v = d.data[field];
+      return v is int && (atLeast == null || v >= atLeast);
+    })..sort(order);
+    var start = 0;
+    if (after != null) {
+      final cursor = (after.id, _Doc({field: after.data[field]}, 0));
+      start = all.indexWhere((e) => order(e, cursor) > 0);
+      if (start < 0) start = all.length;
+    }
+    return _billed(collection, all.skip(start).take(limit).toList());
+  }
+
+  /// As `ClientDataSource.whereEquals`. Counted like [newestBy].
+  Future<List<RemoteDoc>> whereEquals(
+    String uid,
+    String collection,
+    String field,
+    Object value, {
+    required int limit,
+  }) async =>
+      _billed(collection, _query(uid, collection, (d) => d.data[field] == value).take(limit).toList());
+
+  /// As `ClientDataSource.whereEqualsNewest`: [field] equals [value], the
+  /// largest integer [orderBy] first (then by id, largest first). A document
+  /// without [orderBy] never comes back; with [atLeast], only those whose
+  /// [orderBy] is at least it. Counted like [newestBy].
+  Future<List<RemoteDoc>> whereEqualsNewest(
+    String uid,
+    String collection,
+    String field,
+    Object value, {
+    required String orderBy,
+    int? atLeast,
+    required int limit,
+  }) async {
+    final all = _query(uid, collection, (d) {
+      final v = d.data[orderBy];
+      return d.data[field] == value && v is int && (atLeast == null || v >= atLeast);
+    })
+      ..sort((a, b) {
+        final byField = (b.$2.data[orderBy] as int).compareTo(a.$2.data[orderBy] as int);
+        return byField != 0 ? byField : b.$1.compareTo(a.$1);
+      });
+    return _billed(collection, all.take(limit).toList());
+  }
+
+  List<(String, _Doc)> _query(String uid, String collection, bool Function(_Doc d) where) {
+    _gate(uid);
+    if (!syncedCollections.contains(collection)) throw _refused();
+    queries++;
+    queriesBy.update(collection, (n) => n + 1, ifAbsent: () => 1);
+    return [
+      for (final MapEntry(key: id, value: d) in (_users[uid]?.cols[collection] ?? const <String, _Doc>{}).entries)
+        if (where(d)) (id, d),
+    ];
+  }
+
+  List<RemoteDoc> _billed(String collection, List<(String, _Doc)> page) {
+    reads += page.isEmpty ? 1 : page.length;
+    return [for (final (id, d) in page) _toRemote(collection, id, d)];
   }
 
   @override
@@ -268,6 +353,9 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     user.head = newHead;
     commits++;
     this.writes += writes.length + 1;
+    for (final collection in {for (final (c, _) in next.keys) c}) {
+      _collectionChanged(uid, collection);
+    }
     if (failure != null) throw SyncRemoteException(failure.$1, 'injected after applying');
   }
 
@@ -355,6 +443,59 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     _gate(uid);
     for (final (collection, id) in docs) {
       if (_users[uid]?.cols[collection]?.remove(id) != null) writes++;
+    }
+    for (final collection in {for (final (c, _) in docs) c}) {
+      _collectionChanged(uid, collection);
+    }
+  }
+
+  // ---- newest change (the coach's live view, ClientDataSource) ------------------------
+
+  final _newestWatchers = <(String, String), Set<StreamController<int?>>>{};
+
+  /// How many [newestChange] listeners [uid]'s [collection] has now.
+  int newestListeners(String uid, String collection) => _newestWatchers[(uid, collection)]?.length ?? 0;
+
+  /// The newest `serverUpdatedAt` in [uid]'s [collection] (null when it is
+  /// empty), now and after every [commit], [seed] and [hardDelete] there,
+  /// as `orderBy('serverUpdatedAt', descending: true).limit(1).snapshots()`
+  /// would see it. One read each. Fails with [SyncRemoteException] and ends.
+  Stream<int?> newestChange(String uid, String collection) {
+    late final StreamController<int?> c;
+    c = StreamController<int?>(
+      onListen: () {
+        try {
+          _gate(uid);
+          if (!syncedCollections.contains(collection)) throw _refused();
+        } on SyncRemoteException catch (e) {
+          c.addError(e);
+          c.close();
+          return;
+        }
+        _newestWatchers.putIfAbsent((uid, collection), () => {}).add(c);
+        reads++;
+        c.add(_newest(uid, collection));
+      },
+      onCancel: () => _newestWatchers[(uid, collection)]?.remove(c),
+    );
+    return c.stream;
+  }
+
+  int? _newest(String uid, String collection) {
+    int? newest;
+    for (final d in _users[uid]?.cols[collection]?.values ?? const <_Doc>[]) {
+      if (newest == null || d.serverMicros > newest) newest = d.serverMicros;
+    }
+    return newest;
+  }
+
+  void _collectionChanged(String uid, String collection) {
+    final watchers = _newestWatchers[(uid, collection)];
+    if (watchers == null || watchers.isEmpty) return;
+    final newest = _newest(uid, collection);
+    for (final c in [...watchers]) {
+      reads++;
+      c.add(newest);
     }
   }
 

@@ -336,8 +336,9 @@ class _Stop implements Exception {
 ///    if another phone changed it, nothing is sent until the next sync takes
 ///    the change;
 /// 2. the switch turned off ([PhotoBackupLedger.purgeFor]): deletes every
-///    image and record of the account (hard deletes, so no phone loses its
-///    own copy);
+///    image and record of the account except the photos shared with a coach
+///    (`sharedWithLink` set), which stay (hard deletes, so no phone loses
+///    its own copy);
 /// 3. pulls the `photos` records changed since the last pull (skipped when
 ///    nothing was written to the account since);
 /// 4. sends the lifter's deletes (image, then a tombstone);
@@ -373,14 +374,27 @@ class PhotoBackup {
 
   /// What identifies a record's content: a pulled or uploaded record with
   /// another one has changed.
-  static String fingerprint(ProgressPhoto photo) =>
-      jsonEncode([photo.takenAt.millisecondsSinceEpoch, photo.note, photo.measurementIds]);
+  ///
+  /// Not the sharing mark (`sharedWithLink`): only photo sharing and the
+  /// server write it, so it is never a local edit to upload. A photo with no
+  /// check-in or pose has the print it had before they existed, so that
+  /// update re-sends nothing.
+  static String fingerprint(ProgressPhoto photo) => jsonEncode([
+    photo.takenAt.millisecondsSinceEpoch,
+    photo.note,
+    photo.measurementIds,
+    if (photo.checkinId != null || photo.pose != null) ...[photo.checkinId, photo.pose?.name],
+  ]);
 
-  /// The document fields of [photo] (its image is in Cloud Storage).
+  /// The document fields of [photo] (its image is in Cloud Storage). Never
+  /// `sharedWithLink`: a commit merges only the fields it names, so the
+  /// stored mark stays; only photo sharing and the server write it.
   static Map<String, Object?> fieldsOf(ProgressPhoto photo, {int? bytes}) => {
     'takenAt': photo.takenAt.millisecondsSinceEpoch,
     'note': photo.note,
     'measurementIds': photo.measurementIds,
+    'checkinId': photo.checkinId,
+    'pose': photo.pose?.name,
     'ext': _extOf(photo.imagePath),
     'bytes': ?bytes,
   };
@@ -399,6 +413,8 @@ class PhotoBackup {
     final ext = d['ext'] is String ? _extOf('x${d['ext']}') : '.jpg';
     final note = d['note'];
     final links = d['measurementIds'];
+    final shared = d['sharedWithLink'];
+    final checkin = d['checkinId'];
     return ProgressPhoto(
       id: doc.id,
       imagePath: '${ProgressPhotoStore.folder}/${doc.id}$ext',
@@ -407,6 +423,9 @@ class PhotoBackup {
       measurementIds: links is List
           ? List.unmodifiable({for (final id in links) if (id is String && id.isNotEmpty) id})
           : const [],
+      sharedWith: shared is String && shared.isNotEmpty ? shared : null,
+      checkinId: checkin is String && checkin.isNotEmpty ? checkin : null,
+      pose: ProgressPhoto.poseNamed(d['pose']),
     );
   }
 
@@ -458,21 +477,52 @@ class PhotoBackup {
   }
 
   /// The switch turned off: every image, then every record, hard-deleted
-  /// (a tombstone would delete the photos on the account's other phones).
+  /// (a tombstone would delete the photos on the account's other phones),
+  /// except a photo shared with a coach: its record and image stay, as the
+  /// coach is looking at them. Images go one by one (not `deleteAll`, which
+  /// would take the shared ones): those of the account's records and of this
+  /// phone's photos, which may have an image with no record yet.
   Future<void> _purge(String uid, void Function() check) async {
-    await files.deleteAll(uid);
-    check();
     PageToken? after;
     final ids = <String>[];
+    final keptIds = <String>{};
     do {
       final page = await remote.changedSince(uid, collection, sinceMicros: 0, after: after, limit: pageSize);
-      ids.addAll(page.docs.map((d) => d.id));
+      for (final doc in page.docs) {
+        final shared = doc.data['sharedWithLink'];
+        if (!doc.deleted && shared is String && shared.isNotEmpty) {
+          keptIds.add(doc.id);
+        } else {
+          ids.add(doc.id);
+        }
+      }
       after = page.next;
     } while (after != null);
+    // An image whose record never went up (the pass was cut short between
+    // the two) is this phone's own photo with no record to list.
+    final images = {
+      ...ids,
+      for (final photo in store.photos)
+        if (!keptIds.contains(photo.id) && ledger.skipped(uid, photo.id) == null) photo.id,
+    };
+    for (final id in images) {
+      check();
+      await files.delete(uid, id);
+    }
+    check();
     for (var i = 0; i < ids.length; i += 400) {
       await remote.hardDelete(uid, [for (final id in ids.skip(i).take(400)) (collection, id)]);
     }
+    // What the phone knows of the kept ones stays, so they are not sent again.
+    final kept = <String, LedgerEntry>{};
+    for (final id in keptIds) {
+      final entry = ledger.entries(uid)[id];
+      if (entry != null) kept[id] = entry;
+    }
     await ledger.reset(uid);
+    for (final MapEntry(key: id, value: entry) in kept.entries) {
+      await ledger.put(uid, id, entry);
+    }
     if (ledger.purgeFor == uid) await ledger.setPurge(null);
   }
 
@@ -513,19 +563,27 @@ class PhotoBackup {
       return false;
     }
     final local = store.find(doc.id);
+    final shareChanges = local != null && local.sharedWith != remote.sharedWith;
     if (local != null && known != null && fingerprint(local) != known.fingerprint) {
-      // An edit made here not uploaded yet wins; it goes up stamped past this one.
+      // An edit made here not uploaded yet wins; it goes up stamped past this
+      // one. The sharing mark is not an edit of this phone's: the account's
+      // always stands.
+      if (shareChanges) await store.setShared([doc.id], remote.sharedWith);
       await ledger.put(
         uid,
         doc.id,
         LedgerEntry(fingerprint: known.fingerprint, updatedAt: math.max(known.updatedAt, doc.updatedAt)),
       );
-      return false;
+      return shareChanges;
     }
     final changes = local == null || fingerprint(local) != print;
-    if (changes) await store.putFromCloud(remote);
+    if (changes) {
+      await store.putFromCloud(remote);
+    } else if (shareChanges) {
+      await store.setShared([doc.id], remote.sharedWith);
+    }
     await ledger.put(uid, doc.id, LedgerEntry(fingerprint: print, updatedAt: doc.updatedAt));
-    return changes;
+    return changes || shareChanges;
   }
 
   Future<int> _sendDeletes(String uid, HeadUpdate head, void Function() check, {required bool photosOn}) async {

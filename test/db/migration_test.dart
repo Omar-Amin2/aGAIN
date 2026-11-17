@@ -406,10 +406,12 @@ void main() {
             unorderedEquals(Schema.addedColumns(v).map(normalizeSql)),
             reason: 'v$v');
       }
-      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5, 6, 7, 8]);
-      expect(DatabaseHelper.schemaVersion, 8);
+      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(DatabaseHelper.schemaVersion, 9);
       // v8's one new column comes with its table's rebuild.
       expect(Schema.addedColumns(8), isEmpty);
+      // v9 adds one new table, whose columns come with it.
+      expect(Schema.addedColumns(9), isEmpty);
       // v7 adds the sync version to every synced table and the workout's
       // writer, and drops the old accounts.
       expect(Schema.addedColumns(7).map(normalizeSql), [
@@ -1612,6 +1614,96 @@ void main() {
       await db.delete('sync_outbox');
       await db.update('body_measurements', {'scan_id': 't'}, where: 'id = ?', whereArgs: ['m']);
       expect((await db.query('sync_outbox')).map((r) => r['entity_id']), ['m'], reason: 'scan_id is tracked');
+    });
+  });
+
+  // Check-ins (coach-4): a new synced table; every trigger made again.
+  group('v9', () {
+    /// A v8 database as that version made it: the registry's v8 tables and
+    /// triggers (both are versioned, so the v8 DDL is stable).
+    Future<DatabaseHelper> fromV8([Future<void> Function(Database db)? fill]) async {
+      final h = await DatabaseHelper.open(
+          factory: databaseFactoryFfi,
+          path: await legacyFile('v8.db', 8,
+              [...Schema.create(8), SyncTriggers.stateRow, ...SyncTriggers.create(8)], fill));
+      addTearDown(h.close);
+      return h;
+    }
+
+    Future<List<Object?>> triggerNames(Database db) async =>
+        (await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'trigger'")).map((r) => r['name']).toList();
+
+    test('a v8 database migrates to v9 with an empty checkins table and its triggers', () async {
+      final v8Triggers = SyncTriggers.create(8).map(SyncTriggers.nameOf).toSet();
+      final migrated = await fromV8((db) async {
+        expect(await triggerNames(db), unorderedEquals(v8Triggers));
+        expect(await db.rawQuery("SELECT 1 FROM sqlite_master WHERE name = 'checkins'"), isEmpty);
+      });
+      final f = await fresh();
+      expect(await describeSchema(migrated.db), await describeSchema(f.db));
+      expect(await storedSql(migrated.db), await storedSql(f.db));
+      expect(await migrated.db.query('checkins'), isEmpty);
+      // Trigger parity with a fresh v9: the same names, and the same SQL.
+      final names = SyncTriggers.create(Schema.version).map(SyncTriggers.nameOf);
+      expect(await triggerNames(migrated.db), unorderedEquals(names));
+      expect(names.toSet().difference(v8Triggers), {'sync_checkins_insert', 'sync_checkins_update', 'sync_checkins_delete'});
+      Future<Map<Object?, Object?>> triggerSql(Database db) async => {
+            for (final r in await db.rawQuery("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'"))
+              r['name']: normalizeSql(r['sql'] as String),
+          };
+      expect(await triggerSql(migrated.db), await triggerSql(f.db));
+      expect(migrated.upgradeReport, isA<UpgradeReport>()
+          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (8, Schema.version, true)));
+    });
+
+    test('fresh v9 matches the snapshot', () async {
+      final f = await fresh();
+      expect((await storedSql(f.db))['checkins'], normalizeSql('''
+        CREATE TABLE checkins (
+          id TEXT PRIMARY KEY,
+          link_id TEXT NOT NULL,
+          request_id TEXT,
+          submitted_at INTEGER NOT NULL,
+          weight_kg REAL,
+          inbody TEXT,
+          note TEXT,
+          photo_ids TEXT NOT NULL DEFAULT '[]',
+          measurement_ids TEXT NOT NULL DEFAULT '[]',
+          updated_at INTEGER NOT NULL DEFAULT 0
+        )'''));
+      expect(DatabaseHelper.migrations[9]!.where((s) => s.startsWith('CREATE TRIGGER')).length,
+          SyncTriggers.create(9).length);
+    });
+
+    test('a v8 phone keeps its data and versions; a check-in is tracked from then on', () async {
+      final h = await fromV8((db) async {
+        await db.rawUpdate("UPDATE sync_state SET owner_uid = 'u', hlc = 500 WHERE id = 1");
+        await db.rawUpdate('UPDATE sync_state SET applying_remote = 1 WHERE id = 1');
+        await db.insert('body_measurements',
+            {'id': 'm', 'measured_at': 1000, 'kind': 'weight', 'value': 80.0, 'updated_at': 123});
+        await db.rawUpdate('UPDATE sync_state SET applying_remote = 0 WHERE id = 1');
+      });
+      final db = h.db;
+      expect((await db.query('body_measurements')).single['updated_at'], 123);
+      expect((await db.query('sync_state')).single['hlc'], 500);
+      expect(await db.query('sync_outbox'), isEmpty, reason: 'the migration is nobody\'s change');
+
+      await db.insert('checkins',
+          {'id': 'c', 'link_id': 'a_b', 'submitted_at': 5000, 'weight_kg': 80.0, 'inbody': '{"bodyFat":18.5}'});
+      expect((await db.query('sync_outbox')).map((r) => (r['entity'], r['entity_id'])), [('checkin', 'c')]);
+      expect((await db.query('checkins')).single['photo_ids'], '[]');
+      // The old tables' triggers still work, once.
+      await db.update('body_measurements', {'value': 81.0}, where: 'id = ?', whereArgs: ['m']);
+      expect((await db.query('sync_outbox')).map((r) => r['entity_id']), unorderedEquals(['c', 'm']));
+      // Clearing the body values is a tracked change; a change to nothing is not.
+      await db.delete('sync_outbox');
+      await db.update('checkins', {'weight_kg': 80.0}, where: 'id = ?', whereArgs: ['c']);
+      expect(await db.query('sync_outbox'), isEmpty);
+      await db.update('checkins', {'weight_kg': null, 'inbody': null}, where: 'id = ?', whereArgs: ['c']);
+      expect((await db.query('sync_outbox')).map((r) => r['entity_id']), ['c']);
+      // The row needs its link and its time.
+      await expectLater(db.insert('checkins', {'id': 'x', 'submitted_at': 1}), throwsA(isA<DatabaseException>()));
+      await expectLater(db.insert('checkins', {'id': 'y', 'link_id': 'a_b'}), throwsA(isA<DatabaseException>()));
     });
   });
 }

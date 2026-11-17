@@ -37,7 +37,7 @@ export class OAuthError extends Error {
   }
 }
 
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const token = () => randomBytes(32).toString('base64url');
 
 export function protectedResourceMetadata(base: string): Data {
@@ -145,7 +145,7 @@ export async function authRequest(store: Store, q: Record<string, string | undef
 }
 
 /** A pairing code's characters: no 0/O, 1/I/L, so it reads and types cleanly. */
-const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 /** "K7Q2-MPX4" without the dash, upper case, other characters dropped. */
 export function normalizeCode(raw: unknown): string {

@@ -27,6 +27,7 @@
       "site": "againgym",
       "public": "docs/site",
       "cleanUrls": true,
+      "appAssociation": "NONE",
       "ignore": [
         "firebase.json",
         "**/.*"
@@ -73,6 +74,50 @@
             "functionId": "mcp",
             "region": "europe-west1"
           }
+        },
+        {
+          "source": "/api/coach/import",
+          "function": {
+            "functionId": "coachImport",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/api/coach/**",
+          "function": {
+            "functionId": "coach",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/.well-known/apple-app-site-association",
+          "destination": "/app-links/apple-app-site-association.json"
+        },
+        {
+          "source": "/apple-app-site-association",
+          "destination": "/app-links/apple-app-site-association.json"
+        },
+        {
+          "source": "/.well-known/assetlinks.json",
+          "destination": "/app-links/assetlinks.json"
+        },
+        {
+          "source": "/c/**",
+          "destination": "/c/index.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "/.well-known/apple-app-site-association",
+          "headers": [{ "key": "Content-Type", "value": "application/json" }]
+        },
+        {
+          "source": "/apple-app-site-association",
+          "headers": [{ "key": "Content-Type", "value": "application/json" }]
+        },
+        {
+          "source": "/.well-known/assetlinks.json",
+          "headers": [{ "key": "Content-Type", "value": "application/json" }]
         }
       ]
     },
@@ -80,6 +125,7 @@
       "site": "workout-tracker-csen1114",
       "public": "docs/site",
       "cleanUrls": true,
+      "appAssociation": "NONE",
       "ignore": [
         "firebase.json",
         "**/.*"
@@ -126,6 +172,50 @@
             "functionId": "mcp",
             "region": "europe-west1"
           }
+        },
+        {
+          "source": "/api/coach/import",
+          "function": {
+            "functionId": "coachImport",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/api/coach/**",
+          "function": {
+            "functionId": "coach",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/.well-known/apple-app-site-association",
+          "destination": "/app-links/apple-app-site-association.json"
+        },
+        {
+          "source": "/apple-app-site-association",
+          "destination": "/app-links/apple-app-site-association.json"
+        },
+        {
+          "source": "/.well-known/assetlinks.json",
+          "destination": "/app-links/assetlinks.json"
+        },
+        {
+          "source": "/c/**",
+          "destination": "/c/index.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "/.well-known/apple-app-site-association",
+          "headers": [{ "key": "Content-Type", "value": "application/json" }]
+        },
+        {
+          "source": "/apple-app-site-association",
+          "headers": [{ "key": "Content-Type", "value": "application/json" }]
+        },
+        {
+          "source": "/.well-known/assetlinks.json",
+          "headers": [{ "key": "Content-Type", "value": "application/json" }]
         }
       ]
     }

@@ -21,6 +21,10 @@ import android.util.Log
 /// forward and MainActivity gets the file through onNewIntent (whatever was
 /// open over it, such as the camera, is closed: the lifter chose to open the
 /// file); otherwise the app starts in a task of its own with the file.
+///
+/// A coach's invite link (an https VIEW, the autoVerify filter) goes the same
+/// way: MainActivity's AppLinkChannel takes it, and OpenFileChannel ignores
+/// web URLs, so it is never copied as a file.
 class OpenFileActivity : Activity() {
   /// A share's file (EXTRA_STREAM). Its read grant came in clipData, which
   /// the platform fills from the stream and which goes on with the file.

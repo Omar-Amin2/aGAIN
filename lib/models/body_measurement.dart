@@ -101,11 +101,13 @@ enum MeasurementKind {
   String format(double value, WeightUnit unit) => _withUnit(formatNumber(toDisplay(value, unit)), unit);
 
   /// A change of [delta] (stored units) as shown, signed: "−0.4 kg",
-  /// "+1.2 in", "±0 cm" when it rounds to nothing.
-  String formatChange(double delta, WeightUnit unit) {
+  /// "+1.2 in", "±0 cm" when it rounds to nothing. With [withUnit] false the
+  /// number alone: "−0.4".
+  String formatChange(double delta, WeightUnit unit, {bool withUnit = true}) {
     final shown = (toDisplay(delta.abs(), unit) * 10).round() / 10;
     final sign = shown == 0 ? '±' : (delta < 0 ? '−' : '+');
-    return _withUnit('$sign${formatNumber(shown)}', unit);
+    final number = '$sign${formatNumber(shown)}';
+    return withUnit ? _withUnit(number, unit) : number;
   }
 
   String _withUnit(String number, WeightUnit unit) => switch (this.unit) {

@@ -1,0 +1,208 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
+import 'package:provider/provider.dart';
+
+import '../../config/app_info.dart';
+import '../../l10n/l10n.dart';
+import '../../models/public_profile.dart';
+import '../../services/cloud/coach_api.dart';
+import '../../state/client_coach_controller.dart' show messageFor;
+import '../../state/coach_controller.dart';
+import '../../state/coach_streams.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/buttons.dart';
+import '../../widgets/client_week_line.dart';
+import '../../widgets/common.dart';
+import '../../widgets/contact_buttons.dart';
+import '../../widgets/glass.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../widgets/push_off_line.dart';
+import 'client_screen.dart';
+import 'invite_sheet.dart';
+
+/// Settings › Account › Clients, the coach's side: who they coach, a way to
+/// reach each, Remove, and Invite. A row opens the client's page.
+class ClientsScreen extends StatefulWidget {
+  const ClientsScreen({super.key});
+
+  /// Wide enough for a row's buttons, narrow enough to read on a tablet.
+  static const maxWidth = 720.0;
+
+  @override
+  State<ClientsScreen> createState() => _ClientsScreenState();
+}
+
+enum _RowAction { remove }
+
+class _ClientsScreenState extends State<ClientsScreen> {
+  late final CoachController _controller;
+
+  /// Links being removed: gone from the list at once, back if the server
+  /// refuses. Forgotten once the list no longer has them, because a client who
+  /// accepts again gets the same link id and must show up.
+  final _hidden = <String>{};
+  CoachApiError? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = CoachController(api: context.read<CoachApi>());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _remove(ClientSummary c) async {
+    final name = _nameOf(c);
+    final ok = await confirmDialog(
+      context,
+      title: tr('Remove {0}?', [name]),
+      message: tr('They keep everything they logged; you stop seeing it.'),
+      confirmLabel: tr('Remove'),
+    );
+    if (!ok || !mounted) return;
+    if (_controller.busy) return;
+    final id = c.link.id;
+    setState(() {
+      _hidden.add(id);
+      _error = null;
+    });
+    final removed = await _controller.remove(id);
+    if (!mounted || removed) return;
+    setState(() {
+      _hidden.remove(id);
+      _error = _controller.error ?? CoachApiError.server;
+    });
+  }
+
+  static String _nameOf(ClientSummary c) {
+    final name = (c.profile?.name ?? '').trim();
+    return name.isEmpty ? tr('Lifter') : name;
+  }
+
+  static bool _hasContact(PublicProfile? p) =>
+      p != null &&
+      (ContactButtons.whatsappUri(p.whatsapp) != null ||
+          ContactButtons.phoneUri(p.phone) != null ||
+          ContactButtons.instagramUri(p.instagram) != null);
+
+  @override
+  Widget build(BuildContext context) {
+    final all = context.watch<List<ClientSummary>?>();
+    if (all != null) _hidden.retainAll({for (final c in all) c.link.id});
+    final clients = [
+      for (final c in all ?? const <ClientSummary>[])
+        if (!_hidden.contains(c.link.id)) c,
+    ];
+    return GlassScaffold(
+      maxWidth: ClientsScreen.maxWidth,
+      appBar: AppBar(
+        title: Text(tr('Clients')),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+            tooltip: tr('Invite a client'),
+            onPressed: () => showInviteSheet(context),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
+        children: [
+          PushOffLine(
+            text: tr("Notifications are off for {0}, so you won't hear when a client accepts or finishes a workout.", [AppInfo.name]),
+          ),
+          if (_error != null) ...[InlineError(messageFor(_error!)), const SizedBox(height: AppSpacing.md)],
+          if (all == null)
+            const Padding(
+              padding: EdgeInsetsDirectional.only(top: AppSpacing.xxl),
+              child: Center(child: CircularProgressIndicator.adaptive()),
+            )
+          else if (clients.isEmpty)
+            _empty(context)
+          else
+            for (final c in clients) ...[_row(context, c), const SizedBox(height: AppSpacing.md)],
+        ],
+      ),
+    );
+  }
+
+  Widget _empty(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(top: AppSpacing.xl),
+    child: GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('Invite your first client'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            tr('Show them a QR code or send a link. When they accept, they appear here.'),
+            textAlign: TextAlign.center,
+            style: context.secondaryText,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(
+            label: tr('Invite'),
+            icon: Icons.person_add_alt_1_rounded,
+            onPressed: () => showInviteSheet(context),
+            wrap: true,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _row(BuildContext context, ClientSummary c) {
+    final p = context.palette;
+    final name = _nameOf(c);
+    return GlassPanel(
+      onTap: () => openClient(context, c.link.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              ProfileAvatar(uid: c.link.clientUid, version: c.profile?.photoVersion, name: name, size: 48),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    Text(
+                      tr('Since {0}', [DateFormat.MMMd().format(c.link.createdAt)]),
+                      style: TextStyle(color: p.textSecondary),
+                    ),
+                    ClientWeekLine(clientUid: c.link.clientUid),
+                  ],
+                ),
+              ),
+              // Off while a remove runs: a second one would only fail.
+              ListenableBuilder(
+                listenable: _controller,
+                builder: (_, _) => PopupMenuButton<_RowAction>(
+                enabled: !_controller.busy,
+                tooltip: tr('More for {0}', [name]),
+                onSelected: (_) => _remove(c),
+                itemBuilder: (_) => [PopupMenuItem(value: _RowAction.remove, child: Text(tr('Remove')))],
+                ),
+              ),
+            ],
+          ),
+          if (_hasContact(c.profile)) ...[
+            const SizedBox(height: AppSpacing.md),
+            ContactButtons(c.profile!),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -11,7 +11,7 @@ import '../db/repositories/session_repository.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
-import '../services/cloud/backup_phone.dart' show nonPhoneWriters;
+import '../services/cloud/backup_phone.dart' show coachDevice, nonPhoneWriters;
 import '../services/cloud/sync_models.dart' show RoutineDeletedElsewhere;
 import '../l10n/l10n.dart';
 
@@ -644,7 +644,19 @@ class DeletedRoutine {
   final String? deletedBy;
 
   /// Deleted by an AI app (Claude, ChatGPT) through the MCP server.
-  bool get deletedByAiApp => nonPhoneWriters.contains(deletedBy);
+  bool get deletedByAiApp => deletedBy != coachDevice && nonPhoneWriters.contains(deletedBy);
+
+  /// Replaced by a coach's newer version of a program (`coach`).
+  bool get deletedByCoach => deletedBy == coachDevice;
+
+  /// Who removed it, as Recently deleted says it; null when this phone did.
+  String? get deletedNote => deletedByCoach
+      ? tr('Replaced by your coach')
+      : deletedByAiApp
+          ? tr('Deleted by an AI app')
+          : deletedBy != null
+              ? tr('Deleted on another device')
+              : null;
 
   Map<String, Object?> get _row => removed.routines.single;
 

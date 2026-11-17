@@ -7,11 +7,19 @@ rules_version = '2';
 //   signed-in owner reaches it.
 // * Progress-photo backup (Pro, opt-in: the switch consent.photosAt in
 //   firestore.rules), one image per photo; its record (date, note, links) is
-//   users/{uid}/photos/{photoId} in Firestore. The app uploads only with the
-//   switch on, deletes a photo's image when the lifter deletes it, all of
-//   them when the switch goes off or the account is deleted
+//   users/{uid}/photos/{photoId} in Firestore. A photo the lifter shares with
+//   her coach, one at a time, uploads with the switch off too. Otherwise the
+//   app uploads only with the switch on, deletes a photo's image when the
+//   lifter deletes it, all of them when the switch goes off or the account is
+//   deleted
 //   (lib/services/cloud/photo_storage.dart), and the deleteUserData
 //   function deletes users/{uid}/ for an account deleted any other way.
+// * The linked coach reads only an image whose record is shared with his
+//   active link (get only; listing stays the owner's).
+// * Profile photos (coach-1): users/{uid}/avatar/{version}.jpg, one JPEG of
+//   at most 512 px under 1 MB (AvatarStorage.maxBytes), a new version per
+//   photo. Only the owner writes; the other side of an active coach link
+//   (coachLinks/{coach}_{client} in Firestore) also reads.
 // * Images only (the types the app sends: PhotoStorage.contentTypeFor), under
 //   10 MB (PhotoStorage.maxBytes); the picker's photos are a few hundred KB.
 //
@@ -23,15 +31,41 @@ service firebase.storage {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    function activeLink(coach, client) {
+      return firestore.exists(/databases/(default)/documents/coachLinks/$(coach + '_' + client))
+        && firestore.get(/databases/(default)/documents/coachLinks/$(coach + '_' + client)).data.status == 'active';
+    }
+
     match /users/{userId}/photos/{photoId} {
       // get and list (the account's deletion lists the folder).
-      allow read: if isOwner(userId);
+      // The linked coach reads an image only while its record says the client
+      // shared that one photo with his active link (sharedWithLink; a share
+      // that ended is null, set by the coach function).
+      allow get: if isOwner(userId)
+        || (request.auth != null
+            && activeLink(request.auth.uid, userId)
+            && firestore.exists(/databases/(default)/documents/users/$(userId)/photos/$(photoId))
+            && firestore.get(/databases/(default)/documents/users/$(userId)/photos/$(photoId)).data.get('sharedWithLink', '')
+               == request.auth.uid + '_' + userId);
+      allow list: if isOwner(userId);
       allow delete: if isOwner(userId);
       allow create, update: if isOwner(userId)
         && photoId.matches('^[A-Za-z0-9-]{1,64}$')
         && request.resource.size > 0
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('^image/(jpeg|png|heic|heif|webp|gif)$');
+    }
+
+    match /users/{userId}/avatar/{file} {
+      allow read: if isOwner(userId)
+        || (request.auth != null
+            && (activeLink(request.auth.uid, userId) || activeLink(userId, request.auth.uid)));
+      allow delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && file.matches('^[0-9]{1,13}\\.jpg$')
+        && request.resource.size > 0
+        && request.resource.size < 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
     }
   }
 }

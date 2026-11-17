@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Coach invite · AGAIN</title>
+<style>
+  :root { --bg: #f6f5f1; --text: #1d1d1b; --muted: #5c5b57; --accent: #8a6a00; --card: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #17181a; --text: #f1f0ec; --muted: #a9a8a3; --accent: #f2c230; --card: #222326; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 30px; line-height: 1.2; }
+  .code { display: block; direction: ltr; unicode-bidi: isolate; text-align: center; background: var(--card); border-radius: 12px; padding: 20px 12px; margin: 24px 0; font: 600 34px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.12em; }
+  .stores { display: flex; flex-wrap: wrap; gap: 12px; padding: 0; list-style: none; }
+  .stores a { display: inline-block; padding: 10px 18px; border: 2px solid var(--accent); border-radius: 10px; text-decoration: none; font-weight: 600; }
+  em { color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<h1>Your coach invited you to AGAIN</h1>
+<p id="lead">Open AGAIN › Settings › Account › Coach and enter this code.</p>
+<span class="code" id="code" hidden></span>
+<p><em>The code works once and expires after 7 days. Your coach sees your training only after you accept.</em></p>
+<h2>Don't have AGAIN yet?</h2>
+<ul class="stores">
+<li><a href="https://apps.apple.com/search?term=AGAIN%20workout%20log">App Store</a></li>
+<li><a href="https://play.google.com/store/apps/details?id=com.againgym.app">Google Play</a></li>
+</ul>
+<p>Read the <a href="/privacy">privacy policy</a>.</p>
+</main>
+<script>
+  // The code is the last path segment (/c/K7Q2MPX4); shown as K7Q2-MPX4.
+  var raw = (location.pathname.split('/').filter(Boolean)[1] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (raw.length === 8) {
+    var el = document.getElementById('code');
+    el.textContent = raw.slice(0, 4) + '-' + raw.slice(4);
+    el.hidden = false;
+  } else {
+    document.getElementById('lead').textContent = 'Open AGAIN › Settings › Account › Coach and enter the code your coach sent you.';
+  }
+</script>
+</body>
+</html>

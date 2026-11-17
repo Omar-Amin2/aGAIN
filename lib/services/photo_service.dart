@@ -98,6 +98,26 @@ class PhotoService {
         ),
       );
 
+  /// A profile photo from the front camera: at most 512 px on the longest
+  /// side (what the coach and the client see in a circle), or null if the
+  /// lifter backed out. Throws [PhotoException] on permission problems.
+  Future<XFile?> takeAvatarPhoto() => _guard(
+        ImageSource.camera,
+        () => _picker.pickImage(
+          source: ImageSource.camera,
+          preferredCameraDevice: CameraDevice.front,
+          imageQuality: 85,
+          maxWidth: 512,
+          maxHeight: 512,
+        ),
+      );
+
+  /// A profile photo from the library, compressed as [takeAvatarPhoto]'s.
+  Future<XFile?> chooseAvatarPhoto() => _guard(
+        ImageSource.gallery,
+        () => _picker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 512, maxHeight: 512),
+      );
+
   /// Up to [limit] photos from the library; empty if the lifter backed out.
   /// Throws [PhotoException] on permission problems.
   Future<List<XFile>> chooseProgressPhotos({required int limit}) => _guard(

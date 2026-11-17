@@ -159,6 +159,13 @@ class AccountController extends ChangeNotifier {
   final DateTime Function() _now;
   final Future<void> Function()? _stopSync;
   final Future<void> Function()? _eraseLocalData;
+
+  /// Awaited (for at most [beforeSignOutWait]) while the account is still
+  /// signed in, just before [signOut] ends the session: what only the signed-in
+  /// account may do, such as deleting this phone's push token document
+  /// (PushRegistrar). A failure doesn't stop the sign-out.
+  Future<void> Function()? beforeSignOut;
+  static const beforeSignOutWait = Duration(seconds: 3);
   SharedPreferences? _prefs;
   CloudConsentStore? _consentStore;
 
@@ -375,16 +382,26 @@ class AccountController extends ChangeNotifier {
   /// Records the user's agreement to cloud backup; [bodyData] adds height
   /// and body weight, [photos] progress-photo backup (null keeps it as it
   /// is). Keeps the original dates when nothing changed.
-  Future<void> recordConsent({required bool bodyData, bool? photos}) async {
+  ///
+  /// [beforeAccountKnown]: ticked before the account's own agreement could
+  /// be read (the sign-in form, or the signed-in view while that read is
+  /// under way or failed). On a phone with no current agreement of its own,
+  /// the body-data and photo choices then stand only for an account that
+  /// has none: they are dated [CloudConsent.undecided], so any decision the
+  /// account holds wins the merge ([reconcileConsent]). A switch left at
+  /// its default off would otherwise withdraw body data for the whole
+  /// account, and with it every check-in's weight (coach-4 I1).
+  Future<void> recordConsent({required bool bodyData, bool? photos, bool beforeAccountKnown = false}) async {
     final now = _now();
     final old = _consent;
     final current = old != null && old.isCurrent ? old : null;
+    final provisional = beforeAccountKnown && current == null;
     var next = CloudConsent(
       version: CloudConsent.currentVersion,
       cloudAt: current?.cloudAt ?? now,
       bodyDataAt: bodyData ? (current?.bodyDataAt ?? now) : null,
       photosAt: (photos ?? current?.includesPhotos ?? false) ? (current?.photosAt ?? now) : null,
-      changedAt: now,
+      changedAt: provisional ? CloudConsent.undecided : now,
     );
     // Agreeing again after a withdrawal whose erase didn't finish: the user
     // wants the backup back, so the erase is no longer wanted.
@@ -392,7 +409,7 @@ class AccountController extends ChangeNotifier {
     if (old != null && next.sameTermsAs(old)) return;
     // A decision is never dated before the one it replaces (a clock moved
     // back), or another phone would take the older one for the newer.
-    if (old != null && !now.isAfter(old.changedAt)) {
+    if (!provisional && old != null && !now.isAfter(old.changedAt)) {
       next = CloudConsent(
         version: next.version,
         cloudAt: next.cloudAt,
@@ -420,13 +437,30 @@ class AccountController extends ChangeNotifier {
     await _consentStore?.save(consent);
   }
 
+  /// Puts [previous] back as this phone's agreement, exactly (its dates
+  /// too), in place of [replacing], which this phone recorded since: a
+  /// change taken back because what it was for failed. Kept at its own date,
+  /// it never outranks a decision made on another phone meanwhile, as a new
+  /// one dated now would. Nothing changes when the agreement isn't
+  /// [replacing] any more (another phone's was adopted, the lifter changed
+  /// it), or while this phone erases its cloud copy or deletes the account.
+  Future<void> restoreConsent(CloudConsent previous, {required CloudConsent replacing}) async {
+    if (_consent != replacing || !previous.isCurrent) return;
+    if (cloudErasePending || deletePending || _busy == AccountTask.withdraw || _busy == AccountTask.delete) {
+      return;
+    }
+    _consent = previous;
+    _notify();
+    await _consentStore?.save(previous);
+  }
+
   /// Backup was turned off on another phone of the account at [at] (its
   /// cloud copy erased there): this phone stops too and its agreement goes,
   /// unless the lifter agreed here after that. The workouts stay on the
   /// phone; agreeing again binds it to the account afresh and uploads them.
   Future<void> consentWithdrawnElsewhere(DateTime at) async {
     final c = _consent;
-    if (c == null || c.changedAt.isAfter(at)) return;
+    if (c == null || c.decidedAt.isAfter(at)) return;
     await _consentStore?.clear();
     _consent = null;
     _notify();
@@ -586,6 +620,14 @@ class AccountController extends ChangeNotifier {
     try {
       // Cancel the engine first, then let go of the account (money.md §3.10).
       await _stopSyncQuietly();
+      final before = beforeSignOut;
+      if (before != null) {
+        try {
+          await before().timeout(beforeSignOutWait);
+        } catch (e) {
+          debugPrint('Before sign-out: $e');
+        }
+      }
       await _auth.signOut();
       await _forgetAccount();
       _onUser(null);

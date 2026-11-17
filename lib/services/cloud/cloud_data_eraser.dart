@@ -80,11 +80,21 @@ class FirestoreDataEraser implements CloudDataEraser {
     'measurements',
     'meta',
     'photos',
+    'checkins',
   ];
 
   /// Under `users/{uid}` too, outside sync: the account's phones (the
   /// `devices` registry in firestore.rules, `backup_phone.dart`).
   static const registryCollections = ['devices'];
+
+  /// Under `users/{uid}` too, outside sync: what a coach sent the account
+  /// (`coachPrograms`, written by the coach function). The owner may delete
+  /// them (Ruling P10), and turning backup off must not leave them behind.
+  /// `pushTokens` (this phone's push registrations) and `coachEvents` (the
+  /// finished-workout events the phone wrote for the coach triggers) are the
+  /// phone's own writes; the owner reads and deletes both (firestore.rules).
+  /// `checkinRequests` are what the coach function asked of the account.
+  static const coachCollections = ['coachPrograms', 'pushTokens', 'coachEvents', 'checkinRequests'];
 
   /// Firestore commits at most 500 writes per batch; stay well under it.
   static const pageSize = 400;
@@ -98,7 +108,7 @@ class FirestoreDataEraser implements CloudDataEraser {
       deleted += await files.deleteAll(uid);
       if (deleted > 0) onProgress?.call(deleted);
     }
-    for (final name in [...collections, ...registryCollections]) {
+    for (final name in [...collections, ...registryCollections, ...coachCollections]) {
       while (true) {
         final ids = await _timed(_documents.pageOfIds(uid, name, pageSize));
         if (ids.isEmpty) break;

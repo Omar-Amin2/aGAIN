@@ -266,6 +266,78 @@ void main() {
     });
   });
 
+  group('check-ins and the body-data consent', () {
+    test("purgeBodyData clears a check-in's weightKg and inbody and queues it; its note and photoIds stay",
+        () async {
+      a.account = SyncAccount(uid: uid, consent: bodyConsent);
+      await a.store.put(SyncEntity.checkin, 'c1', {
+        'linkId': 'coach_alice',
+        'submittedAt': clock.ms,
+        'weightKg': 80.5,
+        'inbody': {'bodyFat': 18.5},
+        'note': 'good week',
+        'photoIds': ['p1'],
+        'measurementIds': ['m1'],
+      });
+      await a.store.put(SyncEntity.checkin, 'c2', {
+        'linkId': 'coach_alice',
+        'submittedAt': clock.ms,
+        'note': 'photos only',
+        'photoIds': ['p2'],
+      });
+      await a.push();
+      expect(remote.doc(uid, 'checkins', 'c1')!['weightKg'], 80.5, reason: 'not body data: uploaded either way');
+      expect(a.store.outbox, isEmpty);
+      final before = a.store.record(SyncEntity.checkin, 'c1')!.updatedAt;
+
+      clock.advance(const Duration(hours: 1));
+      a.account = SyncAccount(uid: uid, consent: bodyOffConsent);
+      await a.engine.purgeBodyData(uid);
+
+      final c1 = a.store.record(SyncEntity.checkin, 'c1')!;
+      expect((c1.fields['weightKg'], c1.fields['inbody']), (null, null));
+      expect(c1.fields['note'], 'good week');
+      expect(c1.fields['photoIds'], ['p1']);
+      expect(c1.fields['measurementIds'], ['m1']);
+      expect(c1.updatedAt, greaterThan(before));
+      expect([for (final e in a.store.outbox) e.id], ['c1'], reason: 'c2 had no body values: not touched');
+
+      await a.push();
+      final doc = remote.doc(uid, 'checkins', 'c1')!;
+      expect((doc['weightKg'], doc['inbody']), (null, null));
+      expect(doc['note'], 'good week');
+      expect(doc['photoIds'], ['p1']);
+      expect(a.store.outbox, isEmpty);
+      expect(remote.doc(uid, 'checkins', 'c2'), isNotNull);
+    });
+  });
+
+  group('check-ins only the account has', () {
+    test('purgeBodyData clears a check-in another phone wrote and this one never pulled', () async {
+      remote.seed(uid, 'checkins', 'far', {
+        'linkId': 'coach_alice',
+        'submittedAt': clock.ms,
+        'weightKg': 79.0,
+        'inbody': {'bodyFat': 17.0},
+        'note': 'from the other phone',
+        'photoIds': ['p9'],
+        'updatedAt': clock.ms,
+        'deviceId': 'other',
+        'deleted': false,
+      });
+      expect(a.store.record(SyncEntity.checkin, 'far'), isNull);
+      a.account = SyncAccount(uid: uid, consent: bodyOffConsent);
+      await a.engine.purgeBodyData(uid);
+      await a.push();
+      final doc = remote.doc(uid, 'checkins', 'far')!;
+      expect((doc['weightKg'], doc['inbody']), (null, null));
+      expect(doc['note'], 'from the other phone');
+      expect(doc['photoIds'], ['p9']);
+      expect(doc['linkId'], 'coach_alice');
+      expect(a.store.outbox, isEmpty);
+    });
+  });
+
   group('limits', () {
     test('a daily write budget spreads a bulk upload over days (critic E10)', () async {
       final bulk = await device('K', limits: const SyncLimits(dailyWriteBudget: 50, pushBatchSize: 20));

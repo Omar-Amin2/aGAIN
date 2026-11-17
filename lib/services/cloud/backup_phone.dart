@@ -165,5 +165,9 @@ class AccountPhone {
 }
 
 /// Writers of the account head that aren't phones (functions/src/mcp's
-/// `deviceId`, the AI connector's routines): never the backed-up phone.
-const nonPhoneWriters = {'mcp'};
+/// `deviceId`, the AI connector's routines; `coach`, a coach's program once
+/// accepted): never the backed-up phone.
+const nonPhoneWriters = {'mcp', 'coach'};
+
+/// The `deviceId` a coach's accepted program is written as.
+const coachDevice = 'coach';

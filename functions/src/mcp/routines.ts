@@ -331,7 +331,7 @@ export function itemDocs(items: Item[], previous: Data[] = []): Data[] {
 }
 
 /** A new exercise's document (sync_schema.dart's exercises: a custom one). */
-function exerciseDoc(e: NewExercise): Data {
+export function exerciseDoc(e: NewExercise): Data {
   return { name: e.name, muscleGroup: e.muscleGroup, equipmentType: e.equipment, isCustom: true, tracking: e.tracking };
 }
 
@@ -341,23 +341,32 @@ export function stamp(now: number, previous: unknown = 0): number {
 }
 
 /** [data] with the sync bookkeeping (firestore.rules' `stamped`). */
-function stamped(data: Data, updatedAt: number): Data {
-  return { ...data, updatedAt, serverUpdatedAt: serverTime, deviceId, deleted: false };
+export function stamped(data: Data, updatedAt: number, device: string = deviceId): Data {
+  return { ...data, updatedAt, serverUpdatedAt: serverTime, deviceId: device, deleted: false };
 }
 
 /** Writes [data] as a live document over [previous], keeping fields it doesn't name. */
-function put(t: Txn, path: string, data: Data, previous: Data | null, now: number): void {
-  const doc = stamped(data, stamp(now, previous?.updatedAt));
+export function put(t: Txn, path: string, data: Data, previous: Data | null, now: number, device: string = deviceId): void {
+  const doc = stamped(data, stamp(now, previous?.updatedAt), device);
   t.set(path, doc, Object.keys(doc));
 }
 
+/**
+ * Deletes the document at [path] as a phone's sync does: a tombstone, only
+ * the bookkeeping fields with `deleted: true`, stamped past [current] (the
+ * version it replaces). Tombstones are final (firestore.rules' `tombstoneFinal`).
+ */
+export function tombstone(t: Txn, path: string, current: Data, now: number, device: string = deviceId): void {
+  t.set(path, { updatedAt: stamp(now, current.updatedAt), serverUpdatedAt: serverTime, deviceId: device, deleted: true });
+}
+
 /** Moves the account head, so phones know there is something to pull. */
-function touchHead(t: Txn, account: Account): void {
-  t.set(`users/${account.uid}`, { lastWriteAt: serverTime, lastWriteDevice: deviceId }, ['lastWriteAt', 'lastWriteDevice']);
+export function touchHead(t: Txn, account: Account, device: string = deviceId): void {
+  t.set(`users/${account.uid}`, { lastWriteAt: serverTime, lastWriteDevice: device }, ['lastWriteAt', 'lastWriteDevice']);
 }
 
 /** The folders the lifter's routines are filed in. */
-function foldersOf(routines: [string, Data][]): string[] {
+export function foldersOf(routines: [string, Data][]): string[] {
   return [...new Set(routines.map(([, d]) => d.folder).filter((f): f is string => typeof f === 'string'))];
 }
 
@@ -630,7 +639,7 @@ export async function deleteRoutine(account: Account, id: unknown): Promise<Data
       // Firestore's TTL policy on mcp_deleted.expireAt removes it after this.
       expireAt: new Date(now + deletedRetentionMs),
     });
-    t.set(path, { updatedAt: stamp(now, current.updatedAt), serverUpdatedAt: serverTime, deviceId, deleted: true });
+    tombstone(t, path, current, now);
     if (ends) put(t, programPath!, { archivedAt: Math.max(now, Number(program!.startedAt ?? 0)) }, program, now);
     touchHead(t, account);
     return {
@@ -729,7 +738,7 @@ export async function restoreRoutine(account: Account, id: unknown): Promise<Dat
   });
 }
 
-function newExercises(items: Item[]): NewExercise[] {
+export function newExercises(items: Item[]): NewExercise[] {
   const out = new Map<string, NewExercise>();
   for (const it of items) if (it.isNew) out.set(it.exercise.id, it.exercise as NewExercise);
   return [...out.values()];

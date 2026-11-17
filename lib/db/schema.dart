@@ -234,7 +234,7 @@ class Schema {
   Schema._();
 
   /// The newest version in the registry.
-  static const version = 8;
+  static const version = 9;
 
   /// The tables of the schema at [version], in creation order: what the
   /// app's code reads, backs up and erases.
@@ -570,6 +570,23 @@ class Schema {
     ], indexes: [
       IndexDef('idx_body_measurements_kind_date', 'kind, measured_at'),
       IndexDef('idx_body_measurements_scan', 'scan_id', since: 8),
+    ]),
+    // A check-in the lifter answered for their coach (coach-4; firestore.rules
+    // `checkins`): created once and synced. `link_id` is the coach link
+    // ('{coach}_{client}') it was sent for; `inbody` holds the scan's values
+    // by kind ({"bodyFat": 18.5}); `photo_ids` and `measurement_ids` are
+    // JSON lists of ids. Nothing references it (the ids are by value).
+    TableDef('checkins', since: 9, columns: [
+      ColumnDef('id', 'TEXT PRIMARY KEY'),
+      ColumnDef('link_id', 'TEXT NOT NULL'),
+      ColumnDef('request_id', 'TEXT'),
+      ColumnDef('submitted_at', 'INTEGER NOT NULL'),
+      ColumnDef('weight_kg', 'REAL'),
+      ColumnDef('inbody', 'TEXT'),
+      ColumnDef('note', 'TEXT'),
+      ColumnDef('photo_ids', "TEXT NOT NULL DEFAULT '[]'"),
+      ColumnDef('measurement_ids', "TEXT NOT NULL DEFAULT '[]'"),
+      _updatedAt,
     ]),
     // ---- sync bookkeeping (v7; money.md §3.4, decisions.md cloud-d) ----
     // Filled by the change-tracking triggers (`SyncTriggers`) and the sync

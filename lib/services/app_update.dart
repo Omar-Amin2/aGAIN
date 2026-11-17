@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../cloud/cloud_bootstrap.dart';
 import '../l10n/l10n.dart';
+import 'cloud/remote_config_settings.dart';
 
 /// A version as pubspec.yaml writes it: "1.0.2", or "1.0.2+12" with the
 /// build. Compared part by part; the build only counts when both have one,
@@ -85,7 +86,8 @@ abstract interface class UpdateSource {
 ///   new (Arabic falls back to English).
 ///
 /// All empty by default, so a new project, or one nobody has set, asks for
-/// nothing. Read at most once an hour; offline, the last values read stay.
+/// nothing. Fetched at most every few minutes (RemoteConfigFetch, shared with
+/// the Coach switch); offline, the last values read stay.
 class RemoteConfigUpdateSource implements UpdateSource {
   RemoteConfigUpdateSource(this._cloud, {required this.platform});
 
@@ -99,10 +101,7 @@ class RemoteConfigUpdateSource implements UpdateSource {
     if (!await _cloud.ready) return null;
     try {
       final config = FirebaseRemoteConfig.instance;
-      await config.setConfigSettings(RemoteConfigSettings(
-        fetchTimeout: const Duration(seconds: 10),
-        minimumFetchInterval: const Duration(hours: 1),
-      ));
+      await config.setConfigSettings(RemoteConfigFetch.settings());
       await config.setDefaults(const {
         'ios_latest_version': '',
         'ios_minimum_version': '',

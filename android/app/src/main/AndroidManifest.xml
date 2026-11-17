@@ -113,6 +113,21 @@
                 <data android:mimeType="text/csv"/>
                 <data android:mimeType="text/comma-separated-values"/>
             </intent-filter>
+            <!-- A coach's invite link (Q16): here, not on MainActivity, so a
+                 mail or chat app can't start a second MainActivity (and
+                 engine) in its own task. Forwarded like a file; MainActivity's
+                 AppLinkChannel takes it and OpenFileChannel ignores it.
+                 Verified against
+                 https://againgym.web.app/.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="againgym.web.app"
+                    android:pathPrefix="/c/"/>
+            </intent-filter>
             <!-- 3. Shared from another app's share sheet (Strong's and Hevy's
                  Export): OpenFileActivity forwards the stream as if opened. -->
             <intent-filter>
@@ -132,6 +147,19 @@
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="ocr" />
+        <!-- Coach pushes (coach-3): FCM gets no token until Coach is on
+             (PushRegistrar turns auto-init on), and a push that arrives in
+             the background posts on the "coach" channel (named in the app's
+             language by the app) with the rest timer's small icon. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="coach" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_rest" />
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>

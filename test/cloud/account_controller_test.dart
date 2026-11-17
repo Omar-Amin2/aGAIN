@@ -267,6 +267,40 @@ void main() {
       expect(c.consent!.changedAt.isAfter(DateTime(2026, 10, 6, 12)), isTrue);
     });
 
+    test("a tick before the account's agreement is known never outranks the account's decision (coach-4 I1)",
+        () async {
+      auth.addAccount(email: 'sam@example.com', password: 'secret123');
+      auth.signInAs('sam@example.com');
+      final c = await started(consent: false);
+      await c.recordConsent(bodyData: false, beforeAccountKnown: true);
+      expect(c.hasConsent, isTrue);
+      expect(c.consent!.cloudAt, now);
+      expect(c.consent!.changedAt, CloudConsent.undecided);
+
+      final bodyOn = CloudConsent(
+        version: CloudConsent.currentVersion,
+        cloudAt: DateTime(2026, 9, 1),
+        bodyDataAt: DateTime(2026, 9, 2),
+        changedAt: DateTime(2026, 9, 2),
+      );
+      expect(reconcileConsent(c.consent, AccountConsent.given(bodyOn)),
+          isA<AdoptConsent>().having((d) => d.consent, 'consent', bodyOn),
+          reason: "the account's body data on wins");
+      expect(reconcileConsent(c.consent, null), isA<KeepConsent>(),
+          reason: 'an account with no agreement takes the box as ticked');
+      expect(reconcileConsent(c.consent, AccountConsent.withdrawn(DateTime(2026, 9, 3))), isA<KeepConsent>(),
+          reason: 'agreeing again after a withdrawal elsewhere still agrees');
+      await c.consentWithdrawnElsewhere(DateTime(2026, 9, 3));
+      expect(c.hasConsent, isTrue);
+
+      // A phone with its own agreement decides as it always did.
+      await c.adoptConsent(bodyOn);
+      now = now.add(const Duration(hours: 1));
+      await c.recordConsent(bodyData: false, beforeAccountKnown: true);
+      expect(c.consent!.changedAt, now);
+      expect(c.consent!.includesBodyData, isFalse);
+    });
+
     test("another phone's agreement is taken; not while this phone erases or deletes", () async {
       auth.addAccount(email: 'sam@example.com', password: 'secret123');
       auth.signInAs('sam@example.com');

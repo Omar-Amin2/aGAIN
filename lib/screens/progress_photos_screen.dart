@@ -4,10 +4,20 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
+import '../models/coach_link.dart';
 import '../models/progress_photo.dart';
+import '../services/cloud/coach_api.dart';
+import '../services/cloud/photo_sharing.dart';
+import '../services/cloud/photo_storage.dart';
+import '../services/cloud/sync_remote.dart';
 import '../services/live_activity_service.dart';
 import '../services/photo_service.dart';
+import '../state/account_controller.dart';
+import '../state/client_coach_controller.dart' show messageFor;
+import '../state/coach_gate.dart';
+import '../state/coach_streams.dart';
 import '../state/progress_photo_store.dart';
+import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -48,9 +58,28 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
 
   bool get _picking => _picked != null;
 
-  void _startPicking() => setState(() => _picked = []);
+  /// The photos chosen to share or stop sharing; null when the grid isn't
+  /// selecting.
+  Set<String>? _chosen;
+
+  bool get _selecting => _chosen != null;
+
+  /// Only the photos shared with the coach show (the Shared chip).
+  bool _onlyShared = false;
+
+  /// A share or an unshare is under way.
+  bool _working = false;
+
+  void _startPicking() => setState(() {
+        _picked = [];
+        _onlyShared = false;
+      });
 
   void _stopPicking() => setState(() => _picked = null);
+
+  void _startSelecting() => setState(() => _chosen = {});
+
+  void _stopSelecting() => setState(() => _chosen = null);
 
   /// Picks or unpicks [id]. A third pick replaces the first, so two stay
   /// picked.
@@ -63,33 +92,106 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
     setState(() => _picked = picked);
   }
 
+  /// Chooses or unchooses [id] to share; at most [PhotoSharing.maxPerShare].
+  void _choose(String id) {
+    final chosen = {...?_chosen};
+    if (!chosen.remove(id)) {
+      if (chosen.length >= PhotoSharing.maxPerShare) {
+        showSnack(context, tr('Share up to {0} photos at a time.', [PhotoSharing.maxPerShare]));
+        return;
+      }
+      chosen.add(id);
+    }
+    setState(() => _chosen = chosen);
+  }
+
   Future<void> _compare(List<String> picked) async {
     await openPhotoCompare(context, picked[0], picked[1]);
     if (mounted) _stopPicking();
   }
 
+  Future<void> _share(_Sharing sharing, List<String> ids) async {
+    final link = sharing.link;
+    final uid = context.read<AccountController>().user?.uid;
+    if (link == null || uid == null || _working) return;
+    // Without live sync, another phone is the backed-up one: what this phone
+    // shares wouldn't come with its check-ins (coach-4 final review I2).
+    if (_maybe<SyncController>(context, listen: false)?.status == BackupStatus.otherPhone) {
+      showSnack(context, messageFor(CoachApiError.otherPhoneBacksUp));
+      return;
+    }
+    setState(() => _working = true);
+    try {
+      final shared = await sharing.service.share(uid, link.id, ids);
+      if (!mounted) return;
+      _stopSelecting();
+      if (shared > 0) {
+        final name = sharing.coachName;
+        final count = plural(shared, 'photo');
+        showSnack(context, name == null ? tr('Shared {0} with your coach.', [count]) : tr('Shared {0} with Coach {1}.', [count, name]));
+      }
+    } catch (e) {
+      debugPrint('Progress photos: sharing failed: $e');
+      if (mounted) showSnack(context, _failureLine(e, tr('Couldn\'t share the photos. Try again.')));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _unshare(List<String> ids) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      if (!await stopSharing(context, ids)) return;
+      if (mounted) _stopSelecting();
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.read<ProgressPhotoStore>();
+    final sharing = _Sharing.of(context);
     return ValueListenableBuilder(
       valueListenable: store.listenable(),
       builder: (context, _, _) {
-        final photos = store.photos;
+        final all = store.photos;
+        // The Shared filter drops away once nothing is shared.
+        final onlyShared = sharing != null && _onlyShared && all.any((p) => p.sharedWith != null);
+        final photos = onlyShared ? [for (final p in all) if (p.sharedWith != null) p] : all;
         // A photo deleted while picking (from another screen) drops out.
         final picked = _picked?.where((id) => store.find(id) != null).toList();
+        final chosen = sharing == null ? null : _chosen?.where((id) => store.find(id) != null).toSet();
         return PopScope(
           // Back leaves the pick first, then the screen.
-          canPop: !_picking,
+          canPop: !_picking && !_selecting,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _stopPicking();
+            if (didPop) return;
+            if (_picking) {
+              _stopPicking();
+            } else {
+              _stopSelecting();
+            }
           },
-          child: picked == null ? _grid(context, store, photos) : _pick(context, store, photos, picked),
+          child: picked != null
+              ? _pick(context, store, photos, picked)
+              : chosen != null && sharing != null
+                  ? _select(context, store, photos, chosen, sharing)
+                  : _grid(context, store, photos, sharing, onlyShared: onlyShared, anyShared: all.any((p) => p.sharedWith != null)),
         );
       },
     );
   }
 
-  Widget _grid(BuildContext context, ProgressPhotoStore store, List<ProgressPhoto> photos) {
+  Widget _grid(
+    BuildContext context,
+    ProgressPhotoStore store,
+    List<ProgressPhoto> photos,
+    _Sharing? sharing, {
+    required bool onlyShared,
+    required bool anyShared,
+  }) {
     final ios = AppPlatform.isIOS;
     // Adding is offered only when a photo would still be listed tomorrow.
     final canAdd = store.canSave;
@@ -125,14 +227,32 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
         ],
       );
     } else {
+      // Select is offered while a coach is linked, or marks are left to take off.
+      final canSelect = sharing != null && (sharing.link != null || anyShared);
       body = _PhotoGrid(
         photos: photos,
         store: store,
+        sharing: sharing,
         top: const PhotoBackupTile(),
         header: tr('{0} · kept in the app, not in your gallery', [plural(photos.length, 'photo')]),
         // Said in words, beside the bar's icon: comparing is what the
         // photos are for.
-        headerAction: photos.length >= 2 ? AdaptiveTextButton(label: tr('Compare'), onPressed: _startPicking) : null,
+        headerAction: photos.length >= 2 || canSelect
+            ? Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (photos.length >= 2) AdaptiveTextButton(label: tr('Compare'), onPressed: _startPicking),
+                  if (canSelect) AdaptiveTextButton(label: tr('Select'), onPressed: _startSelecting),
+                ],
+              )
+            : null,
+        chips: sharing != null && anyShared
+            ? GlassChip.filter(
+                label: tr('Shared'),
+                selected: onlyShared,
+                onTap: () => setState(() => _onlyShared = !onlyShared),
+              )
+            : null,
         onTap: (photo) => openProgressPhoto(context, photo.id),
       );
     }
@@ -198,11 +318,138 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
       body: _PhotoGrid(
         photos: photos,
         store: store,
+        sharing: _Sharing.of(context),
         header: tr('Pick two to see them side by side, each with its nearest weigh-in.'),
         picked: picked,
         onTap: (photo) => _toggle(photo.id),
       ),
     );
+  }
+
+  /// The grid as a choice of photos to share, with the buttons at the bottom.
+  Widget _select(BuildContext context, ProgressPhotoStore store, List<ProgressPhoto> photos, Set<String> chosen,
+      _Sharing sharing) {
+    final link = sharing.link;
+    final ids = [for (final p in photos) if (chosen.contains(p.id)) p.id];
+    final toShare = [
+      for (final p in photos)
+        if (chosen.contains(p.id) && p.sharedWith != link?.id) p.id,
+    ];
+    final marked = [
+      for (final p in photos)
+        if (chosen.contains(p.id) && p.sharedWith != null) p.id,
+    ];
+    return GlassScaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: tr('Stop selecting'),
+          onPressed: _stopSelecting,
+        ),
+        title: Text(ids.isEmpty ? tr('Select photos') : tr('{0} selected', [plural(ids.length, 'photo')])),
+      ),
+      // One under the other: a long Arabic label at large text still fits.
+      bottom: Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (link != null)
+              PrimaryButton(
+                label: tr('Share with coach'),
+                icon: Icons.ios_share_rounded,
+                wrap: true,
+                loading: _working,
+                onPressed: toShare.isEmpty ? null : () => _share(sharing, toShare),
+              ),
+            if (link != null && marked.isNotEmpty) const SizedBox(height: AppSpacing.sm),
+            if (marked.isNotEmpty || link == null)
+              GlassButton(
+                label: tr('Stop sharing'),
+                expand: true,
+                onPressed: marked.isEmpty || _working ? null : () => _unshare(marked),
+              ),
+          ],
+        ),
+      ),
+      body: _PhotoGrid(
+        photos: photos,
+        store: store,
+        sharing: sharing,
+        header: tr('Your coach sees only the photos you share.'),
+        picked: ids,
+        onTap: (photo) => _choose(photo.id),
+      ),
+    );
+  }
+}
+
+/// What the gallery needs to share: the service, the active link and the
+/// coach's name; null unless Coach is on ([CoachGate]) and a service exists.
+class _Sharing {
+  const _Sharing(this.service, this.link, this.coachName);
+
+  final PhotoSharing service;
+
+  /// The client's active link, or null with no coach.
+  final CoachLink? link;
+  final String? coachName;
+
+  static _Sharing? of(BuildContext context) {
+    final gate = _maybe<CoachGate>(context);
+    final service = _maybe<PhotoSharing?>(context);
+    if (gate == null || !gate.enabled || service == null) return null;
+    final me = _maybe<MyCoach>(context);
+    final has = me is HasCoach ? me : null;
+    final name = has?.coach?.name;
+    return _Sharing(service, has?.link, name == null || name.isEmpty ? null : name);
+  }
+
+  /// "Shared with Coach Karim" for a photo with the mark.
+  String markOf(ProgressPhoto photo) =>
+      coachName != null && photo.sharedWith == link?.id
+          ? tr('Shared with Coach {0}', [coachName])
+          : tr('Shared with your coach');
+}
+
+T? _maybe<T>(BuildContext context, {bool listen = true}) {
+  try {
+    return Provider.of<T>(context, listen: listen);
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
+/// Why sharing or stopping didn't work, in a line: offline says so.
+String _failureLine(Object e, String other) {
+  final offline = switch (e) {
+    SyncRemoteException(:final kind) => kind == SyncErrorKind.network,
+    PhotoStorageException(:final kind) => kind == PhotoStorageErrorKind.network,
+    _ => false,
+  };
+  return offline ? tr("You're offline. Connect and try again.") : other;
+}
+
+/// Takes the photos [ids] back from the coach, with the snack that says so;
+/// whether it worked (a failure says why, in a snack).
+Future<bool> stopSharing(BuildContext context, List<String> ids) async {
+  final service = _maybe<PhotoSharing?>(context, listen: false);
+  final uid = context.read<AccountController>().user?.uid;
+  if (service == null || uid == null) return false;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await service.unshare(uid, ids);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(tr('Stopped sharing {0}.', [plural(ids.length, 'photo')]))));
+    return true;
+  } catch (e) {
+    debugPrint('Progress photos: stopping sharing failed: $e');
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(_failureLine(e, tr('Couldn\'t stop sharing. Try again.')))));
+    return false;
   }
 }
 
@@ -212,14 +459,22 @@ class _PhotoGrid extends StatelessWidget {
     required this.store,
     required this.header,
     required this.onTap,
+    this.sharing,
     this.picked,
     this.headerAction,
+    this.chips,
     this.top,
   });
 
   final List<ProgressPhoto> photos;
   final ProgressPhotoStore store;
   final String header;
+
+  /// Set while Coach is on: shared photos carry their mark.
+  final _Sharing? sharing;
+
+  /// Under the header (the Shared filter).
+  final Widget? chips;
 
   /// Above the header (photo backup's switch).
   final Widget? top;
@@ -263,6 +518,11 @@ class _PhotoGrid extends StatelessWidget {
               final action => Row(children: [Expanded(child: Text(header, style: context.secondaryText)), action]),
             },
           ),
+          if (chips case final chips?)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.sm),
+              child: Align(alignment: AlignmentDirectional.centerStart, child: chips),
+            ),
           Expanded(
             child: GridView.builder(
               // Clear of the add button at the end; the pick's button sits
@@ -279,6 +539,7 @@ class _PhotoGrid extends StatelessWidget {
               itemBuilder: (context, i) => _PhotoTile(
                 photo: photos[i],
                 store: store,
+                sharedLabel: photos[i].sharedWith == null ? null : sharing?.markOf(photos[i]),
                 cacheWidth: cacheWidth,
                 picking: picked != null,
                 picked: picked?.contains(photos[i].id) ?? false,
@@ -301,12 +562,17 @@ class _PhotoTile extends StatelessWidget {
     required this.store,
     required this.cacheWidth,
     required this.onTap,
+    this.sharedLabel,
     this.picking = false,
     this.picked = false,
   });
 
   final ProgressPhoto photo;
   final ProgressPhotoStore store;
+
+  /// "Shared with Coach Karim" on a photo shared with the coach, while
+  /// Coach is on; null otherwise.
+  final String? sharedLabel;
   final int cacheWidth;
   final VoidCallback onTap;
 
@@ -329,7 +595,7 @@ class _PhotoTile extends StatelessWidget {
         _date(photo.takenAt),
         note == null ? '' : '$listComma$note',
         downloading ? tr(', downloading from your backup') : (missing ? tr(', file missing') : ''),
-      ]),
+      ]) + (sharedLabel == null ? '' : '$listComma${sharedLabel!}'),
       // The label replaces the InkWell's node, so the tap is given here too:
       // without it a screen reader hears a button it can't activate.
       onTap: onTap,
@@ -342,6 +608,22 @@ class _PhotoTile extends StatelessWidget {
             ProgressPhotoImage(photo: photo, cacheWidth: cacheWidth),
             // The date on every photo, over a shade that keeps it legible.
             PhotoDateCaption(_date(photo.takenAt)),
+            if (sharedLabel case final label?)
+              // At the start corner; the pick's check is at the end.
+              PositionedDirectional(
+                top: AppSpacing.xs,
+                start: AppSpacing.xs,
+                child: Tooltip(
+                  message: label,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: p.base.withValues(alpha: 0.7), shape: BoxShape.circle),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: Icon(Icons.visibility_rounded, size: 14, color: p.textPrimary),
+                    ),
+                  ),
+                ),
+              ),
             if (picked) ...[
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -464,7 +746,7 @@ Future<void> explainPhotoFailure(BuildContext context, PhotoFailure failure) {
   final (title, body) = switch (failure) {
     PhotoFailure.cameraDenied => (
         tr('Camera access is off'),
-        tr('To take a progress photo, allow camera access for {0} in your phone\'s Settings. You can still choose photos from your library.', [AppInfo.name])
+        tr('To take a photo, allow camera access for {0} in your phone\'s Settings. You can still choose photos from your library.', [AppInfo.name])
       ),
     PhotoFailure.libraryDenied => (
         tr('Photo access is off'),
@@ -584,6 +866,7 @@ class _PhotoViewer extends StatelessWidget {
         final file = store.fileOf(photo);
         final date = DateFormat.yMMMMd().format(photo.takenAt);
         final note = photo.note;
+        final sharing = _Sharing.of(context);
         return GlassScaffold(
           appBar: AppBar(
             title: Text(date),
@@ -637,6 +920,11 @@ class _PhotoViewer extends StatelessWidget {
                     AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, AppSpacing.xs),
                 child: PhotoWeighInLine(photo: photo),
               ),
+              if (sharing != null && photo.sharedWith != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, 0),
+                  child: _SharedRow(label: sharing.markOf(photo), onStop: () => stopSharing(context, [photo.id])),
+                ),
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                     AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, AppSpacing.lg),
@@ -665,6 +953,25 @@ class _PhotoViewer extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// "Shared with Coach Karim   Stop sharing" under the photo, the button
+/// under the line at large text.
+class _SharedRow extends StatelessWidget {
+  const _SharedRow({required this.label, required this.onStop});
+
+  final String label;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(label, style: context.secondaryText);
+    final button = AdaptiveTextButton(label: tr('Stop sharing'), onPressed: onStop);
+    if (isLargeText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [text, button]);
+    }
+    return Row(children: [Expanded(child: text), button]);
   }
 }
 

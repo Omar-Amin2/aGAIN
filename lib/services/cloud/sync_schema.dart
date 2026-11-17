@@ -24,6 +24,7 @@ enum SyncEntity {
   set,
   goal,
   measurement,
+  checkin,
   profile;
 
   /// The name stored in `sync_outbox.entity` and `sync_tombstones.entity`.
@@ -263,7 +264,7 @@ class SyncSchema {
 
   /// Every synced entity, in pull order: parents before the records that
   /// point at them (exercises → programs → routines → sessions → sets →
-  /// goals → measurements → meta).
+  /// goals → measurements → check-ins → meta).
   static const entities = <SyncEntitySpec>[
     _exercise,
     _program,
@@ -272,6 +273,7 @@ class SyncSchema {
     _set,
     _goal,
     _measurement,
+    _checkin,
     _profile,
   ];
 
@@ -595,6 +597,31 @@ class SyncSchema {
       SyncField('value', 'value', SyncFieldType.real, since: 6, required: true),
       SyncField('note', 'note', SyncFieldType.text, since: 6),
       SyncField('scan_id', 'scanId', SyncFieldType.text, since: 8),
+    ],
+  );
+
+  /// A check-in the client answered for their coach (schema v9, coach-4):
+  /// the link it was sent for, when it was sent, and what the client chose to
+  /// include. `photoIds` are the shared progress photos (at most 20 ids of at
+  /// most 128 characters, Ruling R5) and `measurementIds` the measurements
+  /// logged with it. Not body data: a check-in of photos and a note needs no
+  /// body consent; its weight and InBody values are cleared if the consent is
+  /// withdrawn (`SyncEngine.purgeBodyData`).
+  static const _checkin = SyncEntitySpec(
+    entity: SyncEntity.checkin,
+    table: 'checkins',
+    collection: 'checkins',
+    rule: 'Created once by the client; last writer wins. Body values cleared '
+        'when the body-data consent is withdrawn.',
+    fields: [
+      SyncField('link_id', 'linkId', SyncFieldType.text, since: 9, required: true),
+      SyncField('request_id', 'requestId', SyncFieldType.text, since: 9),
+      SyncField('submitted_at', 'submittedAt', SyncFieldType.integer, since: 9, required: true),
+      SyncField('weight_kg', 'weightKg', SyncFieldType.real, since: 9),
+      SyncField('inbody', 'inbody', SyncFieldType.json, since: 9),
+      SyncField('note', 'note', SyncFieldType.text, since: 9),
+      SyncField('photo_ids', 'photoIds', SyncFieldType.json, since: 9),
+      SyncField('measurement_ids', 'measurementIds', SyncFieldType.json, since: 9),
     ],
   );
 
