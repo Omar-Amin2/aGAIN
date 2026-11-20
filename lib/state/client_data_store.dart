@@ -378,7 +378,7 @@ class ClientDataStore {
     required CoachGate gate,
     required this.links,
   }) {
-    // The coach's view of their clients: the allow-list's, not a client's.
+    // The coach's view of their clients ([CoachGate.canCoach]), not a client's.
     _unfollow = followCoachAccount(account, gate, _onUid, asCoach: true);
   }
 

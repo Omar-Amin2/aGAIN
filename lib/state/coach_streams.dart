@@ -49,7 +49,7 @@ class ClientSummary {
 
 /// The uid a stream follows: the signed-in account while Coach is on,
 /// otherwise none. A client's streams need the fleet switch; a coach's
-/// ([asCoach]) the allow-list too ([CoachGate.canCoach]).
+/// ([asCoach]) follows [CoachGate.canCoach], which is the same switch today.
 String? _followedUid(AccountController account, CoachGate gate, {bool asCoach = false}) =>
     (asCoach ? gate.canCoach : gate.enabled) && account.status == AccountStatus.signedIn ? account.user?.uid : null;
 

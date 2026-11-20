@@ -127,7 +127,7 @@ class _Server {
         return bytes == null ? null : Uint8List.fromList(bytes);
       },
     );
-    // Both demo accounts are on coach_access (Ruling 7): the gate is fleet && allowed.
+    // Any account can coach while the fleet switch is on (20 Nov).
     source.fleet = true;
   }
 

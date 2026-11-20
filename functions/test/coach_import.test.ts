@@ -208,12 +208,11 @@ test('no IMPORT_MODEL → 503 importOff', async () => {
   assert.equal(r.body.error, 'importOff');
 });
 
-test('no coach_access → 403 notAllowed', async () => {
+test('no coach_access still imports: any account can coach (20 Nov)', async () => {
   const { deps, reader } = setup({ access: false });
   const r = await post(deps, await threePages());
-  assert.equal(r.status, 403);
-  assert.equal(r.body.error, 'notAllowed');
-  assert.equal(reader!.calls, 0);
+  assert.equal(r.status, 200);
+  assert.equal(reader!.calls, 1);
 });
 
 test('GET → 405 methodNotAllowed; no token → 401 signedOut; another path → 404', async () => {

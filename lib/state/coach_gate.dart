@@ -11,9 +11,10 @@ import 'backoff.dart';
 ///
 /// - [enabled]: the fleet switch is on. The client's side shows: accepting
 ///   an invite, My coach, programs and check-ins sent to them.
-/// - [canCoach]: [enabled] and this account is on the allow-list
-///   (`coach_access/{uid}`). The coach's side shows: Clients, inviting,
-///   sending programs, a coach's bio and gym.
+/// - [canCoach]: the same as [enabled] while we test (owner, 20 Nov: any
+///   account can coach; `coach_access/{uid}` is no longer read). The coach's
+///   side shows: Clients, inviting, sending programs, a coach's bio and gym.
+///   Kept apart from [enabled] so a coach-only gate can come back in one place.
 ///
 /// Nothing coach-related is visible with the switch off.
 ///
@@ -47,14 +48,13 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
 
   String? _uid;
   bool _enabled = false;
-  bool _allowed = false;
   int _check = 0;
   bool _disposed = false;
 
   bool get enabled => _enabled;
 
-  /// [enabled], and this account may coach others (the allow-list).
-  bool get canCoach => _enabled && _allowed;
+  /// Whether this account may coach others: any account, while [enabled].
+  bool get canCoach => _enabled;
 
   /// The account whose check last answered; null after any account change,
   /// so [settled] waits for the new account's own answer.
@@ -80,7 +80,6 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
 
   /// What listeners last heard.
   bool _heardEnabled = false;
-  bool _heardAllowed = false;
   bool? _heardSettled;
   bool _heardFailed = false;
 
@@ -92,7 +91,6 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
       // answer, and isn't settled until its own check answers.
       _checkedUid = null;
       _enabled = false;
-      _allowed = false;
       _checkFailed = false;
       _retry?.cancel();
       _backoff.reset();
@@ -124,16 +122,13 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     if (source == null || uid == null) {
       // Off is the answer: no source (a build without Coach), or no account.
       _enabled = false;
-      _allowed = false;
       _checkedUid = uid;
       _checkFailed = false;
       return _publish();
     }
     bool on;
-    bool allowed;
     try {
       on = await source.fleetEnabled();
-      allowed = on && await source.accountAllowed(uid);
     } catch (e) {
       // A failed re-check (offline on resume) keeps what this account already
       // had; a first check or a new account is already off, so it fails closed.
@@ -149,7 +144,6 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     if (check != _check) return;
     // The answer and its being settled, heard at once.
     _enabled = on;
-    _allowed = allowed;
     _checkedUid = uid;
     _checkFailed = false;
     _backoff.reset();
@@ -160,13 +154,11 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     final settled = this.settled;
     if (_enabled == _heardEnabled &&
-        _allowed == _heardAllowed &&
         settled == _heardSettled &&
         _checkFailed == _heardFailed) {
       return;
     }
     _heardEnabled = _enabled;
-    _heardAllowed = _allowed;
     _heardSettled = settled;
     _heardFailed = _checkFailed;
     notifyListeners();

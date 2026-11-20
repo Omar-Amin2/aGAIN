@@ -1,0 +1,8 @@
+<en-US>
+- Anyone can coach: invite people from Settings › Account › Clients.
+- One exercise at a time, Undo for a set ticked by accident, RPE explained, lighter colors.
+</en-US>
+<ar>
+- يمكن لأي شخص أن يصبح مدربًا: ادعُ عملاءك من الإعدادات › الحساب › العملاء.
+- تمرين واحد في كل مرة، وتراجع عن مجموعة سجّلتها بالخطأ، وشرح RPE، وألوان أفتح.
+</ar>

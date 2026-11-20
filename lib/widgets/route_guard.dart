@@ -21,8 +21,8 @@ enum RouteNeed {
   /// The coach switch ([CoachGate.enabled]): a client's screens.
   coach,
 
-  /// The switch and the allow-list ([CoachGate.canCoach]): a coach's own
-  /// screens.
+  /// [CoachGate.canCoach] (any account while the switch is on): a coach's
+  /// own screens.
   coaching,
 }
 

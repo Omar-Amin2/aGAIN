@@ -432,6 +432,13 @@ coaches: Clients, inviting, sending programs, a coach's bio and gym (`CoachGate.
 `RouteNeed.coaching`). The server already worked this way: preview, accept, end and accepting a
 program were open to any signed-in account.
 
+**Coaches need no flag either** (Omar, 20 Nov, for testing). Any signed-in account can coach too:
+`CoachGate.canCoach` equals `enabled`, and `coach_access/{uid}` is no longer read by the app or
+the server (`requireCoach` is gone). Each coach route still checks that the caller is that link's
+coach (`notYourLink`, `notLinked`), templates stay the caller's own, and invites and imports keep
+their per-coach caps. `canCoach` and `RouteNeed.coaching` stay separate so a coach-only gate can
+return in one place.
+
 **Cut line for 15 December: steps 1–9.** Step 10 (selling the Coach plan) comes after the demo;
 until then every coach is treated as Starter's limits raised to Pro Coach's, and clients don't get
 promotional Pro.

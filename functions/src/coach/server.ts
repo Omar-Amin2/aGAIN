@@ -2,10 +2,11 @@
 // takes a Request and answers a Response, so the Cloud Function (index.ts)
 // and the tests both wrap it. Served at /api/coach/** through Hosting.
 //
-// Every route needs a valid Firebase ID token (401 signedOut). Only coach-only
-// routes also need coach_access/{uid} (403 notAllowed); preview, accept, end and
-// accepting a program are open to any signed-in account, because any client can
-// accept an invite (and a program is accepted by its client).
+// Every route needs a valid Firebase ID token (401 signedOut), and nothing
+// more: any signed-in account can coach and be coached (owner, 20 Nov, for
+// testing; coach_access/{uid} is no longer read). Each coach route still
+// checks the caller is that link's coach (notYourLink, notLinked), templates
+// are the caller's own, and invites and imports keep their per-coach caps.
 
 import type { Request, Response } from '../mcp/server.ts';
 import type { Exercise } from '../mcp/library.ts';
@@ -39,11 +40,6 @@ export function json(status: number, body: unknown, headers: Record<string, stri
 }
 
 export const fail = (status: number, error: string, headers?: Record<string, string>) => json(status, { error }, headers);
-
-/** A coach-only route's gate. */
-export async function requireCoach(store: Store, uid: string): Promise<void> {
-  if ((await store.get(`coach_access/${uid}`)) === null) throw new CoachError(403, 'notAllowed');
-}
 
 /** The request's JSON object body; anything else is a 400. */
 export function parseBody(raw: string): Record<string, unknown> {
@@ -90,7 +86,6 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
   };
   if (path === '/api/coach/invites') {
     post();
-    await requireCoach(deps.store, uid);
     const { raw, expiresAt } = await createInvite(deps.store, uid, deps.now());
     return json(201, { code: `${raw.slice(0, 4)}-${raw.slice(4)}`, link: `${base}/c/${raw}`, expiresAt });
   }
@@ -119,13 +114,11 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
   const switches = /^\/api\/coach\/links\/([^/]+)\/notify$/.exec(path);
   if (switches) {
     post();
-    await requireCoach(deps.store, uid);
     return json(200, await setNotify(deps.store, uid, decodeId(switches[1]), parseBody(req.body)));
   }
   const send = /^\/api\/coach\/clients\/([^/]+)\/programs$/.exec(path);
   if (send) {
     post();
-    await requireCoach(deps.store, uid);
     const client = decodeId(send[1]);
     const payload = parseProgram(programBody(req.body), deps.library);
     return json(201, await sendProgram(deps.store, uid, client, payload, deps.now()));
@@ -133,7 +126,6 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
   const checkin = /^\/api\/coach\/clients\/([^/]+)\/checkins$/.exec(path);
   if (checkin) {
     post();
-    await requireCoach(deps.store, uid);
     return json(201, await requestCheckin(deps.store, uid, decodeId(checkin[1]), parseBody(req.body), deps.now()));
   }
   const start = /^\/api\/coach\/programs\/([^/]+)\/accept$/.exec(path);
@@ -144,7 +136,6 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
   }
   if (path === '/api/coach/templates') {
     post();
-    await requireCoach(deps.store, uid);
     const b = programBody(req.body);
     if (b.id !== undefined && typeof b.id !== 'string') throw new CoachError(400, 'badRequest');
     return json(201, await saveTemplate(deps.store, uid, b.id, parseProgram(b, deps.library)));
@@ -152,7 +143,6 @@ async function route(req: Request, deps: CoachDeps): Promise<Response> {
   const del = /^\/api\/coach\/templates\/([^/]+)\/delete$/.exec(path);
   if (del) {
     post();
-    await requireCoach(deps.store, uid);
     await deleteTemplate(deps.store, uid, decodeId(del[1]));
     return json(200, {});
   }

@@ -285,8 +285,8 @@ class FakeCoachApi implements CoachApi {
   /// preview as `avatarJpeg`; none by default.
   final Uint8List? Function(String uid, int version)? avatarOf;
 
-  /// Whether the caller is on `coach_access`: creating an invite, sending a
-  /// program and saving or deleting a template need it (`requireCoach`).
+  /// Whether the server lets the caller coach. It lets any account (20 Nov);
+  /// false only to test how the app takes a 403 notAllowed.
   bool isCoach;
   final int maxClients;
 

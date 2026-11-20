@@ -24,7 +24,7 @@ import 'settings_controller.dart';
 /// [AccountController.beforeSignOut] first) and the FCM token with it, so no
 /// push reaches this phone after a sign-out. FCM being on is remembered
 /// ([fcmOnKey]), so an app closed while Coach was on and opened after it went
-/// off (the allow-list, the fleet switch) turns it off once the gate has
+/// off (the fleet switch) turns it off once the gate has
 /// [CoachGate.settled]: the gate fails closed until then.
 class PushRegistrar {
   PushRegistrar({

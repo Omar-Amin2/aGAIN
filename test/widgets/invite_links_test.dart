@@ -68,7 +68,7 @@ void main() {
     r.source.allowed.clear();
     await r.gate.refresh();
     await tester.pumpAndSettle();
-    expect(r.gate.canCoach, isFalse);
+    expect(r.gate.canCoach, isTrue, reason: 'any account can coach (20 Nov)');
 
     links.open(_invite);
     await tester.pumpAndSettle();

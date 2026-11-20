@@ -34,7 +34,7 @@ Future<_Setup> _open(
   Size size = phoneSize,
 }) async {
   final profiles = FakePublicProfiles();
-  final source = FakeCoachAccessSource()..fleet = true;
+  final source = FakeCoachAccessSource()..fleet = coach;
   late CoachGate gate;
   final docs = Directory.systemTemp.createTempSync('profile_screen');
   addTearDown(() => docs.deleteSync(recursive: true));
