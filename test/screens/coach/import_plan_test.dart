@@ -152,6 +152,31 @@ void main() {
     expect(r.app.settings.coachSent.pendingImport('${r.me}_mona'), isNotNull);
   });
 
+  testWidgets('Choose another PDF drops the read after asking, and the next PDF is read', (tester) async {
+    final r = await _rig(tester);
+    await _openScreen(tester, r);
+    await _choose(tester, r, _pdf());
+    expect(find.text('Strength Block'), findsOneWidget);
+
+    // Cancel keeps the review.
+    await _tap(tester, find.text('Choose another PDF'));
+    expect(find.text('Choose another PDF?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Strength Block'), findsOneWidget);
+    expect(r.app.settings.coachSent.pendingImport('${r.me}_mona'), isNotNull);
+
+    await _tap(tester, find.text('Choose another PDF'));
+    await tester.tap(find.text('Drop it'));
+    await tester.pumpAndSettle();
+    expect(find.text('Strength Block'), findsNothing);
+    expect(r.app.settings.coachSent.pendingImport('${r.me}_mona'), isNull);
+
+    await _choose(tester, r, _pdf());
+    expect(r.api.imports, 2);
+    expect(find.text('Strength Block'), findsOneWidget);
+  });
+
   testWidgets('Open in the editor makes the days in "For Mona" and opens send mode on them', (tester) async {
     final r = await _rig(tester);
     await _openScreen(tester, r);

@@ -16,6 +16,7 @@ import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/screens/coach/ask_checkin_sheet.dart'
     show AskCheckinSheet, weekdayName;
+import 'package:workout_tracker/screens/coach/client_checkins_tab.dart' show ClientCheckinsTab;
 import 'package:workout_tracker/screens/coach/client_screen.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
@@ -277,6 +278,10 @@ void main() {
           expect(find.text('Every Friday at 6:00 PM'), findsOneWidget);
           expect(find.text("in Mona's time (Africa/Cairo)"), findsOneWidget);
           await _tap(tester, 'Stop');
+          // Asked first: nothing is stopped until the coach says so.
+          expect(find.text('Stop the weekly check-in?'), findsOneWidget);
+          expect(r.api.checkinCalls, isEmpty);
+          await _tap(tester, 'Stop asking');
 
           expect(r.api.checkinCalls.single.stop, isTrue);
           expect(r.links[_link(r)]!.checkinRepeat, isNull);
@@ -295,6 +300,7 @@ void main() {
         await _open(tester);
         r.api.offline = true;
         await _tap(tester, 'Stop');
+        await _tap(tester, 'Stop asking');
 
         expect(find.text('Every Friday at 6:00 PM'), findsOneWidget);
         expect(
@@ -664,11 +670,37 @@ void main() {
           findsOneWidget,
           reason: 'the read failed: no date yet',
         );
+        // Said, with a way to read again now.
+        expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+        expect(find.byKey(ClientCheckinsTab.readAgainKey), findsOneWidget);
 
         r.app.remote.offline = false;
         await tester.pump(const Duration(seconds: 3));
         await tester.pumpAndSettle();
         expect(find.text('Answered Nov 3'), findsOneWidget);
+        expect(find.text("You're offline. Connect and try again."), findsNothing);
+      });
+    });
+
+    testWidgets('Try again after a failed check-in read reads at once', (
+      tester,
+    ) async {
+      await FakeClock(_now).run(() async {
+        final r = await _rig(tester);
+        _checkin(r, 'k1', DateTime(2026, 11, 3, 20));
+        r.requests.put(
+          'mona',
+          _request(r, 'a', status: 'answered', checkinId: 'k1'),
+        );
+        r.app.remote.offline = true;
+        await _open(tester);
+        expect(find.text("You're offline. Connect and try again."), findsOneWidget);
+
+        r.app.remote.offline = false;
+        await tester.tap(find.byKey(ClientCheckinsTab.readAgainKey));
+        await tester.pumpAndSettle();
+        expect(find.text('Answered Nov 3'), findsOneWidget);
+        expect(find.text("You're offline. Connect and try again."), findsNothing);
       });
     });
 
@@ -907,6 +939,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(r.api.checkinCalls.last.now, isTrue);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('no requests yet: a line says so', (tester) async {
+    await FakeClock(_now).run(() async {
+      await _rig(tester);
+      await _open(tester);
+      expect(find.text("You haven't asked Mona for a check-in yet."), findsOneWidget);
+    });
+  });
+
+  testWidgets('Stop, then Cancel, keeps the weekly repeat', (tester) async {
+    await FakeClock(_now).run(() async {
+      final r = await _rig(tester);
+      _repeat(r);
+      await _open(tester);
+      await _tap(tester, 'Stop');
+      await _tap(tester, 'Cancel');
+
+      expect(r.api.checkinCalls, isEmpty);
+      expect(r.links[_link(r)]!.checkinRepeat, isNotNull);
+      expect(find.text('Every Friday at 6:00 PM'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a date from another year shows its year', (tester) async {
+    // 10 January 2027: the request was asked last year.
+    await FakeClock(DateTime(2027, 1, 10, 12)).run(() async {
+      final r = await _rig(tester);
+      r.requests.put('mona', _request(r, 'a', at: DateTime(2026, 11, 4, 9)));
+      await _open(tester);
+      expect(find.text('Asked Nov 4, 2026: Weight'), findsOneWidget);
     });
   });
 }

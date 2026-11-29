@@ -24,7 +24,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
 import '../../widgets/buttons.dart';
-import '../../widgets/common.dart' show InlineError;
+import '../../widgets/common.dart' show InlineError, confirmDialog;
 import '../../widgets/glass.dart';
 import '../program_editor_screen.dart';
 
@@ -253,6 +253,31 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
     }
   }
 
+  /// Drops the plan read (after asking: it was counted) so another PDF can
+  /// be chosen. Nothing was made from it yet, so only the kept answer goes.
+  Future<void> _discard() async {
+    final plan = _plan;
+    if (plan == null || _opening) return;
+    final ok = await confirmDialog(
+      context,
+      title: tr('Choose another PDF?'),
+      message: tr('This read is dropped. It still counts: {0} of {1} imports used this month.', [plan.used, plan.allowance]),
+      confirmLabel: tr('Drop it'),
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _memory.clearPendingImport(_linkId);
+    } catch (e) {
+      debugPrint('Kept import not cleared: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _plan = null;
+      _days = const [];
+      _error = null;
+    });
+  }
+
   /// Undoes what a failed [_open] made: [days] deleted and left out of
   /// Recently deleted (they were never the coach's), then [exercises] (now
   /// unused), [folder] when this call made it, and the import memory when
@@ -379,6 +404,13 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
         loading: _opening,
         onPressed: _opening ? null : _open,
         wrap: true,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      GlassButton(
+        label: tr('Choose another PDF'),
+        icon: Icons.picture_as_pdf_rounded,
+        expand: true,
+        onPressed: _opening ? null : _discard,
       ),
     ];
   }

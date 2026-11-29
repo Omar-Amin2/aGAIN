@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../app_routes.dart';
 import '../l10n/l10n.dart';
 import '../models/body_measurement.dart';
 import '../models/checkin.dart';
@@ -58,6 +59,7 @@ class CheckinScreen extends StatefulWidget {
   final String requestId;
 
   static const sendKey = ValueKey('checkin.send');
+  static const closeKey = ValueKey('checkin.close');
   static const weightKey = ValueKey('checkin.weight');
   static const noteKey = ValueKey('checkin.note');
   static const scanKey = ValueKey('checkin.inbody.scan');
@@ -268,6 +270,17 @@ class _CheckinScreenState extends State<CheckinScreen> {
             CheckinPart.note => (draft.note ?? '').trim().isNotEmpty,
           });
 
+  /// Back where it was opened from; Home when a notification opened it
+  /// with nothing underneath.
+  void _close() {
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      unawaited(nav.pushReplacementNamed(AppRoutes.home));
+    }
+  }
+
   Future<void> _send(PendingCheckin request, CheckinDraft draft, Map<PhotoPose, ProgressPhoto> photos) async {
     FocusScope.of(context).unfocus();
     final nav = Navigator.of(context);
@@ -326,6 +339,13 @@ class _CheckinScreenState extends State<CheckinScreen> {
           children = [GlassPanel(child: Text(messageFor(CoachApiError.checkinAnswered)))];
         } else if (request == null || draft == null) {
           children = [GlassPanel(child: Text(tr("This check-in isn't open any more.")))];
+          // Not while its draft loads: only when there is nothing to answer.
+          if (request == null) {
+            bottom = Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
+              child: PrimaryButton(key: CheckinScreen.closeKey, label: tr('Close'), wrap: true, onPressed: _close),
+            );
+          }
         } else {
           final photos = _photos(draft, store);
           final scanId = draft.scanId;

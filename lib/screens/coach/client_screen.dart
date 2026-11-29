@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../app_routes.dart';
@@ -15,6 +14,7 @@ import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/route_guard.dart';
+import 'chart_date.dart';
 import 'client_body_tab.dart';
 import 'client_checkins_tab.dart';
 import 'client_plan_tab.dart';
@@ -182,9 +182,14 @@ class _ClientScreenState extends State<ClientScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                     Text(
-                      tr('Since {0}', [DateFormat.MMMd().format(c.link.createdAt)]),
+                      _name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      tr('Since {0}', [shortDate(c.link.createdAt)]),
                       style: context.secondaryText,
                     ),
                   ],

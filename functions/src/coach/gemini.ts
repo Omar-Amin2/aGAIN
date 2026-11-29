@@ -11,9 +11,17 @@ export interface GeminiOptions {
   model: string;
   prompt: string;
   fetch: typeof fetch;
-  /** How long the model may take; [modelDeadlineMs] by default. */
+  /** How long the model may take, retries included; [modelDeadlineMs] by default. */
   deadlineMs?: number;
+  /** Waits between tries; a real timer by default (tests pass a fake). */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+/** Gemini's "busy" answers (overloaded, rate-limited, a passing server error): they go away on a retry. */
+const busy = new Set([429, 500, 502, 503, 504]);
+
+/** The pause before each retry; 3 tries in all. */
+const retryPausesMs = [2_000, 5_000];
 
 /** Why a candidate holds no answer: the model declined to read the PDF. */
 const refusals = ['SAFETY', 'RECITATION', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'];
@@ -30,22 +38,30 @@ export class GeminiPlanReader implements PlanReader {
   async read(pdf: Buffer): Promise<unknown> {
     const { apiKey, prompt, fetch, deadlineMs = modelDeadlineMs } = this.o;
     const model = this.o.model.replace(/^models\//, '');
+    const signal = AbortSignal.timeout(deadlineMs);
+    const sleep = this.o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     let body: unknown;
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          contents: [{ parts: [{ inline_data: { mime_type: 'application/pdf', data: pdf.toString('base64') } }, { text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0 },
-        }),
-        signal: AbortSignal.timeout(deadlineMs),
-      });
-      if (!res.ok) {
-        console.error(`gemini: HTTP ${res.status}`);
-        throw new PlanReadError('failed');
+      for (let attempt = 0; ; attempt++) {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify({
+            contents: [{ parts: [{ inline_data: { mime_type: 'application/pdf', data: pdf.toString('base64') } }, { text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+          }),
+          signal,
+        });
+        if (res.ok) {
+          body = await res.json();
+          break;
+        }
+        const reason = await res.text().catch(() => '');
+        console.error(`gemini: HTTP ${res.status} (try ${attempt + 1}) ${reason.slice(0, 300)}`);
+        if (!busy.has(res.status) || attempt >= retryPausesMs.length) throw new PlanReadError('failed');
+        await sleep(retryPausesMs[attempt]);
+        signal.throwIfAborted();
       }
-      body = await res.json();
     } catch (e) {
       if (e instanceof PlanReadError) throw e;
       if (aborted(e)) throw new PlanReadError('timeout');

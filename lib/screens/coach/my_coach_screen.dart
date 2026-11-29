@@ -39,6 +39,12 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
   String? _linkId;
   DateTime? _linkCreatedAt;
 
+  /// The coach last shown, to tell when the link ends under this screen.
+  HasCoach? _seen;
+
+  /// The link End was tapped for here: its end needs no notice.
+  String? _endingId;
+
   @override
   void initState() {
     super.initState();
@@ -80,12 +86,36 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
       confirmLabel: tr('End coaching'),
     );
     if (!ok || !mounted) return;
+    _endingId = has.link.id;
     await _controller.end();
+  }
+
+  /// Once, when the link ends without End being tapped on this phone (the
+  /// coach removed the client): the screen doesn't just turn into "Link with
+  /// a coach" with no word why.
+  void _noticeEnd(MyCoach coach) {
+    if (coach is HasCoach) {
+      _seen = coach;
+      return;
+    }
+    final seen = _seen;
+    if (coach is! NoCoach || seen == null) return;
+    _seen = null;
+    if (seen.link.id == _endingId) {
+      _endingId = null;
+      return;
+    }
+    final name = (seen.coach?.name ?? '').trim();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showSnack(context, name.isEmpty ? tr('Coaching has ended.') : tr('Coaching with {0} has ended.', [name]));
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final coach = context.watch<MyCoach>();
+    _noticeEnd(coach);
     _linkId = coach is HasCoach ? coach.link.id : null;
     _linkCreatedAt = coach is HasCoach ? coach.link.createdAt : null;
     return GlassScaffold(
@@ -173,7 +203,12 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      ),
                       if (gym.isNotEmpty) Text(gym, style: TextStyle(color: p.textSecondary)),
                     ],
                   ),

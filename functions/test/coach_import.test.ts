@@ -289,7 +289,7 @@ test('a model id given as models/… is posted once under models/', async () => 
 });
 
 const readerWith = (fetch: typeof globalThis.fetch, deadlineMs?: number) =>
-  new GeminiPlanReader({ apiKey: 'k1', model: 'm', prompt: 'p', fetch, deadlineMs });
+  new GeminiPlanReader({ apiKey: 'k1', model: 'm', prompt: 'p', fetch, deadlineMs, sleep: async () => {} });
 
 async function kindOf(p: Promise<unknown>): Promise<string> {
   try {
@@ -301,7 +301,7 @@ async function kindOf(p: Promise<unknown>): Promise<string> {
   return 'answered';
 }
 
-test('a 429 from Gemini → failed', async (t) => {
+test('a 429 that stays → failed', async (t) => {
   t.mock.method(console, 'error', () => {});
   const reader = readerWith((async () => new Response('{"error":{}}', { status: 429 })) as typeof fetch);
   assert.equal(await kindOf(reader.read(Buffer.from('%PDF-'))), 'failed');
@@ -311,6 +311,46 @@ test('a 429 from Gemini → failed', async (t) => {
     (async () => new Response(JSON.stringify({ promptFeedback: { blockReason: 'SAFETY' } }), { status: 200 })) as typeof fetch,
   );
   assert.equal(await kindOf(blocked.read(Buffer.from('%PDF-'))), 'refused');
+});
+
+// 29 Nov: two real imports failed on Gemini's "HTTP 503" (model overloaded),
+// which goes away on a retry seconds later.
+test('a busy Gemini (503, 429, 500) is asked again, after a pause each time', async () => {
+  for (const status of [503, 429, 500]) {
+    const pauses: number[] = [];
+    let calls = 0;
+    const reader = new GeminiPlanReader({
+      apiKey: 'k1',
+      model: 'm',
+      prompt: 'p',
+      fetch: (async () => (++calls < 3 ? new Response('{"error":{}}', { status }) : geminiOk(JSON.stringify(answer)))) as typeof fetch,
+      sleep: async (ms) => void pauses.push(ms),
+    });
+    assert.deepEqual(await reader.read(Buffer.from('%PDF-')), answer, `status ${status}`);
+    assert.equal(calls, 3);
+    assert.equal(pauses.length, 2);
+    assert.ok(pauses[1] > pauses[0]);
+  }
+});
+
+test('a Gemini still busy after 3 tries → failed; a 400 is not retried', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let calls = 0;
+  const busy = new GeminiPlanReader({
+    apiKey: 'k1', model: 'm', prompt: 'p',
+    fetch: (async () => (calls++, new Response('{"error":{"message":"overloaded"}}', { status: 503 }))) as typeof fetch,
+    sleep: async () => {},
+  });
+  assert.equal(await kindOf(busy.read(Buffer.from('%PDF-'))), 'failed');
+  assert.equal(calls, 3);
+  calls = 0;
+  const bad = new GeminiPlanReader({
+    apiKey: 'k1', model: 'm', prompt: 'p',
+    fetch: (async () => (calls++, new Response('{"error":{}}', { status: 400 }))) as typeof fetch,
+    sleep: async () => {},
+  });
+  assert.equal(await kindOf(bad.read(Buffer.from('%PDF-'))), 'failed');
+  assert.equal(calls, 1);
 });
 
 test('an abort → timeout', async () => {

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../config/app_info.dart';
@@ -18,6 +17,7 @@ import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/push_off_line.dart';
+import 'chart_date.dart';
 import 'client_screen.dart';
 import 'invite_sheet.dart';
 
@@ -124,8 +124,16 @@ class _ClientsScreenState extends State<ClientsScreen> {
             )
           else if (clients.isEmpty)
             _empty(context)
-          else
+          else ...[
             for (final c in clients) ...[_row(context, c), const SizedBox(height: AppSpacing.md)],
+            // The AppBar's icon is easy to miss once the list has rows.
+            GlassButton(
+              label: tr('Invite a client'),
+              icon: Icons.person_add_alt_1_rounded,
+              expand: true,
+              onPressed: () => showInviteSheet(context),
+            ),
+          ],
         ],
       ),
     );
@@ -176,9 +184,14 @@ class _ClientsScreenState extends State<ClientsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                     Text(
-                      tr('Since {0}', [DateFormat.MMMd().format(c.link.createdAt)]),
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      tr('Since {0}', [shortDate(c.link.createdAt)]),
                       style: TextStyle(color: p.textSecondary),
                     ),
                     ClientWeekLine(clientUid: c.link.clientUid),

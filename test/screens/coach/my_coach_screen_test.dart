@@ -119,6 +119,19 @@ void main() {
     expect(r.links[r.linkId]!.active, isFalse);
     expect(find.text('Scan code'), findsOneWidget);
     expect(find.text('Enter code'), findsOneWidget);
+    // Ended here: no notice about it.
+    expect(find.text('Coaching with Karim has ended.'), findsNothing);
+  });
+
+  testWidgets('the coach ending it shows a notice once', (tester) async {
+    final r = await _linked(tester);
+    await _open(tester);
+
+    r.links.put(r.links[r.linkId]!.copyWith(active: false, endedAt: DateTime(2026, 11, 20)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Scan code'), findsOneWidget);
+    expect(find.text('Coaching with Karim has ended.'), findsOneWidget);
   });
 
   testWidgets('linking the same coach again after End shows the coach, not "no coach"', (tester) async {

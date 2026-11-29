@@ -3628,6 +3628,11 @@ const arCatalog = <String, String>{
   'Check: closest is {0}': 'تحقّق: الأقرب هو {0}',
   'New: added as your own exercise': 'جديد: يُضاف تمرينًا خاصًا بك',
   'Open in the editor': 'افتح في المحرر',
+  'Choose another PDF': 'اختر ملف PDF آخر',
+  'Choose another PDF?': 'اختيار ملف PDF آخر؟',
+  'This read is dropped. It still counts: {0} of {1} imports used this month.':
+      'ستُحذف هذه القراءة، لكنها تُحتسب: استُخدم {0} من {1} استيرادًا هذا الشهر.',
+  'Drop it': 'احذفها',
   'Continue checking {0}': 'تابع مراجعة {0}',
   'This phone doesn\'t back up, so your coach can\'t get it from here. Send it from the phone your account backs up, or turn on live sync on all your phones.': 'هذا الهاتف لا يُنسخ احتياطيًا، فلا يصل منه شيء إلى مدرّبك. أرسله من الهاتف الذي ينسخه حسابك احتياطيًا، أو شغّل المزامنة المباشرة على كل هواتفك.',
   // Tester feedback, 17 Nov: the focus view and the effort row's question.
@@ -3640,4 +3645,18 @@ const arCatalog = <String, String>{
   'Reps left? RIR': 'كم تكرارًا بقي؟ RIR',
   'How did it feel?': 'كيف كان شعورك؟',
   '{0} · {1}, {2}': '{0} · {1}، {2}',
+  // Coach and client fixes, 29 Nov: after Accept, an ended link, check-ins and invites.
+  "You're now coached by {0}.": 'أصبح {0} مدرّبك الآن.',
+  "You're now linked with your coach.": 'أصبحت مرتبطًا بمدرّبك الآن.',
+  'Open Coach settings': 'افتح إعدادات المدرّب',
+  'This invite was already used. Ask your coach for a new one.': 'استُخدمت هذه الدعوة من قبل. اطلب من مدرّبك دعوة جديدة.',
+  "Your coach's plan is full. Ask them to make room, then ask for a new code.": 'اكتملت خطة مدرّبك. اطلب منه أن يفسح مكانًا، ثم اطلب رمزًا جديدًا.',
+  'Coaching has ended.': 'انتهى التدريب.',
+  'Coaching with {0} has ended.': 'انتهى التدريب مع {0}.',
+  'Open the new version': 'افتح النسخة الجديدة',
+  'Stop the weekly check-in?': 'إيقاف المتابعة الأسبوعية؟',
+  "{0} won't be asked for a check-in each week. Check-ins already sent stay.": 'لن يُطلب من {0} إرسال متابعة كل أسبوع. تبقى المتابعات المرسلة من قبل.',
+  'Stop asking': 'أوقف الطلب',
+  "You haven't asked {0} for a check-in yet.": 'لم تطلب من {0} أي متابعة بعد.',
+  'Join me on {0}: {1} (code {2}, expires {3})': 'انضم إليّ في {0}: {1} (الرمز {2}، ينتهي في {3})',
 };
