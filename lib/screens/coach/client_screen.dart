@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,7 +10,6 @@ import '../../state/client_data_store.dart';
 import '../../state/coach_streams.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
@@ -100,18 +100,7 @@ class _ClientScreenState extends State<ClientScreen> {
   Widget build(BuildContext context) {
     if (_feed.state == ClientFeedState.ended) return const ClientLinkEnded();
     final p = context.palette;
-    final tabs = TabBar(
-      // Large text would clip five fixed tabs on a phone.
-      isScrollable: isLargeText(context),
-      tabAlignment: isLargeText(context) ? TabAlignment.start : null,
-      tabs: [
-        Tab(text: tr('Workouts')),
-        Tab(text: tr('Progress')),
-        Tab(text: tr('Body')),
-        Tab(text: tr('Check-ins')),
-        Tab(text: tr('Plan')),
-      ],
-    );
+    final tabs = [tr('Workouts'), tr('Progress'), tr('Body'), tr('Check-ins'), tr('Plan')];
     return DefaultTabController(
       length: 5,
       initialIndex: widget.tab == 'checkins' ? 3 : 0,
@@ -209,22 +198,59 @@ class _ClientScreenState extends State<ClientScreen> {
 
 /// The tabs, pinned under the header as it scrolls away, on the page's own
 /// colour so the list doesn't show through.
+///
+/// All five share the width when their labels fit; otherwise (a small phone,
+/// large text, a longer language) they scroll from the start, so no label is
+/// ever cut short (29 Nov: "Workou…", "Check-…").
 class _TabsHeader extends SliverPersistentHeaderDelegate {
-  _TabsHeader(this.tabs, this.background);
+  _TabsHeader(this.labels, this.background);
 
-  final TabBar tabs;
+  final List<String> labels;
   final Color background;
 
-  @override
-  double get minExtent => tabs.preferredSize.height;
+  /// Each side of a label: a fixed tab's least, and a scrolling tab's.
+  static const _tight = 6.0, _loose = 14.0;
+
+  static final _height = TabBar(tabs: [Tab(text: '')]).preferredSize.height;
 
   @override
-  double get maxExtent => tabs.preferredSize.height;
+  double get minExtent => _height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      ColoredBox(color: background, child: tabs);
+  double get maxExtent => _height;
+
+  /// Whether every label fits in [width] with [_tight] each side, in the
+  /// selected (bold) style, which is the wider one.
+  bool _fit(BuildContext context, double width) {
+    final style = Theme.of(context).tabBarTheme.labelStyle ?? DefaultTextStyle.of(context).style;
+    var total = 0.0;
+    for (final label in labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textScaler: MediaQuery.textScalerOf(context),
+        textDirection: Directionality.of(context),
+        maxLines: 1,
+      )..layout();
+      total += painter.width + 2 * _tight;
+      painter.dispose();
+    }
+    return total <= width;
+  }
 
   @override
-  bool shouldRebuild(_TabsHeader old) => old.tabs != tabs || old.background != background;
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => ColoredBox(
+        color: background,
+        child: LayoutBuilder(builder: (context, box) {
+          final fit = _fit(context, box.maxWidth);
+          return TabBar(
+            isScrollable: !fit,
+            tabAlignment: fit ? TabAlignment.fill : TabAlignment.start,
+            labelPadding: EdgeInsets.symmetric(horizontal: fit ? _tight : _loose),
+            tabs: [for (final l in labels) Tab(text: l)],
+          );
+        }),
+      );
+
+  @override
+  bool shouldRebuild(_TabsHeader old) => !listEquals(old.labels, labels) || old.background != background;
 }

@@ -101,6 +101,9 @@ Future<void> _open(WidgetTester tester, {String tab = 'Check-ins'}) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Mona'));
   await tester.pumpAndSettle();
+  // A small phone scrolls the tabs: to it first, as a person would.
+  await tester.ensureVisible(find.widgetWithText(Tab, tab));
+  await tester.pumpAndSettle();
   await tester.tap(find.widgetWithText(Tab, tab));
   await tester.pumpAndSettle();
 }

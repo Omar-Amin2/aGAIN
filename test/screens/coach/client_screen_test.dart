@@ -2,6 +2,7 @@
 // photo and contact, the tabs, and the Workouts tab, live, with a workout's
 // sets on its own page.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
@@ -334,6 +335,35 @@ void main() {
       expect(find.text('Try again'), findsNothing);
     });
   });
+
+  // 29 Nov: on a phone the five tabs were cut ("Workou…", "Check-…"). Now
+  // they share the width when they fit and scroll when they don't.
+  for (final (language, width) in [('english', 320.0), ('english', 375.0), ('arabic', 320.0), ('english', 1280.0)]) {
+    testWidgets('no tab label is cut, $language at $width wide; the last tab is reachable', (tester) async {
+      await FakeClock(_now).run(() async {
+        await _rig(tester, size: Size(width, 700), prefs: {SettingsController.languageKey: language});
+        await _open(tester);
+        final labels = _inPage(find.descendant(of: find.byType(Tab), matching: find.byType(RichText)));
+        expect(labels, findsNWidgets(5));
+        for (final e in labels.evaluate()) {
+          final text = e.renderObject! as RenderParagraph;
+          expect(text.size.width, greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity) - 0.5),
+              reason: '${text.text.toPlainText()} is cut');
+        }
+        final bar = tester.widget<TabBar>(_inPage(find.byType(TabBar)));
+        // A wide screen shares the width; a phone at the test font scrolls.
+        expect(bar.isScrollable, width < 1000);
+
+        final plan = _inPage(find.widgetWithText(Tab, tr('Plan')));
+        await tester.ensureVisible(plan);
+        await tester.pumpAndSettle();
+        await tester.tap(plan);
+        await tester.pumpAndSettle();
+        expect(DefaultTabController.of(tester.element(plan)).index, 4);
+        expect(tester.takeException(), isNull);
+      });
+    });
+  }
 
   testWidgets('Arabic at text scale 2.0 on 320×568', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;

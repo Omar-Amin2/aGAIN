@@ -1,0 +1,8 @@
+AGAIN 1.0.1 (15). Coach fixes:
+- Import a PDF plan works more reliably: when the AI is busy, it tries again on its own. Got a bad read? Tap "Choose another PDF".
+- Cards have a clearer outline, so they stand out from the background.
+- After you accept a coach, the app says who you're now coached by. If coaching ends from the other side, you're told.
+- No more dead ends: a closed check-in, a replaced program or a failed load now has a button to go on.
+- Coaches: a client's tabs (Workouts, Progress, Body, Check-ins, Plan) are no longer cut off on smaller phones; they scroll when they don't fit.
+- Coaches: "Invite a client" under your client list, invites say when they expire, and Stop on a weekly check-in asks first.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.
