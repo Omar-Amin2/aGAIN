@@ -3,10 +3,8 @@
 // while it is put together, and once finished it is saved on that day, as
 // long as the lifter says it took. Today's empty cell offers one done
 // earlier today (F58); the days to come offer nothing on the calendar.
-// Any other day up to today is offered through a date picker: above the
-// calendar (a day before its first month), in
-// History's header and under its empty state (nothing logged yet: a lifter
-// switching from a paper log). With routines, it asks which workout it was
+// Any other day up to today is offered through a date picker in the
+// calendar's month header. With routines, it asks which workout it was
 // (F58).
 import 'dart:async';
 
@@ -31,9 +29,8 @@ void main() {
   Future<void> openCalendar(WidgetTester tester) async {
     MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        ProgressSegment.history);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Calendar'));
+        ProgressSegment.history,
+    );
     await tester.pumpAndSettle();
     expect(find.byType(HistoryCalendar), findsOneWidget);
   }
@@ -195,7 +192,9 @@ void main() {
       final app = await pumpApp(tester);
       await logFinished(app, null, ago: const Duration(days: 5)); // 100 × 5
       unawaited(startWorkout(tester.element(find.byType(MainShell)),
-          loggedFor: today().subtract(Duration(days: daysAgo))));
+          loggedFor: today().subtract(Duration(days: daysAgo)),
+          ),
+        );
       await tester.pumpAndSettle();
       final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
       final squat = c.addExercise(app.library.find('seed-back-squat')!);
@@ -226,7 +225,8 @@ void main() {
     expect((await app.sessions.getAllSets()).single.actualWeight, 60);
   });
 
-  testWidgets("with nothing logged yet, History's empty state offers Log a past workout, for a day picked",
+  testWidgets(
+    "with nothing logged yet, the calendar offers Log a past workout, for a day picked",
       (tester) async {
     final app = await pumpApp(tester);
     MainShell.openProgress(
@@ -234,7 +234,7 @@ void main() {
         ProgressSegment.history);
     await tester.pumpAndSettle();
     expect(find.text('No workouts yet'), findsOneWidget);
-    await tester.tap(find.text('Log a past workout'));
+    await tester.tap(find.byTooltip('Choose an earlier date'));
     await tester.pumpAndSettle();
     // The picker starts on yesterday; today is the last day it offers.
     expect(tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).lastDate, today());
@@ -269,7 +269,8 @@ void main() {
     expect(find.text('Legs · ${DateFormat.MMMd().format(day)}'), findsOneWidget);
   });
 
-  testWidgets("from History's header in any view, for earlier today; closing the question starts nothing",
+  testWidgets(
+    "from the calendar action, for earlier today; closing the question starts nothing",
       (tester) async {
     final app = await pumpApp(tester);
     await app.routines.save(testRoutine, testRoutineItems);
@@ -278,39 +279,61 @@ void main() {
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
         ProgressSegment.history);
     await tester.pumpAndSettle();
-    expect(find.byType(HistoryCalendar), findsNothing, reason: 'the Week view');
+    expect(find.byType(HistoryCalendar),
+        findsOneWidget, reason: 'the calendar is the only History view',
+      );
 
     Future<void> pickToday() async {
-      await tester.tap(find.byTooltip('Log a past workout'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Switch to input'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, DateFormat.yMd().format(today()));
+        final action = find.descendant(
+          of: find.byType(HistoryCalendar),
+          matching: find.byTooltip('Choose an earlier date'),
+        );
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Switch to input'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(TextField).last,
+          DateFormat.yMd().format(today()),
+        );
       await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+
+      await pickToday();
+      expect(
+        find.text('Earlier today'),
+        findsOneWidget,
+        reason: "the question's day",
+      );
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
-    }
+      expect(find.byType(ActiveSessionScreen), findsNothing);
 
-    await pickToday();
-    expect(find.text('Earlier today'), findsOneWidget, reason: "the question's day");
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ActiveSessionScreen), findsNothing);
-
-    await pickToday();
-    await tester.tap(find.text('Freeform workout').last); // the question's, over History's tile
+      await pickToday();
+      await tester.tap(
+        find.text('Freeform workout').last,
+      ); // the question's, over History's tile
     await tester.pumpAndSettle();
     final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
     expect((c.loggedFor, c.isFreeform), (today(), true));
     expect(find.text('Earlier today'), findsOneWidget, reason: "the workout's header");
   });
 
-  testWidgets('above the calendar, Log a past workout reaches a day before its first month', (tester) async {
+  testWidgets('the calendar action reaches a day before its first month', (
+    tester,
+  ) async {
     final app = await pumpApp(tester);
     await logFinished(app, null, ago: const Duration(days: 3));
     await openCalendar(tester);
     expect(find.text('Show earlier months'), findsNothing, reason: 'the calendar starts at the first workout');
-    final before = DateTime(2025, 1, 15);
-    await tester.tap(find.text('Log a past workout'));
+    final before = DateTime(today().year - 1, 1, 15);
+    await tester.tap(find.descendant(
+        of: find.byType(HistoryCalendar),
+        matching: find.byTooltip('Choose an earlier date'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Switch to input'));
     await tester.pumpAndSettle();

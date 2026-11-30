@@ -33,13 +33,13 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/exercise_merge_sheet.dart';
 import 'package:workout_tracker/widgets/level_up_card.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
 import 'package:workout_tracker/widgets/session/session_actions.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -104,7 +104,9 @@ void main() {
     final before = DateTime.now().subtract(const Duration(days: 3));
     await app.sessions.insertSession(WorkoutSession(id: 'before', date: before, durationSeconds: 0));
     await app.sessions.insertSet(const SetEntry(
-        id: 'before-1', sessionId: 'before', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 90, setNumber: 1));
+        id: 'before-1', sessionId: 'before', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 90, setNumber: 1,
+        ),
+      );
     await app.sessions.finishSession('before', 3600, before.add(const Duration(hours: 1)));
     final done = await logFinished(app, routines.first, ago: const Duration(days: 1));
     await tester.pumpAndSettle();
@@ -145,9 +147,8 @@ void main() {
       await logFinished(app, null, ago: const Duration(days: 2));
       MainShell.openProgress(
           tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-          ProgressSegment.history);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('التقويم'));
+          ProgressSegment.history,
+        );
       await tester.pumpAndSettle();
       final grid = find.byType(GridView).first;
       final header = find.descendant(
@@ -160,6 +161,39 @@ void main() {
       expect(initials.first, initial);
     });
   }
+
+  testWidgets(
+    'empty History calendar copy and date picker are Arabic and fit RTL at larger text',
+    (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, prefs: _arabic, size: const Size(360, 640));
+      MainShell.openProgress(
+        tester.element(
+          find
+              .descendant(
+                of: find.byType(MainShell),
+                matching: find.byType(Scaffold),
+              )
+              .first,
+        ),
+        ProgressSegment.history,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        Directionality.of(tester.element(find.byType(HistoryCalendar))),
+        TextDirection.rtl,
+      );
+      expect(find.text('لا تمارين بعد'), findsOneWidget);
+      expect(find.text('اضغط على تاريخ لتسجيل تمرين'), findsOneWidget);
+      expect(find.byTooltip('اختر تاريخًا أقدم'), findsOneWidget);
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'calendar should not overflow at 130% text',
+      );
+    },
+  );
 
   testWidgets("a question's default Delete is Arabic too", (tester) async {
     await pumpApp(tester, prefs: _arabic);
@@ -250,7 +284,9 @@ void main() {
       final start = DateTime.now().subtract(Duration(days: days));
       await app.sessions.insertSession(WorkoutSession(id: id, date: start, durationSeconds: 0));
       await app.sessions.insertSet(SetEntry(
-          id: '$id-1', sessionId: id, exerciseId: 'seed-bench-press', actualReps: 8, actualWeight: kg, setNumber: 1));
+          id: '$id-1', sessionId: id, exerciseId: 'seed-bench-press', actualReps: 8, actualWeight: kg, setNumber: 1,
+          ),
+        );
       await app.sessions.finishSession(id, 3600, start.add(const Duration(hours: 1)));
     }
     await app.history.load();
@@ -277,7 +313,9 @@ void main() {
 
     nav.pushNamed(AppRoutes.exerciseDetail, arguments: {'exerciseId': 'mine'});
     await tester.pumpAndSettle();
-    unawaited(showMergeTargetSheet(tester.element(find.byType(ExerciseDetailScreen)), app.library.find('mine')!));
+    unawaited(showMergeTargetSheet(tester.element(find.byType(ExerciseDetailScreen)), app.library.find('mine')!,
+        ),
+      );
     await tester.pumpAndSettle();
     await tester.enterText(find.descendant(of: find.byType(GlassSheet), matching: find.byType(TextField)), 'ضغطي');
     await tester.pumpAndSettle();
@@ -457,7 +495,14 @@ void main() {
     // lower under the Progress tab's header and control).
     ScaffoldMessenger.of(tester.element(find.byType(MainShell))).removeCurrentSnackBar();
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(SessionTile).first);
+      final workoutDay = find.descendant(
+        of: find.byType(HistoryCalendar),
+        matching: find.bySemanticsLabel(RegExp(r'، تمرين$')),
+      );
+      expect(workoutDay, findsOneWidget);
+      await tester.ensureVisible(workoutDay);
+      await tester.pumpAndSettle();
+      await tester.tap(workoutDay);
     await tester.pumpAndSettle();
     final delete = find.text(tr('Delete workout'));
     await tester.ensureVisible(delete);
