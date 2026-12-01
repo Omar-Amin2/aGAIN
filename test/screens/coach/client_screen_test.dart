@@ -2,7 +2,6 @@
 // photo and contact, the tabs, and the Workouts tab, live, with a workout's
 // sets on its own page.
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
@@ -131,7 +130,7 @@ void main() {
       expect(avatar.version, 2);
       expect(_inPage(find.text('WhatsApp')), findsOneWidget);
       for (final tab in ['Workouts', 'Progress', 'Body', 'Plan']) {
-        expect(_inPage(find.widgetWithText(Tab, tab)), findsOneWidget);
+        expect(_inPage(find.byTooltip(tab)), findsOneWidget);
       }
     });
   });
@@ -311,7 +310,7 @@ void main() {
       expect(find.text('Offline: showing what loaded before.'), findsOneWidget);
       expect(find.text('Push day'), findsOneWidget);
       final line = tester.getTopLeft(find.text('Offline: showing what loaded before.')).dy;
-      expect(line, lessThan(tester.getTopLeft(find.widgetWithText(Tab, 'Workouts')).dy));
+      expect(line, lessThan(tester.getTopLeft(find.byTooltip('Workouts')).dy));
       expect(tester.takeException(), isNull);
     });
   });
@@ -336,30 +335,37 @@ void main() {
     });
   });
 
-  // 29 Nov: on a phone the five tabs were cut ("Workou…", "Check-…"). Now
-  // they share the width when they fit and scroll when they don't.
-  for (final (language, width) in [('english', 320.0), ('english', 375.0), ('arabic', 320.0), ('english', 1280.0)]) {
-    testWidgets('no tab label is cut, $language at $width wide; the last tab is reachable', (tester) async {
+  // 29 Nov: on a phone the five tabs were cut ("Workou…", "Check-…"); 1 Dec:
+  // scrolling them felt crowded and hid one. Now five icons always fit, and
+  // only the selected one shows its name, whole.
+  for (final (language, width, scale) in [
+    ('english', 320.0, 1.0),
+    ('english', 375.0, 1.0),
+    ('arabic', 320.0, 1.0),
+    ('english', 320.0, 2.0),
+    ('english', 1280.0, 1.0),
+  ]) {
+    testWidgets('all five tabs fit, $language at $width wide, text ×$scale; each one opens', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await FakeClock(_now).run(() async {
         await _rig(tester, size: Size(width, 700), prefs: {SettingsController.languageKey: language});
         await _open(tester);
-        final labels = _inPage(find.descendant(of: find.byType(Tab), matching: find.byType(RichText)));
-        expect(labels, findsNWidgets(5));
-        for (final e in labels.evaluate()) {
-          final text = e.renderObject! as RenderParagraph;
-          expect(text.size.width, greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity) - 0.5),
-              reason: '${text.text.toPlainText()} is cut');
+        final names = [tr('Workouts'), tr('Progress'), tr('Body'), tr('Check-ins'), tr('Plan')];
+        for (var i = 0; i < names.length; i++) {
+          final tab = _inPage(find.byTooltip(names[i]));
+          expect(tab, findsOneWidget);
+          final box = tester.getRect(tab);
+          expect(box.left, greaterThanOrEqualTo(0), reason: '${names[i]} is off the left');
+          expect(box.right, lessThanOrEqualTo(width), reason: '${names[i]} is off the right');
+          await tester.tap(tab);
+          await tester.pumpAndSettle();
+          expect(DefaultTabController.of(tester.element(tab)).index, i);
+          // The selected tab shows its name, all of it.
+          final label = _inPage(find.descendant(of: tab, matching: find.text(names[i])));
+          expect(label, findsOneWidget);
+          expect(tester.getRect(label).right, lessThanOrEqualTo(width));
         }
-        final bar = tester.widget<TabBar>(_inPage(find.byType(TabBar)));
-        // A wide screen shares the width; a phone at the test font scrolls.
-        expect(bar.isScrollable, width < 1000);
-
-        final plan = _inPage(find.widgetWithText(Tab, tr('Plan')));
-        await tester.ensureVisible(plan);
-        await tester.pumpAndSettle();
-        await tester.tap(plan);
-        await tester.pumpAndSettle();
-        expect(DefaultTabController.of(tester.element(plan)).index, 4);
         expect(tester.takeException(), isNull);
       });
     });

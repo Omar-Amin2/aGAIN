@@ -353,6 +353,43 @@ test('a Gemini still busy after 3 tries → failed; a 400 is not retried', async
   assert.equal(calls, 1);
 });
 
+// 1 Dec: 3.8 Flash answered 503 again and again, or read past Hosting's 60 s
+// ("That PDF took too long"); a second model takes the next try.
+test('IMPORT_MODEL lists models: a busy one hands the next try to the next', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const urls: string[] = [];
+  const reader = new GeminiPlanReader({
+    apiKey: 'k1', model: 'models/a, b', prompt: 'p', sleep: async () => {},
+    fetch: (async (url: string) => {
+      urls.push(url.replace(/^.*models\/(.*):generateContent$/, '$1'));
+      return urls.length < 3 ? new Response('{"error":{}}', { status: 503 }) : geminiOk(JSON.stringify(answer));
+    }) as typeof fetch,
+  });
+  assert.deepEqual(await reader.read(Buffer.from('%PDF-')), answer);
+  assert.deepEqual(urls, ['a', 'b', 'a']);
+});
+
+test('a try past its limit counts as busy: the next model answers', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const urls: string[] = [];
+  const reader = new GeminiPlanReader({
+    apiKey: 'k1', model: 'slow,quick', prompt: 'p', sleep: async () => {}, tryMs: 5, deadlineMs: 5_000,
+    fetch: ((url: string, init?: RequestInit) => {
+      urls.push(url);
+      if (url.includes('quick')) return Promise.resolve(geminiOk(JSON.stringify(answer)));
+      return new Promise((_resolve, reject) => {
+        const socket = setInterval(() => {}, 1000);
+        init!.signal!.addEventListener('abort', () => {
+          clearInterval(socket);
+          reject(init!.signal!.reason);
+        });
+      });
+    }) as typeof fetch,
+  });
+  assert.deepEqual(await reader.read(Buffer.from('%PDF-')), answer);
+  assert.equal(urls.length, 2);
+});
+
 test('an abort → timeout', async () => {
   const reader = readerWith(
     ((_url: unknown, init?: RequestInit) =>
