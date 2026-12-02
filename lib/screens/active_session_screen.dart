@@ -31,6 +31,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
+import '../widgets/adaptive.dart' show AdaptiveTextButton;
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/custom_exercise_actions.dart' show ExerciseHolder;
@@ -41,6 +42,7 @@ import '../widgets/rest_alert_cards.dart';
 import '../widgets/rest_timer_bar.dart';
 import '../widgets/session/duration_sheet.dart';
 import '../widgets/session/exercise_card.dart';
+import '../widgets/session/focus_strip.dart';
 import '../widgets/session/past_workout_finish_sheet.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session/session_actions.dart';
@@ -90,6 +92,9 @@ class ActiveSessionScreen extends StatefulWidget {
   /// "Add exercise" at the end of the list, beside the header's "+" (for
   /// tests).
   static const addEndKey = ValueKey('workout-add-end');
+
+  /// The header's button between the focus view and the list.
+  static const viewToggleKey = ValueKey('workout-view-toggle');
 
   /// "Add exercise" above a freeform workout's first card, only where the
   /// header has no room for its "+" (for tests).
@@ -1006,6 +1011,7 @@ class _Header extends StatelessWidget {
     final finish = measure(tr('Finish'), const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)) + 32;
     // The icon, its gap, the longest time, the gap before the totals.
     final durationLine = 14 + 4 + measure('0:00:00', const TextStyle(fontSize: 13)) + AppSpacing.sm;
+    // Minimise, "+" (or, in the focus view, the view's button) and rest.
     final buttons = 3 * GlassIconButton.minTarget + AppSpacing.sm + 2 * AppSpacing.xs;
     final title = width - 2 * AppSpacing.lg - buttons - finish;
     return title >= math.max(durationLine, 80);
@@ -1016,7 +1022,16 @@ class _Header extends StatelessWidget {
     final c = context.watch<ActiveSessionController>();
     final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final withAdd = hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
+    final settings = context.read<SettingsController>();
+    final view = context.select<SettingsController, WorkoutView>((s) => s.workoutView);
+    final focus = view == WorkoutView.focus && c.exercises.isNotEmpty;
+    // In the focus view Add is under the card, so the header keeps to
+    // what is used mid-set (tester feedback, 17 Nov).
+    final room = hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
+    final withAdd = !focus && room;
+    // The focus view's way to every exercise takes the "+"'s place; with no
+    // room for it, it is on the focus strip instead.
+    final withToggle = focus && room && c.exercises.length > 1;
     final row = Padding(
       // 56 dp with its 48 dp buttons (§7.6).
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, AppSpacing.xs),
@@ -1037,6 +1052,15 @@ class _Header extends StatelessWidget {
               onTap: onDuration,
             ),
           ),
+          if (withToggle) ...[
+            GlassIconButton(
+              key: ActiveSessionScreen.viewToggleKey,
+              icon: Icons.view_agenda_outlined,
+              tooltip: tr('Show all exercises'),
+              onPressed: () => settings.setWorkoutView(WorkoutView.list),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+          ],
           if (withAdd) ...[
             GlassIconButton(
               key: ActiveSessionScreen.addHeaderKey,
@@ -1316,7 +1340,29 @@ class _ExerciseListState extends State<_ExerciseList> {
   /// resting changes its padding) leaves every card alone; each rebuilds on
   /// its own revision.
   List<Widget> _cards = const [];
+  Map<SessionExercise, Widget> _cardOf = const {};
   int? _cardsFor;
+
+  /// The focus view's exercise when the lifter stepped to one with nothing
+  /// left to log (the dock stays where it was); null to follow the dock.
+  /// Cleared once the dock moves.
+  SessionExercise? _pinned;
+  SessionExercise? _lastFocused;
+
+  /// The step the focus view showed last, so a new one starts at the top.
+  int? _shownStep;
+
+  /// Steps the focus view to [step]: the dock moves to its first exercise
+  /// with a set left, or, all logged, the view just shows it.
+  void _goTo(ActiveSessionController c, List<SessionExercise> step) {
+    final pending = step.where(c.hasPending).firstOrNull;
+    if (pending != null) {
+      setState(() => _pinned = null);
+      c.focusRow(pending, c.currentRowOf(pending));
+    } else {
+      setState(() => _pinned = step.first);
+    }
+  }
 
   /// The rest-alert card's place at the top (roadmap §3.12): the card only
   /// before the workout's first set, so nothing asks mid-set; once a set is
@@ -1375,9 +1421,9 @@ class _ExerciseListState extends State<_ExerciseList> {
     if (logged && _alerts == _AlertsSlot.card) _holdAlertsSlot();
     if (revision != _cardsFor) {
       _cardsFor = revision;
-      _cards = [
+      _cardOf = {
         for (final e in c.exercises)
-          Padding(
+          e: Padding(
             key: GlobalObjectKey(e),
             padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: Selector<ActiveSessionController, (SessionExercise, int)>(
@@ -1388,7 +1434,31 @@ class _ExerciseListState extends State<_ExerciseList> {
               ),
             ),
           ),
-      ];
+      };
+      _cards = [for (final e in c.exercises) _cardOf[e]!];
+    }
+    final view = context.select<SettingsController, WorkoutView>((s) => s.workoutView);
+    final focused = context.select<ActiveSessionController, SessionExercise?>((c) => c.focusedExercise);
+    if (!identical(focused, _lastFocused)) {
+      _lastFocused = focused;
+      _pinned = null;
+    }
+    if (_pinned != null && !c.exercises.contains(_pinned)) _pinned = null;
+    final focusMode = view == WorkoutView.focus && c.exercises.isNotEmpty;
+    final steps = focusMode ? workoutSteps(c) : const <List<SessionExercise>>[];
+    var stepAt = focusMode ? steps.indexWhere((s) => s.contains(_pinned ?? focused)) : -1;
+    if (focusMode && stepAt < 0) stepAt = 0;
+    if (focusMode && stepAt != _shownStep) {
+      final first = _shownStep == null;
+      _shownStep = stepAt;
+      // A new exercise starts at its top.
+      if (!first) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.scroll.hasClients) widget.scroll.jumpTo(0);
+        });
+      }
+    } else if (!focusMode) {
+      _shownStep = null;
     }
     final roomInHeader = _Header.hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
     final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
@@ -1428,9 +1498,29 @@ class _ExerciseListState extends State<_ExerciseList> {
         // together as it goes, it is added to while seeing the top (owner
         // feedback, UX round 1). A routine's is at the end of the list
         // (H11): a line above would cost its first card a set row (§7.6).
-        if (!roomInHeader && c.isFreeform && c.exercises.isNotEmpty)
+        if (!focusMode && !roomInHeader && c.isFreeform && c.exercises.isNotEmpty)
           _TopAddExercise(onPressed: () => widget.onAddExercise(reveal: true)),
-        if (c.exercises.isEmpty)
+        if (focusMode) ...[
+          FocusStrip(
+            index: stepAt,
+            done: [for (final s in steps) !s.any(c.hasPending)],
+            onStep: (i) => _goTo(c, steps[i]),
+            // The header's button where it has room, else here.
+            onAll: roomInHeader || steps.length < 2
+                ? null
+                : () => context.read<SettingsController>().setWorkoutView(WorkoutView.list),
+          ),
+          for (final e in steps[stepAt]) _cardOf[e]!,
+          // Adding stays here too, quietly: a freeform workout is put
+          // together as it goes. The rest is in the list view.
+          Center(
+            child: AdaptiveTextButton(
+              key: ActiveSessionScreen.addEndKey,
+              label: tr('Add exercise'),
+              onPressed: widget.onAddExercise,
+            ),
+          ),
+        ] else if (c.exercises.isEmpty)
           EmptyState(
             icon: c.loggedFor == null ? Icons.bolt_rounded : Icons.event_available_rounded,
             title: c.loggedFor == null ? tr('Freeform workout') : tr('Past workout'),
@@ -1450,11 +1540,22 @@ class _ExerciseListState extends State<_ExerciseList> {
           _AddExerciseButton(onPressed: widget.onAddExercise),
         ],
         // The workout's own note (H12), under the exercises, out of the way
-        // of the logging.
-        const SizedBox(height: AppSpacing.md),
-        const _WorkoutNote(),
-        const SizedBox(height: AppSpacing.md),
-        _ListEndActions(onSettings: widget.onSettings, onDiscard: widget.onDiscard),
+        // of the logging. Only in the list view: the focus view is the
+        // exercise and nothing else.
+        if (!focusMode) ...[
+          if (c.exercises.length > 1)
+            Center(
+              child: AdaptiveTextButton(
+                key: ActiveSessionScreen.viewToggleKey,
+                label: tr('Show one exercise at a time'),
+                onPressed: () => context.read<SettingsController>().setWorkoutView(WorkoutView.focus),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.md),
+          const _WorkoutNote(),
+          const SizedBox(height: AppSpacing.md),
+          _ListEndActions(onSettings: widget.onSettings, onDiscard: widget.onDiscard),
+        ],
         // The keypad's height, while it is up over the dock (F24).
         const SetKeypadRoom(),
       ],

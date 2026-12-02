@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
@@ -17,8 +16,10 @@ import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/units.dart' show WeightUnit;
+import '../../widgets/buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/pose_outline.dart' show poseMissing;
+import 'chart_date.dart';
 import 'client_checkins_tab.dart' show ClientCheckinsTab, SharedPhotoTile;
 import 'client_screen.dart' show ClientScreen;
 
@@ -168,7 +169,24 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
             ? const CircularProgressIndicator.adaptive()
             : Padding(
                 padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
-                child: Text(ClientCheckinsTab.errorLine(_readError!), textAlign: TextAlign.center),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(ClientCheckinsTab.errorLine(_readError!), textAlign: TextAlign.center),
+                    // Refused: the link has ended, and trying again won't help.
+                    if (!ClientCheckinsTab.refused(_readError!)) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      PrimaryButton(
+                        label: tr('Try again'),
+                        wrap: true,
+                        onPressed: () {
+                          setState(() => _readError = null);
+                          _read();
+                        },
+                      ),
+                    ],
+                  ],
+                ),
               ),
       );
     } else if (at < 0) {
@@ -219,7 +237,7 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
     return ListView(
       padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
       children: [
-        Text(DateFormat.MMMd().format(c.submittedAt), style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(shortDate(c.submittedAt), style: const TextStyle(fontWeight: FontWeight.w600)),
         if (first) Text(tr("This is {0}'s first check-in.", [_name]), style: TextStyle(color: p.textSecondary)),
         for (final pose in poses) ...[
           const SizedBox(height: AppSpacing.md),
@@ -371,7 +389,7 @@ class _CoachCheckinScreenState extends State<CoachCheckinScreen> with WidgetsBin
     return tr('{0}, {1} since {2}', [
       w.format(now, unit),
       w.formatChange(now - then, unit),
-      DateFormat.MMMd().format(before!.submittedAt),
+      shortDate(before!.submittedAt),
     ]);
   }
 

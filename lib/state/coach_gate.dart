@@ -6,8 +6,17 @@ import '../services/cloud/coach_access.dart';
 import 'account_controller.dart';
 import 'backoff.dart';
 
-/// Whether Coach shows at all (spec §14): the fleet switch is on and this
-/// account is on the allow-list. Nothing coach-related is visible otherwise.
+/// Whether Coach shows (spec §14), in two parts (owner, 17 Nov: any client
+/// can be coached, as the server already allows):
+///
+/// - [enabled]: the fleet switch is on. The client's side shows: accepting
+///   an invite, My coach, programs and check-ins sent to them.
+/// - [canCoach]: the same as [enabled] while we test (owner, 20 Nov: any
+///   account can coach; `coach_access/{uid}` is no longer read). The coach's
+///   side shows: Clients, inviting, sending programs, a coach's bio and gym.
+///   Kept apart from [enabled] so a coach-only gate can come back in one place.
+///
+/// Nothing coach-related is visible with the switch off.
 ///
 /// Off while signed out, while checking and on any error, so a slow or
 /// offline check never shows Coach for a moment. Checked again when the
@@ -43,6 +52,9 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
 
   bool get enabled => _enabled;
+
+  /// Whether this account may coach others: any account, while [enabled].
+  bool get canCoach => _enabled;
 
   /// The account whose check last answered; null after any account change,
   /// so [settled] waits for the new account's own answer.
@@ -116,7 +128,7 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
     }
     bool on;
     try {
-      on = await source.fleetEnabled() && await source.accountAllowed(uid);
+      on = await source.fleetEnabled();
     } catch (e) {
       // A failed re-check (offline on resume) keeps what this account already
       // had; a first check or a new account is already off, so it fails closed.
@@ -141,7 +153,11 @@ class CoachGate extends ChangeNotifier with WidgetsBindingObserver {
   void _publish() {
     if (_disposed) return;
     final settled = this.settled;
-    if (_enabled == _heardEnabled && settled == _heardSettled && _checkFailed == _heardFailed) return;
+    if (_enabled == _heardEnabled &&
+        settled == _heardSettled &&
+        _checkFailed == _heardFailed) {
+      return;
+    }
     _heardEnabled = _enabled;
     _heardSettled = settled;
     _heardFailed = _checkFailed;

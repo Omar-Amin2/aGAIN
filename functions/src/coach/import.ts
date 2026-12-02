@@ -15,7 +15,7 @@ import type { Exercise } from '../mcp/library.ts';
 import type { Data, Store } from '../mcp/store.ts';
 import { CoachError } from './invites.ts';
 import { type ProgramPayload, parseProgram } from './programs.ts';
-import { type Request, type Response, answer, bearerUid, fail, json, parseBody, requireCoach } from './server.ts';
+import { type Request, type Response, answer, bearerUid, fail, json, parseBody } from './server.ts';
 
 /** Gemini's inline request holds 20 MB, and base64 adds a third. */
 export const maxPdfBytes = 14 * 1024 * 1024;
@@ -140,7 +140,6 @@ export function handleImport(
     const uid = await bearerUid(req, deps.verifyIdToken);
     if (!uid) return fail(401, 'signedOut');
     if (req.method !== 'POST') throw new CoachError(405, 'methodNotAllowed');
-    await requireCoach(deps.store, uid);
     return json(200, await importPlan(deps, uid, parseBody(req.body)));
   });
 }

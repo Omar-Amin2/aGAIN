@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../app_routes.dart';
@@ -21,10 +20,11 @@ import '../../state/coach_streams.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/buttons.dart';
-import '../../widgets/common.dart' show InlineError;
+import '../../widgets/common.dart' show InlineError, confirmDialog;
 import '../../widgets/glass.dart';
 import '../../widgets/pose_outline.dart' show poseName;
 import 'ask_checkin_sheet.dart';
+import 'chart_date.dart';
 
 /// A client's Check-ins: Ask for a check-in, the weekly repeat with Stop, the
 /// requests of this link (newest first, an answered one opens the check-in)
@@ -43,6 +43,9 @@ class ClientCheckinsTab extends StatefulWidget {
 
   /// The check-ins read of a link: the newest of its generation.
   static const checkinLimit = 50;
+
+  /// Try again after the check-ins read failed.
+  static const readAgainKey = ValueKey('checkins.readAgain');
 
   /// Whether the rules refused [e]: the link has ended, so trying again won't help.
   static bool refused(Object e) => isRefusal(e);
@@ -68,6 +71,7 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
   Object? _photosError;
   var _checkins = const <String, Checkin>{};
   bool _reading = false, _readAgain = false, _readFailed = false;
+  Object? _readError;
 
   // A watch or read that failed is tried again, 2 s then twice as long
   // (Backoff), and when the app is resumed.
@@ -191,13 +195,17 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
         }
         if (!mounted) return;
         _readFailed = false;
+        _readError = null;
         _readBackoff.reset();
         setState(() => _checkins = found);
       } while (_readAgain && mounted);
     } on Object catch (e) {
-      // The rows then say "Answered" without a date, and can't be opened.
+      // The rows then say "Answered" without a date, and can't be opened:
+      // a line above them says why, with Try again.
       debugPrint('Check-ins: $e');
       _readFailed = true;
+      _readError = e;
+      _changed();
       if (mounted) _readRetry ??= Timer(_readBackoff.next(null), _readCheckins);
     } finally {
       _reading = false;
@@ -205,6 +213,13 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
   }
 
   Future<void> _stop() async {
+    final ok = await confirmDialog(
+      context,
+      title: tr('Stop the weekly check-in?'),
+      message: tr("{0} won't be asked for a check-in each week. Check-ins already sent stay.", [widget.name]),
+      confirmLabel: tr('Stop asking'),
+    );
+    if (!ok || !mounted) return;
     await _controller.requestCheckin(_clientUid, stopRepeat: true);
   }
 
@@ -253,8 +268,23 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
                       padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.lg),
                       child: Center(child: CircularProgressIndicator.adaptive()),
                     )
-                  else
+                  else if (requests.isEmpty)
+                    Text(tr("You haven't asked {0} for a check-in yet.", [widget.name]),
+                        style: TextStyle(color: p.textSecondary))
+                  else ...[
+                    if (_readError case final e?) ...[
+                      InlineError(ClientCheckinsTab.errorLine(e)),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          key: ClientCheckinsTab.readAgainKey,
+                          onPressed: _reading ? null : _readCheckins,
+                          child: Text(tr('Try again')),
+                        ),
+                      ),
+                    ],
                     for (final r in requests) _requestRow(context, r),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
                   Text(tr('Shared photos'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
                   const SizedBox(height: AppSpacing.sm),
@@ -336,7 +366,7 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
     final status = switch (r.status) {
       'open' => tr('Waiting'),
       'answered' =>
-        answer == null ? tr('Answered') : tr('Answered {0}', [DateFormat.MMMd().format(answer.submittedAt)]),
+        answer == null ? tr('Answered') : tr('Answered {0}', [shortDate(answer.submittedAt)]),
       'replaced' => tr('Replaced'),
       _ => '',
     };
@@ -358,7 +388,7 @@ class _ClientCheckinsTabState extends State<ClientCheckinsTab> with WidgetsBindi
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        tr('Asked {0}: {1}', [DateFormat.MMMd().format(r.createdAt), checkinPartsLine(r.parts)]),
+                        tr('Asked {0}: {1}', [shortDate(r.createdAt), checkinPartsLine(r.parts)]),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       if (status.isNotEmpty) Text(status, style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
@@ -392,7 +422,7 @@ class _SharedPhotoTileState extends State<SharedPhotoTile> {
   late final Future<Uint8List> _image = widget.images.image(widget.clientUid, widget.photo.id);
 
   String get _caption {
-    final date = DateFormat.MMMd().format(widget.photo.takenAt);
+    final date = shortDate(widget.photo.takenAt);
     return switch (widget.photo.pose) {
       null => date,
       final pose => tr('{0} · {1}', [poseName(pose), date]),

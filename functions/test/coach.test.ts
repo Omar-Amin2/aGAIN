@@ -41,10 +41,9 @@ test('bad token → 401', async () => {
   assert.deepEqual(JSON.parse(r.body), { error: 'signedOut' });
 });
 
-test('no coach_access → 403', async () => {
+test('no coach_access still makes an invite: any account can coach (20 Nov)', async () => {
   const r = await post(setup(false).deps, 'good');
-  assert.equal(r.status, 403);
-  assert.deepEqual(JSON.parse(r.body), { error: 'notAllowed' });
+  assert.equal(r.status, 201);
 });
 
 test('creates an invite whose hash is stored, not the code', async () => {
@@ -347,9 +346,11 @@ test('re-accept after end reactivates the same document', async () => {
 
 test('an unexpected throw → 500 internal, logged, not rethrown', async () => {
   const { store, deps } = world();
-  store.get = async () => {
-    throw new Error('boom');
-  };
+  for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(store))) {
+    if (k !== 'constructor') (store as any)[k] = async () => {
+      throw new Error('boom');
+    };
+  }
   const logged: unknown[][] = [];
   const orig = console.error;
   console.error = (...a: unknown[]) => void logged.push(a);
@@ -451,13 +452,12 @@ test('notify {} → 400', async () => {
   assert.deepEqual(store.docs.get('coachLinks/coach1_client1'), link());
 });
 
-test('notify without coach_access → 403 notAllowed', async () => {
+test('notify without coach_access still works on your own link (20 Nov)', async () => {
   const { store, deps } = world();
   store.docs.delete('coach_access/coach1');
   store.docs.set('coachLinks/coach1_client1', link());
   const r = await call(deps, 'coach', notifyPath, { prs: true });
-  assert.equal(r.status, 403);
-  assert.deepEqual(JSON.parse(r.body), { error: 'notAllowed' });
+  assert.equal(r.status, 200);
 });
 
 // ---- check-in fields on a re-made link (coach-4 Task 1) ----

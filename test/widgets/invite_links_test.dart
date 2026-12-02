@@ -62,6 +62,22 @@ void main() {
     expect(r.gate.enabled, isTrue);
   });
 
+  testWidgets('an account not on the allow-list opens the accept screen too (owner, 17 Nov)', (tester) async {
+    final links = FakeAppLinks();
+    final r = await CoachRig.open(tester, appLinks: links);
+    r.source.allowed.clear();
+    await r.gate.refresh();
+    await tester.pumpAndSettle();
+    expect(r.gate.canCoach, isTrue, reason: 'any account can coach (20 Nov)');
+
+    links.open(_invite);
+    await tester.pumpAndSettle();
+
+    expect(find.text(_off), findsNothing);
+    expect(find.byType(AcceptCoachScreen), findsOneWidget);
+    expect(_code(tester), 'K7Q2MPX4');
+  });
+
   testWidgets("signed out: the guard's Sign in", (tester) async {
     final links = FakeAppLinks();
     await CoachRig.open(tester, appLinks: links, signedInWithBackup: false);

@@ -279,15 +279,15 @@ class _CoachRow extends StatelessWidget {
   }
 }
 
-/// The way to the coach's own side, Clients and inviting, under the same
-/// switch. Settings is where the app's gear leads and has no other menu, so
+/// The way to the coach's own side, Clients and inviting, for any account
+/// while Coach is on ([CoachGate.canCoach]). Settings is where the app's gear leads and has no other menu, so
 /// the entry sits beside the lifter's Coach row.
 class _ClientsRow extends StatelessWidget {
   const _ClientsRow();
 
   @override
   Widget build(BuildContext context) {
-    if (!context.watch<CoachGate>().enabled) return const SizedBox.shrink();
+    if (!context.watch<CoachGate>().canCoach) return const SizedBox.shrink();
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.md),

@@ -32,8 +32,10 @@ final _carried = Expando<_Carry>('InviteLinks');
 ///
 /// A link waits for [CoachGate.settled] (up to [heldFor], then it is dropped:
 /// never routed on a guess). Once settled, signed out it opens the accept
-/// screen anyway, where the route guard asks to sign in; signed in with Coach
-/// off it says so; with Coach on it opens the accept screen. A newer link
+/// screen anyway, where the route guard asks to sign in; signed in with the
+/// coach switch off it says so; with it on it opens the accept screen, for
+/// any account: being coached needs no place on the allow-list (owner, 17
+/// Nov), only coaching does ([CoachGate.canCoach]). A newer link
 /// replaces one still waiting.
 ///
 /// It sits in `AppGate`, so it sees the link that launched the app.

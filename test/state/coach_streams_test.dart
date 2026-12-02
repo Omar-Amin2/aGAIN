@@ -531,4 +531,6 @@ class _OnGate extends CoachGate {
   _OnGate(super.account) : super.off();
   @override
   bool get enabled => true;
+  @override
+  bool get canCoach => true;
 }

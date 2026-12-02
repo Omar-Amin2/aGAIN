@@ -24,7 +24,7 @@ void main() {
       (tester) async {
     final s = await pumpSession(tester);
     // Before Log, like the reps and weight (owner, 12 Oct).
-    expect(find.text('Effort · set 1'), findsOneWidget);
+    expect(find.text('How hard? RPE · set 1'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('RPE for set 1: 7'));
     await tester.pump();
     await tester.tap(find.text('Log set 1'));
@@ -32,7 +32,7 @@ void main() {
     expect(await storedRpes(s), [7], reason: 'the pick goes in with the set');
 
     // Right after Log it still rates the set just done.
-    expect(find.text('Effort · set 1'), findsOneWidget);
+    expect(find.text('How hard? RPE · set 1'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
     await tester.pump();
     expect(await storedRpes(s), [8]);
@@ -44,7 +44,7 @@ void main() {
 
     await tester.tap(find.text('Log set 2'));
     await tester.pump();
-    expect(find.text('Effort · set 2'), findsOneWidget);
+    expect(find.text('How hard? RPE · set 2'), findsOneWidget);
     expect(await storedRpes(s), [8, null], reason: 'the rating stayed on set 1');
 
     // Tapping the selected chip clears it.
@@ -71,7 +71,7 @@ void main() {
         await tester.pump(const Duration(seconds: 30));
         expect(c.undoable, isNull, reason: 'past the 10 s Undo window');
         expect(s.rest.isRunning, isTrue);
-        expect(find.text('Effort · set 1'), findsOneWidget);
+        expect(find.text('How hard? RPE · set 1'), findsOneWidget);
         await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
         await tester.pump();
         expect(await storedRpes(s), [8]);
@@ -80,7 +80,7 @@ void main() {
         // Once the countdown has run out it is the next set's pick.
         await tester.pump(const Duration(seconds: 61));
         expect(s.rest.isRunning, isFalse);
-        expect(find.text('Effort · set 2'), findsOneWidget);
+        expect(find.text('How hard? RPE · set 2'), findsOneWidget);
         s.rest.skip();
       });
     });
@@ -110,7 +110,7 @@ void main() {
         await tester.pump();
         expect(s.rest.isActive, isFalse);
         await tester.pump(const Duration(seconds: 11));
-        expect(find.text('Effort · set 2'), findsOneWidget);
+        expect(find.text('How hard? RPE · set 2'), findsOneWidget);
         await tester.tap(find.bySemanticsLabel('RPE for set 2: 8'));
         await tester.pump();
         expect(await storedRpes(s), [null]);
@@ -130,14 +130,14 @@ void main() {
         // "Log, + 2.5 kg for the next set, then rate" still rates set 1.
         await tester.tap(find.bySemanticsLabel('Increase Weight (kg)'));
         await tester.pump();
-        expect(find.text('Effort · set 1'), findsOneWidget);
+        expect(find.text('How hard? RPE · set 1'), findsOneWidget);
         await tester.tap(find.bySemanticsLabel('RPE for set 1: 9'));
         await tester.pump();
         expect(await storedRpes(s), [9]);
 
         c.focusRow(e, (setNumber: 3, side: null));
         await tester.pump();
-        expect(find.text('Effort · set 3'), findsOneWidget, reason: 'the lifter moved on');
+        expect(find.text('How hard? RPE · set 3'), findsOneWidget, reason: 'the lifter moved on');
         await tester.tap(find.bySemanticsLabel('RPE for set 3: 7'));
         await tester.pump();
         expect(await storedRpes(s), [9]);
@@ -157,7 +157,7 @@ void main() {
     await tester.tap(find.text('Log set 1, right side'));
     await tester.pump();
     // The left side takes the rating when logged (F242).
-    expect(find.text('Effort · set 1, both sides'), findsOneWidget);
+    expect(find.text('How hard? RPE · set 1, both sides'), findsOneWidget);
     for (final r in ['6', '7', '8', '9', '10']) {
       final size = tester.getSize(find.bySemanticsLabel('RPE for set 1, both sides: $r'));
       expect(size.height, greaterThanOrEqualTo(48), reason: 'chip $r is $size');

@@ -83,9 +83,16 @@ class _EffortRowState extends State<EffortRow> {
     String named(SessionExercise e, SetRowKey r, {bool spoken = false}) => c.ratesBothSides(e, r)
         ? tr('{0}, both sides', [spoken ? spokenSetName(e, r.setNumber) : setName(e, r.setNumber)])
         : rowName(e, r, spoken: spoken);
+    // What the chips are asks itself (tester feedback, 17 Nov: "RPE needs
+    // explaining"): "How hard? RPE · set 2", the ⓘ beside it for the rest.
+    final ask = switch (scale) {
+      EffortScale.rpe => tr('How hard? RPE'),
+      EffortScale.rir => tr('Reps left? RIR'),
+      _ => tr('How did it feel?'),
+    };
     if (upcoming) {
       final pick = c.pendingRating(focused, row);
-      caption = tr('Effort · {0}', [named(focused, row)]);
+      caption = tr('{0} · {1}', [ask, named(focused, row)]);
       chipName = named(focused, row, spoken: true);
       rpe = pick?.rpe;
       effort = pick?.effort;
@@ -96,14 +103,14 @@ class _EffortRowState extends State<EffortRow> {
       chipName = named(last.exercise, logged, spoken: true);
       // Named by exercise once the focus has moved on to another one.
       caption = identical(last.exercise, focused)
-          ? tr('Effort · {0}', [shown])
-          : tr('Effort · {0}, {1}', [last.exercise.exercise.displayName, shown]);
-      if (!identical(last.exercise, focused)) short = tr('Effort · {0}', [shown]);
+          ? tr('{0} · {1}', [ask, shown])
+          : tr('{0} · {1}, {2}', [ask, last.exercise.exercise.displayName, shown]);
+      if (!identical(last.exercise, focused)) short = tr('{0} · {1}', [ask, shown]);
       rpe = last.entry.rpe;
       effort = last.entry.effort;
       enabled = true;
     } else {
-      caption = tr('Effort');
+      caption = ask;
       chipName = tr('the next set');
       rpe = null;
       effort = null;

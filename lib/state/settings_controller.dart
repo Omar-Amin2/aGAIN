@@ -67,6 +67,7 @@ class SettingsController extends ChangeNotifier {
     _restLockScreen = _prefs.getBool(_kRestLockScreen) ?? true;
     _keepScreenAwake = _prefs.getBool(_kKeepScreenAwake) ?? true;
     _compactRestBar = _prefs.getBool(_kCompactRestBar) ?? false;
+    _workoutView = WorkoutView.byName(_prefs.getString(workoutViewKey));
     _restSound = RestSound.byId(_prefs.getString(RestAlertSound.soundKey));
     _restVibrate = _prefs.getBool(RestAlertSound.vibrateKey) ?? true;
     _restOnSilent = _prefs.getBool(RestAlertSound.onSilentKey) ?? true;
@@ -97,6 +98,9 @@ class SettingsController extends ChangeNotifier {
   static const _kRestLockScreen = RestStore.lockScreenKey;
   static const _kKeepScreenAwake = 'settings.keepScreenAwake';
   static const _kCompactRestBar = 'settings.compactRestBar';
+
+  /// The workout screen's view ([workoutView]).
+  static const workoutViewKey = 'workout.view';
   static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
   static const _kRecentClearedAt = 'settings.recentExercisesClearedAt';
@@ -139,6 +143,7 @@ class SettingsController extends ChangeNotifier {
   late bool _restLockScreen;
   late bool _keepScreenAwake;
   late bool _compactRestBar;
+  late WorkoutView _workoutView;
   late RestSound _restSound;
   late bool _restVibrate;
   late bool _restOnSilent;
@@ -256,6 +261,19 @@ class SettingsController extends ChangeNotifier {
     _compactRestBar = on;
     notifyListeners();
     await _prefs.setBool(_kCompactRestBar, on);
+  }
+
+  /// How the workout screen shows its exercises (tester feedback, 17 Nov):
+  /// one at a time ([WorkoutView.focus], the default) or all of them
+  /// ([WorkoutView.list]). The header's button switches, and the choice
+  /// stays for the next workout.
+  WorkoutView get workoutView => _workoutView;
+
+  Future<void> setWorkoutView(WorkoutView view) async {
+    if (view == _workoutView) return;
+    _workoutView = view;
+    notifyListeners();
+    await _prefs.setString(workoutViewKey, view.name);
   }
 
   /// The sound at the end of a rest (`settings.restSound`, Settings › Rest
@@ -533,4 +551,21 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
     await _prefs.setString(_kUnit, u.name);
   }
+}
+
+/// The workout screen's two views ([SettingsController.workoutView]).
+enum WorkoutView {
+  /// One exercise, or one superset, at a time, with a strip to step
+  /// between them.
+  focus,
+
+  /// Every exercise as one compact row; a tap opens it in [focus].
+  list;
+
+  /// What a fresh install starts with. Tests that predate the focus view
+  /// set [list] in `test/flutter_test_config.dart`.
+  static WorkoutView fallback = focus;
+
+  static WorkoutView byName(String? name) =>
+      values.firstWhere((v) => v.name == name, orElse: () => fallback);
 }

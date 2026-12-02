@@ -85,8 +85,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!(_form.currentState?.validate() ?? false)) return;
     final controller = context.read<ProfileController>();
     final messenger = ScaffoldMessenger.of(context);
-    // Bio and gym are hidden while Coach is off; what is stored stays.
-    final shown = context.read<CoachGate>().enabled;
+    // Bio and gym are a coach's: hidden unless this account coaches; what is
+    // stored stays.
+    final shown = context.read<CoachGate>().canCoach;
     final stored = controller.profile;
     final ok = await controller.save(
       name: _name.text,
@@ -130,7 +131,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final controller = context.watch<ProfileController>();
-    final coach = context.watch<CoachGate>().enabled;
+    final coach = context.watch<CoachGate>().canCoach;
     final uid = context.select<AccountController, String>((a) => a.user?.uid ?? '');
     // Filled as soon as the stored profile arrives, unless typing began.
     if (!_touched && _seeded == null && controller.profile != null) _seed(controller.profile);

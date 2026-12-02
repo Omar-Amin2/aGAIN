@@ -102,10 +102,9 @@ test('client backup off → 409 backupOff', async () => {
   assert.equal(sent(store).length, 0);
 });
 
-test('no coach_access → 403 notAllowed', async () => {
+test('no coach_access still sends: any account can coach (20 Nov)', async () => {
   const r = await send(setup({ access: false }).deps);
-  assert.equal(r.status, 403);
-  assert.deepEqual(JSON.parse(r.body), { error: 'notAllowed' });
+  assert.equal(r.status, 201);
 });
 
 test('invalidProgram for', async (t) => {
@@ -189,8 +188,8 @@ test('templates: save, overwrite by id, 101st → 409 tooManyTemplates, delete',
   assert.equal((await call(deps, `/api/coach/templates/${id}/delete`, {})).status, 200);
 });
 
-test('templates need coach_access and a valid program', async () => {
-  assert.equal((await call(setup({ access: false }).deps, '/api/coach/templates', program())).status, 403);
+test('templates need no coach_access, but a valid program', async () => {
+  assert.ok((await call(setup({ access: false }).deps, '/api/coach/templates', program())).status < 300);
   const r = await call(setup().deps, '/api/coach/templates', program({ days: [] }));
   assert.deepEqual(JSON.parse(r.body), { error: 'invalidProgram' });
 });

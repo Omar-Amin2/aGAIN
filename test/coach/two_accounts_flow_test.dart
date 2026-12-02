@@ -127,7 +127,7 @@ class _Server {
         return bytes == null ? null : Uint8List.fromList(bytes);
       },
     );
-    // Both demo accounts are on coach_access (Ruling 7): the gate is fleet && allowed.
+    // Any account can coach while the fleet switch is on (20 Nov).
     source.fleet = true;
   }
 
@@ -418,7 +418,9 @@ void main() {
       await _go(tester, AppRoutes.clients);
       await tester.tap(find.text('Mona'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(Tab, 'Plan'));
+      await tester.ensureVisible(find.byTooltip('Plan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Plan'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Send a program'));
       await tester.pumpAndSettle();
@@ -552,7 +554,11 @@ void main() {
       expect(find.text('1 set · 150 kg'), findsOneWidget, reason: 'appears without reopening');
       expect(find.text('1 set · 300 kg'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(Tab, 'Plan'));
+      await tester.ensureVisible(find.byTooltip('Plan'));
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Plan'));
       await tester.pumpAndSettle();
       expect(find.text('Started on Nov 4.'), findsOneWidget);
 
@@ -613,7 +619,9 @@ void main() {
       expect(find.text('Mona'), findsWidgets);
 
       // She turns on PR pushes on the Plan tab.
-      await tester.tap(find.widgetWithText(Tab, 'Plan'));
+      await tester.ensureVisible(find.byTooltip('Plan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Plan'));
       await tester.pumpAndSettle();
       final prSwitch = find.widgetWithText(SwitchListTile, 'When Mona sets a personal record');
       await tester.ensureVisible(prSwitch);
@@ -826,7 +834,9 @@ void main() {
       await _go(tester, AppRoutes.clients);
       await tester.tap(find.text('Mona'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(Tab, 'Check-ins'));
+      await tester.ensureVisible(find.byTooltip('Check-ins'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Check-ins'));
       await tester.pumpAndSettle();
       await tap(find.text('Ask for a check-in'));
       await tap(find.text('Ask now'));
@@ -1016,7 +1026,9 @@ void main() {
       await _go(tester, AppRoutes.clients);
       await tester.tap(find.text('Mona'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(Tab, 'Plan'));
+      await tester.ensureVisible(find.byTooltip('Plan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Plan'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Send a program'));
       await tester.pumpAndSettle();

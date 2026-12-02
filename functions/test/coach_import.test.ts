@@ -208,12 +208,11 @@ test('no IMPORT_MODEL → 503 importOff', async () => {
   assert.equal(r.body.error, 'importOff');
 });
 
-test('no coach_access → 403 notAllowed', async () => {
+test('no coach_access still imports: any account can coach (20 Nov)', async () => {
   const { deps, reader } = setup({ access: false });
   const r = await post(deps, await threePages());
-  assert.equal(r.status, 403);
-  assert.equal(r.body.error, 'notAllowed');
-  assert.equal(reader!.calls, 0);
+  assert.equal(r.status, 200);
+  assert.equal(reader!.calls, 1);
 });
 
 test('GET → 405 methodNotAllowed; no token → 401 signedOut; another path → 404', async () => {
@@ -290,7 +289,7 @@ test('a model id given as models/… is posted once under models/', async () => 
 });
 
 const readerWith = (fetch: typeof globalThis.fetch, deadlineMs?: number) =>
-  new GeminiPlanReader({ apiKey: 'k1', model: 'm', prompt: 'p', fetch, deadlineMs });
+  new GeminiPlanReader({ apiKey: 'k1', model: 'm', prompt: 'p', fetch, deadlineMs, sleep: async () => {} });
 
 async function kindOf(p: Promise<unknown>): Promise<string> {
   try {
@@ -302,7 +301,7 @@ async function kindOf(p: Promise<unknown>): Promise<string> {
   return 'answered';
 }
 
-test('a 429 from Gemini → failed', async (t) => {
+test('a 429 that stays → failed', async (t) => {
   t.mock.method(console, 'error', () => {});
   const reader = readerWith((async () => new Response('{"error":{}}', { status: 429 })) as typeof fetch);
   assert.equal(await kindOf(reader.read(Buffer.from('%PDF-'))), 'failed');
@@ -312,6 +311,83 @@ test('a 429 from Gemini → failed', async (t) => {
     (async () => new Response(JSON.stringify({ promptFeedback: { blockReason: 'SAFETY' } }), { status: 200 })) as typeof fetch,
   );
   assert.equal(await kindOf(blocked.read(Buffer.from('%PDF-'))), 'refused');
+});
+
+// 29 Nov: two real imports failed on Gemini's "HTTP 503" (model overloaded),
+// which goes away on a retry seconds later.
+test('a busy Gemini (503, 429, 500) is asked again, after a pause each time', async () => {
+  for (const status of [503, 429, 500]) {
+    const pauses: number[] = [];
+    let calls = 0;
+    const reader = new GeminiPlanReader({
+      apiKey: 'k1',
+      model: 'm',
+      prompt: 'p',
+      fetch: (async () => (++calls < 3 ? new Response('{"error":{}}', { status }) : geminiOk(JSON.stringify(answer)))) as typeof fetch,
+      sleep: async (ms) => void pauses.push(ms),
+    });
+    assert.deepEqual(await reader.read(Buffer.from('%PDF-')), answer, `status ${status}`);
+    assert.equal(calls, 3);
+    assert.equal(pauses.length, 2);
+    assert.ok(pauses[1] > pauses[0]);
+  }
+});
+
+test('a Gemini still busy after 3 tries → failed; a 400 is not retried', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let calls = 0;
+  const busy = new GeminiPlanReader({
+    apiKey: 'k1', model: 'm', prompt: 'p',
+    fetch: (async () => (calls++, new Response('{"error":{"message":"overloaded"}}', { status: 503 }))) as typeof fetch,
+    sleep: async () => {},
+  });
+  assert.equal(await kindOf(busy.read(Buffer.from('%PDF-'))), 'failed');
+  assert.equal(calls, 3);
+  calls = 0;
+  const bad = new GeminiPlanReader({
+    apiKey: 'k1', model: 'm', prompt: 'p',
+    fetch: (async () => (calls++, new Response('{"error":{}}', { status: 400 }))) as typeof fetch,
+    sleep: async () => {},
+  });
+  assert.equal(await kindOf(bad.read(Buffer.from('%PDF-'))), 'failed');
+  assert.equal(calls, 1);
+});
+
+// 1 Dec: 3.8 Flash answered 503 again and again, or read past Hosting's 60 s
+// ("That PDF took too long"); a second model takes the next try.
+test('IMPORT_MODEL lists models: a busy one hands the next try to the next', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const urls: string[] = [];
+  const reader = new GeminiPlanReader({
+    apiKey: 'k1', model: 'models/a, b', prompt: 'p', sleep: async () => {},
+    fetch: (async (url: string) => {
+      urls.push(url.replace(/^.*models\/(.*):generateContent$/, '$1'));
+      return urls.length < 3 ? new Response('{"error":{}}', { status: 503 }) : geminiOk(JSON.stringify(answer));
+    }) as typeof fetch,
+  });
+  assert.deepEqual(await reader.read(Buffer.from('%PDF-')), answer);
+  assert.deepEqual(urls, ['a', 'b', 'a']);
+});
+
+test('a try past its limit counts as busy: the next model answers', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const urls: string[] = [];
+  const reader = new GeminiPlanReader({
+    apiKey: 'k1', model: 'slow,quick', prompt: 'p', sleep: async () => {}, tryMs: 5, deadlineMs: 5_000,
+    fetch: ((url: string, init?: RequestInit) => {
+      urls.push(url);
+      if (url.includes('quick')) return Promise.resolve(geminiOk(JSON.stringify(answer)));
+      return new Promise((_resolve, reject) => {
+        const socket = setInterval(() => {}, 1000);
+        init!.signal!.addEventListener('abort', () => {
+          clearInterval(socket);
+          reject(init!.signal!.reason);
+        });
+      });
+    }) as typeof fetch,
+  });
+  assert.deepEqual(await reader.read(Buffer.from('%PDF-')), answer);
+  assert.equal(urls.length, 2);
 });
 
 test('an abort → timeout', async () => {

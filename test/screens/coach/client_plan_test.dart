@@ -119,7 +119,10 @@ Future<void> _open(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Mona'));
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(Tab, 'Plan'));
+  // A small phone scrolls the tabs: to it first, as a person would.
+  await tester.ensureVisible(find.byTooltip('Plan'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('Plan'));
   await tester.pumpAndSettle();
 }
 
@@ -652,7 +655,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Mona'));
         await tester.pumpAndSettle();
-        final plan = find.widgetWithText(Tab, tr('Plan'));
+        final plan = find.byTooltip(tr('Plan'));
         await tester.ensureVisible(plan);
         await tester.pumpAndSettle();
         await tester.tap(plan);

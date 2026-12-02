@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../app_routes.dart';
 import '../../l10n/l10n.dart';
 import '../../models/coach_program.dart';
 import '../../services/cloud/coach_api.dart';
@@ -122,6 +123,9 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
     return tr('{0} is your plan. Up next: {1}.', [program.name, first]);
   }
 
+  void _openNewer(PendingProgram newer) =>
+      Navigator.of(context).pushReplacementNamed(AppRoutes.coachProgram, arguments: {'id': newer.id});
+
   Future<void> _notNow(PendingProgram send) async {
     final nav = Navigator.of(context);
     await context.read<SettingsController>().coachProgramSeen.markSeen(send.id);
@@ -130,7 +134,10 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pending = context.watch<List<PendingProgram>>().where((p) => p.id == widget.id).firstOrNull;
+    final all = context.watch<List<PendingProgram>>();
+    final pending = all.where((p) => p.id == widget.id).firstOrNull;
+    // Newest first: what replaced this one, when it did.
+    final newer = all.where((p) => p.id != widget.id).firstOrNull;
     final history = context.watch<HistoryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     return ListenableBuilder(
@@ -139,6 +146,11 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
         final send = _starting ?? pending;
         final busy = _controller.busy;
         final error = _controller.error;
+        final replaced = error == CoachApiError.programReplaced;
+        // Instead of Start once this send is replaced or gone.
+        final leave = newer != null
+            ? PrimaryButton(label: tr('Open the new version'), wrap: true, onPressed: () => _openNewer(newer))
+            : PrimaryButton(label: tr('Close'), wrap: true, onPressed: () => Navigator.of(context).maybePop());
         // Until that workout ends.
         final workout = (_workoutBlocked && _controller.workoutInProgress) ||
             history.inProgress.isNotEmpty ||
@@ -147,7 +159,10 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
           maxWidth: kFormMaxWidth,
           appBar: AppBar(title: Text(send?.program.name ?? tr('Coach'))),
           bottom: send == null
-              ? null
+              ? Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
+                  child: leave,
+                )
               : Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
                   child: Column(
@@ -162,13 +177,16 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
                         ),
                         const SizedBox(height: AppSpacing.sm),
                       ],
-                      PrimaryButton(
-                        key: CoachProgramScreen.startKey,
-                        label: send.update ? tr('Use the new version') : tr('Start this program'),
-                        loading: busy,
-                        wrap: true,
-                        onPressed: busy || workout ? null : () => _start(send),
-                      ),
+                      if (replaced)
+                        leave
+                      else
+                        PrimaryButton(
+                          key: CoachProgramScreen.startKey,
+                          label: send.update ? tr('Use the new version') : tr('Start this program'),
+                          loading: busy,
+                          wrap: true,
+                          onPressed: busy || workout ? null : () => _start(send),
+                        ),
                       AdaptiveTextButton(label: tr('Not now'), onPressed: busy ? null : () => _notNow(send)),
                     ],
                   ),
@@ -176,7 +194,11 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
           body: ListView(
             padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
             children: send == null
-                ? [GlassPanel(child: Text(tr("This program isn't available any more.")))]
+                ? [
+                    GlassPanel(
+                      child: Text(replaced ? messageFor(error!) : tr("This program isn't available any more.")),
+                    ),
+                  ]
                 : _details(context, send, unit),
           ),
         );

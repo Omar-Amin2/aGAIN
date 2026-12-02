@@ -37,7 +37,7 @@ class PhotoShareLinks {
     _uid = _account.user?.uid;
     _hadBackup = _account.backupEnabled;
     _wasReady = _ready;
-    _sub = coach?.listen(follow);
+    _sub = coach?.listen(_fromStream);
   }
 
   final AccountController _account;
@@ -69,6 +69,18 @@ class PhotoShareLinks {
     _check();
   }
 
+  /// Whether [myCoachStream] has started following this account. It says
+  /// [NoCoach] while it follows no one, and on a cold start that placeholder
+  /// can arrive just after the gate turns on; its answers count only from the
+  /// [MyCoachLoading] it sends when it starts following.
+  bool _started = false;
+
+  void _fromStream(MyCoach me) {
+    _syncReady();
+    if (me is MyCoachLoading) _started = true;
+    follow(_started ? me : const MyCoachLoading());
+  }
+
   void _onGate() {
     _syncReady();
     _check();
@@ -79,6 +91,7 @@ class PhotoShareLinks {
     final ready = _ready;
     if (ready != _wasReady) {
       _wasReady = ready;
+      _started = false;
       _me = const MyCoachLoading();
       _cleared = null;
     }
@@ -89,6 +102,7 @@ class PhotoShareLinks {
     if (uid != _uid) {
       // Another account: the last answer was for the one before.
       _uid = uid;
+      _started = false;
       _me = const MyCoachLoading();
       _cleared = null;
     }
