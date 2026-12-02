@@ -3,9 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../state/account_controller.dart';
-import '../state/body_store.dart';
 import '../state/pro_controller.dart';
-import '../state/settings_controller.dart';
 import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -22,7 +20,6 @@ import 'settings/help_about_settings_page.dart';
 import 'settings/language_appearance_page.dart';
 import 'settings/rest_alerts_settings_page.dart';
 import 'settings/workout_settings_page.dart';
-import 'training_settings_screen.dart' show effortScaleLabel;
 
 /// Screen 10: Settings hub and group dispatcher.
 class SettingsScreen extends StatelessWidget {
@@ -135,12 +132,14 @@ class _HubCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (group) {
         SettingsGroup.account => const _AccountHubCard(),
-        SettingsGroup.workout => const _WorkoutHubCard(),
-        SettingsGroup.alerts => const _AlertsHubCard(),
-        SettingsGroup.body => const _BodyHubCard(),
-        SettingsGroup.appearance => const _AppearanceHubCard(),
         SettingsGroup.data => const _DataHubCard(),
-        SettingsGroup.ai || SettingsGroup.help => _HubTile(group: group),
+        SettingsGroup.workout ||
+        SettingsGroup.alerts ||
+        SettingsGroup.body ||
+        SettingsGroup.appearance ||
+        SettingsGroup.ai ||
+        SettingsGroup.help =>
+          _HubTile(group: group),
       };
 }
 
@@ -148,30 +147,44 @@ class _HubTile extends StatelessWidget {
   const _HubTile({
     required this.group,
     this.rowKey,
-    this.iconColor,
-    this.subtitle,
     this.badge,
+    this.hasWarning = false,
   });
 
   final SettingsGroup group;
   final Key? rowKey;
-  final Color? iconColor;
-  final String? subtitle;
   final Widget? badge;
+  final bool hasWarning;
 
   @override
-  Widget build(BuildContext context) => GlassPanel(
-        padding: EdgeInsets.zero,
-        child: SettingsRow(
-          rowKey: rowKey,
-          icon: group.icon,
-          iconColor: iconColor,
-          title: group.title,
-          subtitle: subtitle,
-          badge: badge,
-          onTap: () => SettingsScreen.openGroup(context, group),
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final warningIcon = hasWarning
+        ? Icon(Icons.error_outline_rounded, size: 18, color: p.warningText)
+        : null;
+    final resolvedBadge = switch ((badge, warningIcon)) {
+      (final b?, final w?) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [b, const SizedBox(width: AppSpacing.xs), w],
         ),
-      );
+      (final b?, null) => b,
+      (null, final w?) => w,
+      (null, null) => null,
+    };
+
+    return GlassPanel(
+      padding: EdgeInsets.zero,
+      child: SettingsRow(
+        rowKey: rowKey,
+        icon: group.icon,
+        iconColor: hasWarning ? p.warningText : null,
+        boxedIcon: true,
+        title: group.title,
+        badge: resolvedBadge,
+        onTap: () => SettingsScreen.openGroup(context, group),
+      ),
+    );
+  }
 }
 
 class _AccountHubCard extends StatelessWidget {
@@ -184,10 +197,10 @@ class _AccountHubCard extends StatelessWidget {
       (p) => (p.isPro, p.billingIssue),
       (false, false),
     );
-    final attention = _maybeSelect<SyncController, String?>(
+    final hasAttention = _maybeSelect<SyncController, bool>(
       context,
-      syncAttentionLine,
-      null,
+      (s) => syncAttentionLine(s) != null,
+      false,
     );
     final accountStatus = _maybeSelect<AccountController, AccountStatus?>(
       context,
@@ -195,112 +208,16 @@ class _AccountHubCard extends StatelessWidget {
       null,
     );
 
-    final p = context.palette;
     final badge = (isPro || billingIssue) ? const ProBadge(alsoForPro: true) : null;
-
-    String? subtitle;
-    Color? iconColor;
-    if (attention != null) {
-      subtitle = attention;
-      iconColor = p.warningText;
-    } else if (billingIssue) {
-      subtitle = tr('Pro · payment problem');
-      iconColor = p.warningText;
-    } else if (accountStatus == AccountStatus.needsReauth) {
-      subtitle = tr('Sign in again to resume backup');
-      iconColor = p.warningText;
-    } else if (accountStatus == AccountStatus.signedOut || accountStatus == AccountStatus.unavailable) {
-      subtitle = tr('Sign in to back up');
-    }
+    final needsWarning = hasAttention || billingIssue || accountStatus == AccountStatus.needsReauth;
 
     return _HubTile(
       group: SettingsGroup.account,
       rowKey: SettingsScreen.accountKey,
-      iconColor: iconColor,
-      subtitle: subtitle,
       badge: badge,
+      hasWarning: needsWarning,
     );
   }
-}
-
-class _WorkoutHubCard extends StatelessWidget {
-  const _WorkoutHubCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = _maybeSelect<SettingsController, String?>(
-      context,
-      (s) => '${s.unit.label} · ${effortScaleLabel(s.effortScale)}',
-      null,
-    );
-    return _HubTile(group: SettingsGroup.workout, subtitle: subtitle);
-  }
-}
-
-class _AlertsHubCard extends StatelessWidget {
-  const _AlertsHubCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = _maybeSelect<SettingsController, String?>(
-      context,
-      (s) {
-        if (!s.restTimersEnabled && !s.restAlerts) {
-          return tr('Rest timer off · Alerts off');
-        }
-        if (!s.restTimersEnabled) return tr('Rest timer off');
-        if (!s.restAlerts) return tr('Alerts off');
-        return null;
-      },
-      null,
-    );
-    return _HubTile(group: SettingsGroup.alerts, subtitle: subtitle);
-  }
-}
-
-class _BodyHubCard extends StatelessWidget {
-  const _BodyHubCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final weightKg = _maybeSelect<BodyStore, double?>(
-      context,
-      (b) => b.currentWeightKg,
-      null,
-    );
-    final subtitle = _maybeSelect<SettingsController, String?>(
-      context,
-      (s) => weightKg == null ? null : s.unit.format(weightKg),
-      null,
-    );
-    return _HubTile(group: SettingsGroup.body, subtitle: subtitle);
-  }
-}
-
-class _AppearanceHubCard extends StatelessWidget {
-  const _AppearanceHubCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = _maybeSelect<SettingsController, String?>(
-      context,
-      (s) => '${_languageLabel(s.language)} · ${_themeModeLabel(s.themeMode)}',
-      null,
-    );
-    return _HubTile(group: SettingsGroup.appearance, subtitle: subtitle);
-  }
-
-  static String _languageLabel(AppLanguage language) => switch (language) {
-        AppLanguage.system => tr('System'),
-        AppLanguage.english => tr('English'),
-        AppLanguage.arabic => 'العربية',
-      };
-
-  static String _themeModeLabel(ThemeMode mode) => switch (mode) {
-        ThemeMode.system => tr('System'),
-        ThemeMode.light => tr('Light'),
-        ThemeMode.dark => tr('Dark'),
-      };
 }
 
 class _DataHubCard extends StatelessWidget {
@@ -308,27 +225,14 @@ class _DataHubCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accountStatus = _maybeSelect<AccountController, AccountStatus?>(
+    final hasWarning = _maybeSelect<SyncController, bool>(
       context,
-      (a) => a.status,
-      null,
-    );
-    final syncLine = _maybeSelect<SyncController, ({String? text, bool isWarning})>(
-      context,
-      (sync) {
-        final attention = syncAttentionLine(sync);
-        if (attention != null) return (text: attention, isWarning: true);
-        if (accountStatus == AccountStatus.signedIn) {
-          return (text: syncStatusLine(sync), isWarning: false);
-        }
-        return (text: null, isWarning: false);
-      },
-      (text: null, isWarning: false),
+      (sync) => syncAttentionLine(sync) != null,
+      false,
     );
     return _HubTile(
       group: SettingsGroup.data,
-      iconColor: syncLine.isWarning ? context.palette.warningText : null,
-      subtitle: syncLine.text,
+      hasWarning: hasWarning,
     );
   }
 }

@@ -17,13 +17,13 @@ import '../support/harness.dart';
 import '../support/navigation.dart';
 
 void main() {
-  testWidgets('the hub: Clean Flat 8 in order with Important-Only Subtext', (tester) async {
+  testWidgets('the hub: Clean Flat 8 in order with boxed icons and no subtext', (tester) async {
     final app = await pumpApp(tester);
     await app.settings.setDisplayName('');
     await openSettings(tester);
 
     expect(find.text('Your profile'), findsNothing);
-    expect(find.text('Sign in to back up'), findsOneWidget);
+    expect(find.text('Sign in to back up'), findsNothing);
     expect(find.text('Sign in to back up your workouts'), findsNothing);
     expect(find.text('AGAIN Pro'), findsNothing, reason: 'Pro lives inside Account, not on the Hub');
     expect(find.text('Account & backup'), findsNothing);
@@ -47,24 +47,12 @@ void main() {
       final top = tester.getTopLeft(find.text(title)).dy + tester.state<ScrollableState>(page).position.pixels;
       expect(top, greaterThan(last), reason: '$title comes after the one before');
       last = top;
-    }
 
-    // Live previews on Workout and Language & appearance; none on Plan with AI or Help & about.
-    await tester.scrollUntilVisible(find.text('Workout'), -200, scrollable: page);
-    await tester.pumpAndSettle();
-    expect(find.text('kg · RPE'), findsOneWidget);
-
-    await tester.scrollUntilVisible(find.text('Language & appearance'), 200, scrollable: page);
-    await tester.pumpAndSettle();
-    expect(find.text('System · Dark'), findsOneWidget);
-
-    for (final quiet in ['Plan with AI', 'Help & about']) {
-      await tester.scrollUntilVisible(find.text(quiet), 200, scrollable: page);
-      await tester.pumpAndSettle();
       final row = tester.widget<SettingsRow>(
-        find.ancestor(of: find.text(quiet), matching: find.byType(SettingsRow)),
+        find.ancestor(of: find.text(title), matching: find.byType(SettingsRow)),
       );
-      expect(row.subtitle, isNull, reason: '$quiet has no constant filler subtext');
+      expect(row.subtitle, isNull, reason: '$title keeps uniform single-line height on the hub');
+      expect(row.boxedIcon, isTrue, reason: '$title uses the tinted icon container on the hub');
     }
   });
 
@@ -191,7 +179,7 @@ void main() {
     expect(saved.isCoach, isTrue);
   });
 
-  testWidgets('Hub live previews reflect Rest & alerts off-states and Body weight', (tester) async {
+  testWidgets('Hub keeps rows single-line even when Rest & alerts are off or Body weight is logged', (tester) async {
     final app = await pumpApp(tester);
     await app.settings.setRestTimersEnabled(false);
     await app.body.add(
@@ -201,7 +189,37 @@ void main() {
     );
     await openSettings(tester);
 
-    expect(find.text('Rest timer off'), findsOneWidget);
-    expect(find.text('82.5 kg'), findsOneWidget);
+    expect(find.text('Rest timer off'), findsNothing);
+    expect(find.text('82.5 kg'), findsNothing);
+    for (final title in ['Account', 'Workout', 'Rest & alerts', 'Body']) {
+      final row = tester.widget<SettingsRow>(
+        find.ancestor(of: find.text(title), matching: find.byType(SettingsRow)),
+      );
+      expect(row.subtitle, isNull);
+    }
+    expect(find.byIcon(Icons.error_outline_rounded), findsNothing);
+  });
+
+  testWidgets('Hub shows warning icon on Account without adding subtext when reauth is needed', (tester) async {
+    final app = await pumpApp(tester);
+    await app.account.recordConsent(bodyData: false);
+    app.auth.addAccount(email: 'mona@example.com', password: 'secret123', emailVerified: true);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    app.auth.expireSession();
+    await tester.pumpAndSettle();
+
+    await openSettings(tester);
+    final accountRow = tester.widget<SettingsRow>(
+      find.ancestor(of: find.byKey(SettingsScreen.accountKey), matching: find.byType(SettingsRow)),
+    );
+    expect(accountRow.subtitle, isNull);
+    expect(
+      find.descendant(
+        of: find.byKey(SettingsScreen.accountKey),
+        matching: find.byIcon(Icons.error_outline_rounded),
+      ),
+      findsOneWidget,
+    );
   });
 }

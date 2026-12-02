@@ -14,6 +14,7 @@ class SettingsRow extends StatelessWidget {
     this.rowKey,
     this.icon,
     this.iconColor,
+    this.boxedIcon = false,
     required this.title,
     this.subtitle,
     this.valueText,
@@ -29,6 +30,7 @@ class SettingsRow extends StatelessWidget {
   final Key? rowKey;
   final IconData? icon;
   final Color? iconColor;
+  final bool boxedIcon;
   final String title;
   final String? subtitle;
   final String? valueText;
@@ -63,7 +65,19 @@ class SettingsRow extends StatelessWidget {
         child: Row(
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 22, color: resolvedIconColor),
+              if (boxedIcon)
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: p.glassFill,
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 19, color: resolvedIconColor),
+                )
+              else
+                Icon(icon, size: 22, color: resolvedIconColor),
               const SizedBox(width: AppSpacing.md),
             ],
             Expanded(
