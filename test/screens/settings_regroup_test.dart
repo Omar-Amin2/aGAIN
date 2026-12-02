@@ -4,8 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/screens/profile_screen.dart';
 import 'package:workout_tracker/screens/settings/backup_data_settings_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/services/cloud/coach_access.dart';
+import 'package:workout_tracker/services/cloud/public_profiles.dart';
+import 'package:workout_tracker/state/coach_gate.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 import 'package:workout_tracker/widgets/settings_primitives.dart';
 
@@ -124,7 +128,7 @@ void main() {
     expect(find.descendant(of: find.byKey(SettingsScreen.accountKey), matching: find.byType(ProBadge)), findsOneWidget);
   });
 
-  testWidgets('signed in Account page shows email, verification, Coaching profile, Sign out and Danger zone', (tester) async {
+  testWidgets('signed in Account page shows email, verification, Edit to Profile, Sign out and Danger zone', (tester) async {
     final app = await pumpApp(tester);
     await app.account.recordConsent(bodyData: false);
     app.auth.addAccount(email: 'mona@example.com', password: 'secret123', emailVerified: false);
@@ -136,7 +140,7 @@ void main() {
     expect(find.text('Signed in with email'), findsOneWidget);
     expect(find.text('Resend email'), findsOneWidget);
     expect(find.text("I've verified"), findsOneWidget);
-    expect(find.text('Coaching profile'), findsOneWidget);
+    expect(find.text('Coaching profile'), findsNothing);
     expect(find.byKey(SettingsScreen.proKey), findsOneWidget);
     expect(find.text('Back up & sync'), findsOneWidget);
 
@@ -145,6 +149,46 @@ void main() {
     await revealInSettings(tester, find.text('Delete account'));
     expect(find.byType(SettingsDangerPanel), findsOneWidget);
     expect(find.text('Delete account'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.byTooltip('Edit'), -300);
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
+  });
+
+  testWidgets('Coaching section starts with Be a Client and Be a Coach, and unlocks both independently', (tester) async {
+    final profiles = FakePublicProfiles();
+    final source = FakeCoachAccessSource()..fleet = true;
+    late CoachGate gate;
+    final app = await pumpApp(
+      tester,
+      profiles: profiles,
+      coachGate: (a) => gate = CoachGate(account: a, source: source),
+    );
+    app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    await gate.refresh();
+    await tester.pumpAndSettle();
+
+    await openSettingsGroup(tester, SettingsGroup.account);
+    expect(find.text('Be a Client'), findsOneWidget);
+    expect(find.text('Be a Coach'), findsOneWidget);
+    expect(find.text('Coach'), findsNothing);
+    expect(find.text('Clients'), findsNothing);
+
+    await tester.tap(find.text('Be a Client'));
+    await tester.pumpAndSettle();
+    expect(find.text('Coach'), findsOneWidget);
+    expect(find.text('Be a Coach'), findsOneWidget);
+
+    await tester.tap(find.text('Be a Coach'));
+    await tester.pumpAndSettle();
+    expect(find.text('Coach'), findsOneWidget);
+    expect(find.text('Clients'), findsOneWidget);
+    final saved = profiles[app.account.user!.uid]!;
+    expect(saved.isClient, isTrue);
+    expect(saved.isCoach, isTrue);
   });
 
   testWidgets('Hub live previews reflect Rest & alerts off-states and Body weight', (tester) async {

@@ -1139,15 +1139,23 @@ Future<void> keepPendingAccount(BuildContext context) async {
   _snack(messenger, tr('Your account stays. This phone will back up again.'));
 }
 
+Future<bool> reauthenticatePassword(
+  BuildContext context,
+  AccountController account, {
+  String? message,
+}) async {
+  final password = await showDialog<String>(
+    context: context,
+    builder: (_) => _ConfirmPasswordDialog(email: account.user?.email ?? '', message: message),
+  );
+  if (password == null) return false;
+  return account.reauthenticateWithPassword(password);
+}
+
 Future<bool> _reauthenticateAccount(BuildContext context, AccountController account) async {
   switch (account.reauthMethod) {
     case ReauthMethod.password:
-      final password = await showDialog<String>(
-        context: context,
-        builder: (_) => _ConfirmPasswordDialog(email: account.user?.email ?? ''),
-      );
-      if (password == null) return false;
-      return account.reauthenticateWithPassword(password);
+      return reauthenticatePassword(context, account);
     case ReauthMethod.google:
       final ok = await confirmDialog(
         context,
@@ -1648,8 +1656,9 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
 
 /// Re-authentication for deletion: the account's password.
 class _ConfirmPasswordDialog extends StatefulWidget {
-  const _ConfirmPasswordDialog({required this.email});
+  const _ConfirmPasswordDialog({required this.email, this.message});
   final String email;
+  final String? message;
 
   @override
   State<_ConfirmPasswordDialog> createState() => _ConfirmPasswordDialogState();
@@ -1682,7 +1691,7 @@ class _ConfirmPasswordDialogState extends State<_ConfirmPasswordDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              tr('Enter the password for {0} to delete the account.', [widget.email]),
+              widget.message ?? tr('Enter the password for {0} to delete the account.', [widget.email]),
               style: TextStyle(color: p.textSecondary),
             ),
             const SizedBox(height: AppSpacing.md),

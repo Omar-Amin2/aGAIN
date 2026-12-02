@@ -47,6 +47,17 @@ class ClientSummary {
   final PublicProfile? profile;
 }
 
+/// Effective coaching roles for [profile]: explicit role flags plus any active
+/// links (so existing linked accounts keep their role before saving flags).
+({bool isCoach, bool isClient}) effectiveCoachingRoles({
+  PublicProfile? profile,
+  MyCoach? myCoach,
+  List<ClientSummary>? clients,
+}) => (
+  isCoach: (profile?.isCoach ?? false) || (clients?.isNotEmpty ?? false),
+  isClient: (profile?.isClient ?? false) || myCoach is HasCoach,
+);
+
 /// The uid a stream follows: the signed-in account while Coach is on,
 /// otherwise none. A client's streams need the fleet switch; a coach's
 /// ([asCoach]) follows [CoachGate.canCoach], which is the same switch today.

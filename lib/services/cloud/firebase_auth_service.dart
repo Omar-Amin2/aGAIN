@@ -163,6 +163,16 @@ class FirebaseAuthService implements AuthService {
   });
 
   @override
+  Future<void> verifyBeforeUpdateEmail(String newEmail) => _guard(() async {
+    await _requireUser().verifyBeforeUpdateEmail(newEmail.trim());
+  });
+
+  @override
+  Future<void> updatePassword(String newPassword) => _guard(() async {
+    await _requireUser().updatePassword(newPassword);
+  });
+
+  @override
   Future<void> reauthenticateWithPassword(String password) => _guard(() async {
     final user = _requireUser();
     final email = user.email;

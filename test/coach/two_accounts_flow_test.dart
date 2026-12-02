@@ -273,14 +273,16 @@ void main() {
     // Phone 1, the coach: a profile with a photo, then an invite.
     var app = await _phone(tester, s, email: 'karim@example.com', name: 'Karim', slot: 1);
     final coachUid = app.account.user!.uid;
+    await s.profiles.save(PublicProfile(uid: coachUid, name: 'Karim', isCoach: true));
+    await tester.pumpAndSettle();
     await _go(tester, AppRoutes.profile);
-    await tester.enterText(_field('Name'), 'Karim');
-    await tester.enterText(_field('WhatsApp'), '+201012345678');
-    await tester.enterText(_field('Gym'), 'Iron Works');
     await tester.tap(find.text('Change photo'));
     await tester.pumpAndSettle();
     expect(s.profiles[coachUid]?.photoVersion, isNotNull, reason: 'the photo is on the profile');
     expect(s.avatars.uploads, 1);
+    await tester.enterText(_field('Name'), 'Karim');
+    await tester.enterText(_field('WhatsApp'), '+201012345678');
+    await tester.enterText(_field('Gym'), 'Iron Works');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(s.profiles[coachUid]!.name, 'Karim');

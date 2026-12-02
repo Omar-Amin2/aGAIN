@@ -39,6 +39,10 @@ void main() {
     final (app, controller, profiles, _) = await _signedIn(tester);
     final uid = app.account.user!.uid;
 
+    await _drive(tester, controller.setRoles(isCoach: true, isClient: true));
+    expect(profiles[uid]!.isCoach, isTrue);
+    expect(profiles[uid]!.isClient, isTrue);
+
     final ok = await _drive(tester, controller.save(
       name: '  Mona  ',
       whatsapp: '010 1234 5678',
@@ -52,6 +56,8 @@ void main() {
     expect(ok, isTrue);
     final saved = profiles[uid]!;
     expect(saved.name, 'Mona');
+    expect(saved.isCoach, isTrue);
+    expect(saved.isClient, isTrue);
     expect(saved.whatsapp, '+201012345678');
     expect(saved.phone, '+201000000000');
     expect(saved.instagram, 'mona.lifts');

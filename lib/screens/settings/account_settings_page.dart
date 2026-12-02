@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 
 import '../../app_routes.dart';
 import '../../l10n/l10n.dart';
+import '../../services/billing/entitlements.dart';
 import '../../services/cloud/auth_service.dart';
 import '../../services/cloud/avatar_storage.dart';
 import '../../services/upsell_policy.dart';
 import '../../state/account_controller.dart';
 import '../../state/coach_gate.dart';
+import '../../state/coach_streams.dart';
 import '../../state/pro_controller.dart';
 import '../../state/profile_controller.dart';
 import '../../state/settings_controller.dart';
@@ -16,6 +18,7 @@ import '../../state/sync_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
+import '../../utils/validators.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/cloud_backup_panel.dart' show CloudErasingIndicator;
 import '../../widgets/cloud_settings_card.dart';
@@ -83,7 +86,8 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         SizedBox(height: AppSpacing.md),
         _ProRow(),
         SizedBox(height: AppSpacing.md),
-        _CloudBackupRow(),
+        _SignInDetailsSection(),
+        //_CloudBackupRow(),
         _CoachingSection(),
         _SignedInActions(),
       ],
@@ -117,17 +121,17 @@ class _ProRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final subtitle = _maybeSelect<ProController, String>(
+    final (isSubscription, subtitle) = _maybeSelect<ProController, (bool, String)>(
       context,
-      proSettingsText,
-      tr('See what Pro adds'),
+      (p) => (p.source == ProSource.subscription, proSettingsText(p)),
+      (false, tr('See what Pro adds')),
     );
     return GlassPanel(
       padding: EdgeInsets.zero,
       child: SettingsRow(
         rowKey: SettingsScreen.proKey,
-        title: tr('AGAIN Pro'),
-        badge: const ProBadge(alsoForPro: true),
+        icon: Icons.workspace_premium_outlined,
+        title: isSubscription ? tr('Manage subscription') : tr('AGAIN Pro'),
         subtitle: subtitle,
         onTap: () => ProGate.open(context, from: UpsellPlace.settings),
       ),
@@ -170,19 +174,384 @@ class _CloudBackupRow extends StatelessWidget {
   }
 }
 
-class _CoachingSection extends StatelessWidget {
-  const _CoachingSection();
+class _SignInDetailsSection extends StatelessWidget {
+  const _SignInDetailsSection();
+
+  Future<void> _openEmailSheet(BuildContext context, AccountController account, String currentEmail) async {
+    final email = TextEditingController();
+    await _openCredentialSheet(
+      context,
+      account: account,
+      controllers: [email],
+      title: tr('Change email'),
+      subtitle: currentEmail.isEmpty ? null : tr('Current: {0}', [currentEmail]),
+      submitLabel: tr('Send confirmation link'),
+      onSave: () => account.changeEmail(email.text.trim()),
+      successMessage: () => tr('Confirmation link sent to {0}.', [email.text.trim()]),
+      buildFields: (busy, askCurrent, _, _, submit) => [
+        TextFormField(
+          controller: email,
+          enabled: !busy,
+          autofocus: true,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          autofillHints: const [AutofillHints.email],
+          textInputAction: askCurrent ? TextInputAction.next : TextInputAction.done,
+          onFieldSubmitted: askCurrent ? null : (_) => submit(),
+          decoration: InputDecoration(labelText: tr('New email'), prefixIcon: const Icon(Icons.mail_outline_rounded)),
+          validator: Validators.email,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          tr("We'll send a confirmation link to your new email before switching."),
+          style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openPasswordSheet(BuildContext context, AccountController account) async {
+    final password = TextEditingController();
+    final confirm = TextEditingController();
+    const min = AccountController.minPasswordLength;
+    await _openCredentialSheet(
+      context,
+      account: account,
+      controllers: [password, confirm],
+      title: tr('Change password'),
+      subtitle: tr('At least {0} characters', [min]),
+      submitLabel: tr('Update password'),
+      requireCurrentPassword: true,
+      onSave: () => account.changePassword(password.text),
+      successMessage: () => tr('Password updated.'),
+      buildFields: (busy, _, obscure, toggleObscure, submit) => [
+        TextFormField(
+          controller: password,
+          enabled: !busy,
+          obscureText: obscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            labelText: tr('New password'),
+            prefixIcon: const Icon(Icons.lock_outline_rounded),
+            suffixIcon: IconButton(
+              tooltip: obscure ? tr('Show password') : tr('Hide password'),
+              icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+              onPressed: toggleObscure,
+            ),
+          ),
+          validator: (v) {
+            if (v == null || v.isEmpty) return tr('Password is required');
+            return v.length < min ? tr('At least {0} characters', [min]) : null;
+          },
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextFormField(
+          controller: confirm,
+          enabled: !busy,
+          obscureText: obscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => submit(),
+          decoration: InputDecoration(
+            labelText: tr('Confirm password'),
+            prefixIcon: const Icon(Icons.lock_outline_rounded),
+          ),
+          validator: (v) => v != password.text ? tr('Passwords do not match') : null,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openCredentialSheet(
+    BuildContext context, {
+    required AccountController account,
+    required List<TextEditingController> controllers,
+    required String title,
+    String? subtitle,
+    required String submitLabel,
+    bool requireCurrentPassword = false,
+    required Future<CredentialUpdateResult> Function() onSave,
+    required String Function() successMessage,
+    required List<Widget> Function(bool busy, bool askCurrent, bool obscure, VoidCallback toggleObscure, VoidCallback submit) buildFields,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final msg = await showGlassSheet<String>(
+      context,
+      builder: (_) => _CredentialSheet(
+        account: account,
+        controllers: controllers,
+        title: title,
+        subtitle: subtitle,
+        submitLabel: submitLabel,
+        requireCurrentPassword: requireCurrentPassword,
+        onSave: onSave,
+        successMessage: successMessage,
+        buildFields: buildFields,
+      ),
+    );
+    if (msg != null && context.mounted) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final (enabled, canCoach) = _maybeSelect<CoachGate, (bool, bool)>(
+    final (signedIn, user, busy) = _maybeSelect<AccountController, (bool, AccountUser?, bool)>(
       context,
-      (g) => (g.enabled, g.canCoach),
-      (false, false),
+      (a) => (a.status == AccountStatus.signedIn && a.user != null, a.user, a.isBusy),
+      (false, null, false),
     );
-    if (!enabled && !canCoach) return const SizedBox.shrink();
-
+    if (!signedIn || user == null) return const SizedBox.shrink();
     final p = context.palette;
+    final account = _maybeRead<AccountController>(context);
+    final changeCue = Text(
+      tr('Change'),
+      style: TextStyle(color: p.accentText, fontSize: 14, fontWeight: FontWeight.w600),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SectionLabel(tr('Sign-in details')),
+        GlassPanel(
+          padding: EdgeInsets.zero,
+          child: user.usesPassword
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SettingsRow(
+                      icon: Icons.mail_outline_rounded,
+                      title: tr('Email'),
+                      subtitle: user.email ?? '',
+                      trailing: changeCue,
+                      onTap: busy || account == null ? null : () => _openEmailSheet(context, account, user.email ?? ''),
+                    ),
+                    Divider(color: p.glassBorder, height: 1, indent: 56, endIndent: 16),
+                    SettingsRow(
+                      icon: Icons.lock_outline_rounded,
+                      title: tr('Password'),
+                      subtitle: '••••••••',
+                      trailing: changeCue,
+                      onTap: busy || account == null ? null : () => _openPasswordSheet(context, account),
+                    ),
+                  ],
+                )
+              : SettingsRow(
+                  icon: Icons.verified_user_outlined,
+                  title: tr('Sign-in method'),
+                  subtitle: buildAccountProviderLine(user),
+                  showChevron: false,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Credential-update sheet that verifies current-password re-authentication
+/// inline (upfront via [requireCurrentPassword] or when `needsReauth` occurs).
+class _CredentialSheet extends StatefulWidget {
+  const _CredentialSheet({
+    required this.account,
+    required this.controllers,
+    required this.title,
+    this.subtitle,
+    required this.submitLabel,
+    required this.requireCurrentPassword,
+    required this.onSave,
+    required this.successMessage,
+    required this.buildFields,
+  });
+
+  final AccountController account;
+  final List<TextEditingController> controllers;
+  final String title;
+  final String? subtitle;
+  final String submitLabel;
+  final bool requireCurrentPassword;
+  final Future<CredentialUpdateResult> Function() onSave;
+  final String Function() successMessage;
+  final List<Widget> Function(
+    bool busy,
+    bool askCurrent,
+    bool obscure,
+    VoidCallback toggleObscure,
+    VoidCallback submit,
+  ) buildFields;
+
+  @override
+  State<_CredentialSheet> createState() => _CredentialSheetState();
+}
+
+class _CredentialSheetState extends State<_CredentialSheet> {
+  final _form = GlobalKey<FormState>();
+  final _currentPassword = TextEditingController();
+  late var _askCurrent = widget.requireCurrentPassword;
+  var _obscure = true;
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _currentPassword.dispose();
+    for (final c in widget.controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || !(_form.currentState?.validate() ?? false)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    if (_askCurrent && !await widget.account.reauthenticateWithPassword(_currentPassword.text)) {
+      final err = widget.account.error;
+      widget.account.clearError();
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = err;
+        });
+      }
+      return;
+    }
+    final res = await widget.onSave();
+    if (!mounted) return;
+    if (res == CredentialUpdateResult.updated) {
+      Navigator.of(context).pop(widget.successMessage());
+      return;
+    }
+    final err = widget.account.error;
+    widget.account.clearError();
+    setState(() {
+      _busy = false;
+      if (res == CredentialUpdateResult.needsReauth) {
+        _askCurrent = true;
+        _error = tr('Enter your current password to confirm.');
+      } else {
+        _error = err;
+      }
+    });
+  }
+
+  Widget _currentPasswordField() => TextFormField(
+        controller: _currentPassword,
+        enabled: !_busy,
+        autofocus: true,
+        obscureText: _obscure,
+        autocorrect: false,
+        enableSuggestions: false,
+        autofillHints: const [AutofillHints.password],
+        textInputAction: widget.requireCurrentPassword ? TextInputAction.next : TextInputAction.done,
+        onFieldSubmitted: widget.requireCurrentPassword ? null : (_) => _submit(),
+        decoration: InputDecoration(
+          labelText: tr('Current password'),
+          prefixIcon: const Icon(Icons.lock_outline_rounded),
+          suffixIcon: IconButton(
+            tooltip: _obscure ? tr('Show password') : tr('Hide password'),
+            icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+            onPressed: () => setState(() => _obscure = !_obscure),
+          ),
+        ),
+        validator: (v) => (v == null || v.isEmpty) ? tr('Password is required') : null,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final fields = widget.buildFields(
+      _busy,
+      _askCurrent,
+      _obscure,
+      () => setState(() => _obscure = !_obscure),
+      _submit,
+    );
+    return SingleChildScrollView(
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+            if (widget.subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(widget.subtitle!, style: TextStyle(color: p.textSecondary, fontSize: 13.5)),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            if (_askCurrent && widget.requireCurrentPassword) ...[
+              _currentPasswordField(),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            ...fields,
+            if (_askCurrent && !widget.requireCurrentPassword) ...[
+              const SizedBox(height: AppSpacing.md),
+              _currentPasswordField(),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              InlineError(_error!),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            PrimaryButton(label: widget.submitLabel, loading: _busy, onPressed: _busy ? null : _submit),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CoachingSection extends StatelessWidget {
+  const _CoachingSection();
+
+  Future<void> _activate(BuildContext context, {bool? isCoach, bool? isClient}) async {
+    final controller = _maybeRead<ProfileController>(context);
+    if (controller == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await controller.setRoles(isCoach: isCoach, isClient: isClient);
+    if (!ok && context.mounted) {
+      final msg = controller.error;
+      if (msg != null) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(msg)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = _maybeSelect<CoachGate, bool>(context, (g) => g.enabled, false);
+    final signedIn = _maybeSelect<AccountController, bool>(
+      context,
+      (a) => a.status == AccountStatus.signedIn && a.user != null,
+      false,
+    );
+    if (!enabled || !signedIn) return const SizedBox.shrink();
+
+    final (profile, profileBusy) = _maybeSelect<ProfileController, (bool, bool, bool)>(
+      context,
+      (p) => (p.profile?.isCoach ?? false, p.profile?.isClient ?? false, p.busy),
+      (false, false, false),
+    ).let((v) => ((isCoach: v.$1, isClient: v.$2), v.$3));
+    final hasCoach = _maybeSelect<MyCoach, bool>(context, (c) => c is HasCoach, false);
+    final hasClients = _maybeSelect<List<ClientSummary>?, bool>(
+      context,
+      (c) => c != null && c.isNotEmpty,
+      false,
+    );
+    final isClient = profile.isClient || hasCoach;
+    final isCoach = profile.isCoach || hasClients;
+    final p = context.palette;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -193,28 +562,37 @@ class _CoachingSection extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (enabled)
-                SettingsRow(
-                  icon: Icons.sports_rounded,
-                  title: tr('Coach'),
-                  subtitle: tr('Link with your coach and choose what they see'),
-                  onTap: () => Navigator.of(context).pushNamed(AppRoutes.myCoach),
-                ),
-              if (enabled && canCoach)
-                Divider(color: p.glassBorder, height: 1, indent: 56, endIndent: 16),
-              if (canCoach)
-                SettingsRow(
-                  icon: Icons.groups_rounded,
-                  title: tr('Clients'),
-                  subtitle: tr('Invite and manage the people you coach'),
-                  onTap: () => Navigator.of(context).pushNamed(AppRoutes.clients),
-                ),
+              SettingsRow(
+                icon: Icons.sports_rounded,
+                title: isClient ? tr('Coach') : tr('Be a Client'),
+                subtitle: isClient
+                    ? tr('Link with your coach and choose what they see')
+                    : tr('Link with a coach and share your progress'),
+                onTap: isClient
+                    ? () => Navigator.of(context).pushNamed(AppRoutes.myCoach)
+                    : (profileBusy ? null : () => _activate(context, isClient: true)),
+              ),
+              Divider(color: p.glassBorder, height: 1, indent: 56, endIndent: 16),
+              SettingsRow(
+                icon: Icons.groups_rounded,
+                title: isCoach ? tr('Clients') : tr('Be a Coach'),
+                subtitle: isCoach
+                    ? tr('Invite and manage the people you coach')
+                    : tr('Invite clients, send plans and track their workouts'),
+                onTap: isCoach
+                    ? () => Navigator.of(context).pushNamed(AppRoutes.clients)
+                    : (profileBusy ? null : () => _activate(context, isCoach: true)),
+              ),
             ],
           ),
         ),
       ],
     );
   }
+}
+
+extension _LetExt<T> on T {
+  R let<R>(R Function(T) f) => f(this);
 }
 
 class _SignedInActions extends StatelessWidget {
@@ -303,10 +681,11 @@ class _IdentityCard extends StatelessWidget {
       ),
       (null, false),
     );
+    final label = user?.label ?? '';
     final shownName = displayName.isNotEmpty
         ? displayName
-        : (user?.label?.isNotEmpty == true ? user!.label! : tr('Your name'));
-    final hasName = displayName.isNotEmpty || (user?.label?.isNotEmpty == true);
+        : (label.isNotEmpty ? label : tr('Your name'));
+    final hasName = displayName.isNotEmpty || label.isNotEmpty;
 
     return GlassPanel(
       padding: EdgeInsets.zero,
@@ -339,23 +718,10 @@ class _IdentityCard extends StatelessWidget {
                               color: hasName ? p.textPrimary : p.textTertiary,
                             ),
                           ),
-                          const SizedBox(height: 2),
                           if (user == null)
                             Text(tr('For the greeting on Home'), style: context.secondaryText)
-                          else ...[
-                            if (user.email != null)
-                              Text(
-                                user.email!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.secondaryText,
-                              ),
-                            Text(
-                              buildAccountProviderLine(user),
-                              style: TextStyle(color: p.textTertiary, fontSize: 12),
-                            ),
+                          else
                             const _FounderBadge(),
-                          ],
                         ],
                       ),
                     ),
@@ -363,7 +729,9 @@ class _IdentityCard extends StatelessWidget {
                       icon: const Icon(Icons.edit_outlined),
                       tooltip: tr('Edit'),
                       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                      onPressed: () => _editDisplayName(context, displayName),
+                      onPressed: () => user != null
+                          ? Navigator.of(context).pushNamed(AppRoutes.profile)
+                          : _editDisplayName(context, displayName),
                     ),
                   ],
                 ),
@@ -374,14 +742,8 @@ class _IdentityCard extends StatelessWidget {
               ],
             ),
           ),
-          Divider(color: p.glassBorder, height: 1),
-          if (user != null)
-            SettingsRow(
-              icon: Icons.badge_outlined,
-              title: tr('Coaching profile'),
-              onTap: () => Navigator.of(context).pushNamed(AppRoutes.profile),
-            )
-          else
+          if (user == null) ...[
+            Divider(color: p.glassBorder, height: 1),
             SettingsRow(
               icon: Icons.login_rounded,
               iconColor: needsReauth ? p.warningText : null,
@@ -391,6 +753,7 @@ class _IdentityCard extends StatelessWidget {
                   : tr('Free and optional. Backs up your workouts.'),
               onTap: () => AccountScreen.push(context),
             ),
+          ],
         ],
       ),
     );

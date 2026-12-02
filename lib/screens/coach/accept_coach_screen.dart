@@ -11,6 +11,7 @@ import '../../services/cloud/coach_links.dart';
 import '../../services/push/push_permission_ask.dart';
 import '../../state/account_controller.dart';
 import '../../state/client_coach_controller.dart';
+import '../../state/profile_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
@@ -73,8 +74,15 @@ class _AcceptCoachScreenState extends State<AcceptCoachScreen> {
     final nav = Navigator.of(context);
     final ask = context.read<PushPermissionAsk?>();
     final messenger = ScaffoldMessenger.of(context);
+    ProfileController? profile;
+    try {
+      profile = context.read<ProfileController>();
+    } on ProviderNotFoundException {
+      profile = null;
+    }
     final name = _preview?.name.trim() ?? '';
     if (!await _controller.accept(widget.code, body: _body) || !mounted) return;
+    unawaited(profile?.setRoles(isClient: true));
     // Opened from a link as the only route: Home, not an empty navigator.
     if (nav.canPop()) {
       nav.pop();

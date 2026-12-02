@@ -8,8 +8,10 @@ import '../../services/cloud/coach_api.dart';
 import '../../state/client_coach_controller.dart' show messageFor;
 import '../../state/coach_controller.dart';
 import '../../state/coach_streams.dart';
+import '../../state/profile_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/client_week_line.dart';
 import '../../widgets/common.dart';
@@ -79,6 +81,38 @@ class _ClientsScreenState extends State<ClientsScreen> {
     });
   }
 
+  Future<void> _stopCoachRole(List<ClientSummary> clients) async {
+    if (clients.isNotEmpty) {
+      showSnack(context, tr('Remove clients first'));
+      return;
+    }
+    final profile = _maybeProfile(context);
+    if (profile == null) return;
+    final ok = await profile.setRoles(isCoach: false);
+    if (!mounted) return;
+    if (ok) {
+      await Navigator.of(context).maybePop();
+    } else if (profile.error != null) {
+      showSnack(context, profile.error!);
+    }
+  }
+
+  static ProfileController? _maybeProfile(BuildContext context) {
+    try {
+      return Provider.of<ProfileController>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  static bool _watchesCoachRole(BuildContext context) {
+    try {
+      return context.select<ProfileController, bool>((p) => p.profile?.isCoach ?? false);
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
   static String _nameOf(ClientSummary c) {
     final name = (c.profile?.name ?? '').trim();
     return name.isEmpty ? tr('Lifter') : name;
@@ -132,6 +166,15 @@ class _ClientsScreenState extends State<ClientsScreen> {
               icon: Icons.person_add_alt_1_rounded,
               expand: true,
               onPressed: () => showInviteSheet(context),
+            ),
+          ],
+          if (all != null && (_watchesCoachRole(context) || clients.isNotEmpty)) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Center(
+              child: AdaptiveTextButton(
+                label: tr('Stop being a coach'),
+                onPressed: () => _stopCoachRole(clients),
+              ),
             ),
           ],
         ],

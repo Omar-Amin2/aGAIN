@@ -70,3 +70,5 @@ docs/devices/
 #  Agents
 .agents/
 Claude.md
+# Widget Preview related
+.widget_preview/

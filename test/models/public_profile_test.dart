@@ -33,6 +33,8 @@ void main() {
       instagram: 'omar.lifts',
       bio: 'Lifts',
       gym: 'Iron',
+      isCoach: true,
+      isClient: true,
     );
     expect(PublicProfile.fromJson('u1', p.toJson()), p);
   });

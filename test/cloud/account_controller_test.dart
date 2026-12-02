@@ -809,6 +809,25 @@ void main() {
     expect(await first.future, isNull);
     await sub.cancel();
   });
+
+  group('changeEmail and changePassword', () {
+    test('updates email/password when recently signed in and asks reauth when stale', () async {
+      final c = await started();
+      auth.addAccount(email: 'mona@example.com', password: 'old-password');
+      auth.signInAs('mona@example.com', at: now.subtract(const Duration(minutes: 10)));
+      await pumpEventQueue();
+
+      expect(await c.changeEmail('next@example.com'), CredentialUpdateResult.needsReauth);
+      expect(await c.changePassword('new-password'), CredentialUpdateResult.needsReauth);
+      expect(auth.updateEmailRequests, isEmpty);
+
+      expect(await c.reauthenticateWithPassword('old-password'), isTrue);
+      expect(await c.changeEmail('next@example.com'), CredentialUpdateResult.updated);
+      expect(auth.updateEmailRequests, ['next@example.com']);
+      expect(await c.changePassword('new-password'), CredentialUpdateResult.updated);
+      expect(auth.accountFor('mona@example.com')!.password, 'new-password');
+    });
+  });
 }
 
 /// Logs the erase into the controller's step list.

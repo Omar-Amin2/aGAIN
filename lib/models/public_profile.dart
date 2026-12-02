@@ -19,6 +19,8 @@ class PublicProfile {
     this.gym,
     this.unit,
     this.tz,
+    this.isCoach = false,
+    this.isClient = false,
   });
 
   final String uid;
@@ -48,6 +50,9 @@ class PublicProfile {
   /// here). Kept by a whole-profile save, as [unit] is.
   final String? tz;
 
+  final bool isCoach;
+  final bool isClient;
+
   /// Empty fields are left out, which is what firestore.rules' `validProfile`
   /// accepts (an absent key, never a null).
   Map<String, Object?> toJson() => {
@@ -60,6 +65,8 @@ class PublicProfile {
     'gym': ?gym,
     'unit': ?unit?.name,
     'tz': ?tz,
+    if (isCoach) 'isCoach': true,
+    if (isClient) 'isClient': true,
   };
 
   factory PublicProfile.fromJson(String uid, Map<String, Object?> json) => PublicProfile(
@@ -73,6 +80,8 @@ class PublicProfile {
     gym: json['gym'] as String?,
     unit: WeightUnit.values.where((u) => u.name == json['unit']).firstOrNull,
     tz: json['tz'] as String?,
+    isCoach: json['isCoach'] == true,
+    isClient: json['isClient'] == true,
   );
 
   /// A field passed as null keeps its value; use [without] to clear one.
@@ -86,6 +95,8 @@ class PublicProfile {
     String? gym,
     WeightUnit? unit,
     String? tz,
+    bool? isCoach,
+    bool? isClient,
   }) => PublicProfile(
     uid: uid,
     name: name ?? this.name,
@@ -97,6 +108,8 @@ class PublicProfile {
     gym: gym ?? this.gym,
     unit: unit ?? this.unit,
     tz: tz ?? this.tz,
+    isCoach: isCoach ?? this.isCoach,
+    isClient: isClient ?? this.isClient,
   );
 
   /// This profile with the contact and about fields given cleared.
@@ -118,6 +131,8 @@ class PublicProfile {
     gym: gym ? null : this.gym,
     unit: unit,
     tz: tz,
+    isCoach: isCoach,
+    isClient: isClient,
   );
 
   @override

@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/program.dart';
+import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/coach/clients_screen.dart';
@@ -499,6 +500,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(r.app.sharer.sharedText, hasLength(1));
     });
+  });
+
+  testWidgets('Stop being a coach is blocked with clients, and turns off when empty', (tester) async {
+    final r = await CoachRig.open(tester);
+    await r.profiles.save(PublicProfile(uid: r.app.account.user!.uid, name: 'Karim', isCoach: true));
+    await r.client('mona', name: 'Mona');
+    await _open(tester);
+
+    await tester.scrollUntilVisible(find.text('Stop being a coach'), 300);
+    await tester.tap(find.text('Stop being a coach'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove clients first'), findsOneWidget);
+    expect(r.profiles[r.app.account.user!.uid]!.isCoach, isTrue);
+
+    await tester.scrollUntilVisible(find.byTooltip('More for Mona'), -300);
+    await tester.tap(find.byTooltip('More for Mona'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop being a coach'));
+    await tester.pumpAndSettle();
+    expect(r.profiles[r.app.account.user!.uid]!.isCoach, isFalse);
   });
 }
 

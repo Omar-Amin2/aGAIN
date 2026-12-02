@@ -289,6 +289,8 @@ void main() {
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
     nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsGroupScreen(group: SettingsGroup.account)));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Be a Client'));
+    await tester.pumpAndSettle();
     expect(find.text('Coach'), findsOneWidget);
 
     await tester.tap(find.text('Coach'));
@@ -301,5 +303,26 @@ void main() {
     await r.gate.refresh();
     await tester.pumpAndSettle();
     expect(find.text('Coach'), findsNothing);
+  });
+
+  testWidgets('Stop being a client is blocked while linked, and works once unlinked', (tester) async {
+    final r = await _linked(tester);
+    final me = r.app.account.user!.uid;
+    await r.profiles.save(PublicProfile(uid: me, name: 'Mona', isClient: true));
+    await _open(tester);
+
+    await tester.scrollUntilVisible(find.text('Stop being a client'), 300);
+    await tester.tap(find.text('Stop being a client'));
+    await tester.pumpAndSettle();
+    expect(find.text('End coaching first'), findsOneWidget);
+    expect(r.profiles[me]!.isClient, isTrue);
+
+    await tester.tap(find.text('End coaching'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('End coaching').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop being a client'));
+    await tester.pumpAndSettle();
+    expect(r.profiles[me]!.isClient, isFalse);
   });
 }
