@@ -14,7 +14,6 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
-import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/rest_permission_flow.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
@@ -24,10 +23,10 @@ import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
-import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 import 'package:workout_tracker/widgets/rest_timer_settings.dart';
+import 'package:workout_tracker/widgets/settings_primitives.dart';
 
 import '../support/contrast.dart';
 import '../support/fake_live_activities.dart';
@@ -56,7 +55,6 @@ void main() {
     }
   }
 
-  const allowedLine = 'Notifications are on for this app.';
   const blockedLine = 'Blocked in the phone\'s settings, so rest alerts won\'t show.';
   const notAskedLine = 'Not asked yet. Allow notifications to hear it with the phone locked.';
   const cardAsk = 'Hear when rest is over, even with your phone locked.';
@@ -66,6 +64,9 @@ void main() {
   /// A finder inside the section only (Settings has other rows and buttons).
   Finder inSection(Finder f) => find.descendant(of: section, matching: f);
 
+  Finder readinessAction(String label) =>
+      find.descendant(of: find.byType(PermissionReadinessCard), matching: find.widgetWithText(TextButton, label));
+
   Finder valueRow(String semantics) => find.bySemanticsLabel(semantics);
 
   Future<void> reveal(WidgetTester tester, Finder f) async {
@@ -73,17 +74,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The whole section, every row, as the workout's own sheet opens it
-  /// (Settings splits it since 22 Oct: the times under Workout, the rest
-  /// under Sounds & alerts; settings_regroup_test checks which page has
-  /// which), over Settings.
+  /// The whole section, every row, as Settings › Rest & alerts and the
+  /// workout's sheet open it.
   Future<void> openRestSettings(WidgetTester tester) async {
     await openSettings(tester);
     unawaited(Navigator.of(tester.element(find.byType(SettingsScreen))).push(MaterialPageRoute<void>(
-      builder: (_) => SettingsPageScaffold(title: 'Rest timer', child: ListView(children: const [RestTimerSettings()])),
+      builder: (_) => SettingsPageScaffold(title: 'Rest & alerts', child: ListView(children: const [RestTimerSettings()])),
     )));
     await tester.pumpAndSettle();
-    await revealInSettings(tester, inSection(find.text('Rest timer')));
+    await revealInSettings(tester, inSection(find.widgetWithText(SwitchListTile, 'Rest timer')));
   }
 
   Future<void> tapSwitch(WidgetTester tester, String title) async {
@@ -146,15 +145,15 @@ void main() {
       expect(segmented.onChanged, isNull);
       await tapSegment(tester, 'Off');
       expect(app.prefs.containsKey('training.restBeforeNextSeconds'), isFalse);
-      // 5–10: a rest started by hand (the hourglass) alerts, buzzes and
-      // shows on the lock screen as they say, so they stay live.
+      // 5–10: a rest started by hand (the hourglass) alerts, buzzes, plays on
+      // silent and shows on the lock screen as they say, so they stay live.
       expect(switchTile(tester, 'Alert when rest ends').onChanged, isNotNull);
       expect(switchTile(tester, 'Vibrate').onChanged, isNotNull);
+      expect(switchTile(tester, 'Play on silent mode').onChanged, isNotNull);
       expect(switchTile(tester, 'Workout on the lock screen').onChanged, isNotNull);
-      await reveal(tester, inSection(find.text(allowedLine)));
-      expect(inSection(find.text(allowedLine)), findsOneWidget, reason: 'the status line too');
-      final allow = inSection(find.widgetWithText(OutlinedButton, 'Allow'));
-      expect(tester.widget<OutlinedButton>(allow).onPressed, isNotNull);
+      final allow = readinessAction('Allow');
+      await reveal(tester, allow);
+      expect(tester.widget<TextButton>(allow).onPressed, isNotNull);
       await tapSwitch(tester, 'Workout on the lock screen');
       expect(app.settings.restLockScreen, isFalse);
       await tapSwitch(tester, 'Workout on the lock screen');
@@ -164,6 +163,22 @@ void main() {
       expect(app.prefs.getBool('settings.restTimersEnabled'), isTrue);
       expect(switchTile(tester, 'Alert when rest ends').onChanged, isNotNull);
       expect(tester.getSemantics(valueRow('Big lifts, 2 minutes, change')), isSemantics(isEnabled: true));
+    });
+
+    testWidgets('Play on silent mode (S-51) stays enabled when Rest timer is off and alerts are on; disables only when alerts are off',
+        (tester) async {
+      final app = await pumpApp(tester, prefs: {'settings.restTimersEnabled': false});
+      await openRestSettings(tester);
+      expect(switchTile(tester, 'Play on silent mode').value, isTrue);
+      expect(switchTile(tester, 'Play on silent mode').onChanged, isNotNull,
+          reason: 'manual rests still alert on silent mode');
+      await tapSwitch(tester, 'Play on silent mode');
+      expect(app.settings.restOnSilent, isFalse);
+      expect(app.prefs.getBool('settings.restOnSilent'), isFalse);
+
+      await tapSwitch(tester, 'Alert when rest ends');
+      expect(switchTile(tester, 'Play on silent mode').onChanged, isNull,
+          reason: 'disabled strictly when restAlerts is off');
     });
 
     testWidgets('"Compact rest bar" persists, and stays on hand with the timer off', (tester) async {
@@ -367,38 +382,37 @@ void main() {
     });
   });
 
-  group('the alert status line', () {
-    testWidgets('allowed', (tester) async {
+  group('PermissionReadinessCard (S-48, S-52, S-54)', () {
+    testWidgets('allowed: readiness card disappears completely', (tester) async {
       await pumpApp(tester);
       await openRestSettings(tester);
-      await reveal(tester, find.text(allowedLine));
       expect(inSection(find.text('Open settings')), findsNothing);
       expect(inSection(find.text('Allow')), findsNothing, reason: 'exact alarms are allowed too');
-      expect(find.text('On: alerts arrive on time.'), findsOneWidget);
+      expect(find.descendant(of: find.byType(PermissionReadinessCard), matching: find.byType(Text)), findsNothing);
     });
 
-    testWidgets('not asked yet: Allow asks once, through the flow', (tester) async {
+    testWidgets('not asked yet: Allow asks once, through the flow, and the card disappears', (tester) async {
       final app = await pumpApp(tester);
       app.alerts.notificationsShown = false;
       await openRestSettings(tester);
       await reveal(tester, find.text(notAskedLine));
-      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Allow')));
+      await tester.tap(readinessAction('Allow'));
       await tester.pumpAndSettle();
       expect(app.alerts.permissionRequests, 1);
       expect(app.settings.restPermissionAsked, isTrue);
-      expect(find.text(allowedLine), findsOneWidget, reason: 'read again after the answer');
-      expect(find.text(notAskedLine), findsNothing);
+      expect(find.text(notAskedLine), findsNothing, reason: 'card disappears once allowed');
     });
 
-    testWidgets('blocked: Open settings, and the line follows when the app comes back', (tester) async {
+    testWidgets('blocked: single Open settings for alerts + lock screen, and disappears when app comes back',
+        (tester) async {
       final app = await pumpApp(tester, prefs: {RestStore.permissionAskedKey: true});
       app.alerts.grantPermission = false;
       await openRestSettings(tester);
       await reveal(tester, find.text(blockedLine));
       expect(inSection(find.text('Allow')), findsNothing, reason: 'the OS never asks twice');
+      expect(readinessAction('Open settings'), findsOneWidget, reason: 'deduplicated across S-48 and S-54');
 
-      // The alert's line (the lock screen's row says it too, further down).
-      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Open settings')).first);
+      await tester.tap(readinessAction('Open settings'));
       await tester.pumpAndSettle();
       expect(app.alerts.settingsOpened, 1);
       expect(app.alerts.permissionRequests, 0);
@@ -410,20 +424,19 @@ void main() {
       lifecycle(tester, comeBack);
       await tester.pumpAndSettle();
       expect(app.alerts.permissionChecks, greaterThan(checks), reason: 're-checked on resumed');
-      expect(find.text(allowedLine), findsOneWidget);
       expect(find.text(blockedLine), findsNothing);
     });
 
-    testWidgets("Android's lock-screen row says when notifications are off, blocked or never asked, with Open "
-        'settings; gone once allowed or with the switch off', (tester) async {
+    testWidgets("Android's lock-screen notifications off with alerts off: single Open settings; gone once allowed or "
+        'with the switch off', (tester) async {
       const lockLine = 'Notifications are off for this app, so the lock screen shows nothing.';
-      // Alerts off: their own line is gone, the lock screen's still says it.
+      // Alerts off: lock screen still needs notifications.
       final app = await pumpApp(tester, prefs: {'settings.restAlerts': false});
       app.alerts.notificationsShown = false;
       await openRestSettings(tester);
-      await reveal(tester, inSection(find.text(lockLine)));
-      expect(inSection(find.text(lockLine)), findsOneWidget, reason: 'never asked: the phone shows nothing either');
-      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Open settings')));
+      await reveal(tester, find.text(lockLine));
+      expect(inSection(find.text(lockLine)), findsOneWidget);
+      await tester.tap(readinessAction('Open settings'));
       await tester.pumpAndSettle();
       expect(app.alerts.settingsOpened, 1, reason: "the app's notification page");
       expect(app.alerts.permissionRequests, 0);
@@ -443,13 +456,17 @@ void main() {
       expect(inSection(find.text(lockLine)), findsNothing);
     });
 
-    testWidgets('no line while alerts are off', (tester) async {
-      final app = await pumpApp(tester, prefs: {'settings.restAlerts': false});
+    testWidgets('consolidates notifications and exact timing into one PermissionReadinessCard', (tester) async {
+      final app = await pumpApp(tester, prefs: {RestStore.permissionAskedKey: true});
+      app.alerts
+        ..grantPermission = false
+        ..exactAllowed = false;
       await openRestSettings(tester);
-      expect(find.text(allowedLine), findsNothing);
-      await app.settings.setRestAlerts(true);
-      await tester.pumpAndSettle();
-      expect(find.text(allowedLine), findsOneWidget);
+      expect(find.byType(PermissionReadinessCard), findsOneWidget);
+      expect(find.text(blockedLine), findsOneWidget);
+      expect(find.text('Off: alerts can be minutes late.'), findsOneWidget);
+      expect(readinessAction('Open settings'), findsOneWidget);
+      expect(readinessAction('Allow'), findsOneWidget);
     });
   });
 
@@ -461,7 +478,7 @@ void main() {
       await app.routines.save(testRoutine, testRoutineItems);
       await openRestSettings(tester);
       await reveal(tester, find.text(notAskedLine));
-      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Allow')));
+      await tester.tap(readinessAction('Allow'));
       await tester.pumpAndSettle();
       expect(app.alerts.permissionRequests, 1);
       expect(find.text(blockedLine), findsOneWidget, reason: 'denied: now only the phone\'s settings can');
@@ -509,10 +526,10 @@ void main() {
       await openRestSettings(tester);
       await reveal(tester, find.text(notAskedLine));
       expect(find.text(blockedLine), findsNothing);
-      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Allow')));
+      await tester.tap(readinessAction('Allow'));
       await tester.pumpAndSettle();
       expect(s.alerts.permissionRequests, 1);
-      expect(find.text(allowedLine), findsOneWidget);
+      expect(find.text(notAskedLine), findsNothing);
       final flow = tester.element(section).read<RestPermissionFlow>();
       expect(await flow.run(), RestPermissionOutcome.alreadyAsked, reason: 'still once');
     });
@@ -537,7 +554,7 @@ void main() {
       await tapSwitch(tester, 'Alert when rest ends');
       expect(app.settings.restAlerts, isTrue);
       expect(app.alerts.permissionRequests, 1);
-      expect(find.text(allowedLine), findsOneWidget);
+      expect(find.text(notAskedLine), findsNothing);
       await tapSwitch(tester, 'Alert when rest ends');
       await tapSwitch(tester, 'Alert when rest ends');
       expect(app.alerts.permissionRequests, 1);
@@ -560,14 +577,14 @@ void main() {
       await tester.pumpAndSettle();
 
       await openRestSettings(tester);
-      final allow = inSection(find.widgetWithText(OutlinedButton, 'Allow'));
+      final allow = readinessAction('Allow');
       await reveal(tester, find.text('Off: alerts can be minutes late.'));
       s.alerts.exactAllowed = true;
       await tester.tap(allow);
       await tester.pumpAndSettle();
       expect(s.alerts.exactRequests, 1);
       expect(s.app.prefs.getBool(RestStore.exactAskedKey), isTrue);
-      expect(find.text('On: alerts arrive on time.'), findsOneWidget);
+      expect(find.text('Off: alerts can be minutes late.'), findsNothing);
     });
 
     // The alert service reports no exact-alarm answer below Android 12
@@ -582,13 +599,12 @@ void main() {
       expect(inSection(find.text('Exact timing')), findsNothing);
     });
 
-    testWidgets('greyed out with alerts off: it is only about the alert', (tester) async {
+    testWidgets('hidden from readiness card when alerts are off: it is only about the alert', (tester) async {
       final app = await pumpApp(tester, prefs: {'settings.restAlerts': false});
       app.alerts.exactAllowed = false;
       await openRestSettings(tester);
-      await reveal(tester, find.text('Off: alerts can be minutes late.'));
-      expect(tester.widget<OutlinedButton>(inSection(find.widgetWithText(OutlinedButton, 'Allow'))).onPressed,
-          isNull);
+      expect(find.text('Off: alerts can be minutes late.'), findsNothing);
+      expect(readinessAction('Allow'), findsNothing);
     });
   });
 
@@ -757,10 +773,9 @@ void main() {
     await reveal(tester, inSection(find.text('Alert when rest ends')));
     expect(inSection(find.text('Exact timing')), findsNothing);
     expect(inSection(find.text('Workout on the lock screen')), findsNothing, reason: "Android's notification");
-    expect(find.text(allowedLine), findsOneWidget);
+    expect(readinessAction('Open settings'), findsNothing);
 
     await reveal(tester, inSection(find.text(liveActivityTitle)));
-    expect(find.text(liveActivityDetail), findsOneWidget);
     expect(switchTile(tester, liveActivityTitle).value, isTrue);
     expect(find.textContaining('Live Activities are off'), findsNothing, reason: 'shown: nothing to say');
 
@@ -775,14 +790,14 @@ void main() {
     expect(switchTile(tester, liveActivityTitle).onChanged, isNotNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets("iOS: Live Activities off in the phone's settings, or none on this iPhone: the row says so",
+  testWidgets("iOS: Live Activities off in the phone's settings, or none on this iPhone: the readiness card or row says so",
       (tester) async {
     final phone = FakeLiveActivities(allowed: false);
     await pumpApp(tester, liveActivities: phone);
     await openRestSettings(tester);
     const off = 'Live Activities are off for this app in the phone\'s settings, so the lock screen shows none.';
     await reveal(tester, inSection(find.text(off)));
-    final open = inSection(find.widgetWithText(GlassButton, 'Open settings'));
+    final open = readinessAction('Open settings');
     await reveal(tester, open);
     await tester.tap(open);
     await tester.pumpAndSettle();
@@ -813,7 +828,7 @@ void main() {
     expect(find.text(off), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets('iOS: the Live Activity row and its status line at 200% on a 360 × 640 phone, with its tap targets',
+  testWidgets('iOS: the Live Activity row and readiness card at 200% on a 360 × 640 phone, with its tap targets',
       (tester) async {
     final semantics = tester.ensureSemantics();
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -821,10 +836,9 @@ void main() {
     await pumpApp(tester, size: const Size(360, 640), liveActivities: FakeLiveActivities(allowed: false));
     await openRestSettings(tester);
     for (final f in [
-      inSection(find.text(liveActivityTitle)),
-      inSection(find.text(liveActivityDetail)),
+      inSection(find.widgetWithText(SwitchListTile, liveActivityTitle)),
       inSection(find.textContaining('Live Activities are off')),
-      inSection(find.widgetWithText(GlassButton, 'Open settings')),
+      readinessAction('Open settings'),
     ]) {
       await reveal(tester, f);
       final rect = tester.getRect(f);
@@ -961,7 +975,7 @@ void main() {
         ..exactAllowed = false;
       await openRestSettings(tester);
       for (final f in [
-        inSection(find.text('Rest timer')),
+        inSection(find.widgetWithText(SwitchListTile, 'Rest timer')),
         valueRow('Big lifts, 2 minutes, change'),
         valueRow('Other exercises, 1 minute 30 seconds, change'),
         valueRow('Warm-up rest, 1 minute, change'),
@@ -974,6 +988,7 @@ void main() {
         find.text(notAskedLine),
         valueRow('Sound, Phone\'s default, change'),
         inSection(find.text('Vibrate')),
+        inSection(find.text('Play on silent mode')),
         inSection(find.text('Exact timing')),
         inSection(find.text('Workout on the lock screen')),
       ]) {
@@ -1004,10 +1019,11 @@ void main() {
           ..exactAllowed = false;
         await openRestSettings(tester);
         for (final f in [
-          inSection(find.text('Rest timer')),
+          inSection(find.widgetWithText(SwitchListTile, 'Rest timer')),
           inSection(find.text('Warm-up rest')),
           inSection(find.text('Alert when rest ends')),
           valueRow('Sound, Phone\'s default, change'),
+          inSection(find.text('Play on silent mode')),
           inSection(find.text('Workout on the lock screen')),
         ]) {
           await reveal(tester, f);
@@ -1036,7 +1052,7 @@ void main() {
         await reveal(tester, find.text(notAskedLine));
         expectReadableText(tester, inSection(find.byType(Text)), palette);
 
-        // The other two status lines.
+        // Blocked state in PermissionReadinessCard.
         await app.settings.rest.markPermissionAsked();
         app.alerts.notificationsShown = null;
         app.alerts.grantPermission = false;
@@ -1044,28 +1060,33 @@ void main() {
         lifecycle(tester, comeBack);
         await tester.pumpAndSettle();
         expectReadableText(tester, find.text(blockedLine), palette);
-        expectReadableText(tester, inSection(find.text('Open settings')), palette);
+        expectReadableText(
+          tester,
+          find.descendant(of: readinessAction('Open settings'), matching: find.byType(Text)),
+          palette,
+        );
         app.alerts.grantPermission = true;
+        app.alerts.exactAllowed = true;
         lifecycle(tester, leave);
         lifecycle(tester, comeBack);
         await tester.pumpAndSettle();
-        expectReadableText(tester, find.text(allowedLine), palette);
+        expect(find.text(blockedLine), findsNothing);
+        expectReadableText(tester, inSection(find.byType(Text)), palette);
       });
     }
   });
 
-  // Units, week start and pre-fill are short and looked for; the rest card
-  // is long and mostly advanced, so it comes last.
-  testWidgets('Settings › Workout: Training, then units, weeks and pre-fill, then the rest timer', (tester) async {
-    await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.workout);
-    final units = tester.getTopLeft(find.text('Weight units')).dy;
-    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy, lessThan(units));
-    expect(find.text('Units, weeks and pre-fill'), findsOneWidget);
-    expect(find.text('Week starts on'), findsOneWidget, reason: 'on the first screen, not under the rest card');
-    final list = find.descendant(of: find.byType(SettingsGroupScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.byType(RestTimerSettings), 300, scrollable: list);
-    expect(tester.getTopLeft(find.byType(RestTimerSettings)).dy, greaterThan(tester.getTopLeft(find.text('Pre-fill sets from')).dy));
-    expect(find.text('Rest timer'), findsNWidgets(2), reason: 'the section title and its switch');
+  testWidgets('Settings › Rest & alerts renders the 3 cards (Rest timer, Sounds & alerts, Lock screen) and readiness card',
+      (tester) async {
+    final app = await pumpApp(tester);
+    app.alerts.exactAllowed = false;
+    await openSettingsGroup(tester, SettingsGroup.alerts);
+    expect(find.byType(PermissionReadinessCard), findsOneWidget);
+    expect(find.descendant(of: find.byType(SectionLabel), matching: find.text('Rest timer')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SectionLabel), matching: find.text('Sounds & alerts')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SectionLabel), matching: find.text('Lock screen')), findsOneWidget);
+    await revealInSettings(tester, find.text('Compact rest bar'));
+    await revealInSettings(tester, find.text('Play on silent mode'));
+    await revealInSettings(tester, find.text('Workout on the lock screen'));
   });
 }

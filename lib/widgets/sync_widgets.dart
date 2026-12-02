@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../screens/account_screen.dart';
+import '../screens/settings_screen.dart';
 import '../services/upsell_policy.dart';
 import 'pro_gate.dart';
 import '../screens/workout_launcher.dart';
@@ -162,7 +163,10 @@ class _SyncFeedbackState extends State<SyncFeedback> {
       case ConsentNeededNotice():
         _snack(
           tr('Backup is paused: we\'ve updated what it covers. Review it to keep backing up.'),
-          action: SnackBarAction(label: tr('Review'), onPressed: () => AccountScreen.push(context)),
+          action: SnackBarAction(
+            label: tr('Review'),
+            onPressed: () => SettingsScreen.openGroup(context, SettingsGroup.data),
+          ),
         );
       case BackupTurnedOffNotice():
         _snack(tr('Backup was turned off on another phone. Your workouts stay on this phone.'));

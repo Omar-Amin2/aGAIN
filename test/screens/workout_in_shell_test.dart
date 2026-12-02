@@ -302,7 +302,7 @@ void main() {
       }
 
       await openSettingsGroup(tester, SettingsGroup.data);
-      final row = find.text('Back up and restore');
+      final row = find.text('Offline backup files (.wtbackup)');
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
       await tester.tap(row);
@@ -410,7 +410,7 @@ void main() {
         app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: Uint8List.fromList(bytes));
 
         await openSettingsGroup(tester, SettingsGroup.data);
-        final row = find.text('Back up and restore');
+        final row = find.text('Offline backup files (.wtbackup)');
         await tester.ensureVisible(row);
         await tester.pumpAndSettle();
         await tester.tap(row);

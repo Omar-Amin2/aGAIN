@@ -66,3 +66,7 @@ docs/devices/
 
 # Brainstorm mockups
 .superpowers/
+
+#  Agents
+.agents/
+Claude.md

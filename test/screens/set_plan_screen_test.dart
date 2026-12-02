@@ -311,7 +311,7 @@ void main() {
       final health = FakeHealthExporter();
       final app = await pumpApp(tester, health: health);
       await openSettings(tester);
-      expect(find.text('Height, body weight, nutrition, Apple Health'), findsOneWidget, reason: 'the hub names it');
+      expect(find.text(SettingsGroup.body.title), findsOneWidget);
       await tester.tap(find.text(SettingsGroup.body.title));
       await tester.pumpAndSettle();
       final row = find.text('Save workouts to Apple Health');
@@ -341,7 +341,7 @@ void main() {
     testWidgets('no Health on this phone, or none in this build: no row, and the hub promises none', (tester) async {
       await pumpApp(tester, health: FakeHealthExporter(available: false));
       await openSettings(tester);
-      expect(find.text('Height, body weight, nutrition'), findsOneWidget);
+      expect(find.text(SettingsGroup.body.title), findsOneWidget);
       expect(find.textContaining('Apple Health'), findsNothing);
       await tester.tap(find.text(SettingsGroup.body.title));
       await tester.pumpAndSettle();
@@ -384,7 +384,8 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(warning, findsNothing);
-      expect(find.textContaining('Each workout you finish'), findsOneWidget);
+      final updatedRow = find.ancestor(of: find.text('Save workouts to Apple Health'), matching: find.byType(SwitchListTile));
+      expect(tester.widget<SwitchListTile>(updatedRow).value, isTrue);
     });
 
     testWidgets("a workout that didn't reach Health says so, quietly, on its summary (F274)", (tester) async {
@@ -420,7 +421,6 @@ void main() {
       }
       await app.history.load();
       await openSettingsGroup(tester, SettingsGroup.body);
-      expect(find.textContaining('Each workout you finish from now on'), findsOneWidget);
       final offer = find.text('Add your earlier workouts (2)');
       await tester.ensureVisible(offer);
       await tester.pumpAndSettle();

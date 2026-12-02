@@ -68,10 +68,13 @@ void main() {
     expect(find.text('Hello'), findsOneWidget);
     await openSettingsGroup(tester, SettingsGroup.account);
 
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'Your name');
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     await tester.enterText(field, '  Mona Adel ');
-    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
     expect(app.settings.displayName, 'Mona Adel');
     expect(app.prefs.getString('profile.displayName'), 'Mona Adel');
 
@@ -79,8 +82,11 @@ void main() {
     expect(find.text('Hi, Mona'), findsOneWidget);
 
     await openSettingsGroup(tester, SettingsGroup.account);
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Your name'), '');
-    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
     expect(app.prefs.containsKey('profile.displayName'), isFalse);
   });
 
@@ -123,7 +129,7 @@ void main() {
 
   testWidgets('the default rest rows set big lifts and other exercises apart', (tester) async {
     final app = await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.workout);
+    await openSettingsGroup(tester, SettingsGroup.alerts);
     expect(find.text('Log out'), findsNothing, reason: 'there is no account to leave');
 
     // Each opens the rest picker: its stepper, the presets and Done.
@@ -160,19 +166,22 @@ void main() {
     await pumpApp(tester, onboarded: false, size: const Size(360, 640));
     await skipOnboardingFromWelcome(tester);
     for (final (group, rows) in [
-      (SettingsGroup.account, ['Your name', 'Sign in or create an account', 'What backup stores, and how to delete your account']),
-      (SettingsGroup.alerts, ['Alert when rest ends', 'Sound', 'Play on silent mode']),
-      (SettingsGroup.data, ['Back up & sync', 'Back up and restore']),
-      (SettingsGroup.workout, ['Other exercises']),
+      (SettingsGroup.account, ['Your name', 'Sign in or create an account', 'AGAIN Pro']),
+      (SettingsGroup.alerts, ['Other exercises', 'Alert when rest ends', 'Sound', 'Play on silent mode']),
+      (SettingsGroup.data, ['Offline backup files (.wtbackup)', 'Erase all data on this phone']),
+      (SettingsGroup.workout, ['Weight units', 'Rate each set', 'Keep screen awake']),
     ]) {
       await openSettingsGroup(tester, group);
       for (final row in rows) {
         await revealInSettings(tester, find.text(row));
       }
+      if (group == SettingsGroup.alerts) {
+        await revealInSettings(tester, find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change'));
+        expect(tester.getSize(find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change')).height,
+            greaterThanOrEqualTo(48));
+      }
       if (group != SettingsGroup.workout) await leaveSettings(tester);
     }
-    expect(tester.getSize(find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change')).height,
-        greaterThanOrEqualTo(48));
     // The page's last row.
     await revealInSettings(tester, find.text('Keep screen awake'));
     // A RenderFlex overflow would have failed the test by now.
@@ -190,12 +199,13 @@ void main() {
     final path = RegExp(r"Settings › ([^'\n]*)");
     final stale = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
-      if (!f.path.endsWith('.dart') || f.path.contains('lib/l10n/')) continue;
+      final filePath = f.path.replaceAll(r'\', '/');
+      if (!filePath.endsWith('.dart') || filePath.contains('lib/l10n/')) continue;
       for (final line in f.readAsLinesSync()) {
         if (line.trimLeft().startsWith('//')) continue;
         for (final m in path.allMatches(line)) {
           final rest = m[1]!;
-          if (![...groups, ...phone].any(rest.startsWith)) stale.add('${f.path}: Settings › $rest');
+          if (![...groups, ...phone].any(rest.startsWith)) stale.add('$filePath: Settings › $rest');
         }
       }
     }

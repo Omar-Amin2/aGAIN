@@ -5,6 +5,7 @@
 // it, leaving Copy & paste. Connecting is Pro (owner, 18 Oct): free for
 // now until Pro is on sale, then with Pro, checked by the server too
 // (functions/test/pro.test.ts).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,7 +17,8 @@ import 'package:http/testing.dart';
 import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/config/pro_features.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
-import 'package:workout_tracker/screens/account_screen.dart';
+import 'package:workout_tracker/screens/settings/account_settings_page.dart';
+import 'package:workout_tracker/screens/settings/backup_data_settings_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/services/cloud/mcp_pairing.dart';
 import 'package:workout_tracker/widgets/connect_ai_sheet.dart';
@@ -154,24 +156,24 @@ void main() {
     expect(find.textContaining('so backup has to be on'), findsOneWidget);
     expect(calls, isEmpty);
 
-    // Back up & sync opens above the sheet; back from it, the steps and the code show.
+    // Backup & data opens above the sheet; back from it, the steps and the code show.
     await tester.tap(find.text('Turn on backup'));
     await tester.pumpAndSettle();
-    expect(find.byType(AccountScreen), findsOneWidget);
+    expect(find.byType(BackupDataSettingsPage), findsOneWidget);
     await app.account.recordConsent(bodyData: false);
     app.auth.addAccount(email: 'omar@example.com', password: 'secret123');
     app.auth.signInAs('omar@example.com');
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byType(AccountScreen), findsNothing);
+    expect(find.byType(BackupDataSettingsPage), findsNothing);
     expect(find.text(McpConnect.serverUrl), findsOneWidget);
     expect(find.text('K7Q2-MPX4'), findsOneWidget);
     expect(calls, hasLength(1));
     await close(tester);
   });
 
-  testWidgets('after a lost sign-in the button signs in again', (tester) async {
+  testWidgets('after a lost sign-in the button opens Account to sign in again', (tester) async {
     final app = await signedInWithBackup(tester);
     app.auth.expireSession();
     await tester.pumpAndSettle();
@@ -179,6 +181,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sign in again'), findsOneWidget);
     expect(find.text('Turn on backup'), findsNothing);
+    await tester.tap(find.text('Sign in again'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountSettingsPage), findsOneWidget);
   });
 
   testWidgets("the server's refusals read as what to do, with Try again", (tester) async {
@@ -211,7 +216,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open Back up & sync'));
     await tester.pumpAndSettle();
-    expect(find.byType(AccountScreen), findsOneWidget);
+    expect(find.byType(BackupDataSettingsPage), findsOneWidget);
   });
 
   // ---- Pro (owner, 18 Oct) ------------------------------------------------------
@@ -283,7 +288,7 @@ void main() {
     expect(find.text('Try again'), findsNothing);
   });
 
-  testWidgets('on sale with Pro, a server that has not seen the Pro yet: what Pro adds, and Try again',
+  testWidgets('on sale with Pro, a server that has not seen the Pro yet shows Checking your Pro status… and Try again',
       (tester) async {
     final app = await signedInWithBackup(tester, proOnSale: true);
     app.billing.grantLifetime();
@@ -292,17 +297,38 @@ void main() {
     final calls = <http.Request>[];
     openConnect(tester, answering([402, 402, 200], calls: calls));
     await tester.pumpAndSettle();
-    expect(find.byType(ProLockedPanel), findsOneWidget);
+    expect(find.byType(ProLockedPanel), findsNothing);
+    expect(find.text('Checking your Pro status…'), findsOneWidget);
+    expect(find.text('See what Pro adds'), findsNothing);
     expect(calls, hasLength(1), reason: 'no asking again by itself');
     await tester.ensureVisible(find.text('Try again'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
-    expect(find.byType(ProLockedPanel), findsOneWidget);
+    expect(find.byType(ProLockedPanel), findsNothing);
+    expect(find.text('Checking your Pro status…'), findsOneWidget);
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('K7Q2-MPX4'), findsOneWidget);
     await close(tester);
+  });
+
+  testWidgets('Step 3 shows an accessible Generating pairing code… label while loading', (tester) async {
+    final handle = tester.ensureSemantics();
+    await signedInWithBackup(tester);
+    final pending = Completer<http.Response>();
+    final pairing = McpPairing(client: MockClient((_) => pending.future));
+    openConnect(tester, pairing);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Generating pairing code…'), findsOneWidget);
+    expect(find.bySemanticsLabel('Generating pairing code…'), findsOneWidget);
+    pending.complete(http.Response(jsonEncode({'code': 'K7Q2-MPX4', 'expires_in': 600}), 200));
+    await tester.pumpAndSettle();
+    expect(find.text('Generating pairing code…'), findsNothing);
+    expect(find.text('K7Q2-MPX4'), findsOneWidget);
+    await close(tester);
+    handle.dispose();
   });
 
   testWidgets('on sale: buying Pro from the panel brings the code by itself', (tester) async {

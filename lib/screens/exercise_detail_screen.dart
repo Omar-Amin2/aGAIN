@@ -1740,8 +1740,8 @@ class _VolumeSection extends StatelessWidget {
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: AdaptiveTextButton(
-                  label: tr('Count it in Body & health'),
-                  onPressed: () => SettingsScreen.openGroup(context, SettingsGroup.body),
+                  label: tr('Count it in Workout'),
+                  onPressed: () => SettingsScreen.openGroup(context, SettingsGroup.workout),
                 ),
               ),
             ],

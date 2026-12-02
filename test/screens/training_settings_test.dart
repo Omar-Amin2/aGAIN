@@ -10,7 +10,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/widgets/rest_timer_settings.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
@@ -62,15 +61,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  group("Settings' Training row", () {
-    testWidgets('sits at the top, shows the level and opens /settings/training', (tester) async {
+  group("Settings' Training setup row", () {
+    testWidgets('sits under Training setup, shows level and equipment, and opens /settings/training',
+        (tester) async {
       final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
       await openSettingsGroup(tester, SettingsGroup.workout);
       final entry = find.byType(TrainingSettingsEntry);
-      expect(find.descendant(of: entry, matching: find.text('Training')), findsOneWidget);
-      expect(find.descendant(of: entry, matching: find.text('Beginner')), findsOneWidget);
-      expect(tester.getTopLeft(entry).dy, lessThan(tester.getTopLeft(find.byType(RestTimerSettings)).dy),
-          reason: 'at the top of Settings › Workout');
+      expect(find.text('Logging'), findsOneWidget);
+      await revealInSettings(tester, entry);
+      expect(find.text('Training setup'), findsOneWidget);
+      expect(find.text('Calendar'), findsOneWidget);
+      expect(find.descendant(of: entry, matching: find.text('Level, gyms & equipment')), findsOneWidget);
+      expect(find.descendant(of: entry, matching: find.text('Beginner · Full gym')), findsOneWidget);
+      expect(tester.getTopLeft(entry).dy, greaterThan(tester.getTopLeft(find.text('Weight units')).dy));
 
       await tester.tap(entry);
       await tester.pumpAndSettle();
@@ -78,12 +81,17 @@ void main() {
       expect(screen, findsOneWidget);
       expect(ModalRoute.of(tester.element(screen))!.settings.name, '/settings/training');
       expect(find.text('Training'), findsWidgets, reason: 'the app bar');
+      expect(find.text('Gyms & equipment'), findsOneWidget);
+      expect(find.text('Schedule & progression'), findsOneWidget);
+      expect(find.text('Workout & builder features'), findsOneWidget);
+      expect(find.text('What you see'), findsNothing);
+      expect(find.text('How you train'), findsNothing);
 
       await app.training.setFlag(Feature.restControls, true);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(SettingsGroupScreen), findsOneWidget);
-      expect(find.descendant(of: entry, matching: find.text('Beginner · 1 custom')), findsOneWidget);
+      expect(find.descendant(of: entry, matching: find.text('Beginner · 1 custom · Full gym')), findsOneWidget);
     });
 
     // Both screens have a Cupertino bar with its own back button on iOS. A
@@ -92,6 +100,7 @@ void main() {
     testWidgets('on iOS, Settings › Training and back push and pop without an error', (tester) async {
       await pumpApp(tester, prefs: {'training.level': 'beginner'});
       await openSettingsGroup(tester, SettingsGroup.workout);
+      await revealInSettings(tester, find.byType(TrainingSettingsEntry));
       await tester.tap(find.byType(TrainingSettingsEntry));
       await tester.pumpAndSettle();
       expect(find.byType(TrainingSettingsScreen), findsOneWidget);
@@ -104,32 +113,29 @@ void main() {
     testWidgets('no level chosen reads as Intermediate', (tester) async {
       await pumpApp(tester);
       await openSettingsGroup(tester, SettingsGroup.workout);
-      expect(find.descendant(of: find.byType(TrainingSettingsEntry), matching: find.text('Intermediate')),
-          findsOneWidget);
+      await revealInSettings(tester, find.byType(TrainingSettingsEntry));
+      expect(
+        find.descendant(of: find.byType(TrainingSettingsEntry), matching: find.text('Intermediate · Full gym')),
+        findsOneWidget,
+      );
     });
 
-    // "Rate each set" lives only in Training (UX round 2): the row says how
-    // sets are rated where it can be seen, and a screen reader hears it too.
-    testWidgets('says how sets are rated, on screen and to a screen reader', (tester) async {
-      final semantics = tester.ensureSemantics();
-      final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
+    testWidgets('shows the active gym profile name in the summary when gyms are on sale', (tester) async {
+      final app = await pumpApp(tester, proOnSale: true);
       await openSettingsGroup(tester, SettingsGroup.workout);
       final entry = find.byType(TrainingSettingsEntry);
-      expect(find.descendant(of: entry, matching: find.text('Sets rated Easy / Good / Hard')), findsOneWidget,
-          reason: "a Beginner's default");
-      for (final (scale, line) in [
-        (EffortScale.rpe, 'Sets rated in RPE'),
-        (EffortScale.rir, 'Sets rated in reps in reserve'),
-        (EffortScale.off, 'Sets not rated'),
-      ]) {
-        await app.settings.setEffortScale(scale);
-        await tester.pumpAndSettle();
-        expect(find.descendant(of: entry, matching: find.text(line)), findsOneWidget, reason: scale.name);
-      }
-      expect(find.descendant(of: entry, matching: find.text('Beginner · 1 custom')), findsOneWidget,
-          reason: 'the level line stays as it was');
-      expect(find.bySemanticsLabel('Training, Beginner · 1 custom, Sets not rated'), findsOneWidget);
-      semantics.dispose();
+      await revealInSettings(tester, entry);
+      expect(
+        find.descendant(of: entry, matching: find.text('Intermediate · My gym · Full gym')),
+        findsOneWidget,
+      );
+
+      await app.training.addGym('Club', firstName: 'My gym');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: entry, matching: find.text('Intermediate · Club · Full gym')),
+        findsOneWidget,
+      );
     });
 
     for (final language in [AppLanguage.english, AppLanguage.arabic]) {
@@ -145,9 +151,15 @@ void main() {
         });
         await openSettingsGroup(tester, SettingsGroup.workout);
         final entry = find.byType(TrainingSettingsEntry);
-        expect(find.descendant(of: entry, matching: find.text(tr('Sets rated Easy / Good / Hard'))), findsOneWidget);
-        expect(find.descendant(of: entry, matching: find.text(tr('{0} · {1} custom', [tr('Beginner'), 1]))),
-            findsOneWidget);
+        await revealInSettings(tester, entry);
+        expect(find.descendant(of: entry, matching: find.text(tr('Level, gyms & equipment'))), findsOneWidget);
+        expect(
+          find.descendant(
+            of: entry,
+            matching: find.textContaining(tr('{0} · {1} custom', [tr('Beginner'), 1])),
+          ),
+          findsOneWidget,
+        );
         // A RenderFlex overflow would have failed the test by now.
       });
     }
@@ -476,12 +488,10 @@ void main() {
       expect(app.training.overrides, {Feature.restControls: false});
       expect(find.text('1 custom setting: it stays when you switch level.'), findsOneWidget);
 
-      // A rating scale picked here counts as custom too.
-      await tester.ensureVisible(segment<EffortScale>('RIR'));
-      await tester.tap(segment<EffortScale>('RIR'));
+      // A rating scale picked (in Workout) counts as custom too.
+      await app.settings.setEffortScale(EffortScale.rir);
       await tester.pumpAndSettle();
       expect(app.settings.effortScale, EffortScale.rir);
-      expect(find.text('Your pick. Intermediate default: RPE'), findsOneWidget);
       expect(find.text('2 custom settings: they stay when you switch level.'), findsOneWidget);
 
       await tester.ensureVisible(reset());
@@ -597,6 +607,8 @@ void main() {
       await openTraining(tester);
       expect(find.text('3 days'), findsOneWidget, reason: 'until answered');
 
+      await tester.ensureVisible(find.byType(Slider));
+      await tester.pumpAndSettle();
       await tester.drag(find.byType(Slider), const Offset(600, 0));
       await tester.pumpAndSettle();
       expect(app.training.daysPerWeek, 6);
@@ -606,6 +618,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(app.training.daysPerWeek, 2);
 
+      await tester.ensureVisible(segment<EquipmentAccess>('Dumbbells'));
+      await tester.pumpAndSettle();
       await tester.tap(segment<EquipmentAccess>('Dumbbells'));
       await tester.pumpAndSettle();
       expect(app.training.equipment, EquipmentAccess.dumbbells);
@@ -632,6 +646,8 @@ void main() {
       await openTraining(tester);
       expect(find.text('For your weekly goal and the plans that fit it.'), findsOneWidget);
 
+      await tester.ensureVisible(find.byType(Slider));
+      await tester.pumpAndSettle();
       await tester.drag(find.byType(Slider), const Offset(600, 0));
       await tester.pumpAndSettle();
       expect(app.training.daysPerWeek, 6);
@@ -658,10 +674,14 @@ void main() {
       expect(find.textContaining('Your weekly goal of 5 workouts is your own'), findsOneWidget);
       // Trends' goal form, here: a link to the Trends tab can't switch tabs
       // from a pushed page.
+      await tester.ensureVisible(find.widgetWithText(AdaptiveTextButton, 'Edit weekly goal'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(AdaptiveTextButton, 'Edit weekly goal'));
       await tester.pumpAndSettle();
       expect(find.text('Edit goal'), findsOneWidget);
       await tester.tapAt(const Offset(20, 20)); // the barrier
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(Slider));
       await tester.pumpAndSettle();
       await tester.drag(find.byType(Slider), const Offset(600, 0));
       await tester.pumpAndSettle();
@@ -675,6 +695,8 @@ void main() {
     testWidgets('with no weekly goal the slider adds none', (tester) async {
       final app = await pumpApp(tester);
       await openTraining(tester);
+      await tester.ensureVisible(find.byType(Slider));
+      await tester.pumpAndSettle();
       await tester.drag(find.byType(Slider), const Offset(600, 0));
       await tester.pumpAndSettle();
       expect(app.training.daysPerWeek, 6);
@@ -747,30 +769,27 @@ void main() {
       expect(tester.widget<ChoiceChip>(none).selected, isTrue);
     });
 
-    testWidgets("rating follows the level until picked", (tester) async {
+    testWidgets('rating follows the level until picked, in Settings › Workout', (tester) async {
       final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
-      await openTraining(tester);
-      expect(find.text('Beginner default: Feel'), findsOneWidget);
+      await openSettingsGroup(tester, SettingsGroup.workout);
       final rating = tester.widget<SegmentedButton<EffortScale>>(find.byType(SegmentedButton<EffortScale>));
       expect(rating.selected, {EffortScale.simple});
       expect(app.settings.effortScalePicked, isFalse);
+      // No redundant echo line under the segmented bar.
+      expect(find.textContaining('Rate sets '), findsNothing);
     });
 
-    testWidgets('rating comes first, says what the scales are, and opens the guide to the one picked',
+    testWidgets('Rate each set in Workout opens the guide to the one picked, and hides it when Off',
         (tester) async {
       await pumpApp(tester, prefs: {'training.level': 'beginner'});
-      await openTraining(tester);
-      expect(tester.getTopLeft(find.text('Rate each set')).dy, lessThan(tester.getTopLeft(find.text('Days a week')).dy),
-          reason: 'its default is the level, just above');
-      expect(find.text('RPE 6–10, reps in reserve, or Easy / Good / Hard.'), findsOneWidget);
-      for (final (label, line, guide, title) in [
-        ('Feel', 'Rate sets as Easy / Good / Hard.', 'Effort guide', 'How did that set feel?'),
-        ('RPE', 'Rate sets in RPE.', 'RPE guide', 'RPE: how hard was that set?'),
-        ('RIR', 'Rate sets by reps in reserve.', 'RIR guide', 'RIR: how many reps were left?'),
+      await openSettingsGroup(tester, SettingsGroup.workout);
+      for (final (label, guide, title) in [
+        ('Feel', 'Effort guide', 'How did that set feel?'),
+        ('RPE', 'RPE guide', 'RPE: how hard was that set?'),
+        ('RIR', 'RIR guide', 'RIR: how many reps were left?'),
       ]) {
         await tester.tap(segment<EffortScale>(label));
         await tester.pumpAndSettle();
-        expect(find.text(line), findsOneWidget, reason: label);
         await tester.tap(find.widgetWithText(AdaptiveTextButton, guide));
         await tester.pumpAndSettle();
         expect(find.text(title), findsOneWidget, reason: label);
@@ -779,9 +798,25 @@ void main() {
       }
       await tester.tap(segment<EffortScale>('Off'));
       await tester.pumpAndSettle();
-      expect(find.text("Sets aren't rated."), findsOneWidget);
       expect(find.textContaining(' guide'), findsNothing, reason: 'no scale, no guide');
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('My gym active chip is tappable with check icon and high-contrast label (A-12)',
+        (tester) async {
+      await pumpApp(tester, proOnSale: true);
+      await openTraining(tester);
+      final chipFinder = find.widgetWithText(ChoiceChip, 'My gym');
+      await tester.scrollUntilVisible(chipFinder, 200, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      final chip = tester.widget<ChoiceChip>(chipFinder);
+      expect(chip.selected, isTrue);
+      expect(chip.onSelected, isNotNull, reason: 'never disabled grey text');
+      expect(find.descendant(of: chipFinder, matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
+
+      await tester.tap(chipFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Your equipment and weight steps below apply to this gym.'), findsOneWidget);
+    });
   });
 
   group('readiness (roadmap §4.10, LevelAdvisor)', () {

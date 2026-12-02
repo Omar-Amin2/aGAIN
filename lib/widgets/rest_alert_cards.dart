@@ -114,7 +114,7 @@ class _RestPermissionCardState extends State<RestPermissionCard> {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(
-              content: Text(tr('Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Sounds & alerts can turn them on.')),
+              content: Text(tr('Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Rest & alerts can turn them on.')),
               duration: const Duration(seconds: 8),
               persist: MediaQuery.maybeAccessibleNavigationOf(context) ?? false,
               action: SnackBarAction(label: tr('Open settings'), onPressed: flow.openSettings),

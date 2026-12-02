@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 import '../app_routes.dart';
 import '../l10n/l10n.dart';
 import '../screens/account_screen.dart';
-import '../screens/backup_screen.dart';
+import '../screens/settings_screen.dart';
 import '../state/account_controller.dart';
 import '../state/client_data_store.dart';
 import '../state/coach_gate.dart';
@@ -54,7 +54,7 @@ class RouteGuard extends StatelessWidget {
       return _NeedPage(
         line: tr('This needs Back up & sync.'),
         action: tr('Turn on Back up & sync'),
-        onAction: () => openBackupScreen(context),
+        onAction: () => SettingsScreen.openGroup(context, SettingsGroup.data),
       );
     }
     // Nothing coach-related shows while the switch is off (spec §14): no page,

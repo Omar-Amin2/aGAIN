@@ -843,8 +843,8 @@ void main() {
       await _open(tester, app, 'pullup', tab: ExerciseDetailTab.howTo);
       await tester.scrollUntilVisible(find.textContaining('isn\'t counted now'), 300,
           scrollable: _list);
-      // One tap to the switch (Settings › Body & health), not a path.
-      final link = find.text('Count it in Body & health');
+      // One tap to the switch (Settings › Workout), not a path.
+      final link = find.text('Count it in Workout');
       await tester.scrollUntilVisible(link, 300, scrollable: _list);
       await tester.tap(link);
       await tester.pumpAndSettle();

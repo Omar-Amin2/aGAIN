@@ -37,6 +37,7 @@ abstract final class HelpLinks {
     showAboutDialog(
       context: context,
       applicationName: AppInfo.name,
+      applicationVersion: AppInfo.version,
       applicationIcon: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadii.sm),
         child: Image.asset('assets/images/app_mark.png', width: 48, height: 48, excludeFromSemantics: true),

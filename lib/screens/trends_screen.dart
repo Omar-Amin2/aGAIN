@@ -607,7 +607,7 @@ class _Parts {
           // Settings turned that off.
           WeeklyMetric.volume => countsBodyweight
               ? tr('Reps × weight, added up over every working set (warm-ups left out; your body weight counted where it is the load)')
-              : tr('Reps × weight, added up over every working set (warm-ups left out; body weight not counted, as set in Settings › Body & health)'),
+              : tr('Reps × weight, added up over every working set (warm-ups left out; body weight not counted, as set in Settings › Workout)'),
           WeeklyMetric.sets =>
             tr('Every working set logged (warm-ups left out), a left and right pair counted once'),
         };
@@ -706,9 +706,9 @@ class _Parts {
               null,
               switch ((chartsFrom == null, countsBodyweight)) {
                 (true, true) => tr('All time, reps × weight over every working set, your body weight counted where it is the load'),
-                (true, false) => tr('All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health'),
+                (true, false) => tr('All time, reps × weight over every working set; body weight not counted, as set in Settings › Workout'),
                 (false, true) => tr('The last {0} months, reps × weight over every working set, your body weight counted where it is the load', ['${FreeCharts.months}']),
-                (false, false) => tr('The last {0} months, reps × weight over every working set; body weight not counted, as set in Settings › Body & health', ['${FreeCharts.months}']),
+                (false, false) => tr('The last {0} months, reps × weight over every working set; body weight not counted, as set in Settings › Workout', ['${FreeCharts.months}']),
               },
             ),
             (null, tr('Each exercise\'s weight all goes to its own muscle group.')),

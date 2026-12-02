@@ -113,14 +113,20 @@ void main() {
     final app = await pumpApp(tester);
     await openSettingsGroup(tester, SettingsGroup.appearance);
 
+    // Language's "follow the device" is called the same, not "Phone".
+    final language = find.byType(SegmentedButton<AppLanguage>);
+    expect(language, findsOneWidget);
+    expect(find.descendant(of: language, matching: find.text('System')), findsOneWidget);
+    expect(find.text('Phone'), findsNothing);
+
     final segments = find.byType(SegmentedButton<ThemeMode>);
+    await tester.scrollUntilVisible(segments, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(segments);
+    await tester.pumpAndSettle();
     expect(segments, findsOneWidget);
     expect(tester.widget<SegmentedButton<ThemeMode>>(segments).selected, {ThemeMode.dark});
     expect(find.text('Dark mode'), findsNothing, reason: 'the old disabled switch is gone');
 
-    // Under the Rest timer section (P4), below the first screen.
-    await tester.ensureVisible(segments);
-    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: segments, matching: find.text('Light')));
     await tester.pumpAndSettle();
     expect(app.settings.themeMode, ThemeMode.light);
@@ -131,11 +137,5 @@ void main() {
     await tester.tap(find.descendant(of: segments, matching: find.text('System')));
     await tester.pumpAndSettle();
     expect(app.prefs.getString('settings.themeMode'), 'system');
-
-    // Language's "follow the device" is called the same, not "Phone".
-    final language = find.byType(SegmentedButton<AppLanguage>);
-    await tester.scrollUntilVisible(language, 300, scrollable: find.byType(Scrollable).first);
-    expect(find.descendant(of: language, matching: find.text('System')), findsOneWidget);
-    expect(find.text('Phone'), findsNothing);
   });
 }

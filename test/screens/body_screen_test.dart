@@ -681,7 +681,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await openSettingsGroup(tester, SettingsGroup.body);
-      await _tap(tester, find.widgetWithText(TextButton, 'Log'));
+      await _tap(tester, find.widgetWithText(OutlinedButton, 'Log'));
       expect(find.byType(MeasurementForm), findsOneWidget);
       expect(find.text('Save and add another'), findsNothing);
     });
@@ -857,7 +857,7 @@ void main() {
 
   group('Settings', () {
     testWidgets("the body weight row: 'Body weight 82.4 kg · Jan 5 · Log', Log adds a weigh-in "
-        'and the row opens Measures', (tester) async {
+        'and the row opens Measures without a competing chevron', (tester) async {
       await FakeClock().run(() async {
         final app = await pumpApp(tester);
         await openSettingsGroup(tester, SettingsGroup.body);
@@ -866,8 +866,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Not logged yet'), findsOneWidget);
         expect(find.text('Weight (kg)'), findsNothing, reason: 'the old field is gone');
+        expect(find.text('Count body weight in volume'), findsNothing, reason: 'moved to Workout');
 
-        await _tap(tester, find.widgetWithText(TextButton, 'Log'));
+        await _tap(tester, find.widgetWithText(OutlinedButton, 'Log'));
         expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Body weight')).selected, isTrue);
         await _enterAndSave(tester, '82.4');
         expect(find.text('Body weight logged'), findsOneWidget);
@@ -879,6 +880,21 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.byType(SettingsGroupScreen), findsOneWidget);
+
+        // Dedicated All measurements & charts row opens Measures too.
+        await _tap(tester, find.text('All measurements & charts'));
+        expect(find.byType(BodyScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        // Sex and Birth year live inside Your body.
+        await _tap(tester, find.widgetWithText(ChoiceChip, 'Female'));
+        await _tap(tester, find.text('Birth year'));
+        await tester.enterText(find.widgetWithText(TextFormField, 'Birth year'), '1994');
+        await _tap(tester, find.text('Save'));
+        expect(app.settings.nutrition.sex?.name, 'female');
+        expect(app.settings.nutrition.birthYear, 1994);
+        expect(find.text('1994'), findsOneWidget);
       });
     });
 
@@ -932,23 +948,24 @@ void main() {
       expect(await stored(), closeTo(182.88, 1e-9));
     });
 
-    testWidgets('a height changed in Nutrition targets shows in Settings on the way back', (tester) async {
+    testWidgets('body stats saved in Settings show in Nutrition targets and live summary', (tester) async {
       final app = await pumpApp(tester,
           seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 175).toMap()));
+      await app.body.add(kind: MeasurementKind.weight, value: 80, measuredAt: _now);
       await openSettingsGroup(tester, SettingsGroup.body);
-      await _tap(tester, find.text('Nutrition targets'));
-      final nutritionHeight = find.widgetWithText(TextFormField, 'Height (cm)');
-      await tester.enterText(nutritionHeight, '181');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Birth year'), '1990');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Body weight (kg)'), '80');
+      final height = find.widgetWithText(TextFormField, 'Height (cm)');
+      await tester.enterText(height, '181');
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
-      FocusManager.instance.primaryFocus?.unfocus();
+      await _tap(tester, find.text('Birth year'));
+      await tester.enterText(find.widgetWithText(TextFormField, 'Birth year'), '1990');
+      await _tap(tester, find.text('Save'));
+
+      await _tap(tester, find.text('Nutrition targets'));
+      expect(find.textContaining('80 kg · 181 cm · Male'), findsOneWidget);
       await _tap(tester, find.text('Save targets'));
       await _tap(tester, find.text('Done'));
       expect(find.byType(SettingsGroupScreen), findsOneWidget);
-      final height = find.widgetWithText(TextFormField, 'Height (cm)');
-      expect(find.descendant(of: height, matching: find.text('181')), findsOneWidget);
-      // Left now, it doesn't write the old 175 back.
+      expect(find.textContaining('kcal'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect((await app.db.db.query('user_profile')).single['height_cm'], 181.0);

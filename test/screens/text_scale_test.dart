@@ -345,8 +345,14 @@ void main() {
       final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
       for (final (name, page) in <(String, Widget)>[
         ('Training', const TrainingSettingsScreen()),
+        ('Account', const SettingsGroupScreen(group: SettingsGroup.account)),
         ('Workout', const SettingsGroupScreen(group: SettingsGroup.workout)),
-        ('Appearance', const SettingsGroupScreen(group: SettingsGroup.appearance)),
+        ('Rest & alerts', const SettingsGroupScreen(group: SettingsGroup.alerts)),
+        ('Body', const SettingsGroupScreen(group: SettingsGroup.body)),
+        ('Language & appearance', const SettingsGroupScreen(group: SettingsGroup.appearance)),
+        ('Backup & data', const SettingsGroupScreen(group: SettingsGroup.data)),
+        ('Plan with AI', const SettingsGroupScreen(group: SettingsGroup.ai)),
+        ('Help & about', const SettingsGroupScreen(group: SettingsGroup.help)),
       ]) {
         unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => page)));
         await look(name);

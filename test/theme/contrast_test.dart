@@ -77,6 +77,19 @@ void main() {
         expect(contrast(p.successText, badge), greaterThanOrEqualTo(4.5));
       });
 
+      test('Settings Danger zone, Permission readiness card, and My gym active chip read cleanly (WCAG)', () {
+        final card = surfaces(p)['card']!;
+        final strong = surfaces(p)['strong']!;
+        final dark = p.brightness == Brightness.dark;
+        final dangerSurface = Color.alphaBlend(p.danger.withValues(alpha: dark ? 0.12 : 0.08), p.base);
+        expect(contrast(p.dangerText, dangerSurface), greaterThanOrEqualTo(4.5),
+            reason: 'dangerText on SettingsDangerPanel surface');
+        expect(contrast(p.warningText, card), greaterThanOrEqualTo(4.5),
+            reason: 'warningText on PermissionReadinessCard');
+        expect(contrast(p.textPrimary, strong), greaterThanOrEqualTo(4.5),
+            reason: 'textPrimary on My gym active chip strong surface');
+      });
+
       test('controlBorder and the selection edge are at least 3:1 on the same fills', () {
         for (final s in surfaces(p).entries) {
           for (final (name, c) in [

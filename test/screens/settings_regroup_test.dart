@@ -1,27 +1,40 @@
-// Settings regrouped (owner, 22 Oct: the rest-over sound was "buried under
-// workout", sign-in "under backup not profile"): a card for the lifter on
-// top, with Pro as a quiet line in it, then groups named with the words
-// people look for: Sounds & alerts out of Workout, and both backups in
-// Backup & data.
+// Settings Clean Flat 8 Hub and unified Account page.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/screens/settings/backup_data_settings_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/widgets/pro_gate.dart';
+import 'package:workout_tracker/widgets/settings_primitives.dart';
 
 import '../support/harness.dart';
 import '../support/navigation.dart';
 
 void main() {
-  testWidgets('the hub: the lifter\'s card, then the groups in order', (tester) async {
+  testWidgets('the hub: Clean Flat 8 in order with Important-Only Subtext', (tester) async {
     final app = await pumpApp(tester);
     await app.settings.setDisplayName('');
     await openSettings(tester);
-    expect(find.text('Your profile'), findsOneWidget, reason: 'no name yet');
-    expect(find.text('Sign in to back up your workouts'), findsOneWidget);
-    expect(find.text('AGAIN Pro'), findsNothing, reason: 'Pro is a line in the card, not a row');
+
+    expect(find.text('Your profile'), findsNothing);
+    expect(find.text('Sign in to back up'), findsOneWidget);
+    expect(find.text('Sign in to back up your workouts'), findsNothing);
+    expect(find.text('AGAIN Pro'), findsNothing, reason: 'Pro lives inside Account, not on the Hub');
     expect(find.text('Account & backup'), findsNothing);
-    const order = ['Workout', 'Sounds & alerts', 'Appearance', 'Body & health', 'Backup & data', 'Plan with AI', 'Help & about'];
+    expect(find.byType(ProBadge), findsNothing, reason: 'PRO badge only shows when Pro or billing issue');
+
+    const order = [
+      'Account',
+      'Workout',
+      'Rest & alerts',
+      'Body',
+      'Language & appearance',
+      'Backup & data',
+      'Plan with AI',
+      'Help & about',
+    ];
     final page = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
     var last = double.negativeInfinity;
     for (final title in order) {
@@ -31,64 +44,120 @@ void main() {
       expect(top, greaterThan(last), reason: '$title comes after the one before');
       last = top;
     }
+
+    // Live previews on Workout and Language & appearance; none on Plan with AI or Help & about.
+    await tester.scrollUntilVisible(find.text('Workout'), -200, scrollable: page);
+    await tester.pumpAndSettle();
+    expect(find.text('kg · RPE'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Language & appearance'), 200, scrollable: page);
+    await tester.pumpAndSettle();
+    expect(find.text('System · Dark'), findsOneWidget);
+
+    for (final quiet in ['Plan with AI', 'Help & about']) {
+      await tester.scrollUntilVisible(find.text(quiet), 200, scrollable: page);
+      await tester.pumpAndSettle();
+      final row = tester.widget<SettingsRow>(
+        find.ancestor(of: find.text(quiet), matching: find.byType(SettingsRow)),
+      );
+      expect(row.subtitle, isNull, reason: '$quiet has no constant filler subtext');
+    }
   });
 
-  testWidgets('the card shows the name, opens the account page, and its Pro line opens Pro', (tester) async {
+  testWidgets('Hub never shows display name; Account has name, sign-in, Pro and Backup bridge', (tester) async {
     final app = await pumpApp(tester);
     await app.settings.setDisplayName('Mona');
     await openSettings(tester);
-    expect(find.text('Mona'), findsOneWidget);
+
+    expect(find.text('Mona'), findsNothing, reason: 'Hub Account card never shows user name or avatar');
     await tester.tap(find.byKey(SettingsScreen.accountKey));
     await tester.pumpAndSettle();
+
     expect(find.text('Account'), findsWidgets, reason: 'the page title');
-    expect(find.widgetWithText(TextField, 'Your name'), findsOneWidget);
+    expect(find.text('Mona'), findsOneWidget);
+    expect(find.byTooltip('Edit'), findsOneWidget);
     expect(find.text('Sign in or create an account'), findsOneWidget);
+    expect(find.byKey(SettingsScreen.proKey), findsOneWidget);
+    expect(find.text('AGAIN Pro'), findsOneWidget);
+    expect(find.text('Back up & sync'), findsOneWidget);
+
     await tester.tap(find.text('Sign in or create an account'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await leaveSettings(tester);
 
-    await openSettings(tester);
+    await tester.ensureVisible(find.byKey(SettingsScreen.proKey));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(SettingsScreen.proKey));
     await tester.pumpAndSettle();
     expect(find.byType(ProScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Back up & sync'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back up & sync'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackupDataSettingsPage), findsOneWidget);
   });
 
-  testWidgets('signed in, the card says who', (tester) async {
+  testWidgets('signed in and healthy: Hub Account omits subtitle and shows PRO badge when Pro', (tester) async {
     final app = await pumpApp(tester);
-    app.auth.addAccount(email: 'mona@example.com', password: 'secret123');
+    await app.account.recordConsent(bodyData: false);
+    app.auth.addAccount(email: 'mona@example.com', password: 'secret123', emailVerified: true);
     app.auth.signInAs('mona@example.com');
     await tester.pumpAndSettle();
     await openSettings(tester);
-    expect(find.textContaining('mona@example.com'), findsOneWidget);
-    expect(find.text('Sign in to back up your workouts'), findsNothing);
+
+    expect(find.text('Sign in to back up'), findsNothing);
+    expect(find.textContaining('mona@example.com'), findsNothing, reason: 'Hub stays quiet when healthy');
+    final accountRow = tester.widget<SettingsRow>(
+      find.ancestor(of: find.byKey(SettingsScreen.accountKey), matching: find.byType(SettingsRow)),
+    );
+    expect(accountRow.subtitle, isNull);
+    expect(find.byType(ProBadge), findsNothing);
+
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(SettingsScreen.accountKey), matching: find.byType(ProBadge)), findsOneWidget);
   });
 
-  testWidgets('Sounds & alerts has the alert rows; Workout keeps the rest times', (tester) async {
-    await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.alerts);
-    for (final row in ['Alert when rest ends', 'Sound', 'Vibrate', 'Play on silent mode']) {
-      await revealInSettings(tester, find.text(row));
-    }
-    expect(find.text('Big lifts'), findsNothing);
-    expect(find.text('Warm-up rest'), findsNothing);
-    await leaveSettings(tester);
+  testWidgets('signed in Account page shows email, verification, Coaching profile, Sign out and Danger zone', (tester) async {
+    final app = await pumpApp(tester);
+    await app.account.recordConsent(bodyData: false);
+    app.auth.addAccount(email: 'mona@example.com', password: 'secret123', emailVerified: false);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
 
-    await openSettingsGroup(tester, SettingsGroup.workout);
-    for (final row in ['Big lifts', 'Warm-up rest', 'Before next exercise', 'Keep screen awake']) {
-      await revealInSettings(tester, find.text(row));
-    }
-    expect(find.text('Alert when rest ends'), findsNothing);
-    expect(find.text('Vibrate'), findsNothing);
+    await openSettingsGroup(tester, SettingsGroup.account);
+    expect(find.text('mona@example.com'), findsOneWidget);
+    expect(find.text('Signed in with email'), findsOneWidget);
+    expect(find.text('Resend email'), findsOneWidget);
+    expect(find.text("I've verified"), findsOneWidget);
+    expect(find.text('Coaching profile'), findsOneWidget);
+    expect(find.byKey(SettingsScreen.proKey), findsOneWidget);
+    expect(find.text('Back up & sync'), findsOneWidget);
+
+    await revealInSettings(tester, find.text('Sign out'));
+    expect(find.text('Sign out'), findsOneWidget);
+    await revealInSettings(tester, find.text('Delete account'));
+    expect(find.byType(SettingsDangerPanel), findsOneWidget);
+    expect(find.text('Delete account'), findsOneWidget);
   });
 
-  testWidgets('Backup & data has the cloud backup and the backup file', (tester) async {
-    await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.data);
-    for (final row in ['Back up & sync', 'Back up and restore', 'Export workouts (CSV)', 'Erase all data on this phone']) {
-      await revealInSettings(tester, find.text(row));
-    }
+  testWidgets('Hub live previews reflect Rest & alerts off-states and Body weight', (tester) async {
+    final app = await pumpApp(tester);
+    await app.settings.setRestTimersEnabled(false);
+    await app.body.add(
+      kind: MeasurementKind.weight,
+      value: 82.5,
+      measuredAt: DateTime(2026, 10, 6, 8),
+    );
+    await openSettings(tester);
+
+    expect(find.text('Rest timer off'), findsOneWidget);
+    expect(find.text('82.5 kg'), findsOneWidget);
   });
 }

@@ -28,10 +28,10 @@ import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
-import '../widgets/effort_picker.dart' show showEffortGuide;
 import '../widgets/pro_gate.dart';
 import '../widgets/program_sheets.dart' show startPlan;
 import '../widgets/rename_sheet.dart';
+import '../widgets/settings_primitives.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/glass.dart';
 import '../widgets/level_up_card.dart';
@@ -341,8 +341,13 @@ class _TrainingBodyState extends State<_TrainingBody> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final row = _rowKeys[focus]?.currentContext;
       if (!mounted || row == null) return;
-      Scrollable.ensureVisible(row,
-          alignment: 0.3, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
+      Scrollable.ensureVisible(
+        row,
+        alignment: 0.3,
+        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 350),
+        curve: Curves.easeOut,
+      );
     });
     _unmark = Timer(_markFor, () {
       if (mounted) setState(() => _marked = null);
@@ -404,7 +409,7 @@ class _TrainingBodyState extends State<_TrainingBody> {
     final custom = overrides.length + (settings.effortScalePicked ? 1 : 0);
     final readiness = _readiness(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
           AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, AppSpacing.xxl),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       child: Column(
@@ -437,9 +442,11 @@ class _TrainingBodyState extends State<_TrainingBody> {
               ],
             ),
           ),
-          SectionLabel(tr('How you train')),
-          const _HowYouTrain(),
-          SectionLabel(tr('What you see')),
+          SectionLabel(tr('Gyms & equipment')),
+          const _GymsAndEquipmentCard(),
+          SectionLabel(tr('Schedule & progression')),
+          const _ScheduleAndProgressionCard(),
+          SectionLabel(tr('Workout & builder features')),
           GlassPanel(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
             child: Column(
@@ -488,9 +495,102 @@ class _TrainingBodyState extends State<_TrainingBody> {
   }
 }
 
-/// How sets are rated, days a week, equipment and the gym's weight steps.
-class _HowYouTrain extends StatelessWidget {
-  const _HowYouTrain();
+const _subheadingStyle = TextStyle(fontWeight: FontWeight.w600, fontSize: 15);
+
+/// Gyms, equipment access, and weight steps for the active gym.
+class _GymsAndEquipmentCard extends StatelessWidget {
+  const _GymsAndEquipmentCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final training = context.watch<TrainingProfile>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final salesOpen = context.select<ProController, bool>((c) => c.salesOpen);
+    final caption = TextStyle(color: p.textSecondary, fontSize: 13);
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (salesOpen) ...[
+            const _GymsRow(),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          Text(tr('Equipment'), style: _subheadingStyle),
+          Text(tr('Picks the plans and swaps that fit what you train with.'), style: caption),
+          // With gyms, what follows is the gym in use's: a switch above
+          // changes it, so the rows say whose they are.
+          if (training.gyms.where((g) => g.id == training.activeGymId).firstOrNull case final gym?)
+            Text(tr('{0}\'s equipment and steps.', [gym.name]), style: caption),
+          const SizedBox(height: AppSpacing.sm),
+          // The starter plans' names for them ("Full gym", not "Gym" beside
+          // the gyms above). Three segments when the longest fits; chips
+          // that wrap when it doesn't (a small phone, large text, Arabic),
+          // so none is cut to "No equipm…".
+          LayoutBuilder(builder: (context, c) {
+            final style = DefaultTextStyle.of(context).style.copyWith(fontWeight: FontWeight.w600);
+            var widest = 0.0;
+            for (final e in EquipmentAccess.values) {
+              final label = TextPainter(
+                text: TextSpan(text: e.label, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                maxLines: 1,
+              )..layout();
+              widest = math.max(widest, label.width);
+              label.dispose();
+            }
+            if (widest + AppSpacing.md <= (c.maxWidth - 8) / EquipmentAccess.values.length) {
+              return GlassSegmented<EquipmentAccess>(
+                values: EquipmentAccess.values,
+                selected: training.equipment,
+                labelOf: (e) => e.label,
+                onChanged: training.setEquipment,
+              );
+            }
+            return Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                for (final e in EquipmentAccess.values)
+                  GlassChip(label: e.label, selected: e == training.equipment, onTap: () => training.setEquipment(e)),
+              ],
+            );
+          }),
+          const SizedBox(height: AppSpacing.lg),
+          Text(tr('Weight steps'), style: _subheadingStyle),
+          Text(tr('How far a suggested weight moves, and the workout\'s − and +.'), style: caption),
+          const SizedBox(height: AppSpacing.sm),
+          if (unit == WeightUnit.kg) ...[
+            _StepRow(
+              label: tr('Dumbbells'),
+              options: StepPrefs.dumbbellOptions,
+              selected: training.dumbbellStepKg,
+              onChanged: training.setDumbbellStepKg,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _StepRow(
+              label: tr('Machines and cables'),
+              options: StepPrefs.machineOptions,
+              selected: training.machineStepKg,
+              onChanged: training.setMachineStepKg,
+            ),
+          ] else
+            // Fixed in pounds, as §4.4's lb column has no choice (P5 p5a1);
+            // switching the whole app to kilograms for a step is advice
+            // nobody takes.
+            Text(
+              tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb.'),
+              style: context.secondaryText,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Weekly training frequency, weekly goal shortcut, and own-routine progression.
+class _ScheduleAndProgressionCard extends StatelessWidget {
+  const _ScheduleAndProgressionCard();
 
   /// Stores [days], and moves the weekly goal with it while the goal still
   /// equals the days it was ([GoalStore.followDaysPerWeek]): onboarding
@@ -510,63 +610,24 @@ class _HowYouTrain extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final training = context.watch<TrainingProfile>();
-    final settings = context.watch<SettingsController>();
     final goal = context.watch<GoalStore>().weekly;
     final days = training.daysPerWeek;
-    final unit = settings.unit;
-    const heading = TextStyle(fontWeight: FontWeight.w600);
-    final caption = TextStyle(color: p.textTertiary, fontSize: 13);
+    final caption = TextStyle(color: p.textSecondary, fontSize: 13);
     String daysLabel(int d) => tr('{0} a week', [plural(d, 'day')]);
     final ownGoal = goal != null && goal.targetValue.round() != days;
-    final scale = settings.effortScale;
     return GlassPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // How sets are rated comes first: its default is the level's, and
-          // it is what a new lifter most often comes to change. The scales
-          // are explained here, as in the workout's sheet, with the guide to
-          // the one picked (Help's), so "RPE | RIR | Feel" isn't left bare.
-          Text(tr('Rate each set'), style: heading),
-          Text(tr('RPE 6–10, reps in reserve, or Easy / Good / Hard.'), style: caption),
-          Text(
-            settings.effortScalePicked
-                ? tr('Your pick. {0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)])
-                : tr('{0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)]),
-            style: caption,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          GlassSegmented<EffortScale>(
-            values: const [EffortScale.rpe, EffortScale.rir, EffortScale.simple, EffortScale.off],
-            selected: scale,
-            labelOf: effortScaleLabel,
-            onChanged: settings.setEffortScale,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            scale == EffortScale.off ? tr('Sets aren\'t rated.') : '${tr('Rate sets {0}', [effortScaleWords(scale)])}.',
-            style: context.secondaryText,
-          ),
-          if (scale != EffortScale.off)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: AdaptiveTextButton(
-                label: switch (scale) {
-                  EffortScale.rir => tr('RIR guide'),
-                  EffortScale.simple => tr('Effort guide'),
-                  _ => tr('RPE guide'),
-                },
-                onPressed: () => showEffortGuide(context, scale),
-              ),
-            ),
-          const SizedBox(height: AppSpacing.lg),
           // The slider below says both to a screen reader.
           ExcludeSemantics(
             child: Row(
               children: [
-                Expanded(child: Text(tr('Days a week'), style: heading)),
-                Text(plural(days, 'day'),
-                    style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
+                Expanded(child: Text(tr('Days a week'), style: _subheadingStyle)),
+                Text(
+                  plural(days, 'day'),
+                  style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700),
+                ),
               ],
             ),
           ),
@@ -609,92 +670,19 @@ class _HowYouTrain extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          // Pro's gym profiles, once Pro is on sale.
-          if (context.select<ProController, bool>((p) => p.salesOpen)) ...[
-            const _GymsRow(),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          Text(tr('Equipment'), style: heading),
-          Text(tr('Picks the plans and swaps that fit what you train with.'), style: caption),
-          // With gyms, what follows is the gym in use's: a switch above
-          // changes it, so the rows say whose they are.
-          if (training.gyms.where((g) => g.id == training.activeGymId).firstOrNull case final gym?)
-            Text(tr('{0}\'s equipment and steps.', [gym.name]), style: caption),
-          const SizedBox(height: AppSpacing.sm),
-          // The starter plans' names for them ("Full gym", not "Gym" beside
-          // the gyms above). Three segments when the longest fits; chips
-          // that wrap when it doesn't (a small phone, large text, Arabic),
-          // so none is cut to "No equipm…".
-          LayoutBuilder(builder: (context, c) {
-            final style = DefaultTextStyle.of(context).style.copyWith(fontWeight: FontWeight.w600);
-            var widest = 0.0;
-            for (final e in EquipmentAccess.values) {
-              final label = TextPainter(
-                text: TextSpan(text: e.label, style: style),
-                textDirection: Directionality.of(context),
-                textScaler: MediaQuery.textScalerOf(context),
-                maxLines: 1,
-              )..layout();
-              widest = math.max(widest, label.width);
-              label.dispose();
-            }
-            if (widest + AppSpacing.md <= (c.maxWidth - 8) / EquipmentAccess.values.length) {
-              return GlassSegmented<EquipmentAccess>(
-                values: EquipmentAccess.values,
-                selected: training.equipment,
-                labelOf: (e) => e.label,
-                onChanged: training.setEquipment,
-              );
-            }
-            return Wrap(
-              spacing: AppSpacing.sm,
-              children: [
-                for (final e in EquipmentAccess.values)
-                  GlassChip(label: e.label, selected: e == training.equipment, onTap: () => training.setEquipment(e)),
-              ],
-            );
-          }),
-          const SizedBox(height: AppSpacing.lg),
-          Text(tr('Weight steps'), style: heading),
-          Text(tr('How far a suggested weight moves, and the workout\'s − and +.'), style: caption),
-          const SizedBox(height: AppSpacing.sm),
-          if (unit == WeightUnit.kg) ...[
-            _StepRow(
-              label: tr('Dumbbells'),
-              options: StepPrefs.dumbbellOptions,
-              selected: training.dumbbellStepKg,
-              onChanged: training.setDumbbellStepKg,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _StepRow(
-              label: tr('Machines and cables'),
-              options: StepPrefs.machineOptions,
-              selected: training.machineStepKg,
-              onChanged: training.setMachineStepKg,
-            ),
-          ] else
-            // Fixed in pounds, as §4.4's lb column has no choice (P5 p5a1);
-            // switching the whole app to kilograms for a step is advice
-            // nobody takes.
-            Text(
-              tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb.'),
-              style: context.secondaryText,
-            ),
           // Beginners always get suggestions; for the other levels a
           // routine of their own (or an imported one) suggests only once
           // they say so (§4.7), here or on a workout's summary.
           if (training.effectiveLevel != ExperienceLevel.beginner) ...[
-            const SizedBox(height: AppSpacing.sm),
+            Divider(height: AppSpacing.lg, color: p.glassBorder),
             Material(
               type: MaterialType.transparency,
               child: SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                activeTrackColor: p.success,
-                // The size of this panel's other headings, not a list
-                // tile's title.
-                title: Text(tr('Suggestions on your own routines'),
-                    style: DefaultTextStyle.of(context).style.merge(heading)),
+                title: Text(
+                  tr('Suggestions on your own routines'),
+                  style: DefaultTextStyle.of(context).style.merge(_subheadingStyle),
+                ),
                 subtitle: Text(
                   tr('The next weight for each lift of routines you build or import, from your last workouts. Programs always suggest.'),
                   style: caption,
@@ -788,13 +776,14 @@ class FeatureSwitchTile extends StatelessWidget {
         ? tr('{0} default: {1} · changed by you', [level.label, preset ? tr('on') : tr('off')])
         : tr('{0} default: {1}', [level.label, preset ? tr('on') : tr('off')]);
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 400),
       color: marked ? p.accent.withValues(alpha: 0.16) : Colors.transparent,
       child: Material(
         type: MaterialType.transparency,
         child: SwitchListTile.adaptive(
-          activeTrackColor: p.success,
-          title: Text(feature.title),
+          title: Text(feature.title, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(
             '${feature.description}${note == null ? '' : '\n$note'}\n$defaultLine',
             style: TextStyle(color: p.textTertiary, fontSize: 12.5),
@@ -933,57 +922,34 @@ class _LevelSwitchSheetState extends State<LevelSwitchSheet> {
   }
 }
 
-/// Settings' entry to Training settings: "Training", with the level and how
-/// many settings the lifter changed ("Intermediate · 2 custom"), then how
-/// sets are rated ("Sets rated in RPE"). "Rate each set" lives only in
-/// Training (UX round 2), so the entry says so where it can be seen, not
-/// only in a screen reader's hint.
+/// Settings' entry to Training settings: "Level, gyms & equipment" with the
+/// live level, active gym profile name, and equipment access.
 class TrainingSettingsEntry extends StatelessWidget {
   const TrainingSettingsEntry({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    final level = context.select<TrainingProfile, ExperienceLevel>((t) => t.effectiveLevel);
-    final flags = context.select<TrainingProfile, int>((t) => t.overrides.length);
+    final training = context.watch<TrainingProfile>();
+    final level = training.effectiveLevel;
+    final flags = training.overrides.length;
     final picked = context.select<SettingsController, bool>((s) => s.effortScalePicked);
-    final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final custom = flags + (picked ? 1 : 0);
-    final value = custom == 0 ? level.label : tr('{0} · {1} custom', [level.label, custom]);
-    final rating = switch (scale) {
-      EffortScale.rpe => tr('Sets rated in RPE'),
-      EffortScale.rir => tr('Sets rated in reps in reserve'),
-      EffortScale.simple => tr('Sets rated Easy / Good / Hard'),
-      EffortScale.off => tr('Sets not rated'),
-    };
+    final levelSummary = custom == 0 ? level.label : tr('{0} · {1} custom', [level.label, custom]);
+    final activeGym = training.gyms.where((g) => g.id == training.activeGymId).firstOrNull;
+    final salesOpen = context.select<ProController, bool>((c) => c.salesOpen);
+    final gymName = activeGym?.name ?? (salesOpen ? tr('My gym') : null);
+    final summary = [
+      levelSummary,
+      ?gymName,
+      training.equipment.label,
+    ].join(' · ');
     return GlassPanel(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
-      onTap: () => openTrainingSettings(context),
-      child: Semantics(
-        label: tr('Training, {0}, {1}', [value, rating]),
-        hint: tr('Your level, how you rate each set and what it shows'),
-        excludeSemantics: true,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            children: [
-              Icon(Icons.fitness_center_rounded, color: p.accentText),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(tr('Training'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                    Text(value, style: context.secondaryText),
-                    Text(rating, style: context.secondaryText),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: p.textSecondary),
-            ],
-          ),
-        ),
+      padding: EdgeInsets.zero,
+      child: SettingsRow(
+        icon: Icons.fitness_center_rounded,
+        title: tr('Level, gyms & equipment'),
+        subtitle: summary,
+        onTap: () => openTrainingSettings(context),
       ),
     );
   }
@@ -999,6 +965,78 @@ class TrainingSettingsEntry extends StatelessWidget {
 class _GymsRow extends StatelessWidget {
   const _GymsRow();
 
+  Widget _specsRows(
+    BuildContext context, {
+    required EquipmentAccess equipment,
+    required double dumbbellKg,
+    required double machineKg,
+    required WeightUnit unit,
+  }) {
+    final p = context.palette;
+    Widget row(String label, String value) => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Row(children: [
+            Expanded(child: Text(label, style: TextStyle(color: p.textSecondary))),
+            Text(value, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+          ]),
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row(tr('Equipment'), equipment.label),
+        if (unit == WeightUnit.kg) ...[
+          row(tr('Dumbbells'), '${formatNumber(dumbbellKg)} kg'),
+          row(tr('Machines and cables'), '${formatNumber(machineKg)} kg'),
+        ] else
+          Text(
+            tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb.'),
+            style: TextStyle(color: p.textSecondary),
+          ),
+      ],
+    );
+  }
+
+  /// Opens details for the default single gym ("My gym") so its active chip is
+  /// never rendered as a disabled low-contrast grey pill.
+  Future<void> _showCurrentGym(BuildContext context) => showGlassSheet<void>(
+        context,
+        builder: (sheet) {
+          final p = sheet.palette;
+          final training = sheet.read<TrainingProfile>();
+          final unit = sheet.read<SettingsController>().unit;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr('My gym'), style: Theme.of(sheet).textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.md),
+              _specsRows(
+                sheet,
+                equipment: training.equipment,
+                dumbbellKg: training.dumbbellStepKg,
+                machineKg: training.machineStepKg,
+                unit: unit,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                tr('Your equipment and weight steps below apply to this gym.'),
+                style: TextStyle(color: p.textSecondary, height: 1.35),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              GlassButton(
+                label: tr('Add a gym'),
+                expand: true,
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  _add(context);
+                },
+              ),
+            ],
+          );
+        },
+      );
+
   /// [gym]'s equipment and steps, read-only: after Pro ends gym profiles
   /// stay readable (money.md §1.2; nothing the lifter made is locked), and
   /// switching to one opens Pro from here, at the lifter's own tap.
@@ -1007,26 +1045,19 @@ class _GymsRow extends StatelessWidget {
         builder: (sheet) {
           final p = sheet.palette;
           final unit = sheet.read<SettingsController>().unit;
-          Widget row(String label, String value) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Row(children: [
-                  Expanded(child: Text(label, style: TextStyle(color: p.textSecondary))),
-                  Text(value, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
-                ]),
-              );
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(gym.name, style: Theme.of(sheet).textTheme.titleLarge),
               const SizedBox(height: AppSpacing.md),
-              row(tr('Equipment'), gym.equipment.label),
-              if (unit == WeightUnit.kg) ...[
-                row(tr('Dumbbells'), '${formatNumber(gym.dumbbellKg)} kg'),
-                row(tr('Machines and cables'), '${formatNumber(gym.machineKg)} kg'),
-              ] else
-                Text(tr('In pounds, dumbbells move 5 lb and machines and cables 10 lb.'),
-                    style: TextStyle(color: p.textSecondary)),
+              _specsRows(
+                sheet,
+                equipment: gym.equipment,
+                dumbbellKg: gym.dumbbellKg,
+                machineKg: gym.machineKg,
+                unit: unit,
+              ),
               const SizedBox(height: AppSpacing.sm),
               Text(tr('Switching to {0} is Pro. Its equipment stays as you set it.', [gym.name]),
                   style: TextStyle(color: p.textSecondary, height: 1.35)),
@@ -1127,6 +1158,19 @@ class _GymsRow extends StatelessWidget {
     showUndoSnack(messenger, tr('Deleted "{0}".', [gym.name]), undo: () => training.restoreGyms(all, active));
   }
 
+  Widget _activeChip(BuildContext context, String label, VoidCallback onTap) {
+    final p = context.palette;
+    return ChoiceChip(
+      avatar: Icon(Icons.check_rounded, size: 18, color: p.textPrimary),
+      label: Text(
+        label,
+        style: TextStyle(fontWeight: FontWeight.w700, color: p.textPrimary),
+      ),
+      selected: true,
+      onSelected: (_) => onTap(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -1139,9 +1183,11 @@ class _GymsRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(tr('Gyms'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-            const SizedBox(width: AppSpacing.sm),
-            const ProBadge(),
+            Text(tr('Gyms'), style: _subheadingStyle),
+            if (!isPro) ...[
+              const SizedBox(width: AppSpacing.sm),
+              const ProBadge(),
+            ],
           ],
         ),
         Text(tr('Each gym keeps its equipment and weight steps. Switch when you train somewhere else.'),
@@ -1152,18 +1198,17 @@ class _GymsRow extends StatelessWidget {
           runSpacing: AppSpacing.xs,
           children: [
             if (gyms.isEmpty)
-              GlassChip(label: tr('My gym'), selected: true, onTap: null)
+              _activeChip(context, tr('My gym'), () => _showCurrentGym(context))
             else
               for (final g in gyms)
-                GlassChip(
-                  label: g.name,
-                  selected: g.id == active,
-                  onTap: g.id == active
-                      ? () => _manage(context)
-                      : isPro
-                          ? () => training.switchGym(g.id)
-                          : () => _view(context, g),
-                ),
+                if (g.id == active)
+                  _activeChip(context, g.name, () => _manage(context))
+                else
+                  GlassChip(
+                    label: g.name,
+                    selected: false,
+                    onTap: isPro ? () => training.switchGym(g.id) : () => _view(context, g),
+                  ),
             if (gyms.length < GymProfile.max)
               GlassChip.action(label: tr('Add a gym'), onTap: () => _add(context)),
             if (gyms.isNotEmpty) GlassChip.action(label: tr('Manage gyms'), onTap: () => _manage(context)),
