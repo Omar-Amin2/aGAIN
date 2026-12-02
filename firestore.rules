@@ -273,8 +273,13 @@ service cloud.firestore {
     function optMatch(data, key, pattern) {
       return !(key in data) || (data[key] is string && data[key].matches(pattern));
     }
+    function optBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+    // isCoach: the owner turned coaching on (the Clients tab shows). What the
+    // app shows only; the functions check a coach's limits themselves.
     function validProfile(data) {
-      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym', 'unit', 'tz'])
+      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym', 'unit', 'tz', 'isCoach'])
         && 'name' in data && data.name is string && data.name.size() <= 100
         && optInt(data, 'photoVersion')
         && optMatch(data, 'whatsapp', '^\\+[1-9][0-9]{7,14}$')
@@ -283,7 +288,8 @@ service cloud.firestore {
         && optString(data, 'bio', 140)
         && optString(data, 'gym', 60)
         && (!('unit' in data) || data.unit in ['kg', 'lb'])
-        && optMatch(data, 'tz', '^[A-Za-z0-9_+\\-/]{1,64}$');
+        && optMatch(data, 'tz', '^[A-Za-z0-9_+\\-/]{1,64}$')
+        && optBool(data, 'isCoach');
     }
 
     match /profiles/{uid} {
