@@ -24,6 +24,7 @@ import 'package:workout_tracker/widgets/session/pr_toast.dart';
 
 import '../support/fake_notifications.dart';
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 /// The lock screen's rest buttons reaching the workout (roadmap P7):
 /// Complete set, +15 and Skip on the countdown act through `LiveWorkout` on
@@ -243,7 +244,7 @@ void main() {
     // round's end, and the leg press rests its own.
     lifecycle(tester, comeBack);
     await tester.pump();
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     lifecycle(tester, leave);
     expect(s.alerts.ongoing!.body, 'Next: Leg Press · Set 2 · 10 × 160 kg');
@@ -406,7 +407,7 @@ void main() {
     // The right side logged in the app; a rest started by hand before the left.
     await tester.tap(find.text('Log set 1, right side'));
     await tester.pump();
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     lifecycle(tester, leave);
     expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 1, left side · 5 × 100 kg');
@@ -421,7 +422,7 @@ void main() {
     // Set 2's left side has 0 reps typed: Complete set can't log it, so it
     // isn't promised.
     s.controller.updateDraft(squat, reps: 0, row: (setNumber: 2, side: Side.left));
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     lifecycle(tester, leave);
     expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 2, right side · 5 × 100 kg');
@@ -471,7 +472,7 @@ void main() {
       await tester.tap(find.text('Log set $set'));
       await tester.pump();
     }
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     lifecycle(tester, leave);
     expect([for (final (kind, _) in s.alerts.ongoing!.actions) kind], [RestActionKind.plus15, RestActionKind.skip]);

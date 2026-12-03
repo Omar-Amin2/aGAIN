@@ -23,6 +23,7 @@ import 'package:workout_tracker/widgets/session/set_type_sheet.dart';
 import '../support/contrast.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 /// The set table and dock, Hevy's way (hevy-reference §7.3 H1–H5). Back
 /// Squat 3 × 5 at 100 kg unless a test says otherwise.
@@ -103,17 +104,23 @@ void main() {
     expect(tester.getTopLeft(log), before, reason: 'a type change moves nothing either');
   });
 
-  testWidgets('a double tap on a logged ✓ deletes nothing', (tester) async {
-    final s = await pumpSession(tester);
+  testWidgets('a tap on a done ✓ takes the set back, keeping its values; Undo logs it again (owner, Dec 2026)',
+      (tester) async {
+    final s = await pumpSession(tester); // Back Squat 3 × 5 at 100 kg
+    final squat = s.controller.exercises.single;
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-    final done = find.bySemanticsLabel('Set 1 done');
-    await tester.tap(done);
-    await tester.tap(done);
+    await tester.tap(find.bySemanticsLabel('Set 1 done'));
+    await tester.pumpAndSettle();
+    expect(await stored(s), isEmpty, reason: 'not done any more');
+    expect(squat.rowCount, 3, reason: 'the set stays in the table');
+    expect(find.text('Log set 1'), findsOneWidget);
+    expect(find.text('Set 1 not done'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(await stored(s), [(1, 5, 100.0)]);
-    expect(done, findsOneWidget);
-    expect(find.text('Log set 2'), findsOneWidget);
+    s.rest.skip();
   });
 
   testWidgets('tapping a ghost row makes it current and loads its values into the dock',
@@ -394,10 +401,10 @@ void main() {
   testWidgets('the plates read on one line and draw on a tap; the choice is remembered',
       (tester) async {
     final s = await pumpSession(tester);
-    expect(find.text('20 + 2×25 + 2×15'), findsOneWidget);
+    expect(find.text('Plates: 20 + 2×25 + 2×15'), findsOneWidget);
     expect(find.byType(BarbellLoadout), findsNothing);
 
-    await tester.tap(find.text('20 + 2×25 + 2×15'));
+    await tester.tap(find.text('Plates: 20 + 2×25 + 2×15'));
     await tester.pump();
     expect(find.byType(BarbellLoadout), findsOneWidget);
     expect(SettingsController(await SharedPreferences.getInstance()).platesExpanded, isTrue);
@@ -405,7 +412,7 @@ void main() {
     // They follow the current row.
     await tester.tap(find.bySemanticsLabel('Increase Weight (kg)'));
     await tester.pump();
-    expect(find.text('20 + 2×25 + 2×15 + 2×1.25'), findsOneWidget);
+    expect(find.text('Plates: 20 + 2×25 + 2×15 + 2×1.25'), findsOneWidget);
     expect(s.app.settings.platesExpanded, isTrue);
   });
 
@@ -444,7 +451,8 @@ void main() {
     expect(s.rest.isRunning, isFalse, reason: "its log's rest goes with it");
     expect(s.alerts.calls.last, 'cancel');
     expect(find.text('1/3'), findsOneWidget);
-    expect(find.text('How hard? RPE · set 2'), findsOneWidget, reason: 'the effort row is on the set to do again');
+    expect(find.textContaining(RegExp(r'How hard.*RPE')), findsNothing,
+        reason: 'the set is to do again: the effort row waits for its log (workout-ui)');
     expect(tester.getRect(log), at);
 
     // One undo per log: a second tap takes back nothing.
@@ -468,7 +476,7 @@ void main() {
     expect(find.bySemanticsLabel('Undo set 1'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     expect(find.bySemanticsLabel('Undo set 1'), findsNothing, reason: 'the window has closed');
-    expect(find.text('How hard? RPE · set 1'), findsOneWidget,
+    expect(find.text('How hard was set 1? RPE'), findsOneWidget,
         reason: 'past the Undo window the effort row stays on the set just done while its rest runs (F25)');
 
     await tester.tap(find.text('Log set 2'));
@@ -490,7 +498,7 @@ void main() {
     await tester.pump();
     s.rest.skip();
     await tester.pump();
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(s.rest.isRunning, isTrue);
     await tester.tap(find.bySemanticsLabel('Undo set 1'));
@@ -515,7 +523,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Effort for set 2: Hard'));
     await tester.pump();
-    expect(find.text('Hard'), findsNWidgets(2), reason: 'the chip, and under set 2');
+    expect(find.text('Hard'), findsNWidgets(3), reason: 'on the slider and its thumb, and under set 2');
     expect(find.text('@8'), findsOneWidget, reason: 'set 1 keeps its RPE');
     s.rest.skip();
   });
@@ -546,7 +554,7 @@ void main() {
       await pumpSession(tester,
           size: Size(width, 800),
           items: [testRoutineItems.single.copyWith(targetWeight: 117.5)]);
-      const summary = '20 + 2×25 + 2×20 + 2×2.5 + 2×1.25';
+      const summary = 'Plates: 20 + 2×25 + 2×20 + 2×2.5 + 2×1.25';
       final plates = find.text(summary);
       expect(tester.renderObject<RenderParagraph>(plates).didExceedMaxLines, isFalse);
       final addSet = tester.getRect(find.text('Add set'));

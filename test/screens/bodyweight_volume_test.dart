@@ -17,6 +17,7 @@ import 'package:workout_tracker/widgets/session_tile.dart';
 import '../support/harness.dart';
 import '../support/navigation.dart';
 import '../support/workouts.dart';
+import '../support/workout_menu.dart';
 
 /// Pull-ups at 1.0 of the body weight, 10 reps today, and an 80 kg
 /// weigh-in two days ago.
@@ -39,9 +40,9 @@ Future<AppHarness> _pullUps(WidgetTester tester, {Map<String, Object> prefs = co
 
 Finder _stat(String label) => find.ancestor(of: find.text(label), matching: find.byType(StatTile));
 
-String _statValue(WidgetTester tester, String label) => tester
-    .widget<StatTile>(_stat(label).first)
-    .value;
+/// Home's week line where Home is showing (workout-ui), else the tile.
+String _statValue(WidgetTester tester, String label) =>
+    homeWeekLifted(tester) ?? tester.widget<StatTile>(_stat(label).first).value;
 
 Future<void> _goTo(WidgetTester tester, AppTab tab) async {
   MainShell.goTo(

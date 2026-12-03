@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/rpe_guide.dart';
 import '../models/experience_level.dart';
@@ -8,15 +11,15 @@ import 'buttons.dart';
 import 'common.dart';
 import '../l10n/l10n.dart';
 
-/// One set's effort rating in [scale]'s terms: RPE chips 6–10 with a ½
-/// modifier, RIR chips 0–4+ (stored as RPE 10 − RIR), or Easy/Good/Hard
+/// One set's effort rating in [scale]'s terms, as a slider: RPE 6–10 in
+/// half points, RIR 0–4+ (stored as RPE 10 − RIR), or Easy/Good/Hard
 /// (stored as `effort`, never as RPE). The workout's effort row and the
 /// History edit sheet both use it.
 ///
-/// Tapping a chip calls [onChanged] with the new rating; tapping the
-/// selected chip clears it. ½ makes the next RPE tap half a point higher.
-/// Chips are 48 dp tall and at least [minChipWidth] wide; the row fits a
-/// 320 dp phone without [onInfo]'s ⓘ (see [fitsInfo]).
+/// Dragging along it, or tapping a number, calls [onChanged] with the new
+/// rating when the finger lifts. The bar is [height] tall and each number
+/// at least [minChipWidth] wide; the row fits a 320 dp phone with
+/// [onInfo]'s ⓘ (see [fitsInfo]).
 class EffortPicker extends StatefulWidget {
   const EffortPicker({
     super.key,
@@ -47,267 +50,355 @@ class EffortPicker extends StatefulWidget {
 
   static const minChipWidth = 44.0;
 
-  /// The ⓘ in the row: a whole 48 dp target.
+  /// The bar's height: a 48 dp target (44 pt on iOS, 48 on Android).
+  static const height = 48.0;
+
+  /// The ⓘ in the row.
   static const infoWidth = 48.0;
 
-  /// Chips in [scale]'s row, the ½ included.
+  /// Segments in [scale]'s bar.
   static int chipCount(EffortScale scale) => switch (scale) {
-        EffortScale.rpe => 6,
-        EffortScale.rir => 5,
-        EffortScale.simple => 3,
-        EffortScale.off => 0,
-      };
+    EffortScale.rpe => 5,
+    EffortScale.rir => 5,
+    EffortScale.simple => 3,
+    EffortScale.off => 0,
+  };
 
   /// Whether [scale]'s chips at [minChipWidth] and the ⓘ at [infoWidth]
   /// fit [width].
-  static bool fitsInfo(EffortScale scale, double width) =>
-      width >= chipCount(scale) * minChipWidth + infoWidth;
+  static bool fitsInfo(EffortScale scale, double width) => width >= chipCount(scale) * minChipWidth + infoWidth;
 
   @override
   State<EffortPicker> createState() => _EffortPickerState();
 }
 
 class _EffortPickerState extends State<EffortPicker> {
-  /// ½ is armed: the next RPE chip adds half a point.
-  bool _half = false;
+  /// The stop under the finger while it is down; null otherwise.
+  int? _drag;
+  double? _fingerX;
 
-  void _pick(double? rpe, Effort? effort) {
-    setState(() => _half = false);
-    widget.onChanged(rpe, effort);
-  }
-
-  @override
-  void didUpdateWidget(EffortPicker old) {
-    super.didUpdateWidget(old);
-    // Another set to rate: ½ starts unarmed.
-    if (old.setName != widget.setName) _half = false;
-  }
-
-  List<Widget> _chips(BuildContext context) {
-    final rpe = widget.rpe;
+  /// The stops along the bar: RPE in half points (6, 6½ … 10), RIR 0–4+,
+  /// or Easy / Good / Hard. [_Stop.marked] ones have their number shown.
+  List<_Stop> _stops() {
     switch (widget.scale) {
       case EffortScale.rpe:
-        // With ½ on, the chips read what they will rate (6½ to 9½) and 10
-        // goes: RPE stops at 10, there is no 10½ (owner, 12 Oct).
         return [
-          for (final v in const [6, 7, 8, 9, 10])
-            if (_half && v == 10)
-              const Expanded(child: SizedBox(height: 48))
-            else
-              _chip(
-                label: _half || (rpe != null && rpe == v + 0.5) ? '$v½' : '$v',
-                semantic: tr('RPE for {0}: {1}', [widget.setName, _half || (rpe != null && rpe == v + 0.5) ? '$v.5' : '$v']),
-                selected: _half ? rpe == v + 0.5 : rpe != null && (rpe == v || rpe == v + 0.5),
-                onTap: () {
-                  // The selected chip clears the rating.
-                  final selected = _half ? rpe == v + 0.5 : rpe != null && (rpe == v || rpe == v + 0.5);
-                  _pick(selected ? null : (_half ? v + 0.5 : v.toDouble()), null);
-                },
-              ),
-          _chip(
-            label: '½',
-            semantic: tr('Half a point higher'),
-            selected: _half,
-            toggle: true,
-            onTap: () => setState(() => _half = !_half),
-          ),
+          for (var i = 0; i <= 8; i++)
+            () {
+              final v = 6 + i / 2;
+              final whole = v == v.roundToDouble();
+              final n = v.floor();
+              return _Stop(
+                label: whole ? '$n' : '$n½',
+                semantic: tr('RPE for {0}: {1}', [widget.setName, whole ? '$n' : '$n.5']),
+                rpe: v,
+                marked: whole,
+              );
+            }(),
         ];
       case EffortScale.rir:
         return [
           for (final r in const [0, 1, 2, 3, 4])
-            _chip(
+            _Stop(
               label: r == 4 ? '4+' : '$r',
               semantic: tr('Reps in reserve for {0}: {1}', [widget.setName, r == 4 ? tr('4 or more') : '$r']),
-              selected: rpe != null && (r == 4 ? 10 - rpe >= 4 : 10 - rpe == r),
-              onTap: () {
-                final selected = rpe != null && (r == 4 ? 10 - rpe >= 4 : 10 - rpe == r);
-                _pick(selected ? null : 10.0 - r, null);
-              },
+              rpe: 10.0 - r,
             ),
         ];
       case EffortScale.simple:
         return [
           for (final e in Effort.values)
-            _chip(
-              label: e.label,
-              semantic: tr('Effort for {0}: {1}', [widget.setName, e.label]),
-              selected: widget.effort == e,
-              onTap: () => _pick(null, widget.effort == e ? null : e),
-            ),
+            _Stop(label: e.label, semantic: tr('Effort for {0}: {1}', [widget.setName, e.label]), effort: e),
         ];
       case EffortScale.off:
         return const [];
     }
   }
 
-  Widget _chip({
-    required String label,
-    required String semantic,
-    required bool selected,
-    required VoidCallback onTap,
-    bool enabled = true,
-    bool toggle = false,
-  }) {
-    final on = widget.enabled && enabled;
-    return Expanded(
-      child: _EffortChip(
-        label: label,
-        semantic: semantic,
-        selected: selected,
-        toggle: toggle,
-        onTap: on ? onTap : null,
-      ),
-    );
+  int? _selected(List<_Stop> stops) {
+    final rpe = widget.rpe;
+    for (var i = 0; i < stops.length; i++) {
+      final s = stops[i];
+      if (widget.scale == EffortScale.simple) {
+        if (s.effort != null && s.effort == widget.effort) return i;
+      } else if (rpe != null) {
+        // 4+ RIR covers anything easier.
+        if (s.rpe == rpe || (widget.scale == EffortScale.rir && i == stops.length - 1 && rpe < 6)) return i;
+      }
+    }
+    return null;
   }
+
+  void _commit(_Stop s) => widget.onChanged(s.rpe, s.effort);
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final row = Row(
-      children: [
-        ..._chips(context),
-        if (widget.onInfo != null)
-          SizedBox(
-            width: EffortPicker.infoWidth,
-            child: IconButton(
-              tooltip: effortInfoTooltip(widget.scale),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: EffortPicker.infoWidth, minHeight: 48),
-              icon: Icon(Icons.info_outline_rounded, size: 20, color: p.textSecondary),
-              onPressed: widget.onInfo,
-            ),
+    final stops = _stops();
+    final selected = _selected(stops);
+    final marks = [
+      for (var i = 0; i < stops.length; i++)
+        if (stops[i].marked) i,
+    ];
+    final n = stops.length;
+    final enabled = widget.enabled;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    final bar = LayoutBuilder(
+      builder: (context, constraints) {
+        const inset = 3.0;
+        final width = constraints.maxWidth;
+        final inner = width - 2 * inset;
+        final thumb = inner / marks.length;
+        double left(int i) => inset + (n < 2 ? 0 : i / (n - 1)) * (inner - thumb);
+        int nearest(double x) {
+          final f = ((x - inset - thumb / 2) / math.max(1, inner - thumb)).clamp(0.0, 1.0);
+          return (f * (n - 1)).round();
+        }
+
+        // Right to left in Arabic: 6 at the right, as the numbers read.
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        void move(double dx) {
+          final x = rtl ? width - dx : dx;
+          final i = nearest(x);
+          if (i != _drag) HapticFeedback.selectionClick();
+          setState(() {
+            _drag = i;
+            _fingerX = x;
+          });
+        }
+
+        void release() {
+          final i = _drag;
+          if (i == null) return;
+          setState(() {
+            _drag = null;
+            _fingerX = null;
+          });
+          _commit(stops[i]);
+        }
+
+        final shown = _drag ?? selected;
+        final dragging = _fingerX != null;
+        final thumbLeft = dragging
+            ? (_fingerX! - thumb / 2).clamp(inset, width - inset - thumb)
+            : shown == null
+            ? inset
+            : left(shown);
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // The numbers and the slider node speak for it.
+          excludeFromSemantics: true,
+          onTapDown: enabled ? (d) => move(d.localPosition.dx) : null,
+          onTapUp: enabled ? (_) => release() : null,
+          onHorizontalDragStart: enabled ? (d) => move(d.localPosition.dx) : null,
+          onHorizontalDragUpdate: enabled ? (d) => move(d.localPosition.dx) : null,
+          onHorizontalDragEnd: enabled ? (_) => release() : null,
+          onHorizontalDragCancel: enabled ? release : null,
+          child: Stack(
+            children: [
+              for (final i in marks)
+                PositionedDirectional(
+                  start: left(i),
+                  width: thumb,
+                  top: 0,
+                  bottom: 0,
+                  child: () {
+                    // A half point just above this number speaks as it.
+                    final half = i + 1 < n && !stops[i + 1].marked && selected == i + 1;
+                    final s = half ? stops[i + 1] : stops[i];
+                    return Semantics(
+                      button: true,
+                      enabled: enabled,
+                      selected: selected == i || half,
+                      label: s.semantic,
+                      onTap: enabled ? () => _commit(stops[i]) : null,
+                      excludeSemantics: true,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              stops[i].label,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                                color: enabled ? p.textSecondary : p.textDisabled,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }(),
+                ),
+              if (shown != null)
+                AnimatedPositionedDirectional(
+                  duration: dragging || reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  start: thumbLeft,
+                  width: thumb,
+                  top: inset,
+                  bottom: inset,
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: AnimatedScale(
+                        scale: dragging && !reduceMotion ? 1.06 : 1,
+                        duration: const Duration(milliseconds: 120),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color.alphaBlend(p.accent.withValues(alpha: 0.3), p.cardSurface),
+                            border: Border.all(color: p.selectionEdge, width: 1.4),
+                            borderRadius: BorderRadius.circular(AppRadii.md - 3),
+                          ),
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: Text(
+                                  stops[shown].label,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 17,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
+        );
+      },
+    );
+
+    // A slider (workout-ui): drag along it, or tap a number; it rates on
+    // release. A screen reader steps it up and down too.
+    final step = selected ?? -1;
+    final slider = Opacity(
+      // Nothing to rate yet: it reads as off (owner, 12 Oct).
+      opacity: enabled ? 1 : 0.5,
+      child: Semantics(
+        container: true,
+        slider: true,
+        value: selected == null ? null : stops[selected].label,
+        increasedValue: selected == null || step >= n - 1 ? null : stops[step + 1].label,
+        decreasedValue: selected == null || step <= 0 ? null : stops[step - 1].label,
+        onIncrease: enabled && selected != null && step < n - 1 ? () => _commit(stops[step + 1]) : null,
+        onDecrease: enabled && selected != null && step > 0 ? () => _commit(stops[step - 1]) : null,
+        child: Container(
+          height: EffortPicker.height,
+          decoration: BoxDecoration(
+            color: p.textPrimary.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(AppRadii.md),
+          ),
+          child: bar,
+        ),
+      ),
+    );
+    final info = widget.onInfo;
+    if (info == null) return slider;
+    return Row(
+      children: [
+        Expanded(child: slider),
+        SizedBox(
+          width: EffortPicker.infoWidth,
+          child: IconButton(
+            tooltip: effortInfoTooltip(widget.scale),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: EffortPicker.infoWidth, minHeight: EffortPicker.height),
+            icon: Icon(Icons.info_outline_rounded, size: 20, color: p.textSecondary),
+            onPressed: info,
+          ),
+        ),
       ],
     );
-    // Nothing to rate yet: the chips read as off, not as buttons that do
-    // nothing (owner, 12 Oct). The ⓘ stays as it is.
-    return widget.enabled ? row : Opacity(opacity: 0.5, child: row);
   }
 }
 
 /// The ⓘ's tooltip for [scale]: "What is RPE?".
 String effortInfoTooltip(EffortScale scale) => switch (scale) {
-      EffortScale.rir => tr('What is RIR?'),
-      EffortScale.simple => tr('What do the ratings mean?'),
-      _ => tr('What is RPE?'),
-    };
+  EffortScale.rir => tr('What is RIR?'),
+  EffortScale.simple => tr('What do the ratings mean?'),
+  _ => tr('What is RPE?'),
+};
 
-class _EffortChip extends StatelessWidget {
-  const _EffortChip({
-    required this.label,
-    required this.semantic,
-    required this.selected,
-    required this.onTap,
-    this.toggle = false,
-  });
+/// What a rating means, said in reps left ("2 reps left" for RPE 8), for
+/// the line above the slider; null with nothing picked.
+String? effortMeaning(EffortScale scale, double? rpe, Effort? effort) {
+  if (scale == EffortScale.simple) {
+    return switch (effort) {
+      Effort.easy => tr('Plenty left'),
+      Effort.good => tr('{0} reps left', ['2–3']),
+      Effort.hard => tr('{0} reps left', ['0–1']),
+      null => null,
+    };
+  }
+  if (rpe == null) return null;
+  final left = 10 - rpe;
+  if (left <= 0) return tr('No reps left');
+  if (left >= 4) return tr('{0} reps left', ['4+']);
+  if (left == 1) return tr('1 rep left');
+  if (left == left.roundToDouble()) return tr('{0} reps left', ['${left.round()}']);
+  // Half a point: between two counts ("1–2 reps left").
+  return tr('{0} reps left', ['${left.floor()}–${left.ceil()}']);
+}
+
+class _Stop {
+  const _Stop({required this.label, required this.semantic, this.rpe, this.effort, this.marked = true});
 
   final String label;
   final String semantic;
-  final bool selected;
-  final VoidCallback? onTap;
+  final double? rpe;
+  final Effort? effort;
 
-  /// The ½ modifier: a toggle, not a rating.
-  final bool toggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final enabled = onTap != null;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      selected: toggle ? null : selected,
-      toggled: toggle ? selected : null,
-      label: semantic,
-      onTap: onTap,
-      excludeSemantics: true,
-      // A 48 dp target around a compact pill.
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: EffortPicker.minChipWidth),
-          child: Center(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              constraints: const BoxConstraints(minHeight: 34),
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                // ½ when on is filled, so it reads as switched on.
-                color: selected
-                    ? (toggle ? p.accent : p.accent.withValues(alpha: 0.25))
-                    : Colors.transparent,
-                border: Border.all(
-                  color: selected
-                      ? p.selectionEdge
-                      : enabled
-                          ? p.controlBorder
-                          : p.textDisabled,
-                ),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: !enabled
-                        ? p.textDisabled
-                        : selected && toggle
-                            ? p.onAccent
-                            : selected
-                                ? p.textPrimary
-                                : p.textSecondary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  /// Its number is printed on the bar (a half point is not).
+  final bool marked;
 }
 
 /// What [scale]'s ratings mean, from `lib/data/rpe_guide.dart`.
 Future<void> showEffortGuide(BuildContext context, EffortScale scale) {
   final p = context.palette;
   Widget row(String value, String meaning) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 64,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(value, style: AppType.numeral(24, color: p.accentLarge)),
-              ),
-            ),
-            Expanded(child: Text(meaning, style: TextStyle(color: p.textSecondary, fontSize: 15))),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 64,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(value, style: AppType.numeral(24, color: p.accentLarge)),
+          ),
         ),
-      );
+        Expanded(
+          child: Text(meaning, style: TextStyle(color: p.textSecondary, fontSize: 15)),
+        ),
+      ],
+    ),
+  );
   final title = switch (scale) {
     EffortScale.rir => tr('RIR: how many reps were left?'),
     EffortScale.simple => tr('How did that set feel?'),
     _ => tr('RPE: how hard was that set?'),
   };
   final rows = scale == EffortScale.simple
-      ? [
-          ...simpleEffortGuide.map(
-              (r) => row(tr(r['label']! as String), tr(r['meaning']! as String))),
-        ]
+      ? [...simpleEffortGuide.map((r) => row(tr(r['label']! as String), tr(r['meaning']! as String)))]
       : [
-          ...rpeGuide.map((r) => row(
-                r[scale == EffortScale.rir ? 'rir' : 'rpe']! as String,
-                tr(r['meaning']! as String),
-              )),
+          ...rpeGuide.map(
+            (r) => row(r[scale == EffortScale.rir ? 'rir' : 'rpe']! as String, tr(r['meaning']! as String)),
+          ),
         ];
   return showGlassSheet<void>(
     context,

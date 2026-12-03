@@ -4,6 +4,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 void main() {
   testWidgets('log a set, rest counts down, finish saves the workout', (tester) async {
@@ -90,7 +91,7 @@ void main() {
     expect(find.byKey(RestTimerBar.runningKey), findsNothing, reason: 'no idle panel (H7)');
 
     // With an exercise in focus, its own rest.
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(s.alerts.calls, ['schedule 90s Back Squat']);
@@ -104,7 +105,7 @@ void main() {
       (tester) async {
     final s = await pumpSession(tester, freeform: true, prefs: {'training.restOtherSeconds': 75});
     expect(s.rest.defaultSeconds, 75);
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(s.rest.totalSeconds, 75);
     expect(find.text('1:15'), findsOneWidget);

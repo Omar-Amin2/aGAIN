@@ -182,7 +182,7 @@ void main() {
       expect(squat.prHits.values.single.single.kind.name, 'repMax');
       expect(find.byType(PrToast), findsNothing);
       expect(find.byType(PrMedal), findsNothing);
-      expect(haptics, ['HapticFeedbackType.lightImpact']);
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
       expect(announced(tester).where((m) => m.startsWith('Personal record')), isEmpty);
     });
 
@@ -412,7 +412,7 @@ void main() {
         (tester) async {
       await logRecord(tester);
       final toast = tester.getRect(find.byType(PrToast));
-      for (final button in [find.byTooltip('Minimise workout'), find.text('Finish'), find.byTooltip('Change this rest')]) {
+      for (final button in [find.byTooltip('Minimise workout'), find.text('Finish'), find.byTooltip('Workout options')]) {
         expect(toast.top, greaterThanOrEqualTo(tester.getRect(button).bottom), reason: 'below $button');
       }
       // A tap on it is its own: nothing under it gets it.

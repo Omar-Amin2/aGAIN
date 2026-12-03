@@ -11,6 +11,7 @@ import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/home/home_week.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
 
 import '../support/harness.dart';
@@ -96,14 +97,15 @@ void main() {
       expect(icon.left - details.right, 4);
     });
 
-    testWidgets("a tab's title shares the one text edge with its section labels: 32 dp from the right",
+    testWidgets("a tab's title shares the one text edge with its cards' text: 32 dp from the right",
         (tester) async {
       final app = await pumpApp(tester, prefs: _arabic);
       await savePushPullLegs(app);
       await tester.pumpAndSettle();
       final width = tester.getSize(find.byType(HomeScreen)).width;
       final header = find.descendant(of: find.byType(ScreenHeader), matching: find.byType(Text)).first;
-      final label = find.descendant(of: find.byType(SectionLabel), matching: find.text(tr('Up next')));
+      // Home's day card: its first line ("Today") on the same edge.
+      final label = find.descendant(of: find.byType(HomeDayCard), matching: find.byType(Text)).first;
       expect(width - tester.getRect(header).right, 32);
       expect(width - tester.getRect(label).right, 32);
     });
