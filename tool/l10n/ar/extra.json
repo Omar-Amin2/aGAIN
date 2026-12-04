@@ -1650,5 +1650,13 @@
   "New: added as your own exercise": "جديد: يُضاف تمرينًا خاصًا بك",
   "Open in the editor": "افتح في المحرر",
   "Continue checking {0}": "تابع مراجعة {0}",
-  "This phone doesn't back up, so your coach can't get it from here. Send it from the phone your account backs up, or turn on live sync on all your phones.": "هذا الهاتف لا يُنسخ احتياطيًا، فلا يصل منه شيء إلى مدرّبك. أرسله من الهاتف الذي ينسخه حسابك احتياطيًا، أو شغّل المزامنة المباشرة على كل هواتفك."
+  "This phone doesn't back up, so your coach can't get it from here. Send it from the phone your account backs up, or turn on live sync on all your phones.": "هذا الهاتف لا يُنسخ احتياطيًا، فلا يصل منه شيء إلى مدرّبك. أرسله من الهاتف الذي ينسخه حسابك احتياطيًا، أو شغّل المزامنة المباشرة على كل هواتفك.",
+  "My workouts": "تدريباتي",
+  "Choose a program": "اختر برنامجًا",
+  "It holds your routines that are in no other program, so they go with it. Recently deleted keeps them for {0} days.": "يضم روتيناتك التي ليست في أي برنامج آخر، لذا تُحذف معه. تبقى في \"المحذوفة مؤخرًا\" لمدة {0} يومًا.",
+  "No program running": "لا يوجد برنامج قيد التشغيل",
+  "Start one of your programs and Up next shows its next day. Any day starts from Routines.": "ابدأ أحد برامجك وسيعرض \"التالي\" يومه التالي. يمكنك بدء أي يوم من الروتينات.",
+  "Took \"{0}\" out. Saving deletes it; it stays in Recently deleted for {1} days.": "أُخرج \"{0}\". الحفظ يحذفه، ويبقى في \"المحذوفة مؤخرًا\" لمدة {1} يومًا.",
+  "Its routine stays in Routines, and Up next waits until you start a program. Your history doesn't change.": "يبقى روتينه في الروتينات، و\"التالي\" ينتظر حتى تبدأ برنامجًا. سجلك لا يتغير.",
+  "Its {0} stay in Routines, and Up next waits until you start a program. Your history doesn't change.": "يبقى منه {0} في الروتينات، و\"التالي\" ينتظر حتى تبدأ برنامجًا. سجلك لا يتغير."
 }

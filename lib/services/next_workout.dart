@@ -44,12 +44,12 @@ class NextWorkout {
   /// program just made from routines with history starts on its first day,
   /// in the order the lifter set. Only when none
   /// of its days has an exercise left do the rules below apply, to the
-  /// lifter's own routines while one of them has exercises: those in no
-  /// program, and the days of [ownProgramIds] (owner, 4 Dec: the programs
-  /// the lifter's routines were filed in, `RoutineStore.ownProgramIds`).
-  /// An ended program's days wait in the list, so ending a program hands
-  /// Up next back to the lifter's own rotation. With none of their own to
-  /// start, the rules apply to the whole list.
+  /// lifter's own routines (no `program_id`) while one of them has
+  /// exercises: an ended program's days wait in the list, so ending a
+  /// program hands Up next back to the lifter's own rotation. With none of
+  /// their own to start, the rules apply to the whole list. Home's Up next
+  /// no longer rotates so (`offeredNext`: the program running alone); the
+  /// first run's plan page still does, over the routines it passes.
   ///
   /// 1. Nothing finished yet: the first routine.
   /// 2. The newest workout was a routine: the next routine after it in list
@@ -66,7 +66,6 @@ class NextWorkout {
     required DateTime now,
     String? activeProgramId,
     DateTime? programStartedAt,
-    Set<String> ownProgramIds = const {},
   }) {
     if (routines.isEmpty) return null;
     final lastDone = lastDoneByRoutine(sessions);
@@ -85,7 +84,7 @@ class NextWorkout {
 
     final own = [
       for (final r in routines)
-        if (r.programId == null || ownProgramIds.contains(r.programId)) r,
+        if (r.programId == null) r,
     ];
     final pool = own.any((r) => withExercises.contains(r.id)) ? own : routines;
     final candidates = [

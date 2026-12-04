@@ -419,15 +419,28 @@ class RoutineStore extends ChangeNotifier {
 
   /// Saves the program editor's changes to [program] (its name, and its
   /// template for the days a week of the lifter's own) and makes routines
-  /// [dayIds] its days in that order; days taken out go back to the
-  /// lifter's own routines ([ProgramRepository.update]).
+  /// [dayIds] its days in that order; days taken out go to My workouts
+  /// ([ProgramRepository.update]). Taken out of My workouts itself, where
+  /// nothing comes after, they are deleted, and stay in Recently deleted
+  /// ([delete]'s 30 days).
   Future<void> updateProgram(Program program, List<String> dayIds) async {
     try {
+      if (isMyWorkouts(program)) {
+        final out = [
+          for (final r in routinesIn(program.id))
+            if (!dayIds.contains(r.id)) r.id,
+        ];
+        if (out.isNotEmpty) await _keepDeleted(await _repo.deleteForUndo(out));
+      }
       await _programRepo.update(program, dayIds);
     } finally {
       await load();
     }
   }
+
+  /// Whether [program] is My workouts, where the routines in no program go
+  /// ([ProgramRepository.isMyWorkouts]): renamed or not, started or not.
+  bool isMyWorkouts(Program? program) => ProgramRepository.isMyWorkouts(program?.id);
 
   /// Renames program [id] (its ⋯ › Rename). A blank name throws an
   /// [ArgumentError].
@@ -440,9 +453,11 @@ class RoutineStore extends ChangeNotifier {
   }
 
   /// Deletes program [id] (its ⋯ › Delete program) and returns what went,
-  /// for [restore] (Undo). Its days stay, filed in "My workouts" (or the
-  /// program of the folder they were in) at [load], unless [withRoutines]:
-  /// then they go too. No workout is deleted either way.
+  /// for [restore] (Undo). Its days stay, filed in My workouts at [load]
+  /// (never in a program made again from a folder they came from:
+  /// `RoutineRepository.removeIn`), unless [withRoutines]: then they go
+  /// too, as My workouts' always do (`DeleteProgramSheet`). No workout is
+  /// deleted either way.
   Future<RemovedRoutines> deleteProgram(String id, {bool withRoutines = false}) async {
     try {
       final removed = await _programRepo.deleteForUndo(id, withRoutines: withRoutines);

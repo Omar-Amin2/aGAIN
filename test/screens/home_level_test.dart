@@ -76,7 +76,7 @@ void main() {
           plan.days[0].id);
     });
 
-    testWidgets('a deleted day is skipped; once the program ends, the own rotation is back',
+    testWidgets('a deleted day is skipped; once the program ends, Up next waits for another (owner, 4 Dec)',
         (tester) async {
       final app = await pumpAt(tester, null);
       await savePushPullLegs(app);
@@ -88,18 +88,20 @@ void main() {
 
       await app.routines.endProgram(plan.program.id);
       await tester.pumpAndSettle();
-      // As End program's confirm says: Up next goes back to the lifter's
-      // own routines (Push, never done), not the ended plan's next day.
-      expect(upNext('Push'), findsOneWidget);
+      // As End program's confirm says: Up next waits until a program starts,
+      // neither the lifter's own routines nor the ended plan's next day.
+      expect(upNext('Push'), findsNothing);
       expect(upNext(plan.days[2].name), findsNothing);
       expect(find.textContaining(' · workout '), findsNothing);
-      expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
+      expect(find.text('No program running'), findsOneWidget);
+      expect(onHome(find.widgetWithText(TextButton, 'Change')), findsNothing);
 
       // Its days stay startable from the Routines tab, and doing one doesn't
-      // pull Up next back into the ended plan.
+      // bring Up next back.
       await logFinished(app, plan.days[2], ago: thisWeeksAgo(app, const Duration(hours: 1)));
       await tester.pumpAndSettle();
-      expect(upNext('Push'), findsOneWidget);
+      expect(upNext(plan.days[2].name), findsNothing);
+      expect(find.text('No program running'), findsOneWidget);
     });
   });
 
@@ -109,6 +111,8 @@ void main() {
           (tester) async {
         final app = await pumpAt(tester, level);
         await savePushPullLegs(app);
+        // Change is Up next's: a program running (owner, 4 Dec).
+        await app.routines.createProgram('PPL', ['push', 'pull', 'legs']);
         await tester.pumpAndSettle();
         expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
         expect(onHome(find.widgetWithText(OutlinedButton, 'Start freeform workout')), findsOneWidget);
@@ -138,6 +142,8 @@ void main() {
         '2: it was "Train without a plan")', (tester) async {
       final app = await pumpAt(tester, 'beginner');
       await savePushPullLegs(app);
+      // Change is Up next's: a program running (owner, 4 Dec).
+      await app.routines.createProgram('PPL', ['push', 'pull', 'legs']);
       await tester.pumpAndSettle();
       expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, 'Start freeform workout'), findsNothing);

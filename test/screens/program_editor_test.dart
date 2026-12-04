@@ -370,13 +370,13 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.widgetWithText(RadioListTile<bool>, 'Keep its routines in My routines'),
+      find.widgetWithText(RadioListTile<bool>, 'Keep its routines in My workouts'),
       findsOneWidget,
     );
     // Left as it opens: the routines stay.
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete program'));
     await tester.pumpAndSettle();
-    expect(find.text('Deleted PPL. Its routines are in My routines.'), findsOneWidget);
+    expect(find.text('Deleted PPL. Its routines are in My workouts.'), findsOneWidget);
     expect(app.routines.programs.map((p) => p.name), ['My workouts'], reason: 'its days, filed');
     expect(find.text('My workouts · 3'), findsOneWidget);
     await tester.tap(find.text('Undo'));
@@ -400,6 +400,77 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.routines.routinesIn(id).map((r) => r.name), ['Push', 'Pull', 'Legs']);
     expect(app.history.sessions.single.routineId, 'push', reason: 'its link is back');
+  });
+
+  // Owner, 4 Dec: a day taken out stays out; nothing makes a deleted program again.
+  testWidgets("Edit days on a former folder's program: the day taken out goes to My workouts, for good",
+      (tester) async {
+    final app = await pumpApp(tester, size: const Size(390, 1100));
+    await savePushPullLegs(app);
+    await app.routines.moveToFolder(['push', 'pull'], 'Upper');
+    expect(app.routines.programs.map((p) => p.name).toSet(), {'Upper', 'My workouts'});
+    await openTab(tester, 'Routines');
+    await programMenu(tester, 'Upper', 'Edit days');
+    await tester.tap(find.byTooltip('Remove Pull from the program'));
+    await tester.pumpAndSettle();
+    expect(find.text('Took "Pull" out. It stays in your routines.'), findsOneWidget);
+    await tap(tester, find.text('Save changes'));
+
+    final upper = app.routines.programs.singleWhere((p) => p.name == 'Upper');
+    expect(app.routines.routinesIn(upper.id).map((r) => r.name), ['Push']);
+    expect(app.routines.find('pull')!.programId, ProgramRepository.holdingId(null));
+    await app.routines.load();
+    await tester.pumpAndSettle();
+    expect(app.routines.routinesIn(upper.id).map((r) => r.name), ['Push'], reason: 'not back at the next load');
+    expect(find.text('Upper · 1'), findsOneWidget);
+    expect(find.text('My workouts · 2'), findsOneWidget);
+  });
+
+  testWidgets('Edit days on My workouts: a day taken out is deleted on Save, and Recently deleted keeps it',
+      (tester) async {
+    final app = await pumpApp(tester, size: const Size(390, 1100));
+    await savePushPullLegs(app);
+    await openTab(tester, 'Routines');
+    await programMenu(tester, 'My workouts', 'Edit days');
+    await tester.tap(find.byTooltip('Remove Pull from the program'));
+    await tester.pumpAndSettle();
+    expect(find.text('Took "Pull" out. Saving deletes it; it stays in Recently deleted for 30 days.'),
+        findsOneWidget);
+    await tap(tester, find.text('Save changes'));
+
+    expect(app.routines.find('pull'), isNull);
+    expect(app.routines.recentlyDeleted.map((d) => d.id), ['pull']);
+    await app.routines.load();
+    await tester.pumpAndSettle();
+    expect(app.routines.find('pull'), isNull, reason: 'not back at the next load');
+    expect(find.text('My workouts · 2'), findsOneWidget);
+    expect(find.byTooltip('Recently deleted'), findsOneWidget);
+  });
+
+  testWidgets("My workouts' Delete has no Keep: its routines go with it, to Recently deleted; Undo brings all "
+      'back', (tester) async {
+    final app = await pumpApp(tester);
+    await savePushPullLegs(app);
+    await openTab(tester, 'Routines');
+    await programMenu(tester, 'My workouts', 'Delete program');
+    final sheet = find.byType(DeleteProgramSheet);
+    expect(find.descendant(of: sheet, matching: find.textContaining('Keep its routines')), findsNothing);
+    expect(
+        find.descendant(
+            of: sheet,
+            matching: find.text('It holds your routines that are in no other program, so they go with it. '
+                'Recently deleted keeps them for 30 days.')),
+        findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Delete program'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deleted My workouts and its 3 routines.'), findsOneWidget);
+    expect(app.routines.routines, isEmpty);
+    expect(app.routines.programs, isEmpty, reason: 'nothing makes it again');
+    expect(app.routines.recentlyDeleted, hasLength(3));
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.routines.routinesIn(ProgramRepository.holdingId(null)).map((r) => r.name), ['Push', 'Pull', 'Legs']);
   });
 
   testWidgets('a starter program installed is deleted the same way', (tester) async {

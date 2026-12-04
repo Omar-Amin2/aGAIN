@@ -193,7 +193,10 @@ void main() {
     expect(find.byType(WelcomeScreen), findsNothing);
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.text('Hi, Sam'), findsOneWidget);
-    expect(find.text('Legs'), findsWidgets);
+    // Its routine is kept, filed in My workouts; with no program running,
+    // Home asks for one rather than feature it (owner, 4 Dec).
+    expect(app.routines.routines.single.name, 'Legs');
+    expect(find.text('No program running'), findsOneWidget);
     expect(app.training.level, ExperienceLevel.intermediate);
 
     await openSettingsGroup(tester, SettingsGroup.account);
@@ -204,8 +207,8 @@ void main() {
     expect(find.text('Log out'), findsNothing);
   });
 
-  testWidgets('an upgraded legacy install lists its routines as before: newest first',
-      (tester) async {
+  testWidgets('an upgraded legacy install lists its routines as before: newest first; Home features none '
+      'with no program running', (tester) async {
     int ms(int month) => DateTime(2026, month).millisecondsSinceEpoch;
     await pumpApp(
       tester,
@@ -219,10 +222,12 @@ void main() {
       },
     );
     expect(find.byType(MainShell), findsOneWidget);
-    // Nothing done yet: Home features the newest routine, as before P1.
-    expect(find.text('Legs'), findsOneWidget);
-    expect(find.text('Push'), findsNothing);
-    expect(find.text('Pull'), findsNothing);
+    // No program running: Home asks for one, and features no routine
+    // (owner, 4 Dec).
+    expect(find.text('No program running'), findsOneWidget);
+    for (final name in ['Legs', 'Push', 'Pull']) {
+      expect(find.text(name), findsNothing, reason: name);
+    }
 
     await tester.tap(find.text('Routines'));
     await tester.pumpAndSettle();

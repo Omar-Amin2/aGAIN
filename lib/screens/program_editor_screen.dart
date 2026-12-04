@@ -404,7 +404,12 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     _changed(() => _days.removeAt(at));
     _undo.show(
       ScaffoldMessenger.of(context),
-      tr('Took "{0}" out. It stays in your routines.', [day.name]),
+      // Out of My workouts, where nothing comes after, Save deletes it
+      // (RoutineStore.updateProgram).
+      context.read<RoutineStore>().isMyWorkouts(widget.program)
+          ? tr('Took "{0}" out. Saving deletes it; it stays in Recently deleted for {1} days.',
+              [day.name, RoutineStore.deletedRetention.inDays])
+          : tr('Took "{0}" out. It stays in your routines.', [day.name]),
       margin: _aboveSave(),
       undo: () async {
         if (!mounted || _days.contains(day.id)) return;

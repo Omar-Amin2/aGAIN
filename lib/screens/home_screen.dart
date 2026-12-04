@@ -45,9 +45,9 @@ import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
 /// Screen 3: what to do today (Hevy's Workout tab, without the feed). Up
-/// next (the running program's next day, the routine in rotation, or one
-/// the lifter picks with "Change"), a freeform start, this week, and recent
-/// activity. The routine list itself is the Routines tab. A workout under
+/// next (the running program's next day, or one the lifter picks with
+/// "Change"; with no program running, a prompt to start one, owner 4 Dec),
+/// a freeform start, this week, and recent activity. The routine list itself is the Routines tab. A workout under
 /// way is the workout bar's, above the tab bar on every tab (UX round 2),
 /// not a banner here.
 ///
@@ -280,6 +280,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       if (next != null)
                         _UpNextCard(next: next)
+                      // Routines, but no program running: Up next is the
+                      // running program's alone (offeredNext), so it asks
+                      // for one; any day starts from the Routines tab.
+                      else if (routines.routines.isNotEmpty && routines.activeProgram == null)
+                        EmptyState(
+                          icon: AppIcons.program,
+                          title: tr('No program running'),
+                          message: tr('Start one of your programs and Up next shows its next day. '
+                              'Any day starts from Routines.'),
+                          actionLabel: tr('Choose a program'),
+                          onAction: () => MainShell.goTo(context, AppTab.routines),
+                        )
                       else
                         EmptyState(
                           icon: Icons.list_alt_rounded,

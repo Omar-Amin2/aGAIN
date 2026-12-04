@@ -333,8 +333,11 @@ class RoutineRepository {
   /// Deletes routines [ids] in [txn], and with [program] (its row) that
   /// program too, after reading what goes ([RemovedRoutines]): the rows, the
   /// workouts that were of them, the list's order, and the days of
-  /// [program] that stay (the lifter's own from then on). A running program
-  /// left with no day ends ([ProgramRepository.endEmptyIn]) at [at]. For
+  /// [program] that stay. Those leave their folders too (owner, 4 Dec), so
+  /// the next load files them in My workouts rather than make the deleted
+  /// program again from a folder it came from (`ProgramRepository
+  /// .fileLoose`); Undo names the folders again. A running program left
+  /// with no day ends ([ProgramRepository.endEmptyIn]) at [at]. For
   /// [deleteForUndo] and `ProgramRepository.deleteForUndo`.
   static Future<RemovedRoutines> removeIn(Transaction txn, List<String> ids,
       {Map<String, Object?>? program, DateTime? at}) async {
@@ -345,13 +348,18 @@ class RoutineRepository {
     final itemRows = read.items;
     final sessions = read.sessions;
     final programId = program?['id'] as String?;
-    final keptDays = programId == null
-        ? const <String, int?>{}
-        : {
+    final kept = programId == null
+        ? const <Map<String, Object?>>[]
+        : [
             for (final r in await txn.query(routines,
-                columns: ['id', 'program_day'], where: 'program_id = ?', whereArgs: [programId]))
-              if (!gone.contains(r['id'])) r['id'] as String: r['program_day'] as int?,
-          };
+                columns: ['id', 'program_day', 'folder'], where: 'program_id = ?', whereArgs: [programId]))
+              if (!gone.contains(r['id'])) r,
+          ];
+    final keptDays = {for (final r in kept) r['id'] as String: r['program_day'] as int?};
+    final keptFolders = {
+      for (final r in kept)
+        if (r['folder'] case final String folder) r['id'] as String: folder,
+    };
     Future<Set<String>> running() async => {
           for (final r in await txn.query(ProgramRepository.table,
               columns: ['id'], where: 'archived_at IS NULL'))
@@ -363,7 +371,10 @@ class RoutineRepository {
       await txn.delete(routines, where: 'id = ?', whereArgs: [id]);
     }
     if (programId != null) {
-      // Its days left are the lifter's own: ON DELETE SET NULL.
+      for (final id in keptFolders.keys) {
+        await txn.update(routines, {'folder': null}, where: 'id = ?', whereArgs: [id]);
+      }
+      // Its days left are in no program: ON DELETE SET NULL.
       await txn.delete(ProgramRepository.table, where: 'id = ?', whereArgs: [programId]);
     }
     await ProgramRepository.endEmptyIn(txn, at ?? clock.now());
@@ -375,6 +386,7 @@ class RoutineRepository {
       order: order,
       program: program == null ? null : Map.of(program),
       keptDays: keptDays,
+      keptFolders: keptFolders,
       ended: [for (final id in before) if (!after.contains(id) && id != programId) id],
     );
   }
@@ -440,8 +452,15 @@ class RoutineRepository {
         final programId = program?['id'] as String?;
         if (programId != null && programs.contains(programId)) {
           for (final MapEntry(key: id, value: day) in removed.keptDays.entries) {
-            final n = await txn.update(routines, {'program_id': programId, 'program_day': day},
-                where: 'id = ? AND ${ProgramRepository.heldDay}', whereArgs: [id]);
+            final n = await txn.update(
+                routines,
+                {
+                  'program_id': programId,
+                  'program_day': day,
+                  'folder': ?removed.keptFolders[id],
+                },
+                where: 'id = ? AND ${ProgramRepository.heldDay}',
+                whereArgs: [id]);
             if (n > 0) touched.add(programId);
           }
         }
@@ -523,8 +542,15 @@ class RoutineRepository {
         }
         if (copy != null) {
           for (final MapEntry(key: id, value: day) in removed.keptDays.entries) {
-            final n = await txn.update(routines, {'program_id': copy, 'program_day': day},
-                where: 'id = ? AND ${ProgramRepository.heldDay}', whereArgs: [id]);
+            final n = await txn.update(
+                routines,
+                {
+                  'program_id': copy,
+                  'program_day': day,
+                  'folder': ?removed.keptFolders[id],
+                },
+                where: 'id = ? AND ${ProgramRepository.heldDay}',
+                whereArgs: [id]);
             if (n > 0) touched.add(copy);
           }
         }
@@ -592,6 +618,7 @@ class RemovedRoutines {
     this.order = const [],
     this.program,
     this.keptDays = const {},
+    this.keptFolders = const {},
     this.ended = const [],
   });
 
@@ -613,6 +640,10 @@ class RemovedRoutines {
   /// The days a deleted program left as the lifter's own (its routines
   /// kept): routine id → its `program_day`.
   final Map<String, int?> keptDays;
+
+  /// The folders those days named, which the delete cleared so they go to
+  /// My workouts ([removeIn]): routine id → folder. Undo names them again.
+  final Map<String, String> keptFolders;
 
   /// Running programs the delete ended, as it left them no day.
   final List<String> ended;
@@ -651,6 +682,7 @@ class RemovedRoutines {
         'order': order,
         'program': program,
         'kept_days': keptDays,
+        if (keptFolders.isNotEmpty) 'kept_folders': keptFolders,
         'ended': ended,
       };
 
@@ -665,6 +697,7 @@ class RemovedRoutines {
       order: (json['order'] as List? ?? const []).cast<String>(),
       program: json['program'] as Map<String, Object?>?,
       keptDays: (json['kept_days'] as Map<String, Object?>? ?? const {}).cast<String, int?>(),
+      keptFolders: (json['kept_folders'] as Map<String, Object?>? ?? const {}).cast<String, String>(),
       ended: (json['ended'] as List? ?? const []).cast<String>(),
     );
   }

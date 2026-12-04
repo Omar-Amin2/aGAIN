@@ -214,8 +214,8 @@ class ProgramRepository {
 
   /// Saves the program editor's [program]: its name and template (the days
   /// a week of the lifter's own), and routines [dayIds] as its days in that
-  /// order. Its days not listed go back to the lifter's own (no program, no
-  /// day), at their places in the list, exercises and workouts unchanged;
+  /// order. Its days not listed leave it, and their folders ([_setDays]),
+  /// for My workouts at the next load, exercises and workouts unchanged;
   /// a day of another program moves here. One transaction; a running
   /// program left with no day ends at [at]. A blank name throws an
   /// [ArgumentError] before anything is written.
@@ -294,8 +294,13 @@ class ProgramRepository {
 
   /// [fileLoose] in [txn], the programs it makes started and ended at [at].
   static Future<int> fileLooseIn(Transaction txn, {required String mineName, required DateTime at}) async {
+    // A deleted program's days keep their day (ON DELETE SET NULL clears
+    // only the program), so they arrive in its order; the others in list
+    // order after them.
     final loose = await txn.query(RoutineRepository.routines,
-        columns: ['id', 'folder'], where: 'program_id IS NULL', orderBy: 'position, created_at DESC, id');
+        columns: ['id', 'folder'],
+        where: 'program_id IS NULL',
+        orderBy: 'program_day IS NULL, program_day, position, created_at DESC, id');
     // Each folder's routines in list order (null: those in none).
     final filed = <String?, List<String>>{};
     for (final r in loose) {
@@ -351,11 +356,26 @@ class ProgramRepository {
     return const Uuid().v5(_holdingNamespace, n == 1 ? key : '$key#$n');
   }
 
+  /// Whether [id] is one of the ids "My workouts" takes ([holdingId] with
+  /// no folder): where the routines in no program go. Nothing comes after
+  /// it, so a day that leaves it is deleted (`RoutineStore.updateProgram`)
+  /// and it is deleted only with its days (`DeleteProgramSheet`).
+  static bool isMyWorkouts(String? id) {
+    if (id == null) return false;
+    for (var n = 1; n <= _maxHoldingIds; n++) {
+      if (holdingId(null, n) == id) return true;
+    }
+    return false;
+  }
+
+  /// How many ids a holding program tries ([_holding]).
+  static const _maxHoldingIds = 100;
+
   /// The program [fileLooseIn] files [folder]'s routines in, and whether
   /// it is here already: the first of its ids ([holdingId]) that is a
   /// program here, else the first never deleted, to make.
   static Future<(String id, bool here)> _holding(Transaction txn, String? folder) async {
-    for (var n = 1; n <= 100; n++) {
+    for (var n = 1; n <= _maxHoldingIds; n++) {
       final id = holdingId(folder, n);
       final here = await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
       if (here.isNotEmpty) return (id, true);
@@ -377,14 +397,16 @@ class ProgramRepository {
       '(SELECT id FROM $table WHERE archived_at IS NOT NULL AND archived_at <= started_at))';
 
   /// Makes routines [dayIds] program [programId]'s days, day 0 first; its
-  /// days not listed leave it.
+  /// days not listed leave it, and the folder they came from too (owner,
+  /// 4 Dec), so the next load files them in My workouts ([fileLoose]),
+  /// not back in a program made from that folder.
   static Future<void> _setDays(Transaction txn, String programId, List<String> dayIds) async {
     final listed = dayIds.toSet();
     final current = await txn.query(RoutineRepository.routines,
         columns: ['id'], where: 'program_id = ?', whereArgs: [programId]);
     for (final r in current) {
       if (listed.contains(r['id'])) continue;
-      await txn.update(RoutineRepository.routines, {'program_id': null, 'program_day': null},
+      await txn.update(RoutineRepository.routines, {'program_id': null, 'program_day': null, 'folder': null},
           where: 'id = ?', whereArgs: [r['id']]);
     }
     var day = 0;
