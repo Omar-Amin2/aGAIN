@@ -222,7 +222,7 @@ void main() {
     expect(find.text('Start workout'), findsNothing);
     await tester.tap(find.text('Add exercises to start'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Edit routine'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Edit day'), findsOneWidget);
   });
 
   testWidgets('"See all" is a text button to History', (tester) async {

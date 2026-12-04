@@ -85,7 +85,7 @@ void main() {
     await tester.tap(find.descendant(of: menu, matching: find.text('Day')));
     await tester.pumpAndSettle();
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
-    expect(find.widgetWithText(AppBar, 'New routine'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'New day'), findsOneWidget);
   });
 
   testWidgets("each of Create's rows does its job: a program, the starter plans, a shared routine",
@@ -123,7 +123,7 @@ void main() {
     await openRoutinesTab(tester);
     expect(find.byTooltip('Routines menu'), findsNothing);
     expect(find.byTooltip('New folder'), findsNothing);
-    for (final text in ['New program', 'New routine', 'Add a shared routine', 'Make a program']) {
+    for (final text in ['New program', 'New day', 'Add a shared routine', 'Make a program']) {
       expect(find.text(text, skipOffstage: false), findsNothing, reason: text);
     }
     // No heading over the programs: the tab and the page say Programs
@@ -417,7 +417,7 @@ void main() {
       expect(inCard('Empty', find.byTooltip('Start workout')), findsNothing);
       await tester.tap(inCard('Empty', find.byTooltip('Add exercises')));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'Edit routine'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Edit day'), findsOneWidget);
     });
 
     testWidgets("holding and dragging a card saves its program's new order (routines.program_day)",
@@ -466,7 +466,7 @@ void main() {
       await openRoutinesTab(tester);
       await tester.tap(inCard('Push', find.byTooltip('More')));
       await tester.pumpAndSettle();
-      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Edit day'), findsOneWidget);
       expect(find.text('Delete'), findsOneWidget);
       await tester.tap(find.text('Duplicate'));
       await tester.pumpAndSettle();
@@ -480,7 +480,7 @@ void main() {
       // The snackbar's Rename: the first step of a variant.
       await tester.tap(find.widgetWithText(SnackBarAction, 'Rename'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Routine name'), 'Push B');
+      await tester.enterText(find.widgetWithText(TextField, 'Day name'), 'Push B');
       await tester.tap(find.text('Save').last);
       await tester.pumpAndSettle();
       expect(app.routines.find(copy.id)!.name, 'Push B');

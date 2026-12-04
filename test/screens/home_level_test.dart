@@ -198,7 +198,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(app.routines.activeProgram?.templateId, StarterPrograms.starterFullBody.id);
-      expect(find.text('Starter Full Body is in your routines. Up next: Full Body A.'), findsOneWidget);
+      expect(find.text('Starter Full Body is in Programs. Up next: Full Body A.'), findsOneWidget);
       expect(upNext('Full Body A'), findsOneWidget);
       expect(find.text('Start with a plan'), findsNothing, reason: 'a plan runs now');
     });

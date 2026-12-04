@@ -98,7 +98,7 @@ void main() {
 
     await _leaveAndLose(tester);
     expect(app.settings.builderDraft.draft?.name, 'Push');
-    expect(find.text('Unsaved routine'), findsOneWidget);
+    expect(find.text('Unsaved day'), findsOneWidget);
     expect(find.text('Push · 2 exercises'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
@@ -115,7 +115,7 @@ void main() {
     expect(after['item-press'], before['item-press']);
     expect(app.routines.find(_routineId)!.programId, 'program');
     expect(app.settings.builderDraft.draft, isNull, reason: 'saved: nothing left to offer');
-    expect(find.text('Unsaved routine'), findsNothing);
+    expect(find.text('Unsaved day'), findsNothing);
   });
 
   testWidgets('nothing changed, nothing kept; Discard on Home has Undo', (tester) async {
@@ -130,10 +130,10 @@ void main() {
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(app.settings.builderDraft.draft, isNull);
-    expect(find.text('Unsaved routine'), findsNothing);
+    expect(find.text('Unsaved day'), findsNothing);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(find.text('Unsaved routine'), findsOneWidget);
+    expect(find.text('Unsaved day'), findsOneWidget);
   });
 
   testWidgets('an exercise gone since is left out; a routine changed since asks, and a copy leaves it as it is',
@@ -165,9 +165,9 @@ void main() {
     expect(find.text('Push changed since'), findsOneWidget);
     await tester.tap(find.text('Keep as a copy'));
     await tester.pumpAndSettle();
-    expect(find.text('New routine'), findsOneWidget, reason: 'a copy is a new routine');
+    expect(find.text('New day'), findsOneWidget, reason: 'a copy is a new routine');
     expect(find.byType(RoutineExerciseCard), findsNWidgets(2), reason: 'the gone exercise left out');
-    await tester.tap(find.text('Save routine'));
+    await tester.tap(find.text('Save day'));
     await tester.pumpAndSettle();
 
     final copy = app.routines.routines.singleWhere((r) => r.name == 'Push (copy)');

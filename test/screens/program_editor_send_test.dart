@@ -74,7 +74,7 @@ Future<void> _openEditor(WidgetTester tester, CoachRig r, {WeightUnit unit = Wei
 
 /// Add routines › ticks [names] › Add.
 Future<void> _addDays(WidgetTester tester, List<String> names) async {
-  await _tap(tester, find.text(tr('Add routines')));
+  await _tap(tester, find.text(tr('Add existing days')));
   for (final n in names) {
     final tile = find.widgetWithText(CheckboxListTile, n);
     await tester.ensureVisible(tile);
@@ -91,8 +91,8 @@ Future<void> _addDays(WidgetTester tester, List<String> names) async {
 
 /// New routine › named [name] › Back Squat added; the builder stays open.
 Future<void> _newSquatDay(WidgetTester tester, String name) async {
-  await _tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
-  await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), name);
+  await _tap(tester, find.widgetWithText(OutlinedButton, 'New day'));
+  await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), name);
   await _tap(tester, find.text('Add exercises'));
   // Listed under Recent too once done.
   await tester.tap(find.text('Back Squat').first);
@@ -143,7 +143,7 @@ void main() {
     expect(r.app.settings.unit, WeightUnit.kg, reason: "the coach's own unit is kg");
     await _openEditor(tester, r, unit: WeightUnit.lb);
 
-    await _tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
+    await _tap(tester, find.widgetWithText(OutlinedButton, 'New day'));
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     await _tap(tester, find.text('Add exercises'));
     await tester.tap(find.text('Back Squat'));
@@ -181,7 +181,7 @@ void main() {
     await _newSquatDay(tester, 'Legs B');
     await tapInCard(tester, 'Back Squat', 'Set 1 weight');
     await enterNumber(tester, '225');
-    await _tap(tester, find.text('Save routine'));
+    await _tap(tester, find.text('Save day'));
     await _tap(tester, find.text('Send to Mona'));
 
     expect(r.api.sent.single.program.days.single.exercises.single.weightKg, closeTo(102.06, 0.01));
@@ -198,7 +198,7 @@ void main() {
     await logFinished(r.app, null, ago: const Duration(days: 1));
     await _openEditor(tester, r);
     await _newSquatDay(tester, 'Legs B');
-    await _tap(tester, find.text('Save routine'));
+    await _tap(tester, find.text('Save day'));
     await _tap(tester, find.text('Send to Mona'));
 
     expect(r.api.sent.single.program.days.single.exercises.single.weightKg, isNot(100));
@@ -207,14 +207,14 @@ void main() {
   testWidgets('Add routines says nothing of the coach\'s moves; a discard names "For Mona"', (tester) async {
     final r = await _rig(tester);
     await _openEditor(tester, r);
-    await _tap(tester, find.text('Add routines'));
+    await _tap(tester, find.text('Add existing days'));
     expect(find.text("They're sent as its next days. Yours stay where they are."), findsOneWidget);
     expect(find.text('They move into the program, as its next days.'), findsNothing);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
     await _newSquatDay(tester, 'Legs B');
-    await _tap(tester, find.text('Save routine'));
+    await _tap(tester, find.text('Save day'));
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.textContaining('Legs B stays in For Mona.'), findsOneWidget);
@@ -225,14 +225,14 @@ void main() {
     final r = await _rig(tester);
     await _openEditor(tester, r);
 
-    await _tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
-    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Legs B');
+    await _tap(tester, find.widgetWithText(OutlinedButton, 'New day'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Legs B');
     await _tap(tester, find.text('Add exercises'));
     await tester.tap(find.text('Back Squat'));
     await tester.pump();
     await tester.tap(find.text('Add 1 exercise'));
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('Save routine'));
+    await _tap(tester, find.text('Save day'));
 
     expect(find.byType(ProgramEditorScreen), findsOneWidget);
     expect(find.text('Days (1)'), findsOneWidget);
@@ -316,7 +316,7 @@ void main() {
       ]);
     }
     await tester.pumpAndSettle();
-    await _tap(tester, find.text(tr('Add routines')));
+    await _tap(tester, find.text(tr('Add existing days')));
     for (final c in find.byType(CheckboxListTile).evaluate().toList()) {
       final tile = find.byWidget(c.widget);
       await tester.ensureVisible(tile);
@@ -328,7 +328,7 @@ void main() {
     expect(find.text('Days (28)'), findsOneWidget);
     await _reveal(tester, find.text('A program has at most 28 days.'));
     expect(find.text('A program has at most 28 days.'), findsOneWidget);
-    final add = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Add routines'));
+    final add = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Add existing days'));
     expect(add.onPressed, isNull);
   });
 

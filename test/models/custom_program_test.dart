@@ -42,8 +42,8 @@ void main() {
     expect(ProgramNames.problem('Starter Full Body'), isNull, reason: 'programs may share a name');
   });
 
-  test('RoutineNames: a name; new ones are "Routine N" with the first N free', () {
-    expect(RoutineNames.problem(' '), 'Give the routine a name.');
+  test('RoutineNames: a name; new ones are "<base> N" with the first N free', () {
+    expect(RoutineNames.problem(' '), 'Give the day a name.');
     expect(RoutineNames.problem('Push'), isNull);
     expect(RoutineNames.suggest('Routine', const []), 'Routine 1');
     expect(RoutineNames.suggest('Routine', const ['routine 1', 'Routine  2', 'Push']), 'Routine 3');

@@ -245,7 +245,7 @@ abstract final class RoutineNames {
   /// Why [raw] can't name a routine; null when it can. Routines may share
   /// a name: a copy and its original do until one is renamed.
   static String? problem(String raw) =>
-      FolderNames.clean(raw).isEmpty ? tr('Give the routine a name.') : null;
+      FolderNames.clean(raw).isEmpty ? tr('Give the day a name.') : null;
 
   /// "[base] N" for the smallest N from [from] that none of [taken] is
   /// called (case and spaces not counting): what a new routine is called

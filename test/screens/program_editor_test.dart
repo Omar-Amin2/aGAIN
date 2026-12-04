@@ -113,7 +113,7 @@ void main() {
 
     // Routines the lifter has (in My workouts, owner 4 Dec), ticked in any
     // order, join in list order.
-    await tap(tester, find.text('Add routines'));
+    await tap(tester, find.text('Add existing days'));
     expect(find.text('In My workouts'), findsNWidgets(3));
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Pull'));
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Push'));
@@ -123,16 +123,16 @@ void main() {
     expect(find.text('Days (2)'), findsOneWidget);
 
     // A new routine, named "Day 3" until named, is the next day.
-    await tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
+    await tap(tester, find.widgetWithText(OutlinedButton, 'New day'));
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
-    expect(nameField(tester, 'Routine name').controller.text, 'Day 3');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Legs B');
+    expect(nameField(tester, 'Day name').controller.text, 'Day 3');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Legs B');
     await tap(tester, find.text('Add exercises'));
     await tester.tap(find.text('Back Squat'));
     await tester.pump();
     await tester.tap(find.text('Add 1 exercise'));
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Save routine'));
+    await tap(tester, find.text('Save day'));
     expect(find.byType(ProgramEditorScreen), findsOneWidget);
     expect(find.text('Days (3)'), findsOneWidget);
 
@@ -179,7 +179,7 @@ void main() {
     await openTab(tester, 'Programs');
     await createFromRoutines(tester, 'Program');
     await tester.enterText(find.widgetWithText(TextField, 'Program name'), 'PPL');
-    await tap(tester, find.text('Add routines'));
+    await tap(tester, find.text('Add existing days'));
     for (final name in ['Push', 'Pull', 'Legs']) {
       await tester.tap(find.widgetWithText(CheckboxListTile, name));
     }
@@ -222,7 +222,7 @@ void main() {
     expect(find.text('New program', skipOffstage: false), findsNothing, reason: "the heading's button went");
     await tap(tester, find.widgetWithText(OutlinedButton, kCreateProgramLabel));
     expect(find.byType(ProgramEditorScreen), findsOneWidget);
-    expect(find.textContaining('Folders just group routines.'), findsOneWidget);
+    expect(find.textContaining('Pick the days you do in turn.'), findsOneWidget);
     // Nothing changed: back closes it at once.
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -243,14 +243,14 @@ void main() {
     final app = await pumpApp(tester, size: const Size(390, 1100));
     await ppl(app);
     await openTab(tester, 'Programs');
-    await programMenu(tester, 'PPL', 'Edit days');
+    await programMenu(tester, 'PPL', 'Edit program');
     expect(find.widgetWithText(AppBar, 'Edit program'), findsOneWidget);
     expect(nameField(tester, 'Program name').focusNode.hasFocus, isFalse);
     expect(find.text('Days (3)'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Remove Pull from the program'));
     await tester.pumpAndSettle();
-    expect(find.text('Took "Pull" out. It stays in your routines.'), findsOneWidget);
+    expect(find.text('Took "Pull" out. It goes to My workouts.'), findsOneWidget);
     expect(find.text('Days (2)'), findsOneWidget);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
@@ -287,13 +287,13 @@ void main() {
     final app = await pumpApp(tester, size: const Size(390, 1100));
     await ppl(app);
     await openTab(tester, 'Programs');
-    await programMenu(tester, 'PPL', 'Edit days');
+    await programMenu(tester, 'PPL', 'Edit program');
     await tester.tap(find.byTooltip('Remove Pull from the program'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(find.text('Undo'), findsNothing);
-    await tap(tester, find.text('Add routines'));
+    await tap(tester, find.text('Add existing days'));
     final pull = find.widgetWithText(CheckboxListTile, 'Pull');
     expect(pull, findsOneWidget);
     expect(find.descendant(of: pull, matching: find.text('Taken out of PPL')), findsOneWidget);
@@ -316,21 +316,21 @@ void main() {
     final app = await pumpApp(tester, size: const Size(390, 1100));
     await ppl(app);
     await openTab(tester, 'Programs');
-    await programMenu(tester, 'PPL', 'Edit days');
+    await programMenu(tester, 'PPL', 'Edit program');
     await tester.tap(find.byTooltip('Remove Pull from the program'));
     await tester.pumpAndSettle();
-    expect(find.text('Took "Pull" out. It stays in your routines.'), findsOneWidget);
+    expect(find.text('Took "Pull" out. It goes to My workouts.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Discard changes'));
     await tester.pumpAndSettle();
     expect(find.byType(ProgramEditorScreen), findsNothing);
-    expect(find.text('Took "Pull" out. It stays in your routines.'), findsNothing,
+    expect(find.text('Took "Pull" out. It goes to My workouts.'), findsNothing,
         reason: 'it would put a day back into an editor no longer open');
     expect(find.text('Undo'), findsNothing);
     expect(app.routines.routinesIn(app.routines.activeProgram!.id).map((r) => r.name), ['Push', 'Pull', 'Legs']);
 
-    await programMenu(tester, 'PPL', 'Edit days');
+    await programMenu(tester, 'PPL', 'Edit program');
     await tester.tap(find.byTooltip('Remove Legs from the program'));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Save changes'));
@@ -373,13 +373,13 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.widgetWithText(RadioListTile<bool>, 'Keep its routines in My workouts'),
+      find.widgetWithText(RadioListTile<bool>, 'Keep its days in My workouts'),
       findsOneWidget,
     );
     // Left as it opens: the routines stay.
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete program'));
     await tester.pumpAndSettle();
-    expect(find.text('Deleted PPL. Its routines are in My workouts.'), findsOneWidget);
+    expect(find.text('Deleted PPL. Its days are in My workouts.'), findsOneWidget);
     expect(app.routines.programs.map((p) => p.name), ['My workouts'], reason: 'its days, filed');
     expect(programHeader('My workouts', 3), findsOneWidget);
     await tester.tap(find.text('Undo'));
@@ -389,12 +389,12 @@ void main() {
     expect(app.routines.programs.map((p) => p.name), ['PPL'], reason: 'My workouts, empty, shows nowhere');
 
     await programMenu(tester, 'PPL', 'Delete program');
-    await tester.tap(find.text('Delete its routines too'));
+    await tester.tap(find.text('Delete its days too'));
     await tester.pumpAndSettle();
     expect(find.text('Push, Pull, Legs'), findsOneWidget, reason: 'what goes');
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete program'));
     await tester.pumpAndSettle();
-    expect(find.text('Deleted PPL and its 3 routines.'), findsOneWidget);
+    expect(find.text('Deleted PPL and its 3 days.'), findsOneWidget);
     expect(app.routines.routines, isEmpty);
     // The workout stays, as it was logged, no longer of a routine.
     expect(app.history.sessions.single.name, 'Push');
@@ -413,10 +413,10 @@ void main() {
     await app.routines.moveToFolder(['push', 'pull'], 'Upper');
     expect(app.routines.programs.map((p) => p.name).toSet(), {'Upper', 'My workouts'});
     await openTab(tester, 'Programs');
-    await programMenu(tester, 'Upper', 'Edit days');
+    await programMenu(tester, 'Upper', 'Edit program');
     await tester.tap(find.byTooltip('Remove Pull from the program'));
     await tester.pumpAndSettle();
-    expect(find.text('Took "Pull" out. It stays in your routines.'), findsOneWidget);
+    expect(find.text('Took "Pull" out. It goes to My workouts.'), findsOneWidget);
     await tap(tester, find.text('Save changes'));
 
     final upper = app.routines.programs.singleWhere((p) => p.name == 'Upper');
@@ -434,7 +434,7 @@ void main() {
     final app = await pumpApp(tester, size: const Size(390, 1100));
     await savePushPullLegs(app);
     await openTab(tester, 'Programs');
-    await programMenu(tester, 'My workouts', 'Edit days');
+    await programMenu(tester, 'My workouts', 'Edit program');
     await tester.tap(find.byTooltip('Remove Pull from the program'));
     await tester.pumpAndSettle();
     expect(find.text('Took "Pull" out. Saving deletes it; it stays in Recently deleted for 30 days.'),
@@ -461,12 +461,12 @@ void main() {
     expect(
         find.descendant(
             of: sheet,
-            matching: find.text('It holds your routines that are in no other program, so they go with it. '
+            matching: find.text('It holds your days that are in no other program, so they go with it. '
                 'Recently deleted keeps them for 30 days.')),
         findsOneWidget);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete program'));
     await tester.pumpAndSettle();
-    expect(find.text('Deleted My workouts and its 3 routines.'), findsOneWidget);
+    expect(find.text('Deleted My workouts and its 3 days.'), findsOneWidget);
     expect(app.routines.routines, isEmpty);
     expect(app.routines.programs, isEmpty, reason: 'nothing makes it again');
     expect(app.routines.recentlyDeleted, hasLength(3));
@@ -474,6 +474,38 @@ void main() {
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(app.routines.routinesIn(ProgramRepository.holdingId(null)).map((r) => r.name), ['Push', 'Pull', 'Legs']);
+  });
+
+  // Owner, 5 Dec: a program's days are managed in it.
+  testWidgets("a program's + Add day: the day editor on its next \"Day N\"; the day saved is its last, the "
+      'running rotation goes on; closed without saving, nothing is added', (tester) async {
+    final app = await pumpApp(tester, size: const Size(390, 1400));
+    await savePushPullLegs(app);
+    final split = await app.routines.createProgram('Split', ['push', 'pull']);
+    await openTab(tester, 'Programs');
+    // Split's tile, the first: the running program leads.
+    final add = find.text('Add day').first;
+    expect(find.text('Add day'), findsNWidgets(2), reason: 'Split, and My workouts (Legs)');
+
+    await tap(tester, add);
+    expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+    expect(nameField(tester, 'Day name').controller.text, 'Day 3');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(app.routines.routinesIn(split.id).map((r) => r.name), ['Push', 'Pull'], reason: 'nothing saved');
+
+    await tap(tester, add);
+    await tap(tester, find.text('Add exercises'));
+    await tester.tap(find.text('Back Squat'));
+    await tester.pump();
+    await tester.tap(find.text('Add 1 exercise'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Save day'));
+    expect(app.routines.routinesIn(split.id).map((r) => r.name), ['Push', 'Pull', 'Day 3']);
+    expect(app.routines.activeProgram?.id, split.id);
+    expect(app.routines.routinesIn(ProgramRepository.holdingId(null)).map((r) => r.name), ['Legs'],
+        reason: 'not left in My workouts');
+    expect(programHeader('Split', 3), findsOneWidget);
   });
 
   testWidgets('a starter program installed is deleted the same way', (tester) async {
@@ -484,7 +516,7 @@ void main() {
     ).install(StarterPrograms.starterFullBody, WeightUnit.kg);
     await openTab(tester, 'Programs');
     await programMenu(tester, 'Starter Full Body', 'Delete program');
-    await tester.tap(find.text('Delete its routines too'));
+    await tester.tap(find.text('Delete its days too'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete program'));
     await tester.pumpAndSettle();
@@ -543,19 +575,19 @@ void main() {
     final app = await pumpApp(tester, size: const Size(390, 1100));
     await openTab(tester, 'Programs');
     await tap(tester, find.widgetWithText(OutlinedButton, kCreateProgramLabel));
-    await tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
-    expect(nameField(tester, 'Routine name').controller.text, 'Day 1');
+    await tap(tester, find.widgetWithText(OutlinedButton, 'New day'));
+    expect(nameField(tester, 'Day name').controller.text, 'Day 1');
     await tap(tester, find.text('Add exercises'));
     await tester.tap(find.text('Back Squat'));
     await tester.pump();
     await tester.tap(find.text('Add 1 exercise'));
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Save routine'));
+    await tap(tester, find.text('Save day'));
 
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Discard this program?'), findsOneWidget);
-    expect(find.textContaining('Day 1 stays in My routines.'), findsOneWidget);
+    expect(find.textContaining('Day 1 stays in My workouts.'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Discard program'));
     await tester.pumpAndSettle();
     expect(find.byType(ProgramEditorScreen), findsNothing);
@@ -570,14 +602,14 @@ void main() {
     final app = await pumpApp(tester, size: const Size(360, 640));
     await ppl(app, daysPerWeek: 3);
     await openTab(tester, 'Programs');
-    await programMenu(tester, 'PPL', 'Edit days');
+    await programMenu(tester, 'PPL', 'Edit program');
     final list = find
         .descendant(of: find.byType(ProgramEditorScreen), matching: find.byType(Scrollable))
         .first;
-    await tester.scrollUntilVisible(find.text('Add routines'), 300, scrollable: list);
+    await tester.scrollUntilVisible(find.text('Add existing days'), 300, scrollable: list);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tap(tester, find.text('Add routines'));
+    await tap(tester, find.text('Add existing days'));
     expect(tester.takeException(), isNull);
     Navigator.of(tester.element(find.text('Add days'))).pop();
     await tester.pumpAndSettle();
@@ -621,7 +653,7 @@ void main() {
     final app = await pumpApp(tester);
     await ppl(app);
     await openTab(tester, 'Programs');
-    await programMenu(tester, 'PPL', 'Edit days');
+    await programMenu(tester, 'PPL', 'Edit program');
     for (final g in [androidTapTargetGuideline, labeledTapTargetGuideline]) {
       await expectLater(tester, meetsGuideline(g), reason: g.description);
     }

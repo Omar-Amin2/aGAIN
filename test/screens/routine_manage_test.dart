@@ -1,7 +1,7 @@
 // UX round 1 (owner feedback: "i am not able to rename that ... not able to
 // delete ... routines i added directly ... there should be an undo for
 // removing anything"): Rename from a routine's ⋯; the builder's title
-// plainly editable (a pencil, a new routine named "Routine N" with the name
+// plainly editable (a pencil, a new day named "Day N" with the name
 // focused and selected); Delete from the ⋯, a swipe or the builder, with no
 // confirm and an Undo that brings the routine back exactly; history
 // untouched.
@@ -40,7 +40,7 @@ Future<void> routineMenu(WidgetTester tester, String routine, String item) async
 
 EditableText nameField(WidgetTester tester) => tester.widget<EditableText>(
   find.descendant(
-    of: find.widgetWithText(TextFormField, 'Routine name'),
+    of: find.widgetWithText(TextFormField, 'Day name'),
     matching: find.byType(EditableText),
   ),
 );
@@ -77,19 +77,19 @@ void main() {
     await fill(app);
     await openRoutinesTab(tester);
     await routineMenu(tester, 'Legs', 'Rename');
-    expect(find.text('Rename routine'), findsOneWidget);
+    expect(find.text('Rename day'), findsOneWidget);
     final field = tester.widget<EditableText>(
       find.descendant(
-        of: find.widgetWithText(TextField, 'Routine name'),
+        of: find.widgetWithText(TextField, 'Day name'),
         matching: find.byType(EditableText),
       ),
     );
     expect(field.controller.selection, const TextSelection(baseOffset: 0, extentOffset: 4));
     expect(field.focusNode.hasFocus, isTrue);
-    await tester.enterText(find.widgetWithText(TextField, 'Routine name'), '  ');
+    await tester.enterText(find.widgetWithText(TextField, 'Day name'), '  ');
     await tester.pump();
-    expect(find.text('Give the routine a name.'), findsOneWidget);
-    await tester.enterText(find.widgetWithText(TextField, 'Routine name'), 'Leg day');
+    expect(find.text('Give the day a name.'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Day name'), 'Leg day');
     await tester.pump();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -105,11 +105,11 @@ void main() {
     await fill(app);
     await openRoutinesTab(tester);
     await routineMenu(tester, 'Legs', 'Rename');
-    await tester.enterText(find.widgetWithText(TextField, 'Routine name'), 'Leg day');
+    await tester.enterText(find.widgetWithText(TextField, 'Day name'), 'Leg day');
     // The dimmed area above the sheet, as a tap to hide the keyboard lands.
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    expect(find.text('Rename routine'), findsNothing);
+    expect(find.text('Rename day'), findsNothing);
     expect(app.routines.find('legs')!.name, 'Leg day');
     expect(find.text('Renamed "Legs" to "Leg day".'), findsOneWidget);
     await tester.tap(find.text('Undo'));
@@ -117,41 +117,41 @@ void main() {
     expect(app.routines.find('legs')!.name, 'Legs');
 
     await routineMenu(tester, 'Legs', 'Rename');
-    await tester.enterText(find.widgetWithText(TextField, 'Routine name'), '  ');
+    await tester.enterText(find.widgetWithText(TextField, 'Day name'), '  ');
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(app.routines.find('legs')!.name, 'Legs');
   });
 
-  testWidgets('the builder: a new routine is "Routine N", focused with its name selected; the '
+  testWidgets('the builder: a new day is "Day N" (owner, 5 Dec), focused with its name selected; the '
       'pencil focuses the name of one being edited', (tester) async {
     final app = await pumpApp(tester);
     await app.routines.save(
-      Routine(id: 'r1', name: 'Routine 1', createdAt: DateTime(2026)),
+      Routine(id: 'r1', name: 'Day 1', createdAt: DateTime(2026)),
       const [],
     );
     await openRoutinesTab(tester);
     await createFromRoutines(tester, 'Day');
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     var field = nameField(tester);
-    expect(field.controller.text, 'Routine 2', reason: 'Routine 1 is taken');
+    expect(field.controller.text, 'Day 2', reason: 'Day 1 is taken');
     expect(field.focusNode.hasFocus, isTrue);
-    expect(field.controller.selection, const TextSelection(baseOffset: 0, extentOffset: 9));
+    expect(field.controller.selection, const TextSelection(baseOffset: 0, extentOffset: 5));
     expect(tester.testTextInput.isVisible, isTrue);
     // Backing out of an untouched new routine asks nothing.
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(RoutineBuilderScreen), findsNothing);
 
-    await tester.tap(find.text('Routine 1'));
+    await tester.tap(find.text('Day 1'));
     await tester.pumpAndSettle();
     field = nameField(tester);
     expect(field.focusNode.hasFocus, isFalse, reason: 'an existing routine opens as it is');
-    await tester.tap(find.byTooltip('Rename routine'));
+    await tester.tap(find.byTooltip('Rename day'));
     await tester.pump();
     field = nameField(tester);
     expect(field.focusNode.hasFocus, isTrue);
-    expect(field.controller.selection, const TextSelection(baseOffset: 0, extentOffset: 9));
+    expect(field.controller.selection, const TextSelection(baseOffset: 0, extentOffset: 5));
   });
 
   testWidgets(
@@ -304,7 +304,7 @@ void main() {
     // In the bar's ⋯, not beside its +.
     await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('More')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete routine'));
+    await tester.tap(find.text('Delete day'));
     await tester.pumpAndSettle();
     expect(find.text('Delete Legs?'), findsNothing, reason: 'nothing unsaved: no question');
     expect(find.byType(RoutineBuilderScreen), findsNothing);
@@ -322,18 +322,18 @@ void main() {
     await openRoutinesTab(tester);
     await tester.tap(find.text('Legs'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Legs B');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Legs B');
     await tester.pump();
     Future<void> delete() async {
       await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('More')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete routine'));
+      await tester.tap(find.text('Delete day'));
       await tester.pumpAndSettle();
     }
 
     await delete();
     expect(find.text('Delete Legs?'), findsOneWidget);
-    expect(find.text('Your unsaved changes go too. Undo brings back the routine as it was last saved.'),
+    expect(find.text('Your unsaved changes go too. Undo brings back the day as it was last saved.'),
         findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -357,11 +357,11 @@ void main() {
     await openRoutinesTab(tester);
     await tester.tap(find.text('Legs'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Legs B');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Legs B');
     await tester.pump();
     await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('More')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete routine'));
+    await tester.tap(find.text('Delete day'));
     await tester.pumpAndSettle();
     expect(find.byType(CupertinoAlertDialog), findsOneWidget);
     await tester.tap(find.text('Delete').last);

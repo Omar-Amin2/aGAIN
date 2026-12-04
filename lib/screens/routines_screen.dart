@@ -570,6 +570,8 @@ class _RoutineListState extends State<_RoutineList> {
                   if (program != null && !collapsed)
                     SliverToBoxAdapter(child: CycleDoneCard(program: program, upNext: offered?.routine)),
                   ?body,
+                  // Its days are managed here (owner, 5 Dec): one more.
+                  if (program != null && !collapsed) SliverToBoxAdapter(child: _AddDayTile(program: program)),
                 ],
               ),
             );
@@ -926,23 +928,77 @@ class _EmptySectionTile extends StatelessWidget {
   final RoutineSection section;
 
   @override
+  Widget build(BuildContext context) => _DashedAddTile(
+        label: tr('Add a routine'),
+        semanticsLabel: tr('Add a routine to {0}', [section.title]),
+        onTap: () => showAddToFolderSheet(context, section.folder),
+      );
+}
+
+/// A program's "+ Add day", under its last day (owner, 5 Dec): the day
+/// editor on "Day N", its next; the day it saves becomes the program's
+/// last ([addDayTo]).
+class _AddDayTile extends StatelessWidget {
+  const _AddDayTile({required this.program});
+
+  final Program program;
+
+  @override
+  Widget build(BuildContext context) => _DashedAddTile(
+        label: tr('Add day'),
+        semanticsLabel: tr('Add a day to {0}', [program.name]),
+        onTap: () => addDayTo(context, program),
+      );
+}
+
+/// Opens the day editor on a new day named for [program]'s next ("Day 4"),
+/// and makes the day it saves the program's last day (in the running one,
+/// the next in its rotation). Nothing is made if the editor closes without
+/// saving.
+Future<void> addDayTo(BuildContext context, Program program) async {
+  final store = context.read<RoutineStore>();
+  final saves = store.saveCount;
+  final before = {for (final r in store.routines) r.id};
+  final name = RoutineNames.suggest(tr('Day'), [for (final r in store.routinesIn(program.id)) r.name],
+      from: store.routinesIn(program.id).length + 1);
+  await openRoutineBuilder(context, name: name);
+  if (!context.mounted || store.saveCount == saves) return;
+  final made = store.find(store.lastSavedId);
+  if (made == null || before.contains(made.id) || made.programId == program.id) return;
+  try {
+    await store.moveToProgram(made.id, program.id);
+  } catch (e) {
+    // Saved all the same, in My workouts.
+    debugPrint('New day not added to ${program.id}: $e');
+  }
+}
+
+/// Hevy's dashed "+ Add …" tile: [label] centred under a + in a dashed
+/// card, read as [semanticsLabel].
+class _DashedAddTile extends StatelessWidget {
+  const _DashedAddTile({required this.label, required this.semanticsLabel, required this.onTap});
+
+  final String label;
+  final String semanticsLabel;
+  final VoidCallback onTap;
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    void add() => showAddToFolderSheet(context, section.folder);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Semantics(
         button: true,
-        label: tr('Add a routine to {0}', [section.title]),
+        label: semanticsLabel,
         excludeSemantics: true,
-        onTap: add,
+        onTap: onTap,
         child: CustomPaint(
           painter: _DashedBorder(color: p.textTertiary, radius: AppRadii.md),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadii.md),
-              onTap: add,
+              onTap: onTap,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 64),
                 child: Padding(
@@ -953,7 +1009,7 @@ class _EmptySectionTile extends StatelessWidget {
                       Icon(AppIcons.add, color: p.textSecondary),
                       const SizedBox(width: AppSpacing.sm),
                       Flexible(
-                        child: Text(tr('Add a routine'),
+                        child: Text(label,
                             style: TextStyle(
                                 color: p.textSecondary, fontWeight: FontWeight.w600)),
                       ),
@@ -1067,7 +1123,7 @@ class _SectionHeader extends StatelessWidget {
               button: true,
               expanded: !collapsed,
               label: [section.title, ..._facts, if (dropTarget) subtitle].join(', '),
-              hint: collapsed ? tr('Shows its routines') : tr('Hides its routines'),
+              hint: collapsed ? tr('Shows its days') : tr('Hides its days'),
               // The InkWell's own tap goes with its semantics below.
               onTap: onToggle,
               excludeSemantics: true,
@@ -1234,7 +1290,8 @@ class _ProgramMenu extends StatelessWidget {
                 : Text(tr('Raise training maxes')),
           ),
         PopupMenuItem(value: _SectionAction.rename, child: Text(tr('Rename'))),
-        PopupMenuItem(value: _SectionAction.edit, child: Text(tr('Edit days'))),
+        // Its name, days a week and days (owner, 5 Dec: was Edit days).
+        PopupMenuItem(value: _SectionAction.edit, child: Text(tr('Edit program'))),
         if (program.isActive)
           PopupMenuItem(
             value: _SectionAction.end,
@@ -1402,7 +1459,7 @@ class _RoutineCard extends StatelessWidget {
                   // exercises instead.
                   if (items > 0)
                     PopupMenuItem(value: _RoutineAction.start, child: Text(tr('Start workout'))),
-                  PopupMenuItem(value: _RoutineAction.edit, child: Text(tr('Edit'))),
+                  PopupMenuItem(value: _RoutineAction.edit, child: Text(tr('Edit day'))),
                   PopupMenuItem(value: _RoutineAction.rename, child: Text(tr('Rename'))),
                   PopupMenuItem(value: _RoutineAction.duplicate, child: Text(tr('Duplicate'))),
                   // A routine with no exercises has nothing to share.

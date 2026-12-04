@@ -431,7 +431,7 @@ void main() {
       expect(editor, findsOneWidget);
       Future<void> reveal(Finder f) => tester.scrollUntilVisible(f, 200,
           scrollable: find.descendant(of: editor, matching: find.byType(Scrollable)).first);
-      final addRoutines = find.text('Add routines');
+      final addRoutines = find.text('Add existing days');
       if (addRoutines.evaluate().isEmpty) await reveal(addRoutines);
       await tester.ensureVisible(addRoutines);
       await tester.tap(addRoutines);

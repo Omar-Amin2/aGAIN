@@ -138,7 +138,7 @@ void main() {
     await tester.tap(find.text('End program'));
     await tester.pumpAndSettle();
     expect(find.text('End Starter Full Body?'), findsOneWidget);
-    expect(find.textContaining('Its 2 routines stay in Routines'), findsOneWidget);
+    expect(find.textContaining('Its 2 days stay in Programs'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(app.routines.activeProgram, isNotNull, reason: 'cancelled');
@@ -154,6 +154,13 @@ void main() {
     expect(app.routines.routinesIn(plan.program.id), hasLength(2));
     expect(find.text('Starter Full Body ended.'), findsOneWidget);
     final ended = app.routines.findProgram(plan.program.id)!.archivedAt!;
+    // With Other programs now, below the others (each with its Add day),
+    // at the list's end: the "ended" snackbar goes first, so the header's
+    // ⋯ isn't under it, however long the database took.
+    ScaffoldMessenger.of(tester.element(find.text('Starter Full Body ended.'))).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(programHeader('Starter Full Body'), 200, scrollable: list);
+    await tester.pumpAndSettle();
     expect(find.text('Ended ${DateFormat.MMMd().format(ended)} · 2 days'), findsOneWidget);
     expect(find.text('Full Body A'), findsNothing, reason: 'an ended plan starts collapsed');
     await tester.tap(find.byTooltip('Starter Full Body options'));
@@ -268,7 +275,7 @@ void main() {
     expect(top(tester, 'Push Pull Legs'), lessThan(top(tester, 'Upper/Lower')));
     await tester.tap(find.text('Push Pull Legs'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Its routines are added to yours'), findsOneWidget);
+    expect(find.textContaining('Its days are added to Programs'), findsOneWidget);
     await tester.ensureVisible(find.text('Start plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start plan'));
@@ -302,7 +309,7 @@ void main() {
         scrollable: find.descendant(of: find.byType(ProgramPickerScreen), matching: find.byType(Scrollable)).first);
     await tester.tap(find.text('Dumbbell Basics'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Starter Full Body ends; you keep its routines.'), findsOneWidget);
+    expect(find.textContaining('Starter Full Body ends; you keep its days.'), findsOneWidget);
     await tester.ensureVisible(find.text('Start plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start plan'));

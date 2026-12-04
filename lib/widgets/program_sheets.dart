@@ -93,7 +93,7 @@ Future<InstalledProgram?> installPlan(BuildContext context, ProgramTemplate temp
   );
   try {
     final installed = await installer.install(template, unit, trainingMaxes: maxes);
-    snack(tr('{0} is in your routines. Up next: {1}.', [tr(template.name), installed.first.name]));
+    snack(tr('{0} is in Programs. Up next: {1}.', [tr(template.name), installed.first.name]));
     return installed;
   } catch (e) {
     debugPrint('${template.id} not started: $e');
@@ -138,10 +138,10 @@ Future<bool> confirmEndProgram(BuildContext context, Program program) async {
     title: tr('End {0}?', [program.name]),
     // Whole sentences, so Arabic has no English in the middle.
     message: days == 1
-        ? tr('Its routine stays in Routines, and Up next waits until you start a program. '
+        ? tr('Its day stays in Programs, and Up next waits until you start a program. '
             'Your history doesn\'t change.')
-        : tr('Its {0} stay in Routines, and Up next waits until you start a program. '
-            'Your history doesn\'t change.', [plural(days, 'routine')]),
+        : tr('Its {0} stay in Programs, and Up next waits until you start a program. '
+            'Your history doesn\'t change.', [plural(days, 'day')]),
     confirmLabel: tr('End program'),
   );
   if (!ok || !context.mounted) return false;
@@ -169,7 +169,7 @@ Future<void> startProgramAgain(BuildContext context, Program program) async {
     final ok = await confirmDialog(
       context,
       title: tr('Start {0} again?', [program.name]),
-      message: tr('{0} ends; you keep its routines. Up next follows {1}.', [running.name, program.name]),
+      message: tr('{0} ends; you keep its days. Up next follows {1}.', [running.name, program.name]),
       confirmLabel: tr('Start again'),
       destructive: false,
     );
@@ -226,9 +226,9 @@ Future<bool> confirmDeleteProgram(BuildContext context, Program program,
       m,
       withRoutines && count > 0
           ? count == 1
-              ? tr('Deleted {0} and its routine.', [program.name])
-              : tr('Deleted {0} and its {1}.', [program.name, plural(count, 'routine')])
-          : tr('Deleted {0}. Its routines are in {1}.', [program.name, tr('My workouts')]),
+              ? tr('Deleted {0} and its day.', [program.name])
+              : tr('Deleted {0} and its {1}.', [program.name, plural(count, 'day')])
+          : tr('Deleted {0}. Its days are in {1}.', [program.name, tr('My workouts')]),
       undo: () async {
         await routines.restore(removed);
         await history.reread(removed.sessions.keys);
@@ -283,7 +283,7 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
           if (_mine) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
-                tr('It holds your routines that are in no other program, so they go with it. '
+                tr('It holds your days that are in no other program, so they go with it. '
                     'Recently deleted keeps them for {0} days.', [RoutineStore.deletedRetention.inDays]),
                 style: context.secondaryText),
           ],
@@ -299,17 +299,17 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
                     RadioListTile<bool>.adaptive(
                       value: false,
                       contentPadding: EdgeInsets.zero,
-                      title: Text(tr('Keep its routines in {0}', [tr('My workouts')])),
+                      title: Text(tr('Keep its days in {0}', [tr('My workouts')])),
                       subtitle: Text(n == 0
-                          ? tr('It has no routines left.')
+                          ? tr('It has no days left.')
                           : n == 1
-                          ? tr('Its routine stays, to start or edit like any other.')
-                          : tr('Its {0} stay, to start or edit like any other.', [plural(n, 'routine')])),
+                          ? tr('Its day stays, to start or edit like any other.')
+                          : tr('Its {0} stay, to start or edit like any other.', [plural(n, 'day')])),
                     ),
                   RadioListTile<bool>.adaptive(
                     value: true,
                     contentPadding: EdgeInsets.zero,
-                    title: Text(tr('Delete its routines too')),
+                    title: Text(tr('Delete its days too')),
                     subtitle: n == 0
                         ? null
                         : Text(names, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -405,9 +405,9 @@ class ProgramPreviewSheet extends StatelessWidget {
             already
                 ? tr('It\'s your plan now.')
                 : [
-                    tr('Its routines are added to yours and Up next follows them.'),
+                    tr('Its days are added to Programs and Up next follows them.'),
                     if (running != null)
-                      tr('{0} ends; you keep its routines.', [running.name]),
+                      tr('{0} ends; you keep its days.', [running.name]),
                   ].join(' '),
             style: context.secondaryText,
           ),
@@ -476,7 +476,7 @@ class ProgramDetailsSheet extends StatelessWidget {
             Text(tr(template.blurb), style: context.secondaryText),
           ] else if (current.isCustom) ...[
             const SizedBox(height: AppSpacing.sm),
-            Text(tr('Your own program: its routines, in the order you set.'),
+            Text(tr('Your own program: its days, in the order you set.'),
                 style: context.secondaryText),
           ],
           for (final (i, day) in days.indexed) ...[
@@ -502,7 +502,7 @@ class ProgramDetailsSheet extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(
             archived == null
-                ? tr('Up next rotates through these in order. Edit them like any routine.')
+                ? tr('Up next rotates through these in order. Edit them like any day.')
                 // Not filed or picked by Up next while it is there.
                 : tr('Start or edit them here; Start again picks up where you left off. To file one in a folder or another program, use its ⋯ › Move to…, which takes it out of this one.'),
             style: context.secondaryText,
