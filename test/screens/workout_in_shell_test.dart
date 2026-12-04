@@ -73,11 +73,9 @@ void main() {
     expect(find.byType(MainShell), findsOneWidget);
   }
 
-  /// Opens Band Pull Apart's details from Routines › Exercises, then its ⋮.
+  /// Opens Band Pull Apart's details from the Exercises tab, then its ⋮.
   Future<void> openBandMenu(WidgetTester tester) async {
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(Tab, 'Exercises'));
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'band pull');
     await tester.pumpAndSettle();
@@ -244,9 +242,7 @@ void main() {
       expect(live(tester).minimised(s.controller.session.id), isNull);
       expect(live(tester).holds('meadows'), isTrue, reason: 'session.order lists it');
 
-      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(Tab, 'Exercises'));
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'meadows');
       await tester.pumpAndSettle();

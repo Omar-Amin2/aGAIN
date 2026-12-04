@@ -596,8 +596,7 @@ Future<void> _pass(String mode) async {
   });
 
   await _step('$mode: the library\'s thumbnails', () async {
-    await _toTop();
-    await _tapInPlace(find.widgetWithText(Tab, 'Exercises'));
+    await _tab('Exercises');
     final view = find.byType(ExerciseLibraryView);
     await _waitFor(find.descendant(of: view, matching: find.byType(ExerciseThumb)));
     await _settle(const Duration(seconds: 2));
@@ -622,7 +621,7 @@ Future<void> _pass(String mode) async {
       find.descendant(of: view, matching: find.byType(TextField)).first,
     );
     expect(search.controller?.text, isEmpty, reason: 'browsing again');
-    await _tapInPlace(find.widgetWithText(Tab, 'Routines'));
+    await _tab('Routines');
   });
 
   await _step('$mode: a workout: thumbnails, the header "+", a set removed with Undo', () async {

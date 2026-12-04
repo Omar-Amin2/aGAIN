@@ -1,4 +1,4 @@
-// The exercise library (Routines › Exercises, and `/library` in pick mode):
+// The exercise library (the Exercises tab, and `/library` in pick mode):
 // browsing, Hevy's muscle and equipment filters, the sort sheet, Hive
 // favorites, and pick mode's checkboxes and preview.
 import 'dart:async';
@@ -19,9 +19,7 @@ import '../support/harness.dart';
 import '../support/workouts.dart';
 
 Future<void> openExercises(WidgetTester tester) async {
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(Tab, 'Exercises'));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
   await tester.pumpAndSettle();
 }
 

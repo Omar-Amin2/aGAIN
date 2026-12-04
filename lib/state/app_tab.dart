@@ -1,10 +1,12 @@
 import '../services/upsell_policy.dart';
 
-/// Home · Routines · Progress (owner, 17 Oct: History, Trends and Measures
-/// are Progress's pages, `ProgressSegment`).
+/// Home · Routines · Exercises · Progress (owner, 17 Oct: History, Trends
+/// and Measures are Progress's pages, `ProgressSegment`; owner, 4 Dec: the
+/// exercise library is a tab of its own, no longer Routines' second page).
 enum AppTab {
   home(UpsellPlace.home),
   routines(UpsellPlace.routines),
+  exercises(UpsellPlace.library),
   progress(null);
 
   const AppTab(this.upsellPlace);

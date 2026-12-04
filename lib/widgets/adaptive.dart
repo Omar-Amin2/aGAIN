@@ -19,6 +19,10 @@ abstract final class AppIcons {
   static IconData get routines => _ios ? CupertinoIcons.list_bullet : Icons.list_alt_outlined;
   static IconData get routinesSelected =>
       _ios ? CupertinoIcons.list_bullet : Icons.list_alt_rounded;
+
+  /// The exercise library, as [library] (its book) with a filled glyph.
+  static IconData get exercises => library;
+  static IconData get exercisesSelected => _ios ? CupertinoIcons.book_fill : Icons.menu_book_rounded;
   static IconData get history => _ios ? CupertinoIcons.calendar : Icons.calendar_month_outlined;
   static IconData get historySelected =>
       _ios ? CupertinoIcons.calendar_today : Icons.calendar_month_rounded;
