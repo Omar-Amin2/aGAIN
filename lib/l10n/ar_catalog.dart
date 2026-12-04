@@ -1548,6 +1548,8 @@ const arCatalog = <String, String>{
   'No workouts this month.': 'لا تمارين هذا الشهر.',
   'No workouts with it in {0}.': 'لا تمارين فيها خلال {0}.',
   'No workouts yet': 'لا تمارين بعد',
+  'Tap a date to log a workout': 'اضغط على تاريخ لتسجيل تمرين',
+  'Choose an earlier date': 'اختر تاريخًا أقدم',
   'No {0} entries in {1}.': 'لا توجد إدخالات {0} في {1}.',
   'No {0} entries yet. Log one and it charts here.': 'لا توجد إدخالات {0} بعد. سجّل واحدًا ليظهر هنا.',
   'No-Equipment Starter': 'بداية بلا معدات',
@@ -3322,6 +3324,8 @@ const arCatalog = <String, String>{
   '{0}, short of {1}': '{0}، أقل من {1}',
   '{0}, start position': '{0}، وضع البداية',
   '{0}, step {1} of {2}': '{0}، الخطوة {1} من {2}',
+  'Finish a workout and it\'ll appear here on the calendar.':
+      'أنهِ تمرينًا وسيظهر هنا في التقويم.',
   '{0}, target RPE {1}': '{0}، RPE المستهدف {1}',
   '{0}, the most at once': '{0}، الحد الأقصى دفعة واحدة',
   '{0}, the rest backs up tomorrow': '{0}، والباقي يُنسخ غدًا',

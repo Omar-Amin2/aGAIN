@@ -12,9 +12,9 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/common.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
-
 import '../support/harness.dart';
+
+import '../support/history.dart';
 import '../support/navigation.dart';
 import '../support/workouts.dart';
 import '../support/workout_menu.dart';
@@ -31,7 +31,9 @@ Future<AppHarness> _pullUps(WidgetTester tester, {Map<String, Object> prefs = co
   final start = DateTime.now().subtract(thisWeeksAgo(app, const Duration(minutes: 70)));
   await app.sessions.insertSession(WorkoutSession(id: 'w', date: start, durationSeconds: 0));
   await app.sessions.insertSet(const SetEntry(
-      id: 'w-1', sessionId: 'w', exerciseId: 'pullup', actualReps: 10, actualWeight: 0, setNumber: 1));
+      id: 'w-1', sessionId: 'w', exerciseId: 'pullup', actualReps: 10, actualWeight: 0, setNumber: 1,
+    ),
+  );
   await app.sessions.finishSession('w', 3600, start.add(const Duration(hours: 1)));
   await app.history.load();
   await tester.pumpAndSettle();
@@ -56,8 +58,12 @@ void main() {
     final app = await _pullUps(tester);
     expect(_statValue(tester, 'kg lifted'), '800', reason: "Home's week: 80 kg × 10");
     await openProgress(tester, ProgressSegment.history);
-    expect(find.descendant(of: find.byType(SessionTile), matching: find.text('800 kg')), findsOneWidget);
-    expect(find.textContaining('1 workout · 800 kg'), findsOneWidget, reason: "the week's line");
+      await tapCalendarWorkoutDay(tester, app.history.sessions.single.date);
+      expect(
+        find.textContaining('800 kg'), findsOneWidget, reason: "the workout's detail total",
+      );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
     await openProgress(tester, ProgressSegment.trends);
     expect(_statValue(tester, 'kg lifted'), '800');
 
@@ -69,24 +75,31 @@ void main() {
     expect(_statValue(tester, 'kg lifted'), '825');
   });
 
-  testWidgets("at 200% on a 360 dp phone History's week line goes under its name and Trends' week "
-      'total over its words, nothing cut off (found at the merge of main into ux1)', (tester) async {
+  testWidgets(
+    "at 200% on a 360 dp phone History's calendar and Trends fit without overflow", (tester) async {
     tester.view.physicalSize = const Size(360, 640) * tester.view.devicePixelRatio;
     addTearDown(tester.view.resetPhysicalSize);
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await _pullUps(tester);
+      final app = await _pullUps(tester);
     await openProgress(tester, ProgressSegment.history);
-    final line = find.textContaining('1 workout · 800 kg');
-    expect(line, findsOneWidget);
-    expect(tester.getTopLeft(line).dy, greaterThan(tester.getBottomLeft(find.text('This week').first).dy - 1),
-        reason: 'under the week\'s name');
+      expect(tester.takeException(), isNull);
+      await tapCalendarWorkoutDay(tester, app.history.sessions.single.date);
+      expect(find.textContaining('800 kg'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await openProgress(tester, ProgressSegment.trends);
-    expect(tester.takeException(), isNull, reason: "the weekly chart's \"800 kg\" and \"this week\"");
-  });
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await openProgress(tester, ProgressSegment.trends);
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: "the weekly chart's \"800 kg\" and \"this week\"",
+      );
+    },
+  );
 
-  testWidgets('without a weigh-in a pull-up adds only its added weight', (tester) async {
+  testWidgets('without a weigh-in a pull-up adds only its added weight', (tester,
+  ) async {
     final app = await _pullUps(tester);
     await app.body.delete(app.body.latest(MeasurementKind.weight)!.id);
     await tester.pumpAndSettle();

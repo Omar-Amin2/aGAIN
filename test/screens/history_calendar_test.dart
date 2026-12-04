@@ -6,10 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/utils/date_grouping.dart';
-import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
@@ -41,9 +41,8 @@ Future<void> _openCalendar(WidgetTester tester, AppHarness app) async {
   await app.history.load();
   MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-      ProgressSegment.history);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Calendar'));
+      ProgressSegment.history,
+  );
   await tester.pumpAndSettle();
   expect(find.byType(HistoryCalendar), findsOneWidget);
 }
@@ -55,32 +54,72 @@ Finder _day(DateTime day) =>
 void main() {
   setUpAll(loadAppFonts);
 
-  // Owner, 20 Oct: the views swipe like Trends' and Routines' pages.
-  testWidgets('a swipe goes to the next view, and the switch follows', (tester) async {
+  testWidgets(
+    'empty History still shows the calendar and its in-calendar logging action', (tester) async {
+      await pumpApp(tester);
+      MainShell.openProgress(
+        tester.element(
+          find
+              .descendant(
+                of: find.byType(MainShell),
+                matching: find.byType(Scaffold),
+              )
+              .first,
+        ),
+        ProgressSegment.history,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HistoryCalendar), findsOneWidget);
+      expect(find.text('No workouts yet'), findsOneWidget);
+      expect(find.text('Tap a date to log a workout'), findsOneWidget);
+      expect(
+        find.byTooltip('Choose an earlier date'),
+        findsOneWidget,
+        reason: 'older dates remain reachable from the calendar',
+      );
+      expect(
+        find.text('Log a past workout'), findsNothing,
+        reason: 'the yellow action only appears after selecting a date',
+      );
+      expect(
+        find.text('Create a routine'),
+        findsNothing,
+        reason: 'routine creation stays in the Routines section',
+      );
+    },
+  );
+
+  testWidgets('Calendar is the only History view', (tester) async {
     final app = await pumpApp(tester);
     await _log(app, 1);
     await app.history.load();
     MainShell.openProgress(
-        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        ProgressSegment.history);
+      tester.element(
+        find
+            .descendant(
+              of: find.byType(MainShell),
+              matching: find.byType(Scaffold),
+            )
+            .first,
+      ),
+      ProgressSegment.history,
+    );
     await tester.pumpAndSettle();
-    final pages = find.descendant(of: find.byType(HistoryScreen), matching: find.byType(PageView));
-    expect(pages, findsOneWidget);
-    // Week to start with; a swipe toward the end goes to Month, then Calendar.
-    expect(find.byType(HistoryCalendar), findsNothing);
-    for (var i = 0; i < 2; i++) {
-      await tester.fling(pages, const Offset(-300, 0), 1000);
-      await tester.pumpAndSettle();
-    }
     expect(find.byType(HistoryCalendar), findsOneWidget);
-    // A tap on the switch goes straight there.
-    await tester.tap(find.text('Day'));
-    await tester.pumpAndSettle();
-    expect(find.byType(HistoryCalendar), findsNothing);
-    expect(find.byType(SessionTile), findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
+    for (final label in ['Day', 'Week', 'Month']) {
+      expect(
+        find.text(label),
+        findsNothing,
+        reason: '$label selector is removed',
+      );
+    }
   });
 
-  testWidgets('Calendar is a fourth view: the streak, rest days and this month', (tester) async {
+  testWidgets('Calendar is primary; compact streak and rest stats follow it', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final app = await pumpApp(tester);
     await _log(app, 3);
@@ -88,11 +127,30 @@ void main() {
 
     final dates = [for (final s in app.history.sessions) s.date];
     final streak = weekStreak(dates, now: DateTime.now());
-    StatTile tile(String label) =>
-        tester.widget<StatTile>(find.ancestor(of: find.text(label), matching: find.byType(StatTile)));
-    expect(tile(streak == 1 ? 'week in a row' : 'weeks in a row').value, '$streak');
-    expect(tile('rest days').value, '3', reason: 'three days since the workout');
-    expect(find.text(DateFormat.yMMMM().format(_today)), findsOneWidget);
+    final stats = find.byKey(const ValueKey('history-stats'));
+    expect(
+      find.descendant(of: stats, matching: find.text('$streak')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: stats,
+        matching: find.text(streak == 1 ? 'week in a row' : 'weeks in a row'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: stats, matching: find.text('3')),
+      findsOneWidget,
+      reason: 'three days since the workout',
+    );
+    expect(
+      find.descendant(of: stats, matching: find.text('rest days')),
+      findsOneWidget,
+    );
+    final month = find.text(DateFormat.yMMMM().format(_today));
+    expect(month, findsOneWidget);
+    expect(tester.getTopLeft(month).dy, lessThan(tester.getTopLeft(stats).dy));
 
     final day = DateTime(_today.year, _today.month, _today.day - 3);
     expect(_day(day), findsOneWidget, reason: 'the workout day is a labelled button');
@@ -218,21 +276,71 @@ void main() {
           initials);
 
       final dates = [for (final s in app.history.sessions) s.date];
-      StatTile tile(String label) =>
-          tester.widget<StatTile>(find.ancestor(of: find.text(label), matching: find.byType(StatTile)));
-      final streak = weekStreak(dates, now: DateTime.now(), firstWeekday: first);
-      expect(tile(streak == 1 ? 'week in a row' : 'weeks in a row').value, '$streak');
+        final streak = weekStreak(
+          dates,
+          now: DateTime.now(),
+          firstWeekday: first,
+        );
+        final stats = find.byKey(const ValueKey('history-stats'));
+        expect(
+          find.descendant(of: stats, matching: find.text(streak == 1 ? 'week in a row' : 'weeks in a row',
+            ),
+          ),
+          findsOneWidget,
+        );
     });
   }
 
-  testWidgets('switching back to a list keeps the grouping working', (tester) async {
+  testWidgets('History has no alternate list selectors', (tester) async {
     final app = await pumpApp(tester);
     await _log(app, 1);
     await _openCalendar(tester, app);
-    await tester.tap(find.text('Month'));
-    await tester.pumpAndSettle();
-    expect(find.byType(HistoryCalendar), findsNothing);
-    expect(find.byType(SessionTile), findsOneWidget);
-    expect(HistoryView.values.map((v) => v.label), ['Day', 'Week', 'Month', 'Calendar']);
-  });
+    for (final label in ['Day', 'Week', 'Month']) {
+      expect(find.text(label), findsNothing);
+  }
+    expect(
+      find.byType(SessionTile),
+      findsNothing,
+      reason: 'workouts open from their calendar dates',
+    );
+    expect(
+      find.text('Log a past workout'),
+      findsNothing,
+      reason: 'there is no standalone action outside a selected date sheet',
+    );
+});
+
+  testWidgets(
+    'choose an earlier date opens the existing picker and carries that date into logging',
+    (tester) async {
+      final app = await pumpApp(tester);
+      await app.routines.save(testRoutine, testRoutineItems);
+      await _openCalendar(tester, app);
+      await tester.tap(find.byTooltip('Choose an earlier date'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      final picker = tester.widget<DatePickerDialog>(
+        find.byType(DatePickerDialog),
+      );
+      expect(picker.lastDate, DateUtils.dateOnly(DateTime.now()));
+      await tester.tap(find.byTooltip('Switch to input'));
+      await tester.pumpAndSettle();
+      final older = DateTime(_today.year - 1, 1, 15);
+      await tester.enterText(
+        find.byType(TextField).last,
+        DateFormat.yMd().format(older),
+      );
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Freeform workout'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen))
+            .controller
+            .loggedFor,
+        older,
+      );
+    },
+  );
 }

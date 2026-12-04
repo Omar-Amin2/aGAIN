@@ -5,6 +5,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/trends_screen.dart';
 
 import '../support/harness.dart';
+import '../support/history.dart';
 
 void main() {
   // The P0 airplane-mode check. The harness has no network: every demo
@@ -27,9 +28,11 @@ void main() {
 
     await openProgress(tester, ProgressSegment.history);
     expect(find.byType(HistoryScreen), findsOneWidget);
-    expect(find.descendant(of: find.byType(HistoryScreen), matching: find.text('Legs')),
-        findsOneWidget);
-    expect(find.text('2 sets'), findsOneWidget);
+      await tapCalendarWorkoutDay(tester, s.app.history.sessions.single.date);
+      expect(find.text('Legs'), findsOneWidget);
+      expect(find.textContaining('2 sets'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
 
     await openProgress(tester, ProgressSegment.trends);
     expect(find.byType(TrendsScreen), findsOneWidget);

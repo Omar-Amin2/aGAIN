@@ -16,10 +16,10 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
-
 import '../support/harness.dart';
 import '../support/workout_menu.dart';
+
+import '../support/history.dart';
 
 /// One exercise of each way volume is counted, as the library stores it.
 class _Case {
@@ -136,9 +136,13 @@ void main() {
 
       expect(_homeOrTrendsValue(tester), '${c.volume}', reason: "Home's week");
       await openProgress(tester, ProgressSegment.history);
-      expect(find.descendant(of: find.byType(SessionTile), matching: find.text('${c.volume} kg')), findsOneWidget,
-          reason: "History's tile");
-      expect(find.textContaining('1 workout · ${c.volume} kg'), findsOneWidget, reason: "History's week line");
+        await tapCalendarWorkoutDay(tester, s.app.history.sessions.single.date);
+        expect(
+          find.textContaining('${c.volume} kg'), findsOneWidget,
+          reason: "History's workout detail",
+        );
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
       await openProgress(tester, ProgressSegment.trends);
       expect(_homeOrTrendsValue(tester), '${c.volume}', reason: "Trends' total");
     });

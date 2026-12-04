@@ -11,9 +11,9 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/health_exporter.dart';
 import 'package:workout_tracker/utils/date_grouping.dart' show movedSessionStart;
 import 'package:workout_tracker/widgets/adaptive.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
-
 import '../support/harness.dart';
+
+import '../support/history.dart';
 
 DateTime get _today => DateUtils.dateOnly(DateTime.now());
 
@@ -39,13 +39,12 @@ Future<void> _log(AppHarness app, DateTime start, {int minutes = 50, int? second
 }
 
 /// Opens History and the workout's detail sheet.
-Future<void> _openDetail(WidgetTester tester) async {
+Future<void> _openDetail(WidgetTester tester, DateTime day) async {
   MainShell.openProgress(
       tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
       ProgressSegment.history);
   await tester.pumpAndSettle();
-  await tester.tap(find.byType(SessionTile));
-  await tester.pumpAndSettle();
+  await tapCalendarWorkoutDay(tester, day);
 }
 
 /// Opens "Date and time".
@@ -101,7 +100,7 @@ void main() {
     final app = await pumpApp(tester);
     final start = _daysAgo(3, 10, 15, 30);
     await _log(app, start);
-    await _openDetail(tester);
+    await _openDetail(tester, app.history.sessions.single.date);
     expect(find.text('${_when(start)} · 50 min'), findsOneWidget);
 
     // Today is the last day on offer: a workout can't be moved ahead.
@@ -134,7 +133,7 @@ void main() {
     final app = await pumpApp(tester);
     final start = _daysAgo(2, 7, 45);
     await _log(app, start);
-    await _openDetail(tester);
+    await _openDetail(tester, app.history.sessions.single.date);
 
     await _pick(tester, _daysAgo(5, 0), confirm: false);
     expect(app.history.sessions.single.date, start);
@@ -146,7 +145,7 @@ void main() {
     final app = await pumpApp(tester);
     // Yesterday at 23:30; today at 23:30 would end after midnight tonight.
     await _log(app, _daysAgo(1, 23, 30), minutes: 60);
-    await _openDetail(tester);
+    await _openDetail(tester, app.history.sessions.single.date);
 
     // The app reads `clock`, which follows the test's fake time.
     final before = clock.now();
@@ -165,7 +164,7 @@ void main() {
     final start = _daysAgo(3, 18);
     await _log(app, start);
     repo.failTiming = true;
-    await _openDetail(tester);
+    await _openDetail(tester, app.history.sessions.single.date);
 
     await _pick(tester, _daysAgo(6, 0));
     expect(tester.takeException(), isNull);
@@ -199,7 +198,7 @@ void main() {
     final app = await pumpApp(tester);
     final start = _daysAgo(2, 8, 4);
     await _log(app, start, seconds: 47 * 60 + 23);
-    await _openDetail(tester);
+    await _openDetail(tester, app.history.sessions.single.date);
 
     // Logged at 8 in the morning, done at 6 in the evening.
     await _openTiming(tester);
@@ -230,7 +229,7 @@ void main() {
     final app = await pumpApp(tester);
     final start = _daysAgo(0, 0, 10);
     await _log(app, start, minutes: 30);
-    await _openDetail(tester);
+    await _openDetail(tester, app.history.sessions.single.date);
     await _openTiming(tester);
     await pickTime(tester, 23, 59);
     await _save(tester);
@@ -244,8 +243,10 @@ void main() {
     final start = _daysAgo(3, 10, 15, 30);
     await _log(app, start);
     // As finishing it sent it.
-    health.saved.add(HealthWorkout.of(app.history.sessions.single, title: 'Freeform workout'));
-    await _openDetail(tester);
+    health.saved.add(HealthWorkout.of(app.history.sessions.single, title: 'Freeform workout',
+        ),
+      );
+    await _openDetail(tester, app.history.sessions.single.date);
     await _pick(tester, _daysAgo(10, 0));
 
     final moved = app.history.sessions.single;
@@ -257,8 +258,10 @@ void main() {
     final health = FakeHealthExporter();
     final app = await pumpApp(tester, health: health);
     await _log(app, _daysAgo(3, 10));
-    health.saved.add(HealthWorkout.of(app.history.sessions.single, title: 'Freeform workout'));
-    await _openDetail(tester);
+    health.saved.add(HealthWorkout.of(app.history.sessions.single, title: 'Freeform workout',
+        ),
+      );
+    await _openDetail(tester, app.history.sessions.single.date);
     await _pick(tester, _daysAgo(10, 0));
     expect(health.replaced, isEmpty, reason: 'the switch is off');
   });

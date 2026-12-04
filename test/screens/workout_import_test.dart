@@ -14,6 +14,7 @@ import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/screens/import/import_mapping_sheet.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
+import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/document_picker.dart';
@@ -22,7 +23,8 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
+import 'package:workout_tracker/widgets/session_tile.dart'
+    show showSessionDetail;
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
@@ -179,8 +181,10 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Discard your matches?'), findsOneWidget);
-    expect(find.text('The exercise matches you changed (1 exercise) aren\'t saved until you import.'),
-        findsOneWidget);
+    expect(find.text('The exercise matches you changed (1 exercise) aren\'t saved until you import.',
+        ),
+        findsOneWidget,
+      );
     await _tap(tester, find.text('Cancel'));
     expect(find.text('Hevy export'), findsOneWidget, reason: 'still the review');
     expect(find.text('Barbell Bench Press'), findsOneWidget, reason: 'the pick kept');
@@ -218,9 +222,12 @@ void main() {
     // Out of Settings (its header has scrolled away).
     await leaveSettings(tester);
     await openProgress(tester, ProgressSegment.history);
-    expect(find.descendant(of: find.byType(SessionTile), matching: find.text('Upper')),
-        findsOneWidget);
-    expect(find.descendant(of: find.byType(SessionTile), matching: find.text('Legs')),
+    final session = app.history.sessions.first;
+    unawaited(
+      showSessionDetail(tester.element(find.byType(HistoryScreen)), session),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(session.name ?? 'Freeform workout'),
         findsOneWidget);
   });
 
@@ -238,7 +245,11 @@ void main() {
     await _tap(tester, find.text('Done'));
     await leaveSettings(tester);
     await openProgress(tester, ProgressSegment.history);
-    await _tap(tester, find.descendant(of: find.byType(SessionTile), matching: find.text('Legs')));
+      final session = app.history.sessions.singleWhere((s) => s.name == 'Legs');
+      unawaited(
+        showSessionDetail(tester.element(find.byType(HistoryScreen)), session),
+      );
+      await tester.pumpAndSettle();
 
     expect(find.text('Notes'), findsOneWidget);
     final notes = tester.widget<SelectableText>(find.byType(SelectableText)).data!;
@@ -257,15 +268,25 @@ void main() {
         app,
         _doc('no_end.csv',
             'title,start_time,end_time,exercise_title,set_type,weight_kg,reps\n'
-            'Upper,15 Jan 2024 07:05,,Bench Press (Barbell),normal,80,5\n'));
+            'Upper,15 Jan 2024 07:05,,Bench Press (Barbell),normal,80,5\n',
+      ),
+    );
     await _tap(tester, find.text('Import 1 workout'));
     expect(app.history.sessions.single.durationSeconds, 0);
     await _tap(tester, find.text('Done'));
     await leaveSettings(tester);
     await openProgress(tester, ProgressSegment.history);
-    final tile = find.byType(SessionTile);
-    expect(find.descendant(of: tile, matching: find.textContaining('· —')), findsOneWidget);
-    expect(find.descendant(of: tile, matching: find.textContaining('0 min')), findsNothing);
+    final session = app.history.sessions.single;
+    unawaited(
+      showSessionDetail(tester.element(find.byType(HistoryScreen)), session),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('· —'),
+      findsOneWidget,
+      reason: 'the detail keeps its missing length',
+    );
+    expect(find.textContaining('0 min'), findsNothing);
   });
 
   testWidgets('dates in another language: the error offers the steps to export in English',
@@ -278,7 +299,9 @@ void main() {
         app,
         _doc('zh.csv',
             'title,start_time,end_time,exercise_title,set_type,weight_kg,reps\n'
-            '上肢,"2025年12月22日 08:00","2025年12月22日 09:00",卧推,normal,80,5\n'));
+            '上肢,"2025年12月22日 08:00","2025年12月22日 09:00",卧推,normal,80,5\n',
+        ),
+      );
     expect(find.textContaining('Couldn\'t read the date "2025年12月22日 08:00"'), findsOneWidget);
     await _tap(tester, find.text('How to export in English'));
     expect(find.text('Export in English'), findsOneWidget);
@@ -301,7 +324,9 @@ void main() {
         app,
         _doc('fr.csv',
             'title,start_time,end_time,exercise_title,set_type,weight_kg,reps\n'
-            'Haut,"22 déc. 2025, 08:00","22 déc. 2025, 09:00",Développé couché,normal,80,5\n'));
+            'Haut,"22 déc. 2025, 08:00","22 déc. 2025, 09:00",Développé couché,normal,80,5\n',
+      ),
+    );
     await _tap(tester, find.text('Import 1 workout'));
     expect(app.history.sessions.single.date, DateTime(2025, 12, 22, 8));
   });
@@ -316,9 +341,13 @@ void main() {
         _doc('mixed.csv',
             'title,start_time,end_time,exercise_title,set_type,weight_kg,reps\n'
             'Upper,"22 Dec 2025, 08:00","22 Dec 2025, 09:00",Bench Press (Barbell),normal,80,5\n'
-            'Upper,"2025年12月23日 08:00","2025年12月23日 09:00",Bench Press (Barbell),normal,80,5\n'));
-    expect(find.textContaining('1 row with a date that couldn\'t be read ("2025年12月23日 08:00")'),
-        findsOneWidget);
+            'Upper,"2025年12月23日 08:00","2025年12月23日 09:00",Bench Press (Barbell),normal,80,5\n',
+        ),
+      );
+    expect(find.textContaining('1 row with a date that couldn\'t be read ("2025年12月23日 08:00")',
+        ),
+        findsOneWidget,
+      );
     await _tap(tester, find.text('How to export in English'));
     expect(find.text('Export in English'), findsOneWidget);
     await _tap(tester, find.text('Got it'));
@@ -518,8 +547,11 @@ void main() {
     await _openImport(tester);
     await _chooseFile(tester, app, _doc('hevy_sample.csv'));
     expect(
-        find.bySemanticsLabel(RegExp(r'^Leg Press \(Machine\), 1 set, imports as Leg Press, matched$')),
-        findsOneWidget);
+        find.bySemanticsLabel(RegExp(r'^Leg Press \(Machine\), 1 set, imports as Leg Press, matched$',
+        ),
+      ),
+      findsOneWidget,
+    );
     handle.dispose();
   });
 }
