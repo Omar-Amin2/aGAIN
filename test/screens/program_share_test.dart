@@ -41,7 +41,7 @@ String _message({int? perWeek = 4}) => SharedRoutine.encodeProgramText(
     );
 
 Future<void> _paste(WidgetTester tester, String message) async {
-  await createFromRoutines(tester, 'Shared routine');
+  await createFromRoutines(tester, 'Shared day');
   await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
   await tester.pumpAndSettle();
 }

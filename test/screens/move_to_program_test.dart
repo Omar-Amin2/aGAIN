@@ -20,7 +20,7 @@ import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 Future<void> openRoutinesTab(WidgetTester tester) async {
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
   await tester.pumpAndSettle();
 }
 
@@ -125,16 +125,16 @@ void main() {
     expect(find.widgetWithText(ListTile, 'As day 3'), findsOneWidget, reason: 'Split');
     await tap(tester, find.widgetWithText(ListTile, 'Split'));
     expect(find.text('Moved Legs to Split.'), findsOneWidget);
-    expect(find.text('Split · 3'), findsOneWidget);
+    expect(programHeader('Split', 3), findsOneWidget);
     expect(app.routines.routinesIn(program.id).map((r) => r.id), ['push', 'pull', 'legs']);
-    expect(find.textContaining('My workouts ·'), findsNothing, reason: 'emptied: it shows nowhere');
+    expect(programHeader('My workouts'), findsNothing, reason: 'emptied: it shows nowhere');
 
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(find.text('Split · 2'), findsOneWidget);
+    expect(programHeader('Split', 2), findsOneWidget);
     expect(app.routines.routinesIn(program.id).map((r) => r.id), ['push', 'pull']);
     expect(app.routines.find('legs')!.programId, ProgramRepository.holdingId(null));
-    expect(find.text('My workouts · 1'), findsOneWidget);
+    expect(programHeader('My workouts', 1), findsOneWidget);
   });
 
   testWidgets("a 5/3/1 day's Move to… says its training maxes and cycle won't count it", (tester) async {
@@ -156,7 +156,7 @@ void main() {
     await app.routines.endProgram(program.id);
     await openRoutinesTab(tester);
     // Its section is collapsed once ended.
-    await tap(tester, find.textContaining('Split ·'));
+    await tap(tester, programHeader('Split'));
     await routineMenu(tester, 'Pull', 'Move to…');
     expect(find.text("It leaves Split. Start again won't include it."), findsOneWidget);
     await tap(tester, find.widgetWithText(ListTile, 'Summer'));
@@ -177,7 +177,7 @@ void main() {
       final app = await pumpApp(tester, size: tallPhone);
       await fill(app);
       await openRoutinesTab(tester);
-      final header = tester.getCenter(find.text('Summer · 1'));
+      final header = tester.getCenter(programHeader('Summer', 1));
       await longPressDrag(tester, tester.getCenter(find.text('Legs')), header, whileOver: () async {
         expect(find.text('Let go to move it here'), findsOneWidget);
         // The card under the finger covers the header, so it says it too.
@@ -214,7 +214,7 @@ void main() {
       await fill(app);
       await openRoutinesTab(tester);
       final from = tester.getCenter(find.text('Legs'));
-      final header = tester.getCenter(find.text('Summer · 1'));
+      final header = tester.getCenter(programHeader('Summer', 1));
       final gesture = await tester.startGesture(from, pointer: 1);
       await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
       Future<void> moveTo(int step) async {
@@ -260,7 +260,7 @@ void main() {
         if (f.evaluate().isEmpty) return null;
         final column = find.ancestor(of: f, matching: find.byType(Column)).first;
         final label = (tester.widget<Text>(find.descendant(of: column, matching: find.byType(Text)).first)).data!;
-        return label.substring(0, label.indexOf(' · '));
+        return label;
       }
 
       String? badge() => find.textContaining('Move to ').evaluate().map((e) => (e.widget as Text).data).firstOrNull;
@@ -291,16 +291,16 @@ void main() {
       final app = await pumpApp(tester, size: tallPhone);
       await fill(app);
       await openRoutinesTab(tester);
-      await tap(tester, find.text('Summer · 1'));
-      await longPressDrag(tester, tester.getCenter(find.text('Pull')), tester.getCenter(find.text('Summer · 1')));
-      expect(find.text('Summer · 2'), findsOneWidget);
+      await tap(tester, programHeader('Summer', 1));
+      await longPressDrag(tester, tester.getCenter(find.text('Pull')), tester.getCenter(programHeader('Summer', 1)));
+      expect(programHeader('Summer', 2), findsOneWidget);
       expect(daysOf(app, 'Summer'), ['Arms', 'Pull']);
       expect(find.text('Pull'), findsNothing, reason: 'in the collapsed program');
 
       expect(find.text('Moved Pull to Summer.'), findsOneWidget);
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
-      expect(find.text('Summer · 1'), findsOneWidget);
+      expect(programHeader('Summer', 1), findsOneWidget);
       expect(daysOf(app, 'My workouts'), ['Push', 'Pull', 'Legs']);
       expect(card('Pull'), findsOneWidget);
     });
@@ -318,7 +318,7 @@ void main() {
 
       final solo = await app.routines.createProgram('Solo', ['push']);
       await tester.pumpAndSettle();
-      await longPressDrag(tester, tester.getCenter(find.text('Push')), tester.getCenter(find.text('Summer · 1')),
+      await longPressDrag(tester, tester.getCenter(find.text('Push')), tester.getCenter(programHeader('Summer', 1)),
           whileOver: () async {
         expect(find.text('Let go to move it here'), findsNothing, reason: "Solo's one day");
         expect(find.textContaining('Move to '), findsNothing);
@@ -341,7 +341,7 @@ void main() {
     ];
     final message = SharedRoutine.encodeFolderText('Summer', routines, WeightUnit.kg);
     await openRoutinesTab(tester);
-    await createFromRoutines(tester, 'Shared routine');
+    await createFromRoutines(tester, 'Shared day');
     await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
     await tester.pumpAndSettle();
     expect(find.text('2 routines'), findsOneWidget);
@@ -352,10 +352,10 @@ void main() {
     expect(daysOf(app, 'Summer'), ['Back A', 'Back B']);
     expect(app.library.all.where((e) => e.name == 'Meadows Row'), hasLength(1),
         reason: 'the new exercise both use is made once');
-    expect(find.text('Summer · 2'), findsOneWidget);
+    expect(programHeader('Summer', 2), findsOneWidget);
 
     // Again, the switch off: My workouts.
-    await createFromRoutines(tester, 'Shared routine');
+    await createFromRoutines(tester, 'Shared day');
     await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Put them in Summer'));

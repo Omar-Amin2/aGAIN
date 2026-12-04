@@ -22,7 +22,7 @@ import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 Future<void> openRoutinesTab(WidgetTester tester) async {
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
   await tester.pumpAndSettle();
 }
 
@@ -131,7 +131,7 @@ void main() {
       const [],
     );
     await openRoutinesTab(tester);
-    await createFromRoutines(tester, 'Routine');
+    await createFromRoutines(tester, 'Day');
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     var field = nameField(tester);
     expect(field.controller.text, 'Routine 2', reason: 'Routine 1 is taken');
@@ -195,7 +195,7 @@ void main() {
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(app.routines.find('pull')!.folder, 'Summer');
-      expect(find.text('Summer · 1', skipOffstage: false), findsOneWidget);
+      expect(programHeader('Summer', 1, false), findsOneWidget);
     },
   );
 
@@ -378,13 +378,13 @@ void main() {
     await openRoutinesTab(tester);
     await routineMenu(tester, 'Push', 'Delete');
     expect(app.routines.activeProgram, isNull);
-    expect(find.text('Push only · 1'), findsNothing);
+    expect(programHeader('Push only', 1), findsNothing);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(app.routines.activeProgram?.id, program.id);
     // Its section is back, at the top of the list (Programs leads again,
     // UX round 2), above where the menu's tap scrolled to.
-    expect(find.text('Push only · 1', skipOffstage: false), findsOneWidget);
+    expect(programHeader('Push only', 1, false), findsOneWidget);
   });
 
   testWidgets('Undo stays up for a screen reader, and a failed Undo says so', (tester) async {

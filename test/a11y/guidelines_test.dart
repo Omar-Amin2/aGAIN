@@ -42,7 +42,7 @@ Future<void> fillHome(WidgetTester tester, AppHarness app) async {
 }
 
 Future<void> openRoutines(WidgetTester tester) async {
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
   await tester.pumpAndSettle();
 }
 

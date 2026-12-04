@@ -85,7 +85,7 @@ void main() {
     // History's Calendar, Trends' Lifts and Goals) too.
     for (final (tab, pages) in [
       ('Home', const <String>[]),
-      ('Routines', ['Exercises']),
+      ('Programs', ['Exercises']),
       ('History', ['Calendar']),
       ('Trends', ['Lifts', 'Goals']),
       ('Measures', const <String>[]),

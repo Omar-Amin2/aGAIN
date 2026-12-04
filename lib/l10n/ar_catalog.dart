@@ -3655,6 +3655,8 @@ const arCatalog = <String, String>{
   "Your coach's plan is full. Ask them to make room, then ask for a new code.": 'اكتملت خطة مدرّبك. اطلب منه أن يفسح مكانًا، ثم اطلب رمزًا جديدًا.',
   'Coaching has ended.': 'انتهى التدريب.',
   'Coaching with {0} has ended.': 'انتهى التدريب مع {0}.',
+  'Create a program or day': 'أنشئ برنامجًا أو يومًا',
+  'Exercises and sets, in My workouts': 'تمارين ومجموعات، في تدريباتي',
   'It holds your routines that are in no other program, so they go with it. Recently deleted keeps them for {0} days.': 'يضم روتيناتك التي ليست في أي برنامج آخر، لذا تُحذف معه. تبقى في "المحذوفة مؤخرًا" لمدة {0} يومًا.',
   'Its routine stays in Routines, and Up next waits until you start a program. Your history doesn\'t change.': 'يبقى روتينه في الروتينات، و"التالي" ينتظر حتى تبدأ برنامجًا. سجلك لا يتغير.',
   'Its {0} stay in Routines, and Up next waits until you start a program. Your history doesn\'t change.': 'يبقى منه {0} في الروتينات، و"التالي" ينتظر حتى تبدأ برنامجًا. سجلك لا يتغير.',
@@ -3665,6 +3667,8 @@ const arCatalog = <String, String>{
   "You haven't asked {0} for a check-in yet.": 'لم تطلب من {0} أي متابعة بعد.',
   'Join me on {0}: {1} (code {2}, expires {3})': 'انضم إليّ في {0}: {1} (الرمز {2}، ينتهي في {3})',
   'No program running': 'لا يوجد برنامج قيد التشغيل',
+  'Other programs': 'برامج أخرى',
+  'Shared day': 'يوم مُشارك',
   'Start one of your programs and Up next shows its next day. Any day starts from Routines.': 'ابدأ أحد برامجك وسيعرض "التالي" يومه التالي. يمكنك بدء أي يوم من الروتينات.',
   'Took "{0}" out. Saving deletes it; it stays in Recently deleted for {1} days.': 'أُخرج "{0}". الحفظ يحذفه، ويبقى في "المحذوفة مؤخرًا" لمدة {1} يومًا.',
 };

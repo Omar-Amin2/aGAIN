@@ -18,6 +18,7 @@ import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/harness.dart';
+import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 /// The Up next card's title (the 40 pt routine name).
@@ -174,9 +175,9 @@ void main() {
 
     // Any day still starts by hand, an ended program's too (its section
     // starts collapsed).
-    await tester.ensureVisible(find.text('Old plan · 1'));
+    await tester.ensureVisible(programHeader('Old plan', 1));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Old plan · 1'));
+    await tester.tap(programHeader('Old plan', 1));
     await tester.pumpAndSettle();
     final pullCard = find.ancestor(of: find.text('Pull'), matching: find.byType(Card)).first;
     await tester.ensureVisible(pullCard);

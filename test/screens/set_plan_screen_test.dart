@@ -245,7 +245,7 @@ void main() {
     }
     await app.history.load();
 
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
     await tester.pumpAndSettle();
     await createFromRoutines(tester, 'Starter plan');
     await tester.tap(find.text('Show all 10 plans'));

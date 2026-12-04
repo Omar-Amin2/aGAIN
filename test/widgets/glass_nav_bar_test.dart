@@ -39,7 +39,7 @@ Future<AppHarness> pumpDemo(WidgetTester tester,
         seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
 
 void main() {
-  const tabs = ['Home', 'Routines', 'Exercises', 'Progress'];
+  const tabs = ['Home', 'Programs', 'Exercises', 'Progress'];
   setUpAll(() async => L10n.init());
   tearDown(L10n.reset);
 

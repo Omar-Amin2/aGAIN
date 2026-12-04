@@ -229,7 +229,7 @@ void main() {
       expect(find.text(name), findsNothing, reason: name);
     }
 
-    await tester.tap(find.text('Routines'));
+    await tester.tap(find.text('Programs'));
     await tester.pumpAndSettle();
     double top(String name) => tester.getTopLeft(find.text(name)).dy;
     expect(top('Legs'), lessThan(top('Pull')));
