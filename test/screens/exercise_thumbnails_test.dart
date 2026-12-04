@@ -44,9 +44,7 @@ void main() {
   testWidgets('the library: a starter exercise shows its photo, another its pictogram; '
       'the row reads the name once', (tester) async {
     await pumpApp(tester, librarySeed: bundledLibrary);
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(Tab, 'Exercises'));
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
     await tester.pumpAndSettle();
     final semantics = tester.ensureSemantics();
 

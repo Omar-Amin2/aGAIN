@@ -1,5 +1,5 @@
-// The Routines tab: Routines | Exercises, the floating button (Create, or
-// New exercise), and routine cards (last done, Start, drag to reorder,
+// The Routines tab: its one page (Exercises is a tab of its own since 4
+// Dec: exercises_screen_test.dart), the floating Create, and routine cards (last done, Start, drag to reorder,
 // Duplicate). UX round 2 (owner feedback: "the 3 dots and the plus and the
 // new program and new routine yellow text buttons all do the same thing
 // right?"): Create is the page's one way to make anything, and an empty
@@ -13,14 +13,12 @@ import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
-import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_view.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
-import 'package:workout_tracker/widgets/muscle_grid.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -47,12 +45,12 @@ void main() {
   // Real text widths: a card's facts line fits on one line as on a phone.
   setUpAll(loadAppFonts);
 
-  testWidgets('two labelled pages, Routines first, and a floating "Create": its sheet says what each '
-      'row makes, and Routine opens the builder', (tester) async {
+  testWidgets('one page, with no Routines | Exercises switch, and a floating "Create": its sheet says '
+      'what each row makes, and Routine opens the builder', (tester) async {
     await pumpApp(tester);
     await openRoutinesTab(tester);
-    expect(find.widgetWithText(Tab, 'Routines'), findsOneWidget);
-    expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing, reason: 'Exercises is a tab of its own');
+    expect(find.byType(ExerciseLibraryView), findsNothing);
     expect(find.byTooltip('Exercise library'), findsNothing, reason: 'no unlabelled book icon');
     expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
     expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
@@ -133,67 +131,7 @@ void main() {
     expect(find.byTooltip('Split options'), findsOneWidget);
   });
 
-  testWidgets('an exercise made on the Exercises page opens on its How to; back is the library as it was',
-      (tester) async {
-    final app = await pumpApp(tester);
-    await openRoutinesTab(tester);
-    await tester.tap(find.widgetWithText(Tab, 'Exercises'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(MuscleGrid), matching: find.text('Core')));
-    await tester.pumpAndSettle();
-    await tester.tap(fab);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Copenhagen Plank');
-    await tester.ensureVisible(find.text('Create exercise'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Create exercise'));
-    await tester.pumpAndSettle();
-
-    // Its page says it was made, and holds single side, notes and a photo.
-    final detail = find.byType(ExerciseDetailScreen);
-    expect(detail, findsOneWidget);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Copenhagen Plank')), findsOneWidget);
-    expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, ExerciseDetailTab.howTo.index);
-    expect(app.library.all.singleWhere((e) => e.isCustom).name, 'Copenhagen Plank');
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(detail, findsNothing);
-    expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Core')).selected, isTrue);
-    expect(find.text('Copenhagen Plank'), findsOneWidget);
-  });
-
-  testWidgets('the button follows the page: "New exercise" opens the new-exercise sheet',
-      (tester) async {
-    await pumpApp(tester);
-    await openRoutinesTab(tester);
-    await tester.tap(find.widgetWithText(Tab, 'Exercises'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ExerciseLibraryView), findsOneWidget);
-    expect(find.widgetWithText(FloatingActionButton, 'New exercise'), findsOneWidget);
-
-    // Prefilled from the search, as the library's own + is.
-    await tester.enterText(find.byType(TextField).first, 'cable fly');
-    tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
-    addTearDown(tester.view.resetViewInsets);
-    await tester.pump();
-    expect(fab, findsNothing, reason: 'hidden while the keyboard is up');
-    tester.view.resetViewInsets();
-    await tester.pumpAndSettle();
-    await tester.tap(fab);
-    await tester.pumpAndSettle();
-    expect(find.text('New exercise'), findsWidgets);
-    expect(tester.widget<TextFormField>(find.widgetWithText(TextFormField, 'Name')).controller!.text,
-        'Cable Fly');
-    Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
-    await tester.pumpAndSettle();
-
-    // Back on Routines, the button is "Create" again.
-    await tester.tap(find.widgetWithText(Tab, 'Routines'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
-  });
-
-  testWidgets("a sideways swipe doesn't page the tabs: on this page it belongs to a card's Delete",
+  testWidgets("a sideways swipe off the cards changes nothing: a swipe belongs to a card's Delete",
       (tester) async {
     final app = await pumpApp(tester);
     await savePushPullLegs(app);
@@ -201,7 +139,7 @@ void main() {
     await tester.fling(find.byKey(RoutinesScreen.routinesHeadingKey), const Offset(-400, 0), 1000,
         warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, 0);
+    expect(find.byType(RoutinesScreen), findsOneWidget);
     expect(find.byType(ExerciseLibraryView), findsNothing);
     expect(app.routines.routines.map((r) => r.id), containsAll(['push', 'pull', 'legs']));
   });

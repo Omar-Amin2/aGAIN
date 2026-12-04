@@ -148,9 +148,7 @@ void main() {
   group('the ways in', () {
     testWidgets('the library\'s row opens it on Summary, a named route with the exercise', (tester) async {
       await pumpApp(tester);
-      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(Tab, 'Exercises'));
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'squat');
       await tester.pumpAndSettle();

@@ -203,10 +203,9 @@ void main() {
       }
     });
 
-    await _step('Routines tab: TabBar, ${_ios ? 'the header +' : 'the extended FAB'}, sections', () async {
+    await _step('Routines tab: ${_ios ? 'the header +' : 'the extended FAB'}, sections', () async {
       await _tab('Routines');
-      expect(find.widgetWithText(Tab, 'Routines'), findsOneWidget);
-      expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
+      expect(find.byType(TabBar), findsNothing, reason: 'Exercises is a tab of its own');
       if (_ios) {
         expect(find.byType(FloatingActionButton), findsNothing);
         expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
@@ -235,7 +234,7 @@ void main() {
     });
 
     await _step('Exercises tab: SearchBar, Browse by muscle (GridView.count, Image.asset)', () async {
-      await _tap(find.widgetWithText(Tab, 'Exercises'));
+      await _tab('Exercises');
       expect(find.byType(SearchBar), findsOneWidget);
       await _t.scrollUntilVisible(find.byType(MuscleGrid), 200,
           scrollable: find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first);

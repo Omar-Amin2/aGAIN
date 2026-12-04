@@ -78,8 +78,8 @@ void main() {
 
       await tester.tap(find.descendant(of: rail, matching: find.text('Progress')));
       await tester.pumpAndSettle();
-      expect(shownTab(tester), 2);
-      expect(tester.widget<NavigationRail>(rail).selectedIndex, 2);
+      expect(shownTab(tester), AppTab.progress.index);
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, AppTab.progress.index);
 
       await tester.tap(find.descendant(of: rail, matching: find.byType(SettingsButton)));
       await tester.pumpAndSettle();
@@ -224,7 +224,7 @@ void main() {
       await pumpApp(tester);
       await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Progress')));
       await tester.pumpAndSettle();
-      expect(shownTab(tester), 2);
+      expect(shownTab(tester), AppTab.progress.index);
       expect(await tester.binding.handlePopRoute(), isTrue, reason: 'the shell took it');
       await tester.pumpAndSettle();
       expect(shownTab(tester), 0);
@@ -239,7 +239,7 @@ void main() {
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
       expect(find.byType(ProgressPhotosScreen), findsNothing);
-      expect(shownTab(tester), 2, reason: 'still on Progress');
+      expect(shownTab(tester), AppTab.progress.index, reason: 'still on Progress');
       expect(find.byType(BodyScreen), findsOneWidget, reason: 'on Measures');
     });
 
@@ -249,7 +249,7 @@ void main() {
       await openFromMeasures(tester, 'Measures');
       expect(find.byType(BodyScreen), findsOneWidget);
       expect(find.byType(AppBar), findsNothing, reason: 'a page of the tab, not a screen over it');
-      expect(shownTab(tester), 2);
+      expect(shownTab(tester), AppTab.progress.index);
       expect(tester.widget<GlassSegmented<ProgressSegment>>(find.byType(GlassSegmented<ProgressSegment>)).selected,
           ProgressSegment.measures);
       // Back goes Home, as from any page of the tab.
@@ -280,8 +280,8 @@ void main() {
     });
   });
 
-  // Owner, 17 Oct: Home · Routines · Progress, and History | Trends |
-  // Measures are Progress's pages.
+  // Owner, 17 Oct: History | Trends | Measures are Progress's pages; owner,
+  // 4 Dec: Home · Routines · Exercises · Progress.
   group('the Progress tab', () {
     setUpAll(() async => L10n.init());
     tearDown(L10n.reset);
@@ -295,10 +295,10 @@ void main() {
       ('the phone bar', phoneSize, GlassNavBar),
       ('the tablet rail', const Size(1280, 800), GlassNavRail),
     ]) {
-      testWidgets('$name: three tabs; Progress has History, Trends and Measures under one header', (tester) async {
+      testWidgets('$name: four tabs; Progress has History, Trends and Measures under one header', (tester) async {
         await pumpApp(tester, size: size);
         final bar = find.byType(nav);
-        for (final tab in ['Home', 'Routines', 'Progress']) {
+        for (final tab in ['Home', 'Routines', 'Exercises', 'Progress']) {
           expect(find.descendant(of: bar, matching: find.text(tab)), findsOneWidget, reason: tab);
         }
         for (final gone in ['History', 'Trends', 'Measures']) {

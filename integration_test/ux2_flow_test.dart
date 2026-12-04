@@ -566,14 +566,13 @@ Future<void> _pass(String mode) async {
   });
 
   await _step('$mode: the bar on every tab (Exercises, Home, History, Trends)', () async {
-    await _tap(find.widgetWithText(Tab, 'Exercises'));
-    expect(_bar, findsOneWidget, reason: 'Routines › Exercises');
+    await _tab('Exercises');
+    expect(_bar, findsOneWidget, reason: 'Exercises');
     // Chunk ux2-a: the page's one "+" (New exercise); the ⋯ that showed
     // here too is gone.
     expect(find.byTooltip('Routines menu'), findsNothing);
     expect(find.byTooltip('New exercise'), findsOneWidget);
     await _shot('${mode}_16_bar_exercises');
-    await _tap(find.widgetWithText(Tab, 'Routines'));
     await _tab('Home');
     expect(_bar, findsOneWidget, reason: 'Home');
     await _shot('${mode}_17_bar_home');

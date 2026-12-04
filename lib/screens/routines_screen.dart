@@ -36,37 +36,13 @@ import '../widgets/routine_actions.dart';
 import '../widgets/routine_folder_sheets.dart';
 import '../widgets/routine_share_sheets.dart';
 import '../widgets/sync_widgets.dart';
-import '../widgets/tab_section_sync.dart';
 import '../widgets/tip_card.dart';
 import '../widgets/training_max_raise_sheet.dart';
-import 'exercise_library_view.dart';
 import 'program_editor_screen.dart';
 import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
-
-/// The Routines tab's two pages.
-enum RoutinesSection {
-  // "routine, program or folder" covers all six rows of Create: a starter
-  // plan is a program, a shared routine or an AI's a routine.
-  routines('Routines', 'Create', 'Create a routine, program or folder'),
-  exercises('Exercises', 'New exercise', 'New exercise');
-
-  const RoutinesSection(this._label, this._newLabel, this._newTooltip);
-  final String _label;
-  String get label => tr(_label);
-
-  /// The page's "+" (the floating button's label).
-  final String _newLabel;
-
-  String get newLabel => tr(_newLabel);
-
-  /// What it makes, for its tooltip and screen readers.
-  final String _newTooltip;
-
-  String get newTooltip => tr(_newTooltip);
-}
 
 enum _Create { routine, program, starterPlan, askAi, folder, shared }
 
@@ -138,39 +114,11 @@ Future<void> showCreateMenu(BuildContext context) async {
   }
 }
 
-/// What the Routines tab shares with the shell: the page on show (the
-/// shell's floating button follows it and the drawer sets it) and that
-/// page's "New …" action.
-class RoutinesTabController {
-  final section = ValueNotifier(RoutinesSection.routines);
-
-  /// The Exercises page, whose "New exercise" sheet starts from its search.
-  final library = GlobalKey<ExerciseLibraryViewState>();
-
-  void show(RoutinesSection s) => section.value = s;
-
-  /// "Create" asks what to make ([showCreateMenu]); "New exercise" opens
-  /// the new-exercise sheet.
-  void createNew(BuildContext context) {
-    switch (section.value) {
-      case RoutinesSection.routines:
-        showCreateMenu(context);
-      case RoutinesSection.exercises:
-        library.currentState?.createCustom();
-    }
-  }
-
-  void dispose() => section.dispose();
-}
-
-/// The floating "Create" / "New exercise" button, on the shell while the
-/// Routines tab shows. Android only: iOS has the same action as the one
-/// "+" in the tab's header. Hidden while the keyboard is up, so it can't
-/// cover search results.
+/// The floating "Create" button, on the shell while the Routines tab
+/// shows. Android only: iOS has the same action as the one "+" in the
+/// tab's header. Hidden while the keyboard is up.
 class RoutinesFab extends StatelessWidget {
-  const RoutinesFab({super.key, required this.controller});
-
-  final RoutinesTabController controller;
+  const RoutinesFab({super.key});
 
   /// Whether this platform shows it.
   static bool get shown => !AppPlatform.isIOS;
@@ -181,34 +129,27 @@ class RoutinesFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
-    return ValueListenableBuilder(
-      valueListenable: controller.section,
-      builder: (context, section, _) => FloatingActionButton.extended(
-        onPressed: () => controller.createNew(context),
-        tooltip: section.newTooltip,
-        icon: Icon(AppIcons.add),
-        label: Text(section.newLabel),
-      ),
+    return FloatingActionButton.extended(
+      onPressed: () => showCreateMenu(context),
+      tooltip: tr('Create a routine, program or folder'),
+      icon: Icon(AppIcons.add),
+      label: Text(tr('Create')),
     );
   }
 }
 
-/// Screen 4: Routines | Exercises. Routines lists, starts, reorders and
-/// manages the lifter's routines, in Hevy's collapsible sections (H15):
-/// the program running, ended programs, the lifter's folders, then "My
-/// routines". Exercises is the library, which used to hide behind an
-/// unlabelled book icon. Each page has one way to make something (owner
+/// Screen 4: Routines. It lists, starts, reorders and manages the lifter's
+/// routines, in Hevy's collapsible sections (H15): the program running,
+/// ended programs, the lifter's folders, then "My routines". The exercise
+/// library, once this tab's second page, is a tab of its own (owner, 4
+/// Dec: `ExercisesScreen`). The tab has one way to make something (owner
 /// feedback, UX round 2): the header's "+" on iOS, the floating button on
-/// Android; on Routines it is Create ([showCreateMenu]), which holds the
-/// new folder, the starter plans (Hevy's Explore › Programs) and a shared
-/// routine too.
-class RoutinesScreen extends StatefulWidget {
-  const RoutinesScreen({super.key, this.controller});
+/// Android, both Create ([showCreateMenu]), which holds the new folder, the
+/// starter plans (Hevy's Explore › Programs) and a shared routine too.
+class RoutinesScreen extends StatelessWidget {
+  const RoutinesScreen({super.key});
 
-  /// Shared with the shell; the screen makes its own when it has none.
-  final RoutinesTabController? controller;
-
-  /// The Routines page's list (for tests).
+  /// The Routines list (for tests).
   static const listKey = ValueKey('routines-list');
 
   /// The Programs and Routines headings (for tests).
@@ -216,82 +157,36 @@ class RoutinesScreen extends StatefulWidget {
   static const routinesHeadingKey = ValueKey('routines-routines-heading');
 
   @override
-  State<RoutinesScreen> createState() => _RoutinesScreenState();
-}
-
-class _RoutinesScreenState extends State<RoutinesScreen> {
-  RoutinesTabController? _own;
-
-  RoutinesTabController get _controller => widget.controller ?? (_own ??= RoutinesTabController());
-
-  @override
-  void dispose() {
-    _own?.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final controller = _controller;
     final count = context.select<RoutineStore, int>((s) => s.routines.length);
     final deleted = context.select<RoutineStore, bool>((s) => s.recentlyDeleted.isNotEmpty);
     final listEnd =
         navClearance(context) + (RoutinesFab.shown ? RoutinesFab.clearance : AppSpacing.lg);
-    return DefaultTabController(
-      length: RoutinesSection.values.length,
-      initialIndex: controller.section.value.index,
-      child: TabSectionSync(
-        section: controller.section,
-        values: RoutinesSection.values,
-        child: Column(
-          children: [
-            ValueListenableBuilder(
-              valueListenable: controller.section,
-              builder: (context, section, _) => ScreenHeader(
-                title: tr('Routines'),
-                subtitle: count == 0 ? null : plural(count, 'saved routine'),
-                actions: [
-                  // Routines deleted in the last 30 days (F193), as History
-                  // shows its workouts'.
-                  if (deleted && section == RoutinesSection.routines)
-                    GlassIconButton(
-                      icon: Icons.restore_from_trash_outlined,
-                      tooltip: tr('Recently deleted'),
-                      onPressed: () => openRecentlyDeleted(context),
-                    ),
-                  // The page's one "+" (Android's is the floating button).
-                  if (!RoutinesFab.shown)
-                    GlassIconButton(
-                      icon: AppIcons.add,
-                      tooltip: section.newTooltip,
-                      onPressed: () => controller.createNew(context),
-                    ),
-                ],
+    return Column(
+      children: [
+        ScreenHeader(
+          title: tr('Routines'),
+          subtitle: count == 0 ? null : plural(count, 'saved routine'),
+          actions: [
+            // Routines deleted in the last 30 days (F193), as History
+            // shows its workouts'.
+            if (deleted)
+              GlassIconButton(
+                icon: Icons.restore_from_trash_outlined,
+                tooltip: tr('Recently deleted'),
+                onPressed: () => openRecentlyDeleted(context),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: TabBar(
-                tabs: [
-                  for (final s in RoutinesSection.values) Tab(text: s.label, height: 48),
-                ],
+            // The tab's one "+" (Android's is the floating button).
+            if (!RoutinesFab.shown)
+              GlassIconButton(
+                icon: AppIcons.add,
+                tooltip: tr('Create a routine, program or folder'),
+                onPressed: () => showCreateMenu(context),
               ),
-            ),
-            Expanded(
-              // The tab labels change pages, not a swipe: a swipe on this
-              // page belongs to the card's Delete, and a page swipe that
-              // started on a card deleted the routine instead of paging.
-              child: TabBarView(
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _RoutineList(bottomPadding: listEnd),
-                  ExerciseLibraryView(key: controller.library, bottomPadding: listEnd),
-                ],
-              ),
-            ),
           ],
         ),
-      ),
+        Expanded(child: _RoutineList(bottomPadding: listEnd)),
+      ],
     );
   }
 }

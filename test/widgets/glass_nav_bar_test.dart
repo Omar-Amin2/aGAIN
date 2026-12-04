@@ -4,7 +4,9 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
+import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/screens/exercise_library_view.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -28,15 +30,20 @@ ScrollableState listOf(WidgetTester tester, Type screen) => tester
     .stateList<ScrollableState>(find.descendant(of: find.byType(screen), matching: find.byType(Scrollable)))
     .firstWhere((s) => s.position.axis == Axis.vertical);
 
-Future<AppHarness> pumpDemo(WidgetTester tester, {Size size = phoneSize, Map<String, Object> prefs = const {}}) =>
-    pumpApp(tester, size: size, prefs: prefs, seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
+Future<AppHarness> pumpDemo(WidgetTester tester,
+        {Size size = phoneSize, Map<String, Object> prefs = const {}, LibrarySeed librarySeed = LibrarySeed.empty}) =>
+    pumpApp(tester,
+        size: size,
+        prefs: prefs,
+        librarySeed: librarySeed,
+        seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
 
 void main() {
-  const tabs = ['Home', 'Routines', 'Progress'];
+  const tabs = ['Home', 'Routines', 'Exercises', 'Progress'];
   setUpAll(() async => L10n.init());
   tearDown(L10n.reset);
 
-  testWidgets("a screen-reader tap on 'Progress' selects index 2", (tester) async {
+  testWidgets("a screen-reader tap on 'Progress' selects index 3", (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpApp(tester, prefs: {ProgressSegmentStore.key: ProgressSegment.trends.name});
     expect(find.byType(GlassNavBar), findsOneWidget);
@@ -44,7 +51,7 @@ void main() {
 
     tester.semantics.tap(find.semantics.byLabel('Progress'));
     await tester.pumpAndSettle();
-    expect(shownTab(tester), 2);
+    expect(shownTab(tester), AppTab.progress.index);
     expect(find.byType(TrendsScreen), findsOneWidget);
     // The tab's button, and the header's title, now on screen.
     expect(
@@ -67,8 +74,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       await pumpApp(tester, size: size);
       expect(find.byType(nav), findsOneWidget);
-      for (final i in [2, 1, 0]) {
-        // The rail's NavigationRail adds "Tab n of 3" after the name.
+      for (final i in [3, 2, 1, 0]) {
+        // The rail's NavigationRail adds "Tab n of 4" after the name.
         tester.semantics.tap(find.semantics.byLabel(RegExp('^${tabs[i]}\\b')));
         await tester.pumpAndSettle();
         expect(shownTab(tester), i, reason: tabs[i]);
@@ -81,7 +88,7 @@ void main() {
     await pumpApp(tester);
     await tester.tap(find.text('Progress'));
     await tester.pumpAndSettle();
-    expect(shownTab(tester), 2);
+    expect(shownTab(tester), AppTab.progress.index);
   });
 
   testWidgets('a re-tap of the tab shown scrolls it to its top; a drag of the lens back onto it does not (F18)',
@@ -96,7 +103,7 @@ void main() {
 
     await tester.dragFrom(tester.getCenter(progress), const Offset(-24, 0));
     await tester.pumpAndSettle();
-    expect(shownTab(tester), 2);
+    expect(shownTab(tester), AppTab.progress.index);
     expect(list.position.pixels, 600, reason: 'a drag is no re-tap');
 
     await tester.tap(progress);
@@ -136,6 +143,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(trends.position.pixels, 0);
       expect(history.position.pixels, 600);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets("a re-tap of Exercises scrolls the library to its top; iOS's status bar too (F18)",
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await pumpDemo(tester, librarySeed: bundledLibrary);
+      tester.view.padding = const FakeViewPadding(top: 47 * 3);
+      addTearDown(tester.view.resetPadding);
+      final exercises = find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises'));
+      await tester.tap(exercises);
+      await tester.pumpAndSettle();
+      expect(shownTab(tester), AppTab.exercises.index);
+      final library = listOf(tester, ExerciseLibraryView);
+      library.position.jumpTo(600);
+      await tester.pumpAndSettle();
+
+      await tester.tap(exercises);
+      await tester.pumpAndSettle();
+      expect(library.position.pixels, 0);
+
+      library.position.jumpTo(600);
+      await tester.pumpAndSettle();
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(SystemChannels.statusBar.name,
+          SystemChannels.statusBar.codec.encodeMethodCall(const MethodCall('handleScrollToTop')), (_) {});
+      await tester.pumpAndSettle();
+      expect(library.position.pixels, 0);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

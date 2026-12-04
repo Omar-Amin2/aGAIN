@@ -150,13 +150,11 @@ void main() {
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller, same(c));
     });
 
-    testWidgets('Routines › Exercises has it too; focusing the library search (the keyboard up) hides it until '
+    testWidgets('the Exercises tab has it too; focusing the library search (the keyboard up) hides it until '
         'the keyboard goes', (tester) async {
       await pumpSession(tester);
       await minimise(tester);
-      await openTab(tester, 'Routines');
-      await tester.tap(find.widgetWithText(Tab, 'Exercises'));
-      await tester.pumpAndSettle();
+      await openTab(tester, 'Exercises');
       expect(find.byType(ExerciseLibraryView), findsOneWidget);
       expect(workoutBar.hitTestable(), findsOneWidget);
       final search = find.descendant(of: find.byType(ExerciseLibraryView), matching: find.byType(TextField)).first;

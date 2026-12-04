@@ -126,7 +126,7 @@ void main() {
     expect(find.byType(SettingsScreen), findsNothing);
   });
 
-  group('Routines: the "New …" action', () {
+  group('Routines and Exercises: the "New …" action', () {
     Future<void> openRoutines(WidgetTester tester) async {
       await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
       await tester.pumpAndSettle();
@@ -150,7 +150,7 @@ void main() {
       }
     }
 
-    testWidgets('iOS: no floating button, one header + that follows the page', (tester) async {
+    testWidgets('iOS: no floating button, one header + on each tab', (tester) async {
       await pumpApp(tester);
       await openRoutines(tester);
       expect(find.byType(FloatingActionButton), findsNothing);
@@ -232,6 +232,7 @@ void main() {
     expect(tabIcons(tester), [
       CupertinoIcons.house_fill,
       CupertinoIcons.list_bullet,
+      CupertinoIcons.book,
       CupertinoIcons.chart_bar_alt_fill,
     ]);
   }, variant: ios);
@@ -241,6 +242,7 @@ void main() {
     expect(tabIcons(tester), [
       Icons.home_rounded,
       Icons.list_alt_outlined,
+      Icons.menu_book_outlined,
       Icons.insights_outlined,
     ]);
   });
