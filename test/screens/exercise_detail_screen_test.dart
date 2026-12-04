@@ -797,8 +797,9 @@ void main() {
 
       Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
       await tester.pumpAndSettle();
-      // Home's week and the workout's tile: 2 × 12 × 10.
-      expect(find.descendant(of: find.byType(SessionTile), matching: find.text('240 kg')), findsOneWidget);
+      // Home's week, lifted: 2 × 12 × 10.
+      expect(find.text('240'), findsOneWidget);
+      expect(find.text('kg lifted'), findsOneWidget);
     });
 
     testWidgets('a library bodyweight exercise shows its share; a custom one takes 0 / 50 / 65 / 100%',

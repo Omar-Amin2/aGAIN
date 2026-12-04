@@ -192,7 +192,7 @@ void main() {
       expect(c.rowValues(press, c.currentRowOf(press)).weightKg, 45);
       // The effort row now rates the lock-screen set ("set 2"), and Easy
       // moves set 3 on, as for a set logged on the dock.
-      expect(find.text('How did it feel? · set 2'), findsOneWidget);
+      expect(find.text('How did set 2 feel?'), findsOneWidget);
       await tester.tap(face('Easy'));
       await tester.pumpAndSettle();
       expect(press.sets.last.effort, Effort.easy);

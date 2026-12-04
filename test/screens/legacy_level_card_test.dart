@@ -56,6 +56,9 @@ void main() {
   testWidgets('"Choose my level" opens Training settings and answers it', (tester) async {
     final app = await pumpApp(tester, prefs: _pending);
     expect(card, findsOneWidget);
+    // Under Up next (workout-ui): scrolled to first.
+    await tester.ensureVisible(find.text('Choose my level'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Choose my level'));
     await tester.pumpAndSettle();
     expect(find.byType(TrainingSettingsScreen), findsOneWidget);

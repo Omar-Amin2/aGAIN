@@ -44,6 +44,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/widgets/home/start_workout_sheet.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
@@ -52,7 +53,6 @@ import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/screens/trends_screen.dart';
-import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/install_marker.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
@@ -63,7 +63,6 @@ import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
-import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/glass_sheet.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
@@ -484,17 +483,19 @@ Future<void> _pass(String mode) async {
     await _waitGone(find.byType(RoutineBuilderScreen));
   });
 
-  await _step('$mode: Home: "Start freeform workout", no banner', () async {
+  await _step('$mode: Home: Start asks how, Freeform among the ways, no banner', () async {
     await _tab('Home');
     final home = find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first;
-    await _t.scrollUntilVisible(find.text(kStartFreeformLabel), 200, scrollable: home);
+    await _t.scrollUntilVisible(find.byKey(HomeScreen.startKey), 200, scrollable: home);
     await _settle();
-    expect(find.text(kStartFreeformLabel), findsOneWidget);
-    expect(find.widgetWithText(GlassButton, 'Freeform workout'), findsNothing);
     expect(find.text('Train without a plan'), findsNothing);
     expect(find.text('See plans'), findsNothing);
     expect(_bar, findsNothing, reason: 'no workout open');
+    await _tap(find.byKey(HomeScreen.startKey));
+    expect(find.widgetWithText(StartOption, 'Freeform workout'), findsOneWidget);
     await _shot('${mode}_11_home_freeform_name');
+    Navigator.of(_t.element(find.byType(StartOption).first)).pop();
+    await _settle();
     await _t.scrollUntilVisible(find.byTooltip('Settings'), -300, scrollable: home);
     await _settle();
   });
@@ -684,8 +685,9 @@ Future<void> _pass(String mode) async {
   await _step('$mode: a freeform workout: the + and the list end\'s Add, minimised, discarded from the bar for good', () async {
     await _tab('Home');
     final home = find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first;
-    await _t.scrollUntilVisible(find.text(kStartFreeformLabel), 200, scrollable: home);
-    await _tap(find.text(kStartFreeformLabel));
+    await _t.scrollUntilVisible(find.byKey(HomeScreen.startKey), 200, scrollable: home);
+    await _tap(find.byKey(HomeScreen.startKey));
+    await _tap(find.widgetWithText(StartOption, 'Freeform workout'));
     await _waitFor(find.byType(ActiveSessionScreen));
     await _settle(const Duration(seconds: 1));
     await _tapInPlace(find.byKey(ActiveSessionScreen.addHeaderKey));

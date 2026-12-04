@@ -123,13 +123,13 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_02_resting_open');
   });
 
-  await _step('$mode: ⌄ folds the dock to its Log row', () async {
-    await _tap(find.bySemanticsLabel(DockFoldButton.foldLabel));
+  await _step('$mode: the grabber folds the dock to its Log row', () async {
+    await _tap(find.bySemanticsLabel(DockGrabber.foldLabel));
     expect(find.byType(DockStepper), findsNothing);
     await _shot('${mode}_03_resting_folded');
     await _tap(find.text('Skip'));
     await _shot('${mode}_04_folded');
-    await _tap(find.bySemanticsLabel(DockFoldButton.openLabel));
+    await _tap(find.bySemanticsLabel(DockGrabber.openLabel));
     expect(find.byType(DockStepper), findsNWidgets(2));
   });
 

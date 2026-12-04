@@ -1,12 +1,14 @@
-// The workout's focus view (tester feedback, 17 Nov): one exercise at a
-// time, a strip to step between them, the header's button to see them all.
-// Every other workout test keeps the list view (test/flutter_test_config).
+// The workout's focus view (workout-ui, Dec 2026): it opens on the
+// exercise to do, one at a time; ‹ goes to the overview, every exercise
+// as a row, and a row (or Continue) opens one. The ⋯ menu switches to
+// every card at once. Every other workout test keeps the list view
+// (test/flutter_test_config).
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
-import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
-import 'package:workout_tracker/widgets/session/focus_strip.dart';
+import 'package:workout_tracker/widgets/session/workout_overview.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -39,27 +41,41 @@ List<String> _shown(WidgetTester tester) => [
         c.item.exercise.name,
     ];
 
+const _back = ValueKey('workout-back-to-overview');
+const _menu = ValueKey('workout-menu');
+
 void main() {
   setUpAll(loadAppFonts);
 
   Future<SessionHarness> start(WidgetTester tester) => pumpSession(tester,
       items: _items, prefs: {SettingsController.workoutViewKey: WorkoutView.focus.name});
 
-  testWidgets('shows one exercise, steps with the arrows, and the dock follows', (tester) async {
+  testWidgets('opens on the first exercise; ‹ shows the overview, a row opens another', (tester) async {
     final s = await start(tester);
     expect(_shown(tester), ['Back Squat']);
-    expect(find.text('Exercise 1 of 2'), findsOneWidget);
-    // In focus the header has no "+": Add is under the card.
-    expect(find.byKey(ActiveSessionScreen.addHeaderKey), findsNothing);
-    expect(find.byKey(ActiveSessionScreen.addEndKey), findsOneWidget);
+    expect(find.byType(WorkoutOverview), findsNothing);
 
-    await tester.tap(find.byKey(FocusStrip.nextKey));
+    await tester.tap(find.byKey(_back));
+    await tester.pumpAndSettle();
+    expect(_shown(tester), isEmpty, reason: 'the overview has rows, not set tables');
+    expect(find.byKey(WorkoutOverview.rowKey(0)), findsOneWidget);
+    expect(find.byKey(WorkoutOverview.rowKey(1)), findsOneWidget);
+    expect(find.text('Continue: Back Squat'), findsOneWidget);
+
+    await tester.tap(find.byKey(WorkoutOverview.rowKey(1)));
     await tester.pumpAndSettle();
     expect(_shown(tester), ['Barbell Bench Press']);
-    expect(find.text('Exercise 2 of 2'), findsOneWidget);
     expect(s.controller.focusedExercise!.exercise.name, 'Barbell Bench Press');
+  });
 
-    await tester.tap(find.byKey(FocusStrip.previousKey));
+  testWidgets('Back on an exercise goes to the overview, Continue goes back in', (tester) async {
+    await start(tester);
+    final back = tester.state<NavigatorState>(find.byType(Navigator).first);
+    await back.maybePop();
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutOverview), findsOneWidget);
+
+    await tester.tap(find.byKey(OverviewContinueButton.continueKey));
     await tester.pumpAndSettle();
     expect(_shown(tester), ['Back Squat']);
   });
@@ -72,20 +88,33 @@ void main() {
     expect(_shown(tester), ['Barbell Bench Press']);
   });
 
-  testWidgets("the header's button switches to every exercise and back, and it is remembered", (tester) async {
+  testWidgets('the ⋯ menu switches to every exercise and back, and it is remembered', (tester) async {
     final s = await start(tester);
-    await tester.tap(find.byKey(ActiveSessionScreen.viewToggleKey));
+    await tester.tap(find.byKey(_menu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Show all exercises')));
     await tester.pumpAndSettle();
     expect(_shown(tester), ['Back Squat', 'Barbell Bench Press']);
-    expect(find.byType(FocusStrip), findsNothing);
+    expect(find.byKey(_back), findsNothing);
     expect(s.app.settings.workoutView, WorkoutView.list);
 
-    // The way back is at the end of the list, out of the way.
-    await tester.ensureVisible(find.byKey(ActiveSessionScreen.viewToggleKey));
+    await tester.tap(find.byKey(_menu));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ActiveSessionScreen.viewToggleKey));
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Show one exercise at a time')));
     await tester.pumpAndSettle();
     expect(_shown(tester), ['Back Squat']);
     expect(s.app.settings.workoutView, WorkoutView.focus);
+  });
+
+  testWidgets('a swipe from the edge goes back to the overview; a short one springs back', (tester) async {
+    await start(tester);
+    final edge = find.byKey(const ValueKey('workout-edge-swipe'));
+    await tester.timedDrag(edge, const Offset(40, 0), const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(_shown(tester), ['Back Squat'], reason: 'too short and too slow: it springs back');
+
+    await tester.fling(edge, const Offset(300, 0), 1500);
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutOverview), findsOneWidget);
   });
 }

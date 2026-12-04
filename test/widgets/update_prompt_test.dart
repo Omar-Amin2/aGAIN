@@ -5,6 +5,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/services/app_update.dart';
 import 'package:workout_tracker/widgets/update_prompt.dart';
 
+import '../support/home.dart';
 import '../support/harness.dart';
 import '../support/workout_bar.dart';
 import '../support/workouts.dart';
@@ -99,8 +100,7 @@ void main() {
     await logFinished(app, push, ago: const Duration(days: 3));
     await logFinished(app, pull, ago: const Duration(days: 1));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Start workout'));
-    await tester.pumpAndSettle();
+    await startUpNext(tester);
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
 
     source.hold!.complete();

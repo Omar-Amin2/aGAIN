@@ -47,6 +47,7 @@ import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/widgets/home/start_workout_sheet.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
@@ -267,10 +268,12 @@ Future<void> _summaryDone() async {
 
 Future<void> _startUpNext(String routine) async {
   await _tab('Home');
-  await _t.scrollUntilVisible(find.widgetWithText(ElevatedButton, 'Start workout'), -300,
+  await _t.scrollUntilVisible(find.byKey(HomeScreen.startKey), -300,
       scrollable: find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first);
   expect(find.text(routine), findsWidgets, reason: 'Up next is $routine');
-  await _tap(find.widgetWithText(ElevatedButton, 'Start workout'));
+  // Start workout asks how (workout-ui); Up next is the sheet's first row.
+  await _tap(find.byKey(HomeScreen.startKey));
+  await _tap(find.widgetWithText(StartOption, routine));
   await _waitFor(find.byType(ActiveSessionScreen));
   await _waitFor(find.byType(SetDock));
   await _settle(const Duration(seconds: 2));

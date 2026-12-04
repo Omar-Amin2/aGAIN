@@ -3707,8 +3707,23 @@ class ActiveSessionController extends ChangeNotifier {
     if (last == null || _undoing.contains(last.exercise)) return null;
     _undoableId = null;
     _rateTargetId = null;
-    final e = last.exercise;
-    final entry = last.entry;
+    return _takeBack(last.exercise, last.entry);
+  }
+
+  /// Takes back logged set [entryId] of [e], any of them, not only the last
+  /// (owner, Dec 2026: a tap on a done set's ✓ undoes it). As [undoLastLog]:
+  /// the row is to do again with the values it was logged with. Null when
+  /// it isn't logged, or while that exercise's last undo is still saving.
+  UndoneLog? unlog(SessionExercise e, String entryId) {
+    if (_undoing.contains(e)) return null;
+    final entry = e.sets.where((s) => s.id == entryId).firstOrNull;
+    if (entry == null) return null;
+    return _takeBack(e, entry);
+  }
+
+  UndoneLog _takeBack(SessionExercise e, SetEntry entry) {
+    if (_undoableId == entry.id) _undoableId = null;
+    if (_rateTargetId == entry.id) _rateTargetId = null;
     final row = (setNumber: entry.setNumber, side: entry.side);
     // A rating it gave the other side of its set goes back with it.
     final copy = _mirrored.remove(entry.id);
