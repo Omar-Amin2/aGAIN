@@ -1072,6 +1072,8 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
       return tr('Taken out of {0}', [edited.name]);
     }
     if (store.findProgram(r.programId) case final p? when !store.isOwn(r)) {
+      // The lifter's routines, filed (owner, 4 Dec): no day of a plan.
+      if (p.neverRan) return tr('In {0}', [p.name]);
       return tr('Day {0} of {1}', [(r.programDay ?? 0) + 1, p.name]);
     }
     return tr('In {0}', [r.folder ?? tr(RoutineSection.mineTitle)]);

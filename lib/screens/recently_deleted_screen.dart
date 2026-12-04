@@ -203,8 +203,9 @@ class _DeletedRoutineTile extends StatelessWidget {
     try {
       final (back, workouts) = await store.restoreDeleted(routine, folders: folders);
       await history.reread(workouts);
-      // Where it went: its folder, its program, or My routines.
-      final where = back?.folder ?? store.findProgram(back?.programId)?.name ?? tr(RoutineSection.mineTitle);
+      // Where it went: its program (a folder's has its name; owner, 4 Dec),
+      // else its folder or My routines until a load files it.
+      final where = store.findProgram(back?.programId)?.name ?? back?.folder ?? tr(RoutineSection.mineTitle);
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(tr('{0} is back in {1}.', [routine.name, where]))));

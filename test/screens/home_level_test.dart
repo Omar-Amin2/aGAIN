@@ -209,7 +209,8 @@ void main() {
       await tester.ensureVisible(find.text('Cancel'));
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(app.routines.programs, isEmpty);
+      expect(app.routines.activeProgram, isNull);
+      expect(app.routines.programs.map((p) => p.name), ['My workouts'], reason: 'where the 3 are filed');
       expect(app.routines.routines, hasLength(3));
       expect(find.byType(ProgramPickerScreen), findsOneWidget, reason: 'back on the list, not Home');
     });

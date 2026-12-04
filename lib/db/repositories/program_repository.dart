@@ -1,9 +1,13 @@
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../models/program.dart';
 import '../../models/routine.dart';
 import '../../models/routine_exercise.dart';
+import '../../services/cloud/sync_schema.dart' show SyncEntity;
+import '../../services/routine_sections.dart' show FolderNames;
 import '../schema.dart';
 import 'routine_repository.dart';
 
@@ -13,6 +17,10 @@ typedef ProgramDay = (Routine routine, List<RoutineExercise> items);
 /// The programs the lifter enrolled in (`programs`). A program's days are
 /// ordinary routines that point at it (`routines.program_id`,
 /// `program_day`), so editing one is editing a routine.
+///
+/// A program ends at least a millisecond after it began (`MAX(started_at +
+/// 1, …)` wherever one ends): one that ended at its start never ran
+/// ([Program.neverRan], [fileLoose]'s).
 ///
 /// At most one program runs at a time (`archived_at IS NULL`). The schema
 /// can't say so (no partial unique index over a nullable column is worth a
@@ -67,7 +75,7 @@ class ProgramRepository {
       // MAX: an old program "started" later than this one (a clock that
       // moved) still ends no earlier than it began (the CHECK).
       await txn.rawUpdate(
-          'UPDATE $table SET archived_at = MAX(started_at, ?) WHERE archived_at IS NULL', [at]);
+          'UPDATE $table SET archived_at = MAX(started_at + 1, ?) WHERE archived_at IS NULL', [at]);
       await txn.insert(table, program.toMap());
       if (days.isNotEmpty) {
         await txn.rawUpdate(
@@ -140,7 +148,7 @@ class ProgramRepository {
   /// Ends program [id] at [at] (now by default). Its routines keep
   /// `program_id`, so they still read as that program's days.
   Future<void> end(String id, {DateTime? at}) => _db.rawUpdate(
-        'UPDATE $table SET archived_at = MAX(started_at, ?) WHERE id = ? AND archived_at IS NULL',
+        'UPDATE $table SET archived_at = MAX(started_at + 1, ?) WHERE id = ? AND archived_at IS NULL',
         [(at ?? clock.now()).millisecondsSinceEpoch, id],
       );
 
@@ -150,7 +158,7 @@ class ProgramRepository {
 
   /// [endEmpty] on [db], a transaction's or the database.
   static Future<int> endEmptyIn(DatabaseExecutor db, DateTime at) => db.rawUpdate(
-        'UPDATE $table SET archived_at = MAX(started_at, ?) '
+        'UPDATE $table SET archived_at = MAX(started_at + 1, ?) '
         'WHERE archived_at IS NULL AND NOT EXISTS '
         '(SELECT 1 FROM ${RoutineRepository.routines} r WHERE r.program_id = $table.id)',
         [at.millisecondsSinceEpoch],
@@ -171,7 +179,7 @@ class ProgramRepository {
     if (running.length < 2) return 0;
     final newest = running.first;
     return db.rawUpdate(
-      'UPDATE $table SET archived_at = MAX(started_at, ?) WHERE archived_at IS NULL AND id != ?',
+      'UPDATE $table SET archived_at = MAX(started_at + 1, ?) WHERE archived_at IS NULL AND id != ?',
       [newest['started_at'], newest['id']],
     );
   }
@@ -195,7 +203,7 @@ class ProgramRepository {
     _checkName(program.name);
     return _db.transaction((txn) async {
       await txn.rawUpdate(
-          'UPDATE $table SET archived_at = MAX(started_at, ?) WHERE archived_at IS NULL',
+          'UPDATE $table SET archived_at = MAX(started_at + 1, ?) WHERE archived_at IS NULL',
           [program.startedAt.millisecondsSinceEpoch]);
       await txn.insert(table, program.toMap());
       await _setDays(txn, program.id, dayIds);
@@ -236,7 +244,7 @@ class ProgramRepository {
             columns: ['id'], where: 'program_id = ?', whereArgs: [id], limit: 1);
         if (days.isEmpty) return;
         await txn.rawUpdate(
-            'UPDATE $table SET archived_at = MAX(started_at, ?) '
+            'UPDATE $table SET archived_at = MAX(started_at + 1, ?) '
             'WHERE archived_at IS NULL AND id != ?',
             [(at ?? clock.now()).millisecondsSinceEpoch, id]);
         await txn.update(table, {'archived_at': null}, where: 'id = ?', whereArgs: [id]);
@@ -261,6 +269,112 @@ class ProgramRepository {
         return RoutineRepository.removeIn(txn, days,
             program: rows.isEmpty ? null : rows.single, at: at);
       });
+
+  /// Files every routine in no program in one (owner, 4 Dec: Routines
+  /// went, and a program's days are where the lifter's workouts live): a
+  /// folder's routines in a program of the folder's name, the rest in
+  /// [mineName] ("My workouts"), each after the program's last day, in
+  /// list order. Nothing is copied: each keeps its id, exercises, folder,
+  /// place in the list and workouts. A program this makes [Program.neverRan],
+  /// so what runs and Up next don't change. Its id comes from the folder
+  /// ([holdingId]), so two phones that file one folder make one program,
+  /// which sync merges.
+  ///
+  /// `RoutineStore.load` runs it every time, as routines keep arriving in no
+  /// program: from an older version of the app on another phone, a backup,
+  /// a shared routine, Plan with AI, the coach's days for a client, a
+  /// program deleted with its days kept. One transaction; returns how many
+  /// it filed, and with none in no program it writes nothing.
+  Future<int> fileLoose({required String mineName, DateTime? at}) async {
+    final any = await _db.query(RoutineRepository.routines,
+        columns: ['id'], where: 'program_id IS NULL', limit: 1);
+    if (any.isEmpty) return 0;
+    return _db.transaction((txn) => fileLooseIn(txn, mineName: mineName, at: at ?? clock.now()));
+  }
+
+  /// [fileLoose] in [txn], the programs it makes started and ended at [at].
+  static Future<int> fileLooseIn(Transaction txn, {required String mineName, required DateTime at}) async {
+    final loose = await txn.query(RoutineRepository.routines,
+        columns: ['id', 'folder'], where: 'program_id IS NULL', orderBy: 'position, created_at DESC, id');
+    // Each folder's routines in list order (null: those in none).
+    final filed = <String?, List<String>>{};
+    for (final r in loose) {
+      final folder = (r['folder'] as String?)?.trim();
+      filed.putIfAbsent(folder == null || folder.isEmpty ? null : folder, () => []).add(r['id'] as String);
+    }
+    // As the Routines tab had them: the folders A–Z, then those in none.
+    // Each program made starts a millisecond before the one above it, so
+    // the list (newest first) keeps that order.
+    final folders = filed.keys.toList()
+      ..sort((a, b) => a == null
+          ? (b == null ? 0 : 1)
+          : b == null
+              ? -1
+              : FolderNames.compare(a, b));
+    for (final (i, folder) in folders.indexed) {
+      final ids = filed[folder]!;
+      final (id, here) = await _holding(txn, folder);
+      if (!here) {
+        final started = at.subtract(Duration(milliseconds: i));
+        await txn.insert(
+            table,
+            Program(
+              id: id,
+              templateId: Program.customTemplateId,
+              name: folder ?? mineName,
+              startedAt: started,
+              archivedAt: started,
+            ).toMap());
+      }
+      final last = Sqflite.firstIntValue(await txn.rawQuery(
+          'SELECT MAX(program_day) FROM ${RoutineRepository.routines} WHERE program_id = ?', [id]));
+      var day = (last ?? -1) + 1;
+      for (final routine in ids) {
+        await txn.update(RoutineRepository.routines, {'program_id': id, 'program_day': day++},
+            where: 'id = ?', whereArgs: [routine]);
+      }
+    }
+    return loose.length;
+  }
+
+  /// The namespace of [holdingId]'s ids: a random v4, fixed for good.
+  static const _holdingNamespace = '6180414c-a3f6-412d-9089-088082e22293';
+
+  /// The [n]th id for the program holding [folder]'s routines (null: those
+  /// in no folder): a name-based UUID (v5), the same on every phone. The
+  /// next one is for when the lifter deleted the program before: a delete
+  /// is final in the account (`SyncEngine`), so that id can't be made
+  /// again.
+  @visibleForTesting
+  static String holdingId(String? folder, [int n = 1]) {
+    final key = folder == null ? 'mine' : 'folder:$folder';
+    return const Uuid().v5(_holdingNamespace, n == 1 ? key : '$key#$n');
+  }
+
+  /// The program [fileLooseIn] files [folder]'s routines in, and whether
+  /// it is here already: the first of its ids ([holdingId]) that is a
+  /// program here, else the first never deleted, to make.
+  static Future<(String id, bool here)> _holding(Transaction txn, String? folder) async {
+    for (var n = 1; n <= 100; n++) {
+      final id = holdingId(folder, n);
+      final here = await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      if (here.isNotEmpty) return (id, true);
+      final deleted = await txn.query('sync_tombstones',
+          columns: ['entity_id'],
+          where: 'entity = ? AND entity_id = ?',
+          whereArgs: [SyncEntity.program.key, id],
+          limit: 1);
+      if (deleted.isEmpty) return (id, false);
+    }
+    // A hundred deleted: one of its own.
+    return (const Uuid().v4(), false);
+  }
+
+  /// The days a delete with its program kept ([deleteForUndo]) may take
+  /// back on Undo: in no program, or filed in one that never ran since
+  /// ([fileLoose] at the load in between).
+  static const heldDay = '(program_id IS NULL OR program_id IN '
+      '(SELECT id FROM $table WHERE archived_at IS NOT NULL AND archived_at <= started_at))';
 
   /// Makes routines [dayIds] program [programId]'s days, day 0 first; its
   /// days not listed leave it.

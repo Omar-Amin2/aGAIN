@@ -21,9 +21,19 @@ import '../l10n/l10n.dart';
 class RoutineStore extends ChangeNotifier {
   /// [programs] defaults to the one on [_repo]'s database. With [prefs], a
   /// deleted routine stays in Recently deleted ([recentlyDeleted]).
-  RoutineStore(this._repo, {ProgramRepository? programs, SharedPreferences? prefs})
+  RoutineStore(this._repo, {ProgramRepository? programs, SharedPreferences? prefs, this.fileLoose = true})
       : _programRepo = programs ?? _repo.programs,
         _prefs = prefs;
+
+  /// The name [load] gives the program holding the routines in no folder
+  /// ([ProgramRepository.fileLoose]). Stored in English, so phones in two
+  /// languages write the same name, and shown in the lifter's ([programs]).
+  static const mineProgramName = 'My workouts';
+
+  /// Whether [load] files each routine in no program in one (owner, 4 Dec:
+  /// Routines went; [ProgramRepository.fileLoose]). False leaves them as
+  /// they are, for the folder code's own tests until folders go.
+  final bool fileLoose;
 
   final RoutineRepository _repo;
   final ProgramRepository _programRepo;
@@ -51,19 +61,47 @@ class RoutineStore extends ChangeNotifier {
 
   List<Routine> _routines = const [];
   Map<String, List<RoutineExercise>> _items = const {};
-  List<Program> _programs = const [];
+
+  /// Every program as read, "My workouts" in English ([mineProgramName]),
+  /// and those with a day at that read.
+  List<Program> _read = const [];
+  Set<String> _withDays = const {};
+
+  /// [_read] with "My workouts" in the lifter's language (the name it got,
+  /// [_namedIn]), and as [programs] lists them.
+  List<Program> _named = const [];
+  List<Program> _listed = const [];
+  String? _namedIn;
   bool _loaded = false;
 
   List<Routine> get routines => _routines;
   bool get loaded => _loaded;
   List<RoutineExercise> itemsFor(String routineId) => _items[routineId] ?? const [];
 
-  /// Every program enrolled in, the newest first.
-  List<Program> get programs => _programs;
+  /// Every program enrolled in, the newest first, "My workouts" in the
+  /// lifter's language now (a switch of language reloads nothing). Not one
+  /// that never ran and has no day left (its routines all moved to programs
+  /// of their own): nothing to show, nothing it would run. [findProgram]
+  /// still finds it, for an Undo that puts one back.
+  List<Program> get programs {
+    _name();
+    return _listed;
+  }
+
+  void _name() {
+    final mine = tr('My workouts');
+    if (mine == _namedIn) return;
+    _namedIn = mine;
+    _named = [for (final p in _read) p.name == mineProgramName ? p.copyWith(name: mine) : p];
+    _listed = [
+      for (final p in _named)
+        if (!p.neverRan || _withDays.contains(p.id)) p,
+    ];
+  }
 
   /// The program running now; null when none is.
   Program? get activeProgram {
-    for (final p in _programs) {
+    for (final p in programs) {
       if (p.isActive) return p;
     }
     return null;
@@ -71,11 +109,22 @@ class RoutineStore extends ChangeNotifier {
 
   Program? findProgram(String? id) {
     if (id == null) return null;
-    for (final p in _programs) {
+    _name();
+    for (final p in _named) {
       if (p.id == id) return p;
     }
     return null;
   }
+
+  /// The programs holding the lifter's own routines (owner, 4 Dec: filed
+  /// at [load]): "My workouts" and the former folders, until the lifter
+  /// starts one ([Program.neverRan]). With no program running, Up next
+  /// rotates through their days as it did through the routines in no
+  /// program (`NextWorkout.resolve`).
+  Set<String> get ownProgramIds => {
+        for (final p in programs)
+          if (p.neverRan) p.id,
+      };
 
   /// The days of program [programId] that are left, in day order.
   List<Routine> routinesIn(String programId) =>
@@ -93,7 +142,9 @@ class RoutineStore extends ChangeNotifier {
   /// Reads the routines and programs again. A second running program (a
   /// merged backup's, another device's) ends first, so Home, the Routines
   /// tab and Training settings all see the one [activeProgram] is
-  /// ([ProgramRepository.endAllButNewest]).
+  /// ([ProgramRepository.endAllButNewest]). A routine in no program is
+  /// filed in one (owner, 4 Dec: Routines went): its folder's, or "My
+  /// workouts" ([ProgramRepository.fileLoose]).
   Future<void> load() async {
     try {
       final ended = await _programRepo.endAllButNewest();
@@ -103,9 +154,19 @@ class RoutineStore extends ChangeNotifier {
       // the next load.
       debugPrint('Programs not tidied: $e');
     }
+    if (fileLoose) {
+      try {
+        await _programRepo.fileLoose(mineName: mineProgramName);
+      } catch (e) {
+        // The Routines tab still lists them, apart, until a load files them.
+        debugPrint('Routines not filed in programs: $e');
+      }
+    }
     _routines = await _repo.getAll();
     _items = await _repo.getAllItemsByRoutine();
-    _programs = await _programRepo.getAll();
+    _withDays = {for (final r in _routines) ?r.programId};
+    _read = await _programRepo.getAll();
+    _namedIn = null;
     await _readDeleted();
     await _dropRestoredElsewhere();
     _loaded = true;
@@ -233,10 +294,14 @@ class RoutineStore extends ChangeNotifier {
 
   /// Saves a routine someone shared ("Add a shared routine") as [save]
   /// does, but not as one the lifter saved ([saveCount]): it can be added
-  /// over the routine builder, from a file opened in another app.
-  Future<void> addShared(Routine routine, List<RoutineExercise> items) async {
+  /// over the routine builder, from a file opened in another app. With
+  /// [reload] false the caller [load]s after the last of several: saved
+  /// last first (each goes to the top of the list), they are then filed in
+  /// a program together, in the order shared, not one by one in the order
+  /// saved ([ProgramRepository.fileLoose]).
+  Future<void> addShared(Routine routine, List<RoutineExercise> items, {bool reload = true}) async {
     await _repo.save(routine, items);
-    await load();
+    if (reload) await load();
   }
 
   /// Deletes the routine, and returns what went, for [restore] (Undo). A
@@ -375,8 +440,8 @@ class RoutineStore extends ChangeNotifier {
   }
 
   /// Deletes program [id] (its ⋯ › Delete program) and returns what went,
-  /// for [restore] (Undo). Its days stay as the lifter's own, in "My
-  /// routines" (or the folder they were filed in), unless [withRoutines]:
+  /// for [restore] (Undo). Its days stay, filed in "My workouts" (or the
+  /// program of the folder they were in) at [load], unless [withRoutines]:
   /// then they go too. No workout is deleted either way.
   Future<RemovedRoutines> deleteProgram(String id, {bool withRoutines = false}) async {
     try {
@@ -462,6 +527,21 @@ class RoutineStore extends ChangeNotifier {
   /// rotation goes on without it, and a training-max program's raise and
   /// cycle no longer count it.
   bool canMove(Routine r) => !isOnlyRunningDay(r);
+
+  /// Where [r] can go with its ⋯ › Move to… (owner, 4 Dec: programs only):
+  /// every program with days but its own, the running one first, then the
+  /// others newest first, as the Routines tab lists them. None when it
+  /// can't move ([canMove]).
+  List<Program> moveTargets(Routine r) {
+    if (!canMove(r)) return const [];
+    final from = isOwn(r) ? null : r.programId;
+    final withDays = {for (final d in _routines) ?d.programId};
+    bool target(Program p) => p.id != from && withDays.contains(p.id);
+    return [
+      for (final p in programs) if (p.isActive && target(p)) p,
+      for (final p in programs) if (!p.isActive && target(p)) p,
+    ];
+  }
 
   /// The folders the lifter's own routines are filed in (not those only a
   /// program day names), as stored.
@@ -593,16 +673,21 @@ class RoutineStore extends ChangeNotifier {
 
   /// Saves a copy of [routine], with its exercises and targets, right
   /// after it in the list, named "[routine] (copy)" (in the lifter's
-  /// language), in the same folder.
-  /// The copy is the lifter's own even when [routine] is a program day (and
-  /// then in no folder). Returns the copy.
+  /// language), in the same folder. One of the lifter's own routines,
+  /// filed in a program that never ran (owner, 4 Dec: My workouts, a
+  /// folder's), is copied into it as the next day. A plan's day (running,
+  /// ended, a coach's) is copied as the lifter's own, in no folder: filed
+  /// in My workouts at [load], never into the plan, which the plan's next
+  /// version (a coach's) or its End then leave alone. Returns the copy.
   Future<Routine> duplicate(Routine routine, {DateTime? now}) async {
     const uuid = Uuid();
+    final program = isOwn(routine) ? null : findProgram(routine.programId);
+    final mine = program == null || program.neverRan;
     final copy = Routine(
       id: uuid.v4(),
       name: tr('{0} (copy)', [routine.name]),
       createdAt: now ?? DateTime.now(),
-      folder: routine.programId == null ? routine.folder : null,
+      folder: mine ? routine.folder : null,
     );
     final items = [
       for (final i in itemsFor(routine.id)) i.copyWith(id: uuid.v4(), routineId: copy.id),
@@ -619,6 +704,17 @@ class RoutineStore extends ChangeNotifier {
     } catch (e) {
       // The copy is saved, at the top of the list instead: still a copy.
       debugPrint('Duplicate of ${routine.id} not moved next to it: $e');
+    }
+    if (program != null && program.neverRan) {
+      final days = routinesIn(program.id);
+      final at = days.indexWhere((r) => r.id == routine.id);
+      try {
+        await _repo.joinProgram(copy.id, program.id,
+            before: at >= 0 && at + 1 < days.length ? days[at + 1].id : null);
+      } catch (e) {
+        // Filed by its folder at the load below instead: still a copy.
+        debugPrint('Duplicate of ${routine.id} not made a day of ${program.id}: $e');
+      }
     }
     await load();
     return copy;

@@ -70,8 +70,9 @@ class RoutineSection {
   String get label => '$title · ${routines.length}';
 
   /// An ended program starts collapsed: its days are the lifter's to keep,
-  /// but no longer what they train. Everything else starts open.
-  bool get collapsedByDefault => program != null && !program!.isActive;
+  /// but no longer what they train. Everything else starts open, one that
+  /// never ran too ([Program.neverRan]: the lifter's routines, filed).
+  bool get collapsedByDefault => program != null && !program!.isActive && !program!.neverRan;
 
   /// [routines] (in the store's order: program days first, then the
   /// lifter's own by position) in sections: one per program with days left

@@ -127,7 +127,7 @@ void main() {
       expect(pushDay.name, 'Push Day');
       final session = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
       expect(session.session.routineId, pushDay.id);
-      expect(app.routines.programs, isEmpty, reason: 'Up next stays theirs');
+      expect(app.routines.activeProgram, isNull, reason: 'Up next stays theirs');
       expect(app.goals.goals.map((g) => (g.type, g.targetValue)), [(GoalType.weeklySessionCount, 4.0)]);
       expect(app.training.isOnboarded, isTrue);
     });
@@ -148,7 +148,7 @@ void main() {
       expect(find.text('Start Push Day now'), findsOneWidget);
       await _tap(tester, find.text(kGoHomeLabel));
       expect(find.byType(MainShell), findsOneWidget);
-      expect(app.routines.programs, isEmpty);
+      expect(app.routines.activeProgram, isNull, reason: 'no starter plan began');
     });
 
     testWidgets("an experienced lifter's page shows them after its Import", (tester) async {

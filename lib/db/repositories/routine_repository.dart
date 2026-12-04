@@ -384,8 +384,10 @@ class RoutineRepository {
   /// ended), each routine with its name, folder and program day at its old
   /// place in the list (after the routine it came after, whatever moved
   /// since), its exercises with their targets and rest plans, the link
-  /// from its workouts, the days the program kept, and a program its last
-  /// day's delete ended. What is back already is left alone; an exercise
+  /// from its workouts, the days the program kept (out of the program they
+  /// were filed in meanwhile, if it never ran: [ProgramRepository.heldDay]),
+  /// and a program its last day's delete ended. What is back already is
+  /// left alone; an exercise
   /// deleted since takes its row with it; a program gone since leaves its
   /// day as the lifter's own. Only one program runs after it, the newest
   /// ([ProgramRepository.endAllButNewestIn]), and each program touched has
@@ -439,7 +441,7 @@ class RoutineRepository {
         if (programId != null && programs.contains(programId)) {
           for (final MapEntry(key: id, value: day) in removed.keptDays.entries) {
             final n = await txn.update(routines, {'program_id': programId, 'program_day': day},
-                where: 'id = ? AND program_id IS NULL', whereArgs: [id]);
+                where: 'id = ? AND ${ProgramRepository.heldDay}', whereArgs: [id]);
             if (n > 0) touched.add(programId);
           }
         }
@@ -522,7 +524,7 @@ class RoutineRepository {
         if (copy != null) {
           for (final MapEntry(key: id, value: day) in removed.keptDays.entries) {
             final n = await txn.update(routines, {'program_id': copy, 'program_day': day},
-                where: 'id = ? AND program_id IS NULL', whereArgs: [id]);
+                where: 'id = ? AND ${ProgramRepository.heldDay}', whereArgs: [id]);
             if (n > 0) touched.add(copy);
           }
         }

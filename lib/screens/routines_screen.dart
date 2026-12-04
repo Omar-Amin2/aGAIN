@@ -44,7 +44,7 @@ import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
-enum _Create { routine, program, starterPlan, askAi, folder, shared }
+enum _Create { routine, program, starterPlan, askAi, shared }
 
 /// The Routines page's one way to make anything (owner feedback, UX round
 /// 2: "the 3 dots and the plus and the new program and new routine yellow
@@ -52,7 +52,8 @@ enum _Create { routine, program, starterPlan, askAi, folder, shared }
 /// the header's "+" on iOS, the floating Create on Android, both opening
 /// this sheet. Each row says what it makes, so a program no longer reads
 /// as a folder: Routine, Program, Starter plan, Plan with AI (owner, 12
-/// Oct; was Ask your AI), Folder and Shared routine.
+/// Oct; was Ask your AI) and Shared routine. No Folder since folders became
+/// programs (owner, 4 Dec).
 Future<void> showCreateMenu(BuildContext context) async {
   final pick = await showAdaptiveChooser<_Create>(
     context,
@@ -84,12 +85,6 @@ Future<void> showCreateMenu(BuildContext context) async {
         icon: AppIcons.askAi,
       ),
       ChooserOption(
-        value: _Create.folder,
-        label: tr('Folder'),
-        detail: tr('Only groups routines'),
-        icon: AppIcons.newFolder,
-      ),
-      ChooserOption(
         value: _Create.shared,
         label: tr('Shared routine'),
         detail: tr('One someone sent you'),
@@ -107,8 +102,6 @@ Future<void> showCreateMenu(BuildContext context) async {
       await choosePlan(context);
     case _Create.askAi:
       await showPlanWithAi(context);
-    case _Create.folder:
-      await showNewFolderSheet(context);
     case _Create.shared:
       await showAddSharedRoutine(context);
   }
@@ -278,15 +271,20 @@ class _RoutineListState extends State<_RoutineList> {
     super.dispose();
   }
 
-  /// Brings [copy] into view in "My routines", where a program day's copy
-  /// goes (after every program and folder), opened if it was collapsed.
-  /// Cards are built as they scroll in: the section first, then the card.
+  /// Brings [copy] into view in its section (the program of the day it
+  /// copies), opened if it was collapsed. Cards are built as they scroll
+  /// in: the section first, then the card.
   Future<void> _reveal(Routine copy) async {
     final sections = context.read<RoutineSectionsStore>();
+    final programId = context.read<RoutineStore>().find(copy.id)?.programId;
+    final key = programId == null ? RoutineSection.mineKey : RoutineSection.programKey(programId);
+    final byDefault = _sections.where((s) => s.key == key).firstOrNull?.collapsedByDefault ?? false;
     final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250);
-    if (sections.isCollapsed(RoutineSection.mineKey)) await sections.setCollapsed(RoutineSection.mineKey, false);
+    if (sections.isCollapsed(key, byDefault: byDefault)) {
+      await sections.setCollapsed(key, false, byDefault: byDefault);
+    }
     await WidgetsBinding.instance.endOfFrame;
-    final group = _groups[RoutineSection.mineKey]?.currentContext;
+    final group = _groups[key]?.currentContext;
     if (!mounted || group == null || !group.mounted) return;
     await Scrollable.ensureVisible(group, duration: duration);
     await WidgetsBinding.instance.endOfFrame;
@@ -472,9 +470,10 @@ class _RoutineListState extends State<_RoutineList> {
       return ValueListenableBuilder(
         valueListenable: sectionsStore.listenable(),
         builder: (context, _, _) {
-          final kept = sectionsStore.keptFolders;
-          final sections = RoutineSection.group(routines, store.programs,
-              folders: kept, folderOrder: sectionsStore.folderOrder);
+          // Programs only (owner, 4 Dec): the lifter's routines are filed
+          // in programs at each load (RoutineStore.load), folders too, so a
+          // folder the lifter kept empty isn't a section any more.
+          final sections = RoutineSection.group(routines, store.programs);
           _sections = sections;
           SliverPadding sides(Widget sliver, {double top = 0, double bottom = 0}) => SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, top, side, bottom),
@@ -560,12 +559,10 @@ class _RoutineListState extends State<_RoutineList> {
             );
           }
 
-          // Programs and the lifter's routines apart, each under its
-          // heading (owner feedback, UX round 1: a program rotates on Home,
-          // a folder only groups). A group with nothing in it says what
-          // goes there with its one button, and comes after a group with
-          // something (UX round 2), so a lifter who never makes a program
-          // sees their routines first; with neither, Routines leads.
+          // The programs under their heading, which with none says what
+          // goes there with its buttons. A routine in no program shows
+          // apart, under Routines, only until a load files it (a filing
+          // that failed; RoutineStore.load).
           final programSections = [
             for (final s in sections)
               if (s.kind == RoutineSectionKind.program) s,
@@ -595,7 +592,6 @@ class _RoutineListState extends State<_RoutineList> {
             ];
           }
 
-          final programsFirst = programSections.isNotEmpty;
           final slivers = [
             // What joining an account left here twice, offered for removal
             // until done or kept (sync's DuplicatesPanel).
@@ -611,8 +607,8 @@ class _RoutineListState extends State<_RoutineList> {
                 top: AppSpacing.sm,
                 const SliverToBoxAdapter(child: TipSlot(candidates: [Tip.routineMenu])),
               ),
-            ...group(programs: programsFirst, first: true),
-            ...group(programs: !programsFirst, first: false),
+            ...group(programs: true, first: true),
+            if (ownSections.isNotEmpty) ...group(programs: false, first: false),
           ];
           return Listener(
             onPointerDown: _onDown,
@@ -967,11 +963,16 @@ class _SectionHeader extends StatelessWidget {
     if (program == null) return null;
     final ended = program.archivedAt;
     final days = program.daysPerWeek;
-    return [
-      ended == null ? tr('Your plan · Up next follows it') : tr('Ended {0}', [DateFormat.MMMd().format(ended)]),
+    final parts = [
+      if (ended == null)
+        tr('Your plan · Up next follows it')
+      // The lifter's routines, filed: never started, so never ended.
+      else if (!program.neverRan)
+        tr('Ended {0}', [DateFormat.MMMd().format(ended)]),
       // Kept on one line when the subtitle wraps.
       if (days != null) tr('{0} a week', [plural(days, 'day')]).replaceAll(' ', '\u00A0'),
-    ].join(' · ');
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   @override
@@ -1172,7 +1173,9 @@ class _ProgramMenu extends StatelessWidget {
             child: Text(tr('End program'), style: TextStyle(color: p.dangerText)),
           )
         else
-          PopupMenuItem(value: _SectionAction.again, child: Text(tr('Start again'))),
+          PopupMenuItem(
+              value: _SectionAction.again,
+              child: Text(program.neverRan ? tr('Start program') : tr('Start again'))),
         PopupMenuItem(
           value: _SectionAction.delete,
           child: Text(tr('Delete program'), style: TextStyle(color: p.dangerText)),
@@ -1216,25 +1219,27 @@ class _RoutineCard extends StatelessWidget {
   final DateTime? lastDone;
   final bool upNext;
 
-  /// Shows a program day's copy, which goes to "My routines".
+  /// Brings a copy into view: in My workouts for a plan's day.
   final ValueChanged<Routine>? onCopied;
 
   /// Duplicate, almost always the first step of a variant: the snackbar
   /// says where the copy went when that isn't right after this card (a
-  /// program day's goes to "My routines", brought into view), and offers
+  /// plan's day's goes to My workouts, brought into view), and offers
   /// Rename, held while a screen reader is on as an Undo is.
   Future<void> _duplicate(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final reader = MediaQuery.accessibleNavigationOf(context);
     try {
-      final copy = await context.read<RoutineStore>().duplicate(routine);
+      final store = context.read<RoutineStore>();
+      final copy = await store.duplicate(routine);
       if (!context.mounted) return;
-      final moved = routine.programId != null;
+      final into = store.find(copy.id)?.programId;
+      final moved = into != routine.programId;
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text(moved
-              ? tr('Saved "{0}" in {1}.', [copy.name, tr(RoutineSection.mineTitle)])
+              ? tr('Saved "{0}" in {1}.', [copy.name, store.findProgram(into)?.name ?? tr('My workouts')])
               : tr('Saved "{0}".', [copy.name])),
           persist: reader,
           action: SnackBarAction(
@@ -1246,7 +1251,7 @@ class _RoutineCard extends StatelessWidget {
             },
           ),
         ));
-      if (moved) onCopied?.call(copy);
+      onCopied?.call(copy);
     } catch (_) {
       if (context.mounted) showSnack(context, tr('Couldn\'t duplicate "{0}".', [routine.name]));
     }
@@ -1337,7 +1342,7 @@ class _RoutineCard extends StatelessWidget {
                     PopupMenuItem(value: _RoutineAction.share, child: Text(tr('Share'))),
                   // To another program or a folder; the one day a running
                   // program has left stays with it.
-                  if (store.canMove(routine))
+                  if (store.moveTargets(routine).isNotEmpty)
                     PopupMenuItem(value: _RoutineAction.move, child: Text(tr('Move to…'))),
                   PopupMenuItem(
                     value: _RoutineAction.delete,

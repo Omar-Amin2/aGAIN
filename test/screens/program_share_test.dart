@@ -14,7 +14,7 @@ import 'package:workout_tracker/widgets/buttons.dart';
 import '../support/harness.dart';
 import '../support/routines_tab.dart';
 import '../support/workouts.dart';
-import 'routine_folders_test.dart' show openRoutinesTab, tap, tallPhone;
+import 'move_to_program_test.dart' show openRoutinesTab, tap, tallPhone;
 
 const _row = SharedExercise(name: 'Meadows Row', muscleGroup: 'Back', equipment: 'Barbell',
     sets: 3, reps: 8);
@@ -113,7 +113,8 @@ void main() {
     expect(app.routines.routinesIn(program.id).map((r) => r.name), ['Upper', 'Lower']);
   });
 
-  testWidgets('while a program runs it is off by default: the days go in a folder instead',
+  testWidgets("while a program runs it is off by default: the days go in a program of the folder's name, "
+      'not running',
       (tester) async {
     final app = await pumpApp(tester, size: tallPhone, librarySeed: bundledLibrary);
     await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
@@ -125,7 +126,8 @@ void main() {
     expect(find.text('Put them in Upper Lower'), findsOneWidget);
     await tap(tester, find.text('Add 2 routines'));
     expect(find.text('Added 2 routines to Upper Lower.'), findsOneWidget);
-    expect(app.routines.programs.single.name, running);
+    expect(app.routines.activeProgram?.name, running);
+    expect(app.routines.programs.singleWhere((p) => p.name == 'Upper Lower').isActive, isFalse);
 
     // Switched on, it takes over.
     await _paste(tester, _message(perWeek: null));
@@ -176,14 +178,16 @@ void main() {
       expect(note, isNot(contains(SharedRoutine.textPrefix)));
     });
 
-    testWidgets("filed in a folder once it ended: the folder's Share is the note, or leaves them out",
+    testWidgets("filed in a folder once it ended (a program of its name since 4 Dec): its Share is the note, "
+        'or leaves them out',
         (tester) async {
       final (app, name) = await phul(tester);
       final program = app.routines.programs.single;
       final days = app.routines.routinesIn(program.id);
       await app.routines.endProgram(program.id);
       await app.routines.moveToFolder([for (final d in days) d.id], 'Old plan');
-      expect(app.routines.routinesInFolder('Old plan'), hasLength(4), reason: "the lifter's own now");
+      final old = app.routines.programs.singleWhere((p) => p.name == 'Old plan');
+      expect(app.routines.routinesIn(old.id), hasLength(4));
       await openRoutinesTab(tester);
       await tap(tester, find.byTooltip('Old plan options'));
       await tap(tester, find.text('Share'));
@@ -232,7 +236,8 @@ void main() {
       expect(back.map((r) => (r.name, r.program?.name, r.program?.day)), [('Push', 'Mine', 0)]);
     });
 
-    testWidgets("a folder of two Pro programs' days names both as left out, and sends nothing", (tester) async {
+    testWidgets("a folder (a program since 4 Dec) of two Pro programs' days names both as left out, and sends "
+        'nothing', (tester) async {
       final (app, name) = await phul(tester);
       final installer = ProgramInstaller(routines: app.routines, findExercise: app.library.find);
       for (final template in [null, StarterPrograms.gzclp]) {

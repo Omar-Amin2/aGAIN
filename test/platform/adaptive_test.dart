@@ -132,13 +132,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    /// Create's five rows, each with the line that says what it makes
-    /// (owner feedback, UX round 2).
+    /// Create's rows, each with the line that says what it makes (owner
+    /// feedback, UX round 2); no Folder since folders became programs
+    /// (owner, 4 Dec).
     const createRows = {
       'Routine': 'Exercises and sets to start any time',
       'Program': 'Routines that take turns on Home, in order',
       'Starter plan': 'A ready-made program to begin with',
-      'Folder': 'Only groups routines',
       'Shared routine': 'One someone sent you',
     };
 

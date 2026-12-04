@@ -97,5 +97,6 @@ NextWorkout? offeredNext(RoutineStore routines, HistoryStore history, Set<String
     now: DateTime.now(),
     activeProgramId: routines.activeProgram?.id,
     programStartedAt: routines.activeProgram?.startedAt,
+    ownProgramIds: routines.ownProgramIds,
   );
 }

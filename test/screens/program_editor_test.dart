@@ -12,9 +12,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
@@ -108,9 +110,10 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, '3'));
     await tester.pumpAndSettle();
 
-    // Routines the lifter has, ticked in any order, join in list order.
+    // Routines the lifter has (in My workouts, owner 4 Dec), ticked in any
+    // order, join in list order.
     await tap(tester, find.text('Add routines'));
-    expect(find.text('In My routines'), findsNWidgets(3));
+    expect(find.text('In My workouts'), findsNWidgets(3));
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Pull'));
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Push'));
     await tester.pumpAndSettle();
@@ -210,8 +213,7 @@ void main() {
       'Create › Program (UX round 2: one heading, no button of its own)', (
     tester,
   ) async {
-    final app = await pumpApp(tester);
-    await savePushPullLegs(app);
+    await pumpApp(tester);
     await openTab(tester, 'Routines');
     expect(find.text('Programs', skipOffstage: false), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Create a program', skipOffstage: false), findsOneWidget);
@@ -234,8 +236,8 @@ void main() {
     expect(start.onPressed, isNull);
   });
 
-  testWidgets('Edit days: take a day out (Undo puts it back), reorder, Save; the day out is the '
-      "lifter's own again", (tester) async {
+  testWidgets('Edit days: take a day out (Undo puts it back), reorder, Save; the day out goes to My '
+      'workouts', (tester) async {
     final app = await pumpApp(tester, size: const Size(390, 1100));
     await ppl(app);
     await openTab(tester, 'Routines');
@@ -272,11 +274,10 @@ void main() {
       ('Legs', 0),
       ('Push', 1),
     ]);
-    final pull = app.routines.find('pull')!;
-    expect(app.routines.isOwn(pull), isTrue);
+    expect(app.routines.find('pull')!.programId, ProgramRepository.holdingId(null));
     expect(app.routines.itemsFor('pull'), hasLength(1));
     expect(find.text('PPL · 2'), findsOneWidget);
-    expect(find.text('My routines · 1'), findsOneWidget);
+    expect(find.text('My workouts · 1'), findsOneWidget);
   });
 
   testWidgets('Edit days: a day taken out, its Undo gone, comes back through Add routines '
@@ -338,8 +339,8 @@ void main() {
     expect(app.routines.routinesIn(app.routines.activeProgram!.id).map((r) => r.name), ['Push', 'Pull']);
   });
 
-  testWidgets('with only programs, the Routines heading still shows, with Create a routine '
-      '(UX round 1 review; UX round 2 names it)', (tester) async {
+  testWidgets('with only a starter program: Programs, and no Routines group or Create a routine '
+      '(owner, 4 Dec: Routines went)', (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary, size: const Size(390, 1600));
     await ProgramInstaller(
       routines: app.routines,
@@ -347,10 +348,9 @@ void main() {
     ).install(StarterPrograms.starterFullBody, WeightUnit.kg);
     await openTab(tester, 'Routines');
     expect(find.text('Programs'), findsOneWidget);
-    expect(find.text('Routines').hitTestable(), findsWidgets);
-    expect(find.text(emptyRoutinesLine), findsOneWidget);
-    await tap(tester, find.widgetWithText(OutlinedButton, kCreateRoutineLabel));
-    expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+    expect(find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false), findsNothing);
+    expect(find.text(emptyRoutinesLine), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, kCreateRoutineLabel), findsNothing);
   });
 
   testWidgets('Delete program keeps its routines by default, with Undo; or deletes them too, '
@@ -377,12 +377,13 @@ void main() {
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete program'));
     await tester.pumpAndSettle();
     expect(find.text('Deleted PPL. Its routines are in My routines.'), findsOneWidget);
-    expect(app.routines.programs, isEmpty);
-    expect(find.text('My routines · 3'), findsOneWidget);
+    expect(app.routines.programs.map((p) => p.name), ['My workouts'], reason: 'its days, filed');
+    expect(find.text('My workouts · 3'), findsOneWidget);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(app.routines.activeProgram?.id, id);
     expect(find.text('PPL · 3'), findsOneWidget);
+    expect(app.routines.programs.map((p) => p.name), ['PPL'], reason: 'My workouts, empty, shows nowhere');
 
     await programMenu(tester, 'PPL', 'Delete program');
     await tester.tap(find.text('Delete its routines too'));
@@ -484,8 +485,9 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Discard program'));
     await tester.pumpAndSettle();
     expect(find.byType(ProgramEditorScreen), findsNothing);
-    expect(app.routines.programs, isEmpty);
+    expect(app.routines.programs.map((p) => p.name), ['My workouts']);
     expect(app.routines.routines.single.name, 'Day 1');
+    expect(app.routines.routines.single.programId, app.routines.programs.single.id);
   });
 
   testWidgets('the editor and the delete sheet fit 360 × 640 at 200% text', (tester) async {

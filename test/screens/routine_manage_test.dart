@@ -8,6 +8,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
@@ -178,7 +179,8 @@ void main() {
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       final push = app.routines.find('push')!;
-      expect(app.routines.routines.map((r) => r.id), ['push', 'pull', 'legs'], reason: 'its place');
+      expect(app.routines.routinesIn(ProgramRepository.holdingId(null)).map((r) => r.id), ['push', 'legs'],
+          reason: 'its place in My workouts');
       expect(push.folder, isNull);
       expect(
         app.routines.itemsFor('push').map((i) => i.toMap()),
@@ -217,7 +219,7 @@ void main() {
 
   // F193: a routine's Undo lasts 5 s; Recently deleted keeps it 30 days,
   // as a workout's delete does.
-  testWidgets('once Undo is gone, Recently deleted puts a routine back: in its folder, or My routines, '
+  testWidgets("once Undo is gone, Recently deleted puts a routine back: in its folder's program, or My workouts, "
       'its workouts naming it again', (tester) async {
     final app = await pumpApp(tester);
     await fill(app);
@@ -236,15 +238,15 @@ void main() {
     expect(find.text('2 exercises · Removed in 30 days'), findsOneWidget);
     await tester.tap(find.widgetWithText(GlassButton, 'Restore').first);
     await tester.pumpAndSettle();
-    expect(find.text('Push is back in My routines.'), findsOneWidget);
+    expect(find.text('Push is back in My workouts.'), findsOneWidget);
     final push = app.routines.routines.singleWhere((r) => r.name == 'Push');
     expect(app.routines.itemsFor(push.id).map((i) => i.exerciseId), ['seed-bench-press', 'seed-overhead-press']);
     expect(app.history.sessions.single.routineId, push.id);
 
     await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
     await tester.pumpAndSettle();
-    expect(find.text('Pull is back in Summer.'), findsOneWidget, reason: 'its folder, kept as it emptied');
-    expect(app.routines.routines.singleWhere((r) => r.name == 'Pull').folder, 'Summer');
+    expect(find.text('Pull is back in Summer.'), findsOneWidget, reason: "its folder's program, kept as it emptied");
+    expect(app.routines.routines.singleWhere((r) => r.name == 'Pull').programId, ProgramRepository.holdingId('Summer'));
     expect(find.text('Nothing here'), findsOneWidget);
   });
 

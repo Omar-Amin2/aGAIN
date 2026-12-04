@@ -216,12 +216,12 @@ void main() {
     });
   }
 
-  testWidgets("a folder's sheets (Reorder folders, Share) meet them", (tester) async {
+  testWidgets("a day's Move to… and a program's Share meet them (folders became programs, owner 4 Dec)",
+      (tester) async {
     final semantics = tester.ensureSemantics();
     final app = await pumpApp(tester, size: const Size(390, 1000));
     await savePushPullLegs(app);
     await app.routines.moveToFolder(['push', 'pull'], 'Summer');
-    await app.routineSections.keepFolder('Winter');
     await openRoutines(tester);
     Future<void> check(String what) async {
       for (final g in all) {
@@ -229,19 +229,19 @@ void main() {
       }
     }
 
-    Future<void> folderMenu(String item) async {
-      await tester.tap(find.byTooltip('Summer options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(item));
-      await tester.pumpAndSettle();
-    }
-
-    await folderMenu('Reorder folders');
-    await check('Reorder folders');
+    final push = find.ancestor(of: find.text('Push'), matching: find.byType(Card)).first;
+    await tester.tap(find.descendant(of: push, matching: find.byTooltip('More')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move to…'));
+    await tester.pumpAndSettle();
+    await check('Move to…');
     Navigator.of(tester.element(find.byType(BottomSheet))).pop();
     await tester.pumpAndSettle();
-    await folderMenu('Share');
-    await check("the folder's Share");
+    await tester.tap(find.byTooltip('Summer options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    await check("the program's Share");
     semantics.dispose();
   });
 

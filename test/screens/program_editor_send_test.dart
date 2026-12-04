@@ -47,7 +47,8 @@ Future<CoachRig> _rig(
     ('pull', 'Pull A', 'seed-lat-pulldown'),
     ('legs', 'Legs', 'seed-back-squat'),
   ];
-  for (final (id, name, exercise) in days.reversed) {
+  // In order: each is filed in My workouts after the last (owner, 4 Dec).
+  for (final (id, name, exercise) in days) {
     await r.app.routines.save(Routine(id: id, name: name, createdAt: DateTime(2026)), [
       RoutineExercise(
         id: '$id-1',
@@ -250,8 +251,9 @@ void main() {
 
     expect(r.api.sent, hasLength(1));
     expect(r.app.routines.activeProgram, before);
-    expect(r.app.routines.programs, isEmpty);
-    expect(r.app.routines.find('push')!.programId, isNull);
+    expect(r.app.routines.programs.where((p) => !p.neverRan), isEmpty,
+        reason: 'only those the routines are filed in, never started');
+    expect(r.app.routines.findProgram(r.app.routines.find('push')!.programId)!.neverRan, isTrue);
     expect(r.app.settings.programDraft.draft, isNull, reason: 'no draft is kept in send mode');
   });
 

@@ -15,8 +15,9 @@ Future<List<Routine>> savePushPullLegs(AppHarness app) async {
     ('pull', 'Pull', 'seed-lat-pulldown'),
     ('legs', 'Legs', 'seed-back-squat'),
   ];
-  // A new routine goes to the top of the list, so save them last first.
-  for (final (id, name, exercise) in days.reversed) {
+  // Each is filed in My workouts after its last day (RoutineStore.load),
+  // so they are saved in order.
+  for (final (id, name, exercise) in days) {
     await app.routines.save(Routine(id: id, name: name, createdAt: DateTime(2026)), [
       RoutineExercise(
         id: '$id-1',

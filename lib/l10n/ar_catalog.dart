@@ -1448,6 +1448,7 @@ const arCatalog = <String, String>{
   'My program': 'برنامجي',
   'My routines': 'روتيناتي',
   'My training in {0}': 'تدريبي في {0}',
+  'My workouts': 'تدريباتي',
   'Name': 'الاسم',
   'Name (optional)': 'الاسم (اختياري)',
   'Names can be up to {0} characters.': 'يمكن أن يصل الاسم إلى {0} حرفًا.',
