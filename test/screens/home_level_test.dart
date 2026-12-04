@@ -69,7 +69,8 @@ void main() {
 
       await logFinished(app, plan.days[1], ago: thisWeeksAgo(app, const Duration(hours: 2)));
       await tester.pumpAndSettle();
-      expect(upNext('Full Body A'), findsOneWidget, reason: 'round again, even the same day');
+      // Trained today, the day card says Done: Up next is in the Start sheet.
+      expect(await homeUpNext(tester), 'Full Body A', reason: 'round again, even the same day');
       expect(find.textContaining('Rest day'), findsNothing);
 
       await startUpNext(tester);
@@ -100,7 +101,7 @@ void main() {
       // pull Up next back into the ended plan.
       await logFinished(app, plan.days[2], ago: thisWeeksAgo(app, const Duration(hours: 1)));
       await tester.pumpAndSettle();
-      expect(upNext('Push'), findsOneWidget);
+      expect(await homeUpNext(tester), 'Push');
     });
   });
 

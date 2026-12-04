@@ -63,7 +63,8 @@ void main() {
     // Finishing a workout hands Up next back to the rotation.
     await logFinished(app, push, ago: const Duration(minutes: 90));
     await tester.pumpAndSettle();
-    expect(upNext('Pull'), findsOneWidget);
+    // Trained today, the day card says Done: Up next is in the Start sheet.
+    expect(await homeUpNext(tester), 'Pull');
   });
 
   testWidgets('a "Change" pick is saved, so it outlives the app being closed (owner, 13 Oct)',

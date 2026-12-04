@@ -168,13 +168,20 @@ class _EffortPickerState extends State<EffortPicker> {
           });
         }
 
-        void release() {
-          final i = _drag;
-          if (i == null) return;
+        // The gesture went to something else (a swipe down on the panel):
+        // nothing was picked.
+        void drop() {
+          if (_drag == null) return;
           setState(() {
             _drag = null;
             _fingerX = null;
           });
+        }
+
+        void release() {
+          final i = _drag;
+          if (i == null) return;
+          drop();
           _commit(stops[i]);
         }
 
@@ -191,10 +198,10 @@ class _EffortPickerState extends State<EffortPicker> {
           excludeFromSemantics: true,
           onTapDown: enabled ? (d) => move(d.localPosition.dx) : null,
           onTapUp: enabled ? (_) => release() : null,
+          onTapCancel: enabled ? drop : null,
           onHorizontalDragStart: enabled ? (d) => move(d.localPosition.dx) : null,
           onHorizontalDragUpdate: enabled ? (d) => move(d.localPosition.dx) : null,
           onHorizontalDragEnd: enabled ? (_) => release() : null,
-          onHorizontalDragCancel: enabled ? release : null,
           child: Stack(
             children: [
               for (final i in marks)

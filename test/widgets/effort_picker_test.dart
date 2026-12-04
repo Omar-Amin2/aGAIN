@@ -26,6 +26,35 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('a swipe down that starts on the slider rates nothing; a held tap still rates', (tester) async {
+    final s = await pumpSession(tester);
+    await logSet1(tester);
+    await tester.pumpAndSettle();
+    final eight = tester.getCenter(find.bySemanticsLabel('RPE for set 1: 8'));
+
+    // Resting the finger first, so the slider has seen it come down.
+    final swipe = await tester.startGesture(eight);
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 6; i++) {
+      await swipe.moveBy(const Offset(0, 20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await swipe.up();
+    await tester.pumpAndSettle();
+    expect((await onlySet(s)).rpe, isNull);
+
+    // The panel may have folded under that swipe: open it again.
+    if (find.bySemanticsLabel('RPE for set 1: 8').evaluate().isEmpty) {
+      await s.app.settings.setCompactDock(false);
+      await tester.pumpAndSettle();
+    }
+    final tap = await tester.startGesture(tester.getCenter(find.bySemanticsLabel('RPE for set 1: 8')));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tap.up();
+    await tester.pumpAndSettle();
+    expect((await onlySet(s)).rpe, 8);
+  });
+
   testWidgets('RPE is a slider: a tap or a drag rates on release, in half points; Confirm puts it away',
       (tester) async {
     final s = await pumpSession(tester);

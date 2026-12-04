@@ -24,8 +24,8 @@ const List<Map<String, Object>> simpleEffortGuide = [
 /// The guide's opening line for each scale, by `EffortScale.name`.
 const Map<String, String> effortGuideIntro = {
   'rpe': 'Rate of Perceived Exertion, scored by how many more reps you could have '
-      'done. Optional. Tap a number right after a set to rate it; hold it for '
-      'half a point higher (8½).',
+      'done. Optional. Tap a number right after a set to rate it, or drag along '
+      'the bar for half points (8½).',
   'rir': 'Reps in reserve: how many more reps you could have done. Optional. Tap a '
       'number right after a set to rate it. It is saved as RPE (10 − RIR), so '
       'charts and exports read the same either way.',

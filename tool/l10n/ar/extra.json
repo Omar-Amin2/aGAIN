@@ -1662,7 +1662,7 @@
   "{0} reps left": "بقي {0} تكرارات",
   "No reps left": "لم يبق أي تكرار",
   "1 rep left": "بقي تكرار واحد",
-  "Rate of Perceived Exertion, scored by how many more reps you could have done. Optional. Tap a number right after a set to rate it; hold it for half a point higher (8½).": "معدّل الجهد المُدرَك، ويُقاس بعدد التكرارات التي كان يمكنك أداؤها بعد. اختياري. اضغط رقماً بعد المجموعة مباشرة لتقييمها؛ واضغط عليه مطوّلاً ليرتفع نصف درجة (8½).",
+  "Rate of Perceived Exertion, scored by how many more reps you could have done. Optional. Tap a number right after a set to rate it, or drag along the bar for half points (8½).": "معدّل الجهد المُدرَك، ويُقاس بعدد التكرارات التي كان يمكنك أداؤها بعد. اختياري. اضغط رقماً بعد المجموعة مباشرة لتقييمها؛ أو اسحب على الشريط لأنصاف الدرجات (8½).",
   "trained": "تمرّنت",
   "Nothing planned": "لا شيء مخطط",
   "Start any workout below, or save a routine.": "ابدأ أي تمرين بالأسفل، أو احفظ روتينًا.",
