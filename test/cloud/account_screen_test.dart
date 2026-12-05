@@ -116,18 +116,27 @@ void main() {
   Future<void> agree(WidgetTester tester) =>
       tapVisible(tester, find.text('I agree to back up my workout data'));
 
-  testWidgets('signed out: the route opens with consent, Google and email', (tester) async {
+  testWidgets('signed out: the route opens with auth first, Account title, and collapsed privacy details',
+      (tester) async {
     await open(tester);
     expect(find.byType(AccountScreen), findsOneWidget);
-    expect(find.text('Back up & sync'), findsOneWidget);
-    expect(find.textContaining('servers in the EU'), findsOneWidget);
-    expect(find.textContaining('never sold or used for ads'), findsOneWidget);
-    expect(find.text('Include body measurements'), findsOneWidget);
-    expect(find.textContaining('body fat and tape measurements'), findsOneWidget);
+    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('Back up & sync'), findsNothing);
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Continue with Apple'), findsNothing, reason: 'Apple is off in this build');
     expect(field('Email'), findsOneWidget);
     expect(field('Name (optional)'), findsOneWidget, reason: 'new accounts by default');
+    expect(
+      tester.getTopLeft(find.text('Continue with Google')).dy,
+      lessThan(tester.getTopLeft(find.text('I agree to back up my workout data')).dy),
+      reason: 'auth controls sit above backup consent',
+    );
+    expect(find.textContaining('servers in the EU'), findsNothing, reason: 'collapsed until expanded');
+    await tapVisible(tester, find.text("What's backed up & privacy"));
+    expect(find.textContaining('servers in the EU'), findsOneWidget);
+    expect(find.textContaining('never sold or used for ads'), findsOneWidget);
+    expect(find.text('Include body measurements'), findsOneWidget);
+    expect(find.textContaining('body fat and tape measurements'), findsOneWidget);
 
     // The body-data switch waits for the main agreement and starts off.
     final body = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
@@ -143,7 +152,7 @@ void main() {
   testWidgets('creating an account waits for the tick; signing in carries the agreement over', (tester) async {
     auth.googleEmail = 'lee@gmail.com';
     final account = await open(tester);
-    expect(find.textContaining('Already have a backup?'), findsOneWidget);
+    expect(find.textContaining('free cloud backup'), findsOneWidget);
 
     await tester.enterText(field('Email'), 'new@example.com');
     await tester.enterText(field('Password'), 'secret123');
@@ -222,6 +231,7 @@ void main() {
 
   testWidgets('the consent links the privacy policy', (tester) async {
     await open(tester);
+    await tapVisible(tester, find.text("What's backed up & privacy"));
     await tapVisible(tester, find.text('Read the privacy policy'));
     expect(opened, [LegalLinks.privacyPolicy]);
   });
@@ -517,7 +527,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(account.status, AccountStatus.signedOut);
     expect(find.text('Sign in again to resume backup'), findsNothing);
-    expect(find.text('Free, and optional'), findsOneWidget);
+    expect(find.textContaining('free cloud backup'), findsOneWidget);
   });
 
   testWidgets('a lost sign-in of a password account opens on Sign in, its email filled in', (tester) async {
@@ -531,7 +541,9 @@ void main() {
     expect(find.text('You signed in with email.'), findsOneWidget);
     expect(field('Name (optional)'), findsNothing, reason: 'Sign in, not Create account');
     expect(tester.widget<TextFormField>(field('Email')).controller!.text, 'sam@example.com');
-    expect(find.text('Forgot password?'), findsOneWidget);
+    final forgot = find.widgetWithText(TextButton, 'Forgot password?');
+    expect(forgot, findsOneWidget);
+    expect(tester.getSize(forgot).height, greaterThanOrEqualTo(48));
 
     await tester.enterText(field('Password'), 'secret123');
     await tapVisible(tester, primary);
@@ -564,16 +576,16 @@ void main() {
     expect(account.status, AccountStatus.signedIn, reason: 'one tap on Sign in finishes');
   });
 
-  testWidgets("'Sign in instead' is a tap from the tick's error, and needs no tick", (tester) async {
+  testWidgets('switching to Sign in hides consent and clears its error', (tester) async {
     await open(tester);
     await tester.enterText(field('Email'), 'sam@example.com');
     await tester.enterText(field('Password'), 'secret123');
     await tapVisible(tester, primary);
     expect(find.text(AccountController.consentRequiredMessage), findsOneWidget);
-    await tapVisible(tester, find.text('Sign in instead'));
+    await tapVisible(tester, find.text('Sign in').first);
     expect(field('Name (optional)'), findsNothing);
     expect(find.text(AccountController.consentRequiredMessage), findsNothing);
-    expect(find.text('Sign in instead'), findsNothing);
+    expect(find.text('I agree to back up my workout data'), findsNothing);
   });
 
   testWidgets('the screen speaks of the backup it runs, never of a later update', (tester) async {
@@ -610,8 +622,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    await tapVisible(tester, find.text('Sign in').first);
     await agree(tester);
+    await tapVisible(tester, find.text('Sign in').first);
     auth.googleEmail = 'a.really.long.address.for.testing@example.com';
     await tapVisible(tester, find.text('Continue with Google'));
     expect(find.byKey(const ValueKey('signedIn')), findsOneWidget, reason: 'the signed-in view');

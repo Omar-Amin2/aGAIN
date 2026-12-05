@@ -158,12 +158,12 @@ void main() {
       // This phone: the form, ticked, body data left off, then Sign in.
       app.auth.addAccount(email: syncEmail, password: syncPassword);
       await openAccount(tester);
+      await tapVisible(tester, find.text('I agree to back up my workout data'));
       await tapVisible(tester, find.text('Sign in').first);
       await tester.enterText(find.widgetWithText(TextFormField, 'Email'), syncEmail);
       await tester.enterText(find.widgetWithText(TextFormField, 'Password'), syncPassword);
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('I agree to back up my workout data'));
       await tapVisible(tester, find.byType(PrimaryButton));
       await tester.pumpAndSettle();
       expect(app.account.isSignedIn, isTrue);

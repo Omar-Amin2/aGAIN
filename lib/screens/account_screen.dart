@@ -15,6 +15,7 @@ import '../state/pro_controller.dart';
 import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../theme/layout.dart';
 import '../utils/validators.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
@@ -110,9 +111,12 @@ class _AccountScreenState extends State<AccountScreen> {
     final (status, user) = context.select<AccountController, (AccountStatus, AccountUser?)>(
       (a) => (a.status, a.user),
     );
+    final showBackupTitle =
+        status == AccountStatus.signedIn || status == AccountStatus.unavailable;
     return GlassScaffold(
+      maxWidth: status == AccountStatus.signedIn ? null : kFormMaxWidth,
       appBar: AppBar(
-        title: Text(tr(kCloudBackupLabel)),
+        title: Text(tr(showBackupTitle ? kCloudBackupLabel : 'Account')),
       ),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
@@ -255,6 +259,7 @@ class _SignedOutView extends StatefulWidget {
 class _SignedOutViewState extends State<_SignedOutView> {
   final _form = GlobalKey<FormState>();
   final _consentKey = GlobalKey();
+  final _consentFocus = FocusNode();
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -299,6 +304,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
     _email.dispose();
     _password.dispose();
     _passwordFocus.dispose();
+    _consentFocus.dispose();
     super.dispose();
   }
 
@@ -321,6 +327,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
           duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
           alignment: 0.5,
         );
+        if (mounted) _consentFocus.requestFocus();
       }
       return false;
     }
@@ -455,51 +462,26 @@ class _SignedOutViewState extends State<_SignedOutView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.reauth)
+              if (widget.reauth) ...[
                 _ReauthBanner(
                   ways: account.accountProviders,
                   onUseWithoutAccount: busy ? null : _useWithoutAccount,
-                )
-              else
-                const _Intro(),
-              SectionLabel(tr('Your data')),
-              CloudConsentPanel(
-                agreementKey: _consentKey,
-                agreed: _agreed,
-                onAgreedChanged: busy
-                    ? null
-                    : (v) => setState(() {
-                        _agreed = v;
-                        if (v) _consentError = false;
-                        if (!v) _bodyData = false;
-                      }),
-                bodyData: _bodyData,
-                onBodyDataChanged: busy || !_agreed ? null : (v) => setState(() => _bodyData = v),
-                errorText: _consentError && !_agreed
-                    ? tr(AccountController.consentRequiredMessage)
-                    : null,
-                onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
-              ),
-              if (!widget.reauth) ...[
-                const SizedBox(height: AppSpacing.sm),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ] else ...[
                 Text(
-                  // Neither one phone nor several: true under either sync rule (decisions.md, 12 Oct).
-                  tr('Already have a backup? Just sign in: it comes back to this phone, and the agreement you gave carries over.'),
-                  style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
+                  tr('Your workouts already live on this phone. An account adds a free cloud backup, and puts it back on a new phone.'),
+                  style: TextStyle(color: p.textSecondary, height: 1.35),
                 ),
+                const SizedBox(height: AppSpacing.md),
               ],
-              // The way out of Create account a tap away, right under the
-              // tick's error: a returning lifter needs no tick to sign in.
-              if (_creating)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    onPressed: busy ? null : () => _setMode(_EmailMode.signIn),
-                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                    child: Text(tr('Sign in instead')),
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.xl),
+              GlassSegmented<_EmailMode>(
+                values: _EmailMode.values,
+                selected: _mode,
+                labelOf: (m) => m == _EmailMode.create ? tr('Create account') : tr('Sign in'),
+                onChanged: busy ? (_) {} : _setMode,
+              ),
+              const SizedBox(height: AppSpacing.md),
               // Apple first where it is offered: App Store guideline 4.8 and
               // Apple's design rules want it at least as prominent as Google.
               if (account.offersApple && Theme.of(context).platform == TargetPlatform.iOS) ...[
@@ -516,13 +498,6 @@ class _SignedOutViewState extends State<_SignedOutView> {
               ),
               if (error != null && _errorSpot == _ErrorSpot.google) _ErrorText(error),
               const _OrDivider(),
-              GlassSegmented<_EmailMode>(
-                values: _EmailMode.values,
-                selected: _mode,
-                labelOf: (m) => m == _EmailMode.create ? tr('Create account') : tr('Sign in'),
-                onChanged: busy ? (_) {} : _setMode,
-              ),
-              const SizedBox(height: AppSpacing.md),
               GlassPanel(
                 child: Form(
                   key: _form,
@@ -607,8 +582,30 @@ class _SignedOutViewState extends State<_SignedOutView> {
                 Center(
                   child: TextButton(
                     onPressed: busy ? null : _forgotPassword,
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                     child: Text(tr('Forgot password?')),
                   ),
+                ),
+              ] else ...[
+                const SizedBox(height: AppSpacing.lg),
+                CloudConsentPanel(
+                  collapseDetails: true,
+                  agreementKey: _consentKey,
+                  agreementFocus: _consentFocus,
+                  agreed: _agreed,
+                  onAgreedChanged: busy
+                      ? null
+                      : (v) => setState(() {
+                          _agreed = v;
+                          if (v) _consentError = false;
+                          if (!v) _bodyData = false;
+                        }),
+                  bodyData: _bodyData,
+                  onBodyDataChanged: busy || !_agreed ? null : (v) => setState(() => _bodyData = v),
+                  errorText: _consentError && !_agreed
+                      ? tr(AccountController.consentRequiredMessage)
+                      : null,
+                  onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
                 ),
               ],
               const SizedBox(height: AppSpacing.md),
@@ -696,40 +693,6 @@ class _ReauthBanner extends StatelessWidget {
   }
 }
 
-class _Intro extends StatelessWidget {
-  const _Intro();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return GlassPanel(
-      child: Row(
-        children: [
-          const PlateGlyph(color: PlateColors.blue, size: 52, icon: Icons.cloud_upload_rounded),
-          const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr('Free, and optional'),
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  // Live sync between several phones is Pro (decisions.md, 12 Oct).
-                  tr('Your workouts already live on this phone. An account adds a free cloud backup, and puts it back on a new phone.'),
-                  style: TextStyle(color: p.textSecondary, height: 1.35),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _GoogleButton extends StatelessWidget {
   const _GoogleButton({required this.loading, required this.onPressed});
   final bool loading;
@@ -738,45 +701,41 @@ class _GoogleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Semantics(
-      button: true,
-      enabled: onPressed != null,
-      child: Opacity(
-        opacity: onPressed == null && !loading ? 0.5 : 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: GlassPanel(
-            radius: AppRadii.md,
-            strong: true,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            onTap: onPressed,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (loading)
-                  SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator.adaptive(
-                      strokeWidth: 2.4,
-                      valueColor: AlwaysStoppedAnimation(p.textPrimary),
-                    ),
-                  )
-                else
-                  const GoogleMark(size: 20),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Text(
-                    tr('Continue with Google'),
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: p.textPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                    ),
+    return Opacity(
+      opacity: onPressed == null && !loading ? 0.5 : 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: GlassPanel(
+          radius: AppRadii.md,
+          strong: true,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          onTap: onPressed,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (loading)
+                SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator.adaptive(
+                    strokeWidth: 2.4,
+                    valueColor: AlwaysStoppedAnimation(p.textPrimary),
+                  ),
+                )
+              else
+                const GoogleMark(size: 20),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  tr('Continue with Google'),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
