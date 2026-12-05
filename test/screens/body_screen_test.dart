@@ -851,7 +851,7 @@ void main() {
   });
 
   group('Settings › Units', () {
-    testWidgets('Metric / Imperial / Custom presets and independent body units work in Measures and Nutrition',
+    testWidgets('Metric / Imperial / Custom presets and independent body units work in Measures and Account',
         (tester) async {
       final app = await pumpApp(tester,
           seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 180).toMap()));
@@ -860,6 +860,14 @@ void main() {
 
       await openSettingsGroup(tester, SettingsGroup.units);
       expect(app.settings.unitPreset, UnitPreset.metric);
+      expect(find.text('Custom · mixed units selected below'), findsNothing);
+
+      // Changing Workout weights alone leaves Body weight, Height, and Body measurements unchanged.
+      await _tap(tester, find.text('lb').first);
+      expect((app.settings.unit, app.settings.bodyWeightUnit, app.settings.heightUnit, app.settings.tapeUnit),
+          (WeightUnit.lb, WeightUnit.kg, LengthUnit.cm, LengthUnit.cm));
+      expect(app.settings.unitPreset, UnitPreset.custom);
+      expect(find.text('Custom · mixed units selected below'), findsOneWidget);
 
       // Flipping to Imperial clears overrides and switches all four units.
       await _tap(tester, find.text('Imperial'));
@@ -867,11 +875,20 @@ void main() {
       expect((app.settings.unit, app.settings.bodyWeightUnit, app.settings.heightUnit, app.settings.tapeUnit),
           (WeightUnit.lb, WeightUnit.lb, LengthUnit.inch, LengthUnit.inch));
 
-      // Overriding Height back to cm moves the preset to Custom while keeping lb for Body weight.
+      // Overriding Height back to cm moves to Custom (deselecting Metric/Imperial and showing feedback).
       await _tap(tester, find.text('cm').first);
       expect(app.settings.unitPreset, UnitPreset.custom);
+      expect(find.text('Custom · mixed units selected below'), findsOneWidget);
       expect(app.settings.heightUnit, LengthUnit.cm);
       expect(app.settings.bodyWeightUnit, WeightUnit.lb);
+
+      // Tapping Metric resets everything back immediately.
+      await _tap(tester, find.text('Metric'));
+      expect(app.settings.unitPreset, UnitPreset.metric);
+      expect(find.text('Custom · mixed units selected below'), findsNothing);
+      await _tap(tester, find.text('Imperial'));
+      await _tap(tester, find.text('cm').first);
+      expect(app.settings.unitPreset, UnitPreset.custom);
 
       // Measures shows body weight in lb and waist in inches.
       await leaveSettings(tester);
@@ -881,15 +898,24 @@ void main() {
       await _tap(tester, find.widgetWithText(ListTile, 'Waist'));
       expect(find.text('31.5 in'), findsWidgets);
 
-      // Nutrition targets respects mixed units: Body weight (lb) + Height (cm).
-      await _tap(tester, find.byType(NutritionTargetsCard));
-      expect(find.byType(NutritionScreen), findsOneWidget);
+      // Settings › Account shows Height in cm (per override), and Nutrition onboarding respects mixed units.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await openSettingsGroup(tester, SettingsGroup.account);
+      await _tap(tester, find.text('Height'));
+      expect(find.widgetWithText(TextFormField, 'Height (cm)'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      await leaveSettings(tester);
+
+      unawaited(_nav(tester).pushNamed(AppRoutes.nutrition, arguments: {'onboarding': true}));
+      await tester.pumpAndSettle();
       expect(find.widgetWithText(TextFormField, 'Body weight (lb)'), findsOneWidget);
       expect(find.widgetWithText(TextFormField, 'Height (cm)'), findsOneWidget);
     });
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-      testWidgets('${platform.name}: 200% text on a 360 × 640 phone, feet and inches in Nutrition fit',
+      testWidgets('${platform.name}: 200% text on a 360 × 640 phone, feet and inches in Account Height sheet fit',
           (tester) async {
         AppPlatform.debugIsIOS = platform == TargetPlatform.iOS;
         tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -898,8 +924,8 @@ void main() {
             size: const Size(360, 640),
             seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 180).toMap()));
         await app.settings.setUnit(WeightUnit.lb);
-        unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
-        await tester.pumpAndSettle();
+        await openSettingsGroup(tester, SettingsGroup.account);
+        await _tap(tester, find.text('Height'));
         for (final label in ['Height', 'Inches']) {
           final field = find.widgetWithText(TextField, label);
           await tester.ensureVisible(field);

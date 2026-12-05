@@ -99,3 +99,16 @@ String formatDistance(double meters, WeightUnit unit) {
   final m = meters.round();
   return m < 1000 ? '$m m' : '${two(meters / 1000)} km';
 }
+
+/// Height stored in cm formatted for [unit] ("180 cm" or "5 ft 10.9 in").
+String formatHeight(double cm, LengthUnit unit) {
+  if (unit == LengthUnit.cm) return tr('{0} cm', [formatNumber(cm)]);
+  final total = cm / 2.54;
+  var ft = total ~/ 12;
+  var inch = ((total - ft * 12) * 10).round() / 10;
+  if (inch >= 12) {
+    ft += 1;
+    inch = 0;
+  }
+  return tr('{0} ft {1} in', [ft, formatNumber(inch)]);
+}

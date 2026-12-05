@@ -1,16 +1,21 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_routes.dart';
+import '../../db/repositories/profile_repository.dart';
 import '../../l10n/l10n.dart';
+import '../../models/user_profile.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/cloud/auth_service.dart';
 import '../../services/cloud/avatar_storage.dart';
+import '../../services/nutrition_calculator.dart';
 import '../../services/upsell_policy.dart';
 import '../../state/account_controller.dart';
 import '../../state/coach_gate.dart';
 import '../../state/coach_streams.dart';
+import '../../state/nutrition_profile.dart';
 import '../../state/pro_controller.dart';
 import '../../state/profile_controller.dart';
 import '../../state/settings_controller.dart';
@@ -18,12 +23,14 @@ import '../../state/sync_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
+import '../../utils/units.dart';
 import '../../utils/validators.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/cloud_backup_panel.dart' show CloudErasingIndicator;
 import '../../widgets/cloud_settings_card.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/height_field.dart';
 import '../../widgets/pro_gate.dart';
 import '../../widgets/pro_status.dart';
 import '../../widgets/profile_avatar.dart';
@@ -72,7 +79,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
+    return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsetsDirectional.fromSTEB(
         AppSpacing.lg,
@@ -80,17 +87,21 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         AppSpacing.lg,
         AppSpacing.xxl,
       ),
-      children: const [
-        _DeletePendingBanner(),
-        _IdentityCard(),
-        SizedBox(height: AppSpacing.md),
-        _ProRow(),
-        SizedBox(height: AppSpacing.md),
-        _SignInDetailsSection(),
-        //_CloudBackupRow(),
-        _CoachingSection(),
-        _SignedInActions(),
-      ],
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _DeletePendingBanner(),
+          _IdentityCard(),
+          SizedBox(height: AppSpacing.md),
+          _ProRow(),
+          SizedBox(height: AppSpacing.md),
+          _SignInDetailsSection(),
+          _PersonalDetailsSection(),
+          //_CloudBackupRow(),
+          _CoachingSection(),
+          _SignedInActions(),
+        ],
+      ),
     );
   }
 }
@@ -922,4 +933,287 @@ class _EmailVerificationStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Static personal details (height, sex, birth year) under Settings › Account,
+/// available to both guests and signed-in users.
+class _PersonalDetailsSection extends StatefulWidget {
+  const _PersonalDetailsSection();
+
+  @override
+  State<_PersonalDetailsSection> createState() => _PersonalDetailsSectionState();
+}
+
+class _PersonalDetailsSectionState extends State<_PersonalDetailsSection> {
+  ProfileRepository? _repo;
+  UserProfile _profile = const UserProfile();
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final repo = _maybeRead<ProfileRepository>(context);
+    if (repo != null && !_loaded) {
+      _repo = repo;
+      _loaded = true;
+      _load(repo);
+    }
+  }
+
+  Future<void> _load(ProfileRepository repo) async {
+    final profile = await repo.get();
+    if (mounted) setState(() => _profile = profile);
+  }
+
+  Future<void> _editHeight(LengthUnit unit) async {
+    final repo = _repo;
+    if (repo == null) return;
+    final cm = await showGlassSheet<double>(
+      context,
+      builder: (_) => _HeightSheet(initialCm: _profile.heightCm, unit: unit),
+    );
+    if (cm == null || !mounted) return;
+    final updated = UserProfile(heightCm: cm, weightKg: _profile.weightKg);
+    await repo.save(updated);
+    if (mounted) setState(() => _profile = updated);
+  }
+
+  Future<void> _setSex(NutritionSex sex) async {
+    final nutrition = _maybeRead<NutritionProfile>(context);
+    if (nutrition == null) return;
+    await nutrition.setSex(sex);
+  }
+
+  Future<void> _editBirthYear(int? current) async {
+    final nutrition = _maybeRead<NutritionProfile>(context);
+    if (nutrition == null) return;
+    final year = await showGlassSheet<int>(
+      context,
+      builder: (_) => _BirthYearSheet(initialYear: current),
+    );
+    if (year == null || !mounted) return;
+    await nutrition.setBirthYear(year);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final heightUnit = _maybeSelect<SettingsController, LengthUnit>(
+      context,
+      (s) => s.heightUnit,
+      LengthUnit.cm,
+    );
+    final (sex, birthYear) = _maybeSelect<NutritionProfile, (NutritionSex?, int?)>(
+      context,
+      (n) => (n.sex, n.birthYear),
+      (null, null),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(tr('About you')),
+        GlassPanel(
+          contentMaxWidth: kFormMaxWidth,
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsRow(
+                icon: Icons.straighten_rounded,
+                title: tr('Height'),
+                valueText: _profile.heightCm != null ? formatHeight(_profile.heightCm!, heightUnit) : tr('Not set'),
+                onTap: () => _editHeight(heightUnit),
+              ),
+              Divider(height: 1, color: p.glassBorder),
+              SettingsRow(
+                icon: Icons.cake_outlined,
+                title: tr('Birth year'),
+                valueText: birthYear != null ? '$birthYear' : tr('Not set'),
+                onTap: () => _editBirthYear(birthYear),
+              ),
+              Divider(height: 1, color: p.glassBorder),
+              if (isLargeText(context))
+                Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.wc_rounded, size: 22, color: p.accentText),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Text(
+                              tr('Sex'),
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      GlassSegmented<NutritionSex>(
+                        values: NutritionSex.values,
+                        selected: sex,
+                        labelOf: (s) => tr(s.label),
+                        onChanged: _setSex,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                SettingsRow(
+                  icon: Icons.wc_rounded,
+                  title: tr('Sex'),
+                  trailing: SizedBox(
+                    width: 164,
+                    child: GlassSegmented<NutritionSex>(
+                      values: NutritionSex.values,
+                      selected: sex,
+                      labelOf: (s) => tr(s.label),
+                      onChanged: _setSex,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeightSheet extends StatefulWidget {
+  const _HeightSheet({this.initialCm, required this.unit});
+
+  final double? initialCm;
+  final LengthUnit unit;
+
+  @override
+  State<_HeightSheet> createState() => _HeightSheetState();
+}
+
+class _HeightSheetState extends State<_HeightSheet> {
+  final _form = GlobalKey<FormState>();
+  final _controller = HeightController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.fill(widget.initialCm);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String? _error() {
+    final (:cm, :error) = _controller.read(widget.unit);
+    if (error != null) return error;
+    if (cm == null) return tr('Enter a number');
+    const min = NutritionCalculator.minHeightCm, max = NutritionCalculator.maxHeightCm;
+    if (cm < min || cm > max) {
+      return tr('From {0} to {1}', [
+        HeightController.limit(min, widget.unit, up: true),
+        HeightController.limit(max, widget.unit, up: false),
+      ]);
+    }
+    return null;
+  }
+
+  void _submit() {
+    if (!_form.currentState!.validate()) return;
+    Navigator.of(context).pop(_controller.read(widget.unit).cm);
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr('Height'), style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.md),
+              HeightField(
+                controller: _controller,
+                unit: widget.unit,
+                validator: _error,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(label: tr('Save'), onPressed: _submit),
+            ],
+          ),
+        ),
+      );
+}
+
+class _BirthYearSheet extends StatefulWidget {
+  const _BirthYearSheet({this.initialYear});
+
+  final int? initialYear;
+
+  @override
+  State<_BirthYearSheet> createState() => _BirthYearSheetState();
+}
+
+class _BirthYearSheetState extends State<_BirthYearSheet> {
+  final _form = GlobalKey<FormState>();
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialYear == null ? '' : '${widget.initialYear}',
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String? _error(String? v) {
+    final year = int.tryParse(v?.trim() ?? '');
+    if (year == null) return tr('Enter a year, like 1995');
+    final age = clock.now().year - year;
+    if (age < NutritionCalculator.minAge) {
+      return tr('Targets are for {0} and older', [NutritionCalculator.minAge]);
+    }
+    if (age > NutritionCalculator.maxAge) return tr('Enter a year, like 1995');
+    return null;
+  }
+
+  void _submit() {
+    if (!_form.currentState!.validate()) return;
+    Navigator.of(context).pop(int.parse(_controller.text.trim()));
+  }
+
+  @override
+  Widget build(BuildContext context) => Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Birth year'), style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              controller: _controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              maxLength: 4,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submit(),
+              decoration: InputDecoration(labelText: tr('Birth year'), counterText: ''),
+              validator: _error,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            PrimaryButton(label: tr('Save'), onPressed: _submit),
+          ],
+        ),
+      );
 }

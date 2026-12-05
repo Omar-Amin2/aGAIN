@@ -72,7 +72,7 @@ class SettingsScreen extends StatelessWidget {
 
 /// Settings' groups, in the order the hub lists them.
 enum SettingsGroup {
-  account('Account', 'Your name, sign-in and cloud backup', Icons.person_outline_rounded),
+  account('Account', 'Your name, personal details, sign-in and Pro', Icons.person_outline_rounded),
   workout('Workout', 'Gyms, rating sets, rest, builder and schedule', Icons.fitness_center_rounded),
   units('Units', 'Workout weights, body weight, height and measurements', Icons.straighten_rounded),
   appearance('Language & appearance', 'Mode, theme, background, language', Icons.palette_outlined),

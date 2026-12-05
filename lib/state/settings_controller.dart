@@ -601,6 +601,20 @@ class SettingsController extends ChangeNotifier {
     await _prefs.setString(_kUnit, u.name);
   }
 
+  /// Changes only the workout weight unit in Settings › Units without
+  /// dragging un-overridden body/height/tape defaults along with it.
+  Future<void> setWorkoutWeightUnit(WeightUnit u) async {
+    _bodyWeightUnit ??= bodyWeightUnit;
+    _heightUnit ??= heightUnit;
+    _tapeUnit ??= tapeUnit;
+    _unit = u;
+    notifyListeners();
+    await _prefs.setString(_kUnit, u.name);
+    await _prefs.setString(_kBodyWeightUnit, _bodyWeightUnit!.name);
+    await _prefs.setString(_kHeightUnit, _heightUnit!.name);
+    await _prefs.setString(_kTapeUnit, _tapeUnit!.name);
+  }
+
   Future<void> applyUnitPreset(WeightUnit preset) async {
     _unit = preset;
     _bodyWeightUnit = null;

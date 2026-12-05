@@ -18,7 +18,11 @@ class UnitsSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final settings = context.watch<SettingsController>();
+    final settings = context.read<SettingsController>();
+    final (unitPreset, unit, bodyWeightUnit, heightUnit, tapeUnit) =
+        context.select<SettingsController, (UnitPreset, WeightUnit, WeightUnit, LengthUnit, LengthUnit)>(
+      (s) => (s.unitPreset, s.unit, s.bodyWeightUnit, s.heightUnit, s.tapeUnit),
+    );
     final divider = Divider(height: AppSpacing.xl, color: p.glassBorder);
 
     return ListView(
@@ -31,21 +35,27 @@ class UnitsSettingsPage extends StatelessWidget {
       children: [
         SectionLabel(tr('Preset')),
         GlassPanel(
-          child: GlassSegmented<UnitPreset>(
-            values: UnitPreset.values,
-            selected: settings.unitPreset,
-            labelOf: (preset) => switch (preset) {
-              UnitPreset.metric => tr('Metric'),
-              UnitPreset.imperial => tr('Imperial'),
-              UnitPreset.custom => tr('Custom'),
-            },
-            onChanged: (preset) {
-              if (preset == UnitPreset.metric) {
-                settings.applyUnitPreset(WeightUnit.kg);
-              } else if (preset == UnitPreset.imperial) {
-                settings.applyUnitPreset(WeightUnit.lb);
-              }
-            },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GlassSegmented<WeightUnit>(
+                values: WeightUnit.values,
+                selected: switch (unitPreset) {
+                  UnitPreset.metric => WeightUnit.kg,
+                  UnitPreset.imperial => WeightUnit.lb,
+                  UnitPreset.custom => null,
+                },
+                labelOf: (u) => u == WeightUnit.kg ? tr('Metric') : tr('Imperial'),
+                onChanged: settings.applyUnitPreset,
+              ),
+              if (unitPreset == UnitPreset.custom) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  tr('Custom · mixed units selected below'),
+                  style: context.secondaryText.copyWith(color: p.accentText),
+                ),
+              ],
+            ],
           ),
         ),
         SectionLabel(tr('Training')),
@@ -54,10 +64,10 @@ class UnitsSettingsPage extends StatelessWidget {
             title: tr('Workout weights'),
             subtitle: tr('Gyms and exercises can override this'),
             values: WeightUnit.values,
-            selected: settings.unit,
+            selected: unit,
             labelOf: (u) => u.label,
             longLabelOf: (u) => u == WeightUnit.kg ? tr('Kilograms (kg)') : tr('Pounds (lb)'),
-            onChanged: settings.setUnit,
+            onChanged: settings.setWorkoutWeightUnit,
           ),
         ),
         SectionLabel(tr('Body & measures')),
@@ -68,7 +78,7 @@ class UnitsSettingsPage extends StatelessWidget {
               _UnitRow<WeightUnit>(
                 title: tr('Body weight'),
                 values: WeightUnit.values,
-                selected: settings.bodyWeightUnit,
+                selected: bodyWeightUnit,
                 labelOf: (u) => u.label,
                 longLabelOf: (u) => u == WeightUnit.kg ? tr('Kilograms (kg)') : tr('Pounds (lb)'),
                 onChanged: settings.setBodyWeightUnit,
@@ -77,7 +87,7 @@ class UnitsSettingsPage extends StatelessWidget {
               _UnitRow<LengthUnit>(
                 title: tr('Height'),
                 values: LengthUnit.values,
-                selected: settings.heightUnit,
+                selected: heightUnit,
                 labelOf: (u) => u.heightLabel,
                 onChanged: settings.setHeightUnit,
               ),
@@ -86,7 +96,7 @@ class UnitsSettingsPage extends StatelessWidget {
                 title: tr('Body measurements'),
                 subtitle: tr('Waist, chest, arms and more'),
                 values: LengthUnit.values,
-                selected: settings.tapeUnit,
+                selected: tapeUnit,
                 labelOf: (u) => u.label,
                 onChanged: settings.setTapeUnit,
               ),

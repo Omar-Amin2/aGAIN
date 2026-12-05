@@ -22,9 +22,11 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/height_field.dart';
+import '../widgets/measurement_sheet.dart' show showMeasurementSheet;
 import '../widgets/undo_snack.dart';
 import '../l10n/l10n.dart';
 import 'nutrition_results_screen.dart';
+import 'settings_screen.dart' show SettingsGroup, SettingsScreen;
 
 /// Opens Nutrition targets ([AppRoutes.nutrition]). With [onboarding] it is
 /// onboarding's last, optional step: Skip and Continue both go on.
@@ -80,6 +82,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
   /// Where Save scrolls when an answer is missing ([_firstProblem]).
   final _stackKey = GlobalKey();
   final _targetsKey = GlobalKey();
+  final _statsKey = GlobalKey();
   final _sexKey = GlobalKey();
   final _yearKey = GlobalKey();
   final _heightKey = GlobalKey();
@@ -89,7 +92,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
   late ActivityLevel _activity;
   late NutritionGoal _goal;
   bool _custom = false;
-  late bool _editingStats = widget.onboarding;
   UserProfile _profile = const UserProfile();
 
   /// The weight as filled in, in kg: logged again only if it was changed.
@@ -134,19 +136,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
   Future<void> _load() async {
     _profile = await context.read<ProfileRepository>().get();
     if (!mounted) return;
-    _height.fill(_profile.heightCm);
-    final n = context.read<NutritionProfile>();
-    final kg = context.read<BodyStore>().currentWeightKg;
-    final valid = _bodyStatsValid(
-      sex: _sex,
-      birthYear: n.birthYear,
-      heightCm: _profile.heightCm,
-      weightKg: kg,
-    );
-    setState(() {
-      _loaded = true;
-      if (!valid) _editingStats = true;
-    });
+    if (widget.onboarding) _height.fill(_profile.heightCm);
+    setState(() => _loaded = true);
   }
 
   void _changed() => setState(() {});
@@ -235,15 +226,13 @@ class _NutritionScreenState extends State<NutritionScreen> {
     );
   }
 
-  void _startEditingStats() {
-    final kg = context.read<BodyStore>().currentWeightKg;
-    final weightUnit = context.read<SettingsController>().bodyWeightUnit;
-    if (kg != null) {
-      _weightShownKg = kg;
-      _weight.text = formatNumber(weightUnit.fromKg(kg));
-    }
-    _height.fill(_profile.heightCm);
-    setState(() => _editingStats = true);
+  Future<void> _editInAccount() async {
+    await SettingsScreen.openGroup(context, SettingsGroup.account);
+    if (mounted) await _load();
+  }
+
+  Future<void> _logWeight() async {
+    await showMeasurementSheet(context, kind: MeasurementKind.weight);
   }
 
   String? _ageError(String? v) {
@@ -334,7 +323,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final double height;
     final double kg;
 
-    if (_editingStats) {
+    if (widget.onboarding) {
       // Every error shows at once, not one per press; the first is named and
       // scrolled to, since the fields sit a screen above the button.
       if (_sex == null || !fieldsOk) {
@@ -355,17 +344,16 @@ class _NutritionScreenState extends State<NutritionScreen> {
       final syncedYear = nutrition.birthYear;
       final syncedHeight = _profile.heightCm;
       final syncedWeight = body.currentWeightKg;
-      if (!_bodyStatsValid(sex: syncedSex, birthYear: syncedYear, heightCm: syncedHeight, weightKg: syncedWeight)) {
-        _startEditingStats();
+      final error = _syncedStatsError(
+        sex: syncedSex,
+        birthYear: syncedYear,
+        heightCm: syncedHeight,
+        weightKg: syncedWeight,
+      );
+      if (error != null) {
         setState(() => _tried = true);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          final problem = _firstProblem(weightUnit, heightUnit);
-          if (problem != null) {
-            showSnack(context, problem.$2);
-            _reveal(problem.$1);
-          }
-        });
+        showSnack(context, error);
+        _reveal(_statsKey);
         return;
       }
       if (!fieldsOk) {
@@ -380,10 +368,10 @@ class _NutritionScreenState extends State<NutritionScreen> {
 
     setState(() => _saving = true);
     try {
-      if (height != _profile.heightCm) {
+      if (widget.onboarding && height != _profile.heightCm) {
         await profiles.save(UserProfile(heightCm: height, weightKg: _profile.weightKg));
       }
-      if (_editingStats) {
+      if (widget.onboarding) {
         // A changed weight is a weigh-in, so Measures shows the same.
         final before = _weightShownKg;
         if (before == null || (weightUnit.fromKg(before) - weightUnit.fromKg(kg)).abs() >= 0.05) {
@@ -439,10 +427,33 @@ class _NutritionScreenState extends State<NutritionScreen> {
     // Saved: the next Save takes the weight now logged as the shown one.
     setState(() {
       _saving = false;
-      _editingStats = false;
       _weightShownKg = kg;
       _profile = UserProfile(heightCm: height, weightKg: _profile.weightKg);
     });
+  }
+
+  String? _syncedStatsError({
+    required NutritionSex? sex,
+    required int? birthYear,
+    required double? heightCm,
+    required double? weightKg,
+  }) {
+    final staticValid = sex != null &&
+        birthYear != null &&
+        heightCm != null &&
+        _bodyStatsValid(
+          sex: sex,
+          birthYear: birthYear,
+          heightCm: heightCm,
+          weightKg: NutritionCalculator.minWeightKg,
+        );
+    if (!staticValid) return tr('Add your height, sex, and birth year in Account.');
+    if (weightKg == null ||
+        weightKg < NutritionCalculator.minWeightKg ||
+        weightKg > NutritionCalculator.maxWeightKg) {
+      return tr('Log your body weight to see your targets.');
+    }
+    return null;
   }
 
   Future<void> _skip() async {
@@ -499,16 +510,24 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final (syncedWeight, bodyFat) = widget.onboarding
         ? (null, _onboardingBodyFat)
         : context.select<BodyStore, (double?, double?)>((b) => (b.currentWeightKg, recentBodyFat(b)));
-    final shownWeight = _editingStats ? Validators.parseDouble(_weight.text) : null;
+    final shownWeight = widget.onboarding ? Validators.parseDouble(_weight.text) : null;
     final targets = _preview(
-      sex: _editingStats ? _sex : syncedSex,
-      birthYear: _editingStats ? _int(_birthYear) : syncedYear,
-      heightCm: _editingStats ? _height.read(heightUnit).cm : _profile.heightCm,
-      weightKg: _editingStats ? (shownWeight == null ? null : weightUnit.toKg(shownWeight)) : syncedWeight,
+      sex: widget.onboarding ? _sex : syncedSex,
+      birthYear: widget.onboarding ? _int(_birthYear) : syncedYear,
+      heightCm: widget.onboarding ? _height.read(heightUnit).cm : _profile.heightCm,
+      weightKg: widget.onboarding ? (shownWeight == null ? null : weightUnit.toKg(shownWeight)) : syncedWeight,
       bodyFat: bodyFat,
     );
     final digits = [FilteringTextInputFormatter.digitsOnly];
     final decimal = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
+    final syncedError = widget.onboarding
+        ? null
+        : _syncedStatsError(
+            sex: syncedSex,
+            birthYear: syncedYear,
+            heightCm: _profile.heightCm,
+            weightKg: syncedWeight,
+          );
     _scheduleStickyMeasure();
 
     return PopScope(
@@ -566,7 +585,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       style: context.secondaryText,
                     ),
                     SectionLabel(tr('About you')),
-                    if (_editingStats)
+                    if (widget.onboarding)
                       GlassPanel(
                         contentMaxWidth: kFormMaxWidth,
                         child: Column(
@@ -633,6 +652,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       )
                     else
                       _SyncedBodyStatsBanner(
+                        key: _statsKey,
                         heightCm: _profile.heightCm,
                         weightKg: syncedWeight,
                         sex: syncedSex,
@@ -640,7 +660,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
                         weightUnit: weightUnit,
                         heightUnit: heightUnit,
                         bodyFat: bodyFat,
-                        onEdit: _startEditingStats,
+                        errorText: _tried ? syncedError : null,
+                        onEditAccount: _editInAccount,
+                        onLogWeight: _logWeight,
                       ),
                     SectionLabel(tr('How active are you?')),
                     GlassPanel(
@@ -750,10 +772,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
   }
 }
 
-/// Compact summary of body stats shown on [NutritionScreen] when already
-/// complete, expanding inline when the user taps Edit.
+/// Synced Body stats banner shown on [NutritionScreen] when not in onboarding,
+/// linking static personal details to Settings › Account and weight to Measures.
 class _SyncedBodyStatsBanner extends StatelessWidget {
   const _SyncedBodyStatsBanner({
+    super.key,
     required this.heightCm,
     required this.weightKg,
     required this.sex,
@@ -761,7 +784,9 @@ class _SyncedBodyStatsBanner extends StatelessWidget {
     required this.weightUnit,
     required this.heightUnit,
     required this.bodyFat,
-    required this.onEdit,
+    required this.errorText,
+    required this.onEditAccount,
+    required this.onLogWeight,
   });
 
   final double? heightCm;
@@ -771,31 +796,21 @@ class _SyncedBodyStatsBanner extends StatelessWidget {
   final WeightUnit weightUnit;
   final LengthUnit heightUnit;
   final double? bodyFat;
-  final VoidCallback onEdit;
-
-  String _formatHeight(double cm) {
-    if (heightUnit == LengthUnit.cm) return tr('{0} cm', [formatNumber(cm)]);
-    final total = cm / 2.54;
-    var ft = total ~/ 12;
-    var inch = ((total - ft * 12) * 10).round() / 10;
-    if (inch >= 12) {
-      ft += 1;
-      inch = 0;
-    }
-    return tr('{0} ft {1} in', [ft, formatNumber(inch)]);
-  }
+  final String? errorText;
+  final VoidCallback onEditAccount;
+  final VoidCallback onLogWeight;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final parts = <String>[
       if (weightKg != null) MeasurementKind.weight.format(weightKg!, weightUnit),
-      if (heightCm != null) _formatHeight(heightCm!),
+      if (heightCm != null) formatHeight(heightCm!, heightUnit),
       if (sex != null) tr(sex!.label),
       if (birthYear != null) tr('{0} yrs', [(clock.now().year - birthYear!).clamp(0, 150)]),
     ];
     final title = Text(tr('Body stats'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5));
-    final edit = AdaptiveTextButton(label: tr('Edit'), onPressed: onEdit);
+    final edit = AdaptiveTextButton(label: tr('Edit in Account'), onPressed: onEditAccount);
     return GlassPanel(
       contentMaxWidth: kFormMaxWidth,
       child: Column(
@@ -815,15 +830,26 @@ class _SyncedBodyStatsBanner extends StatelessWidget {
             ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            parts.join(' · '),
-            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w500, fontSize: 15),
+            parts.isEmpty ? tr('No body stats yet.') : parts.join(' · '),
+            style: parts.isEmpty
+                ? context.secondaryText
+                : TextStyle(color: p.textPrimary, fontWeight: FontWeight.w500, fontSize: 15),
           ),
+          if (weightKg == null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AdaptiveTextButton(label: tr('Log weight'), onPressed: onLogWeight),
+            ),
           if (bodyFat != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
               tr('Using your body fat of {0}% from Measures.', [formatNumber(bodyFat!)]),
               style: context.secondaryText,
             ),
+          ],
+          if (errorText != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            InlineError(errorText!),
           ],
         ],
       ),
