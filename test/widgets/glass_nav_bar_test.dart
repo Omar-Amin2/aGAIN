@@ -193,8 +193,10 @@ void main() {
   }
 
   testWidgets("a re-tap on the tablet rail scrolls the tab shown, and only it (F18)", (tester) async {
-    await pumpDemo(tester, size: const Size(1280, 800));
+    // Short enough that Home scrolls beside its recent activity.
+    await pumpDemo(tester, size: const Size(1280, 520));
     final home = listOf(tester, HomeScreen);
+    expect(home.position.maxScrollExtent, greaterThan(0));
     home.position.jumpTo(home.position.maxScrollExtent);
     final rail = find.byType(GlassNavRail);
     await tester.tap(find.descendant(of: rail, matching: find.text('Progress')));

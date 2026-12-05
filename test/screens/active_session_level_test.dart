@@ -143,9 +143,9 @@ void main() {
       expect(find.text('Brace, sit down between your heels, then drive up.'), findsOneWidget);
       expect(find.bySemanticsLabel('Form tip: Brace, sit down between your heels, then drive up.'), findsOneWidget);
       expect(find.text('Knees follow your toes.'), findsNothing);
-      // The effort faces in the dock.
+      // The effort faces wait for the set's log (workout-ui).
       for (final face in ['Easy', 'Good', 'Hard']) {
-        expect(_effort(face), findsOneWidget, reason: face);
+        expect(_effort(face), findsNothing, reason: face);
       }
 
       // Undo: last time's numbers, and Use offers the suggestion again.
@@ -296,9 +296,10 @@ void main() {
           await tester.tap(find.bySemanticsLabel('Decrease Reps'));
           await tester.pump();
         }
-        await tester.tap(_effort('Hard'));
-        await tester.pump();
+        // Rated once logged (workout-ui): the row asks after the set.
         await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        await tester.tap(_effort('Hard'));
         await tester.pump();
         expect((e.sets.single.actualReps, e.sets.single.effort), (8, Effort.hard));
         expect(_rows(c, e).skip(1), [(10, 35.0), (10, 35.0)]);

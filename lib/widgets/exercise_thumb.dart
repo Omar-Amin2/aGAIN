@@ -62,10 +62,17 @@ class ExerciseThumb extends StatefulWidget {
     this.size = 48,
     this.showCameraBadge = false,
     this.excludeFromSemantics = false,
+    this.width,
   });
 
   final Exercise exercise;
+
+  /// Its height, and its width unless [width] is given.
   final double size;
+
+  /// A banner rather than a tile (workout-ui's overview rows): [width]
+  /// wide, [size] tall, the picture alone with no rim or rounding.
+  final double? width;
 
   /// Small camera badge hinting that tapping attaches a machine photo.
   final bool showCameraBadge;
@@ -110,50 +117,62 @@ class _ExerciseThumbState extends State<ExerciseThumb> {
   Widget _thumb(BuildContext context, ThumbnailChoice choice, DemoService? demos) {
     final e = widget.exercise;
     final size = widget.size;
+    final width = widget.width ?? size;
+    final banner = widget.width != null;
     final p = context.palette;
     final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    Widget pictogram() => MusclePictogram(exercise: e, size: size);
+    Widget pictogram() => banner
+        ? Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(start: size * 0.1),
+              child: MusclePictogram(exercise: e, size: size * 0.8),
+            ),
+          )
+        : MusclePictogram(exercise: e, size: size);
     Widget picture(ImageProvider image, {Alignment alignment = Alignment.center}) => Image(
-          image: image,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          alignment: alignment,
-          gaplessPlayback: true,
-          excludeFromSemantics: true,
-          // A file that won't decode shows the pictogram rather than a hole.
-          errorBuilder: (_, _, _) => pictogram(),
-          // Fades in the first time it decodes; at once from the cache.
-          frameBuilder: (context, child, frame, sync) => sync
-              ? child
-              : AnimatedOpacity(
-                  opacity: frame == null ? 0 : 1,
-                  duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
-                  curve: Curves.easeOut,
-                  child: child,
-                ),
-        );
+      image: image,
+      width: width,
+      height: size,
+      fit: BoxFit.cover,
+      alignment: alignment,
+      gaplessPlayback: true,
+      excludeFromSemantics: true,
+      // A file that won't decode shows the pictogram rather than a hole.
+      errorBuilder: (_, _, _) => pictogram(),
+      // Fades in the first time it decodes; at once from the cache.
+      frameBuilder: (context, child, frame, sync) => sync
+          ? child
+          : AnimatedOpacity(
+              opacity: frame == null ? 0 : 1,
+              duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
+              curve: Curves.easeOut,
+              child: child,
+            ),
+    );
     final content = switch (choice) {
       MachinePhotoThumbnail(:final file) => picture(ResizeImage(FileImage(file), width: px)),
       DemoThumbnail(:final still) => picture(_image(still, demos!, px), alignment: still.focus),
       PictogramThumbnail() => pictogram(),
     };
-    final tile = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        color: p.glassFillStrong,
-        // Rounded borders must be uniform, so the plate color rings it.
-        border: Border.all(color: p.muscle(e.muscleGroup).withValues(alpha: 0.85), width: 1.5),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: content,
-    );
-    final Widget thumb = widget.showCameraBadge
-        ? _withBadge(tile, p, hasPhoto: choice is MachinePhotoThumbnail)
-        : tile;
+    final tile = banner
+        ? ClipRect(
+            child: SizedBox(width: width, height: size, child: content),
+          )
+        : Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+              color: p.glassFillStrong,
+              // Rounded borders must be uniform, so the plate color rings it.
+              border: Border.all(color: p.muscle(e.muscleGroup).withValues(alpha: 0.85), width: 1.5),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: content,
+          );
+    final Widget thumb = widget.showCameraBadge ? _withBadge(tile, p, hasPhoto: choice is MachinePhotoThumbnail) : tile;
     if (widget.excludeFromSemantics) return ExcludeSemantics(child: thumb);
     return Semantics(image: true, label: e.displayName, excludeSemantics: true, child: thumb);
   }
@@ -173,27 +192,23 @@ class _ExerciseThumbState extends State<ExerciseThumb> {
   }
 
   static Widget _withBadge(Widget tile, AppPalette p, {required bool hasPhoto}) => Stack(
-        clipBehavior: Clip.none,
-        children: [
-          tile,
-          // The end corner, mirrored in Arabic (money.md §4.1, F224).
-          PositionedDirectional(
-            end: -4,
-            bottom: -4,
-            child: Container(
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: p.primary,
-                border: Border.all(color: p.base, width: 1.5),
-              ),
-              child: Icon(
-                hasPhoto ? Icons.photo_rounded : Icons.photo_camera_rounded,
-                size: 11,
-                color: p.onPrimary,
-              ),
-            ),
+    clipBehavior: Clip.none,
+    children: [
+      tile,
+      // The end corner, mirrored in Arabic (money.md §4.1, F224).
+      PositionedDirectional(
+        end: -4,
+        bottom: -4,
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: p.primary,
+            border: Border.all(color: p.base, width: 1.5),
           ),
-        ],
-      );
+          child: Icon(hasPhoto ? Icons.photo_rounded : Icons.photo_camera_rounded, size: 11, color: p.onPrimary),
+        ),
+      ),
+    ],
+  );
 }

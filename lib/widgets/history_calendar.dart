@@ -27,10 +27,10 @@ import '../l10n/l10n.dart';
 /// today (a workout done this morning, typed in tonight: a live one's
 /// length would be the minutes spent typing), back to 2000 as History's
 /// "Change date" allows. The calendar's empty past days offer it for their
-/// own day; this is for the days it doesn't show: before its first month,
-/// or with nothing logged yet (a lifter switching from a paper log). Then
-/// which workout it was ([startPastWorkout]); it is saved on that day when
-/// it is finished, as from a day of the calendar.
+/// own day; the date picker in the first month header reaches days it doesn't
+/// show: before its first month, or with nothing logged yet (a lifter
+/// switching from a paper log). Then which workout it was ([startPastWorkout]);
+/// it is saved on that day when it is finished, as from a day of the calendar.
 Future<void> pickPastWorkoutDay(BuildContext context) async {
   final now = clock.now();
   final yesterday = DateTime(now.year, now.month, now.day - 1);
@@ -94,34 +94,14 @@ Future<void> startPastWorkout(BuildContext context, DateTime day) async {
   await startWorkout(context, routine: routines.find(chosen), loggedFor: day);
 }
 
-/// "Log a past workout" as a text button ([pickPastWorkoutDay]): above the
-/// calendar's months, and under History's empty state.
-class PastWorkoutButton extends StatelessWidget {
-  const PastWorkoutButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return TextButton.icon(
-      style: TextButton.styleFrom(
-        foregroundColor: context.palette.accentText,
-        minimumSize: const Size(48, 48),
-      ),
-      onPressed: () => pickPastWorkoutDay(context),
-      icon: const Icon(Icons.edit_calendar_rounded, size: 20),
-      label: Text(tr('Log a past workout')),
-    );
-  }
-}
-
-/// History's Calendar view (Hevy H19): the week streak and the days since
-/// the last workout, then a month grid per month, newest first, back to
-/// the first workout. Workout days are filled circles that open the
+/// History's calendar (Hevy H19): a month grid per month, newest first,
+/// back to the first workout, then the week streak and days since the last
+/// workout in a compact stats card. Workout days are filled circles that open the
 /// workout (or, with several, a list of them); today is outlined. A day
 /// without a workout, up to today (F58), offers "Log a past workout": a
-/// workout saved on that day when it is finished (H19); [PastWorkoutButton]
-/// above the months offers it for any past day. Weeks start on
-/// [firstWeekday], as History's Week view does (Settings' "Week starts
-/// on").
+/// workout saved on that day when it is finished (H19); the month header's
+/// date picker offers older days outside the visible months. Weeks start on
+/// [firstWeekday], from Settings' "Week starts on" choice.
 class HistoryCalendar extends StatefulWidget {
   const HistoryCalendar({super.key, required this.sessions, this.firstWeekday = DateTime.monday});
 
@@ -183,38 +163,18 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: StatTile(
-                label: streak == 1 ? tr('week in a row') : tr('weeks in a row'),
-                value: '$streak',
-                icon: Icons.local_fire_department_rounded,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: StatTile(
-                label: rest == 0 ? tr('trained today') : (rest == 1 ? tr('rest day') : tr('rest days')),
-                value: rest == 0 ? tr('Today') : '${rest ?? 0}',
-                icon: Icons.bedtime_rounded,
-              ),
-            ),
-          ],
-        ),
-        // A day before the first month shown, too.
-        const Align(alignment: AlignmentDirectional.centerEnd, child: PastWorkoutButton()),
         AdaptiveColumns(
           // Seven 48 dp days.
           minItemWidth: 7 * 48,
           runSpacing: AppSpacing.md,
           children: [
-            for (final m in months)
+            for (var i = 0; i < months.length; i++)
               _Month(
-                month: m,
+                month: months[i],
                 byDay: byDay,
                 today: DateUtils.dateOnly(now),
                 firstWeekday: widget.firstWeekday,
+                offersOlderDates: i == 0,
               ),
           ],
         ),
@@ -223,10 +183,97 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
           Center(
             child: AdaptiveTextButton(
               label: tr('Show earlier months'),
-              onPressed: () => setState(() => _months += HistoryCalendar.monthsPerPage),
+              onPressed: () =>
+                  setState(() => _months += HistoryCalendar.monthsPerPage),
             ),
           ),
         ],
+        const SizedBox(height: AppSpacing.md),
+        _HistoryStatsCard(streak: streak, rest: rest),
+      ],
+    );
+  }
+}
+
+class _HistoryStatsCard extends StatelessWidget {
+  const _HistoryStatsCard({required this.streak, required this.rest});
+
+  final int streak;
+  final int? rest;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      key: const ValueKey('history-stats'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.cardInset,
+        vertical: AppSpacing.sm,
+      ),
+      radius: AppRadii.md,
+      child: Row(
+        children: [
+          Expanded(
+            child: _HistoryStat(
+              icon: Icons.local_fire_department_rounded,
+              value: '$streak',
+              label: streak == 1 ? tr('week in a row') : tr('weeks in a row'),
+            ),
+          ),
+          Container(width: 1, height: 34, color: p.glassBorder),
+          Expanded(
+            child: _HistoryStat(
+              icon: Icons.bedtime_rounded,
+              value: rest == 0 ? tr('Today') : '${rest ?? 0}',
+              label: rest == 0
+                  ? tr('trained today')
+                  : (rest == 1 ? tr('rest day') : tr('rest days')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryStat extends StatelessWidget {
+  const _HistoryStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: 18, color: p.textTertiary),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                value,
+                style: AppType.numeral(22, color: p.textPrimary),
+                maxLines: 1,
+              ),
+              Text(
+                label,
+                style: TextStyle(color: p.textSecondary, fontSize: 11),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -240,12 +287,14 @@ class _Month extends StatelessWidget {
     required this.byDay,
     required this.today,
     required this.firstWeekday,
+    required this.offersOlderDates,
   });
 
   final DateTime month;
   final Map<DateTime, List<WorkoutSession>> byDay;
   final DateTime today;
   final int firstWeekday;
+  final bool offersOlderDates;
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +325,11 @@ class _Month extends StatelessWidget {
               child: MergeSemantics(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.cardInset, AppSpacing.sm, AppSpacing.cardInset, AppSpacing.sm),
+                    AppSpacing.cardInset,
+                    AppSpacing.sm,
+                    AppSpacing.cardInset,
+                    AppSpacing.sm,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -285,6 +338,14 @@ class _Month extends StatelessWidget {
                       ),
                       Text(workouts == 0 ? tr('No workouts') : plural(workouts, 'workout'),
                           style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
+                      if (offersOlderDates)
+                        IconButton(
+                          tooltip: tr('Choose an earlier date'),
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 20,
+                          onPressed: () => pickPastWorkoutDay(context),
+                          icon: const Icon(Icons.event_outlined),
+                        ),
                     ],
                   ),
                 ),
@@ -294,6 +355,25 @@ class _Month extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               child: Column(
                 children: [
+                  if (offersOlderDates)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        AppSpacing.cardInset,
+                        0,
+                        AppSpacing.cardInset,
+                        AppSpacing.xs,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          tr('Tap a date to log a workout'),
+                          style: TextStyle(
+                            color: p.textTertiary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ),
+                    ),
                   // Each workout day's label says its date; the initials would
                   // only be noise to a screen reader.
                   ExcludeSemantics(
@@ -304,7 +384,9 @@ class _Month extends StatelessWidget {
                             child: Text(d,
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                    color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
+                                    color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                       ],
                     ),

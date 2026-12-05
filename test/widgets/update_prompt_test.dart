@@ -5,6 +5,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/services/app_update.dart';
 import 'package:workout_tracker/widgets/update_prompt.dart';
 
+import '../support/home.dart';
 import '../support/harness.dart';
 import '../support/workout_bar.dart';
 import '../support/workouts.dart';
@@ -101,8 +102,7 @@ void main() {
     // Home's Up next, so its Start: a program running (owner, 4 Dec).
     await app.routines.createProgram('PPL', ['push', 'pull', 'legs']);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Start workout'));
-    await tester.pumpAndSettle();
+    await startUpNext(tester);
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
 
     source.hold!.complete();

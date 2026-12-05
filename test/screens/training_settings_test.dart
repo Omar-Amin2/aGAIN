@@ -644,10 +644,10 @@ void main() {
       expect(app.goals.goals.map((g) => (g.type, g.targetValue)).toSet(),
           {(GoalType.weeklySessionCount, 2.0), (GoalType.targetOneRepMax, 100.0)});
 
-      // Home's week bar (under Training settings) counts towards it.
+      // Home's this-week number (under Training settings) counts towards it.
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('0 of 2 workouts'), findsOneWidget);
+      expect(find.text('0/2'), findsOneWidget);
     });
 
     testWidgets('a weekly goal of their own stays, and the caption says where it lives',

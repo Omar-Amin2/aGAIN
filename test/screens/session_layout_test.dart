@@ -64,6 +64,11 @@ void main() {
     ),
   ];
 
+  /// Set rows in view while resting with the effort row up (workout-ui):
+  /// its question above the slider and the grabber's room cost the fourth
+  /// on a 360×640 phone; idle keeps 5.
+  const restingRows = 3;
+
   /// Whether [f] is wholly on screen, above the bottom glass.
   void expectOnScreen(WidgetTester tester, Finder f, String what) {
     final rect = tester.getRect(f);
@@ -96,7 +101,7 @@ void main() {
     expectOnScreen(tester, find.text('Finish'), 'Finish, resting');
   });
 
-  testWidgets('360×640 with real insets: 5 rows in view idle and 4 while resting (§7.6)', (tester) async {
+  testWidgets('360×640 with real insets: 5 rows in view idle and 3 while resting (§7.6)', (tester) async {
     phoneInsets(tester);
     await pumpSession(tester, size: small, items: [
       testRoutineItems.single.copyWith(targetSets: 8),
@@ -108,14 +113,14 @@ void main() {
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
     expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
-    expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'resting, the panel over the dock');
+    expect(rowsInView(tester), greaterThanOrEqualTo(restingRows), reason: 'resting, the panel over the dock');
     expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log stays put');
     final dock = tester.getRect(find.byType(DockSurface));
-    expect(dock.height, lessThanOrEqualTo(200 + 64), reason: 'dock and rest panel');
+    expect(dock.height, lessThanOrEqualTo(200 + 64 + DockGrabber.height), reason: 'dock, rest panel and grabber');
   });
 
   testWidgets(
-      '360×640 with real insets, resting: the current row and 4 set rows stay in view, '
+      '360×640 with real insets, resting: the current row and 3 set rows stay in view, '
       'whatever the panel shows', (tester) async {
     phoneInsets(tester);
     final time = FakeClock();
@@ -130,7 +135,7 @@ void main() {
 
       /// The budget in one panel state, with set [current] the dock's.
       void expectBudget(String state, int current) {
-        expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: state);
+        expect(rowsInView(tester), greaterThanOrEqualTo(restingRows), reason: state);
         expectOnScreen(tester, find.bySemanticsLabel('Mark set $current done').first, 'the current row, $state');
         expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log stays put, $state');
         // One height in every state: nothing in the list moves when the
@@ -143,9 +148,9 @@ void main() {
           final size = tester.getSize(find.byWidget(button));
           expect(size.width >= 48 && size.height >= 48, isTrue, reason: '${button.label} is $size, $state');
         }
-        // The dock (effort row, steppers, Log) and the panel: 40% of the
-        // phone at most.
-        expect(tester.getSize(find.byType(DockSurface)).height, lessThanOrEqualTo(small.height * 0.4),
+        // The dock (grabber, effort row, steppers, Log) and the panel: 45%
+        // of the phone at most, and it folds to its Log row.
+        expect(tester.getSize(find.byType(DockSurface)).height, lessThanOrEqualTo(small.height * 0.45),
             reason: state);
       }
 
@@ -168,7 +173,7 @@ void main() {
       await tester.tap(find.text('Log set 2'));
       await tester.pump();
       expect(find.byType(RestTimerBar), findsNothing);
-      expect(rowsInView(tester), greaterThanOrEqualTo(5), reason: 'timers off: the idle budget');
+      expect(rowsInView(tester), greaterThanOrEqualTo(restingRows + 1), reason: 'timers off: the effort row, no panel');
       expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log stays put, timers off');
 
       // "Compact rest bar": Hevy's one line, shorter than the panel.
@@ -176,9 +181,13 @@ void main() {
       await s.app.settings.setCompactRestBar(true);
       await tester.tap(find.text('Log set 3'));
       await tester.pump();
+      // The list follows the current row up from under the dock.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       expect(find.byKey(RestTimerBar.compactKey), findsOneWidget);
       expect(tester.getSize(panel).height, lessThan(RestTimerBar.minHeight));
-      expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'compact');
+      expect(rowsInView(tester), greaterThanOrEqualTo(restingRows), reason: 'compact');
       expectOnScreen(tester, find.bySemanticsLabel('Mark set 4 done').first, 'the current row, compact');
       expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log stays put, compact');
       s.rest.skip();
@@ -208,7 +217,7 @@ void main() {
 
   // Progression (roadmap §4.7 "UI"): the chip takes the target's place in
   // the header's second line, so it costs no set row.
-  testWidgets("360×640 with real insets: an Intermediate's suggestion chip costs no row: 5 idle, 4 resting",
+  testWidgets("360×640 with real insets: an Intermediate's suggestion chip costs no row: 5 idle, 3 resting",
       (tester) async {
     phoneInsets(tester);
     final s = await pumpSession(tester,
@@ -229,7 +238,7 @@ void main() {
     expect(rowsInView(tester), greaterThanOrEqualTo(5), reason: 'the chip as applied');
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-    expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'resting');
+    expect(rowsInView(tester), greaterThanOrEqualTo(restingRows), reason: 'resting');
     expectOnScreen(tester, find.bySemanticsLabel('Mark set 2 done').first, 'the current row, resting');
     s.rest.skip();
   });
@@ -237,7 +246,7 @@ void main() {
   // A Beginner's form cue is a short line with nothing to tap ("More tips"
   // is in the ⋮ sheet), tucked under the header's 48 dp line: the card is
   // a few dp taller, not a set row (§7.6, the same budget as above).
-  testWidgets("360×640 with real insets: a Beginner's cue and chip cost no row: 5 idle, 4 resting",
+  testWidgets("360×640 with real insets: a Beginner's cue and chip cost no row: 5 idle, 3 resting",
       (tester) async {
     phoneInsets(tester);
     final s = await pumpSession(tester,
@@ -253,7 +262,7 @@ void main() {
     expectOnScreen(tester, find.text('Not today'), 'Not today');
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-    expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'resting');
+    expect(rowsInView(tester), greaterThanOrEqualTo(restingRows), reason: 'resting');
     expectOnScreen(tester, find.bySemanticsLabel('Mark set 2 done').first, 'the current row, resting');
     s.rest.skip();
   });
@@ -561,8 +570,17 @@ void main() {
     expect(find.byKey(RestTimerBar.runningKey), findsNothing, reason: 'the other side comes straight after');
     await tester.tap(find.text('Log failure set, left side'));
     await tester.pump();
+    // The guide, from the ⓘ before anything is picked.
+    await tester.tap(find.byTooltip('What is RPE?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Got it'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('RPE for failure set, both sides: 8'));
     await tester.pump();
+    // Confirmed, the effort row goes.
+    await tester.tap(find.text('Confirm'));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(tester.getRect(find.byType(LogSetButton)).bottom, lessThanOrEqualTo(small.height));
 
@@ -571,9 +589,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Discard workout'), findsOneWidget, reason: 'the end of the list, stacked');
     expect(find.text('Workout settings'), findsOneWidget);
-    await tester.tap(find.byTooltip('What is RPE?'));
-    await tester.pumpAndSettle();
-    expect(find.text('Got it'), findsOneWidget);
     // A RenderFlex overflow anywhere would have failed the test by now.
   });
 

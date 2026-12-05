@@ -25,6 +25,7 @@ import 'package:workout_tracker/widgets/program_sheets.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/home.dart';
 import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
@@ -51,13 +52,6 @@ Future<void> programMenu(WidgetTester tester, String program, String item) async
 }
 
 /// The Up next card's title (the 40 pt routine name).
-Finder upNext(String name) => find.descendant(
-  of: find.byType(HomeScreen),
-  matching: find.byWidgetPredicate(
-    (w) => w is Text && w.data == name && (w.style?.fontSize ?? 0) >= 40,
-  ),
-);
-
 Finder dayTile(String name) => find
     .ancestor(
       of: find.descendant(of: find.byType(ProgramEditorScreen), matching: find.text(name)),
@@ -155,16 +149,15 @@ void main() {
     // after the start (a negative `ago`), so their order never rests on the
     // clock moving between two logs (the merge's review).
     await openTab(tester, 'Home');
-    expect(upNext('Legs B'), findsOneWidget);
+    expect(await homeUpNext(tester), 'Legs B');
     expect(find.text('PPL · day 1 of 3'), findsOneWidget);
     await logFinished(app, days[0], ago: -const Duration(minutes: 1));
     await tester.pumpAndSettle();
-    expect(upNext('Push'), findsOneWidget);
-    expect(find.text('PPL · day 2 of 3'), findsOneWidget);
+    expect(await homeUpNext(tester), 'Push');
     await logFinished(app, days[1], ago: -const Duration(minutes: 2));
     await logFinished(app, days[2], ago: -const Duration(minutes: 3));
     await tester.pumpAndSettle();
-    expect(upNext('Legs B'), findsOneWidget, reason: 'round again');
+    expect(await homeUpNext(tester), 'Legs B', reason: 'round again');
   });
 
   testWidgets('a program made of routines with history starts on its first day, as its start says '
@@ -193,20 +186,20 @@ void main() {
     expect(find.text('PPL is your plan. Up next: Pull.'), findsOneWidget);
 
     await openTab(tester, 'Home');
-    expect(upNext('Pull'), findsOneWidget, reason: 'day 1, though Pull was done yesterday');
+    expect(await homeUpNext(tester), 'Pull', reason: 'day 1, though Pull was done yesterday');
     expect(find.text('PPL · day 1 of 3'), findsOneWidget);
 
     // A workout of a day after the start moves it on.
     await logFinished(app, app.routines.find('pull'), ago: Duration.zero);
     await tester.pumpAndSettle();
-    expect(upNext('Push'), findsOneWidget);
+    expect(await homeUpNext(tester), 'Push');
 
     // Ended and resumed (End program's Undo) it keeps its start, so it
     // carries on where it was.
     await app.routines.endProgram(program.id);
     await app.routines.resumeProgram(program.id);
     await tester.pumpAndSettle();
-    expect(upNext('Push'), findsOneWidget);
+    expect(await homeUpNext(tester), 'Push');
   });
 
   testWidgets('with none, Programs says what one is and its "Create a program" makes one; so does '

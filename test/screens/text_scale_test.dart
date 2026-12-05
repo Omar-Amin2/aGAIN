@@ -81,15 +81,15 @@ void main() {
 
     // The tabs share an IndexedStack, which lays out all three, and
     // Progress's pages theirs; each is brought up and scrolled to its end so
-    // every row is built. P2's pages inside them (Routines | Exercises,
-    // History's Calendar, Trends' Lifts and Goals) too.
-    for (final (tab, pages) in [
+      // every row is built. P2's History calendar is its only view; Routines
+      // and Trends still have their own pages.
+      for (final (tab, pages) in [
       ('Home', const <String>[]),
       ('Programs', ['Exercises']),
-      ('History', ['Calendar']),
-      ('Trends', ['Lifts', 'Goals']),
-      ('Measures', const <String>[]),
-    ]) {
+      ('History', const <String>[]),
+        ('Trends', ['Lifts', 'Goals']),
+        ('Measures', const <String>[]),
+      ]) {
       final progressPage = ProgressSegment.values.asNameMap()[tab.toLowerCase()];
       if (progressPage != null) {
         await openProgress(tester, progressPage);
@@ -97,8 +97,10 @@ void main() {
         await tester.tap(find.text(tab).last);
         await tester.pumpAndSettle();
       }
-      if (tab == 'History') expect(find.byType(SessionTile), findsWidgets);
-      await toEnd();
+      if (tab == 'History') {
+          expect(find.byType(HistoryCalendar), findsOneWidget);
+        }
+        await toEnd();
       for (final page in pages) {
         // Back to the top, where the page's tab is.
         await scrollAll(toEnd: false);
@@ -107,9 +109,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(label);
         await tester.pumpAndSettle();
-        if (page == 'Exercises') expect(find.byType(ExerciseLibraryView), findsOneWidget);
-        if (page == 'Calendar') expect(find.byType(HistoryCalendar), findsOneWidget);
-        await toEnd();
+        if (page == 'Exercises') {
+            expect(find.byType(ExerciseLibraryView), findsOneWidget);
+          }
+          if (page == 'Calendar') {
+            expect(find.byType(HistoryCalendar), findsOneWidget);
+          }
+          await toEnd();
       }
     }
     // Settings, from Home's gear at the top.
@@ -151,7 +157,10 @@ void main() {
     await tester.pumpAndSettle();
 
     unawaited(Navigator.of(shell)
-        .push(MaterialPageRoute<void>(builder: (_) => const ExerciseLibraryScreen(pickMode: true))));
+        .push(MaterialPageRoute<void>(builder: (_) => const ExerciseLibraryScreen(pickMode: true),
+          ),
+        ),
+      );
     await tester.pumpAndSettle();
     expect(find.byType(ExerciseLibraryScreen), findsOneWidget);
     await toEnd();
@@ -169,7 +178,9 @@ void main() {
         RoutineExercise(
             id: 'item-$i', routineId: testRoutine.id, exerciseId: id, targetSets: 3, targetReps: 10, targetWeight: 20, orderInRoutine: i),
     ]);
-    unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: testRoutine));
+    unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: testRoutine,
+        ),
+      );
     await tester.pumpAndSettle();
     for (final name in lifts.values) {
       final text = find.descendant(of: find.byType(RoutineExerciseCard), matching: find.text(name));
@@ -323,8 +334,10 @@ void main() {
         final segmented = find.byWidgetPredicate((w) => w is GlassSegmented);
         for (final e in find.descendant(of: segmented, matching: find.byType(RichText)).evaluate()) {
           final paragraph = e.renderObject! as RenderParagraph;
-          if (paragraph.didExceedMaxLines) cut.add('$where: ${paragraph.text.toPlainText()}');
-        }
+          if (paragraph.didExceedMaxLines) {
+              cut.add('$where: ${paragraph.text.toPlainText()}');
+            }
+          }
       }
 
       // Each list from top to end, a screen at a time, so every control is
@@ -335,7 +348,9 @@ void main() {
         for (final list in tester.stateList<ScrollableState>(find.byType(Scrollable)).toList()) {
           if (!list.mounted || list.position.axis != Axis.vertical) continue;
           while (list.mounted && list.position.pixels < list.position.maxScrollExtent) {
-            list.position.jumpTo(math.min(list.position.pixels + 300, list.position.maxScrollExtent));
+            list.position.jumpTo(math.min(list.position.pixels + 300, list.position.maxScrollExtent,
+                ),
+              );
             await tester.pumpAndSettle();
             read(where);
           }
@@ -356,6 +371,7 @@ void main() {
       await openProgress(tester, ProgressSegment.history);
       await look('History');
       expect(cut, isEmpty, reason: 'labels cut short:\n${cut.join('\n')}');
-    });
+    },
+    );
   }
 }

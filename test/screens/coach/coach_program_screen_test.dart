@@ -105,7 +105,9 @@ Future<void> _openWorkout(CoachRig r) async {
 }
 
 Future<void> _openFromHome(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(CoachProgramCard.openKey));
+  // Under This week (workout-ui): brought to the middle, clear of the bars.
+  await Scrollable.ensureVisible(tester.element(find.byKey(CoachProgramCard.openKey)), alignment: 0.5);
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(CoachProgramCard.openKey));
   await tester.pumpAndSettle();
 }

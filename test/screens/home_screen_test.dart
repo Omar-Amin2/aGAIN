@@ -1,6 +1,6 @@
-// Home: Up next from the program running (owner, 4 Dec: with none, a prompt
-// to start one, and no rotation of its own), the Change sheet, one
-// Freeform button.
+// Home (workout-ui): the week as bubbles, the picked day's card (the
+// running program's next day today, or a prompt to start one; owner, 4
+// Dec), one Start that asks how.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/repositories/program_repository.dart';
@@ -8,22 +8,24 @@ import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
-import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/state/up_next_pick.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
+import 'package:workout_tracker/services/stats_service.dart';
+import 'package:workout_tracker/widgets/home/home_week.dart';
+import 'package:workout_tracker/widgets/home/start_workout_sheet.dart';
 
 import '../support/harness.dart';
+import '../support/home.dart';
 import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
-/// The Up next card's title (the 40 pt routine name).
+/// The day card's routine name (36 pt) for today.
 Finder upNext(String name) => find.descendant(
-    of: find.byType(HomeScreen), matching: find.byWidgetPredicate((w) => w is Text && w.data == name && (w.style?.fontSize ?? 0) >= 40));
+    of: find.byType(HomeScreen), matching: find.byWidgetPredicate((w) => w is Text && w.data == name && (w.style?.fontSize ?? 0) >= 36));
 
 /// Push / Pull / Legs as the days of "PPL", running since a week ago (so
 /// workouts logged since count toward its rotation), under a fixed id so a
@@ -53,14 +55,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(upNext('Legs'), findsOneWidget);
-    // 3 sets of 40 s with 90 s between them: 5 minutes.
-    expect(find.text('1 exercise · about 5 min · Not done yet'), findsOneWidget);
-    // Not Recent activity's tiles, which name what each workout trained.
-    expect(find.text('Back Squat').evaluate().where((e) => e.findAncestorWidgetOfExactType<SessionTile>() == null),
-        hasLength(1), reason: 'its exercises');
+    // 3 sets of 40 s with 90 s between them: 5 minutes. Few words: no list
+    // of exercises, no last done.
+    expect(find.text('1 exercise · about 5 min'), findsOneWidget);
+    expect(find.text('Back Squat'), findsNothing);
 
-    await tester.tap(find.text('Start workout'));
-    await tester.pumpAndSettle();
+    await startUpNext(tester);
     expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
         'legs');
   });
@@ -88,7 +88,8 @@ void main() {
     // Finishing a workout hands Up next back to the program's rotation.
     await logFinished(app, push, ago: const Duration(minutes: 90));
     await tester.pumpAndSettle();
-    expect(upNext('Pull'), findsOneWidget);
+    // Trained today, the day card says Done: Up next is in the Start sheet.
+    expect(await homeUpNext(tester), 'Pull');
   });
 
   testWidgets('a "Change" pick is saved, so it outlives the app being closed (owner, 13 Oct)',
@@ -153,7 +154,7 @@ void main() {
     final ended = await app.routines.createProgram('Old plan', ['pull']);
     await app.routines.endProgram(ended.id);
     await logFinished(app, push, ago: const Duration(days: 1));
-    await logFinished(app, pull, ago: const Duration(hours: 5));
+    await logFinished(app, pull, ago: const Duration(days: 1));
     await tester.pumpAndSettle();
     expect(app.routines.activeProgram, isNull);
 
@@ -199,18 +200,42 @@ void main() {
     expect(find.text('Change'), findsNothing);
   });
 
-  testWidgets('one Freeform button, and no "All routines"', (tester) async {
+  testWidgets('Start asks how: Up next first and highlighted, then another day, freeform and the rest',
+      (tester) async {
     final app = await pumpApp(tester);
-    await savePushPullLegs(app);
+    final [push, pull, _] = await ppl(app);
+    await logFinished(app, push, ago: const Duration(days: 3));
+    await logFinished(app, pull, ago: const Duration(days: 1));
     await tester.pumpAndSettle();
-    expect(find.text('All routines'), findsNothing);
-    // Named as every way into a freeform workout is (UX round 2).
-    final freeform = find.widgetWithText(OutlinedButton, 'Start freeform workout');
-    expect(freeform, findsOneWidget);
-    await tester.tap(freeform);
+    expect(find.text('Start freeform workout'), findsNothing, reason: 'one Start on Home');
+
+    await openStartSheet(tester);
+    final rows = tester.widgetList<StartOption>(find.byType(StartOption)).toList();
+    expect([for (final r in rows) r.title], [
+      'Legs',
+      'Pick another day',
+      'Freeform workout',
+      'Repeat a past workout',
+      'Log a past workout',
+      'Starter plans',
+    ]);
+    expect(rows.first.highlighted, isTrue);
+    expect(rows.skip(1).any((r) => r.highlighted), isFalse);
+    expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'the sheet starts nothing by itself');
+
+    await tester.tap(find.widgetWithText(StartOption, 'Freeform workout'));
     await tester.pumpAndSettle();
-    expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.isFreeform,
-        isTrue);
+    expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.isFreeform, isTrue);
+  });
+
+  testWidgets('Start › Pick another day starts the one picked', (tester) async {
+    final app = await pumpApp(tester);
+    await ppl(app);
+    await tester.pumpAndSettle();
+    await startFromSheet(tester, 'Pick another day');
+    await tester.tap(find.text('Pull'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId, 'pull');
   });
 
   testWidgets("a running program's day with no exercises offers to add some instead of Start", (tester) async {
@@ -219,27 +244,53 @@ void main() {
     await app.routines.createProgram('Plan', ['e']);
     await tester.pumpAndSettle();
     expect(upNext('Empty'), findsOneWidget);
-    expect(find.text('Start workout'), findsNothing);
-    await tester.tap(find.text('Add exercises to start'));
+    expect(find.text('No exercises yet'), findsOneWidget);
+    await openStartSheet(tester);
+    expect(find.widgetWithText(StartOption, 'Empty'), findsNothing);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(upNext('Empty'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, 'Edit day'), findsOneWidget);
   });
 
-  testWidgets('"See all" is a text button to History', (tester) async {
+  testWidgets("the week: today is picked, a past day shows what was done and opens it, days to come can't be picked",
+      (tester) async {
     final app = await pumpApp(tester);
     final [push, _, _] = await savePushPullLegs(app);
-    await logFinished(app, push, ago: const Duration(days: 1));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final weekStart = StatsService.startOfWeek(today);
     await tester.pumpAndSettle();
-    final seeAll = find.widgetWithText(TextButton, 'See all');
-    await tester.ensureVisible(seeAll);
+    expect(tester.getSemantics(find.byKey(HomeWeekStrip.keyFor(today))).label, startsWith('Today'));
+
+    // A rest day of this week, before today: "Rest day".
+    if (today != weekStart) {
+      final rest = weekStart;
+      await tester.tap(find.byKey(HomeWeekStrip.keyFor(rest)));
+      await tester.pumpAndSettle();
+      expect(find.text('Rest day'), findsOneWidget);
+      expect(find.text('Log a workout for this day'), findsOneWidget);
+    }
+
+    // A workout logged today: the card says it is done, and opens it.
+    await logFinished(app, push, ago: const Duration(minutes: 5));
     await tester.pumpAndSettle();
-    expect(tester.getSize(seeAll).height, greaterThanOrEqualTo(48));
-    await tester.tap(seeAll);
+    await tester.tap(find.byKey(HomeWeekStrip.keyFor(today)));
     await tester.pumpAndSettle();
-    final shell = tester.widget<IndexedStack>(
-        find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)).first);
-    expect(shell.index, AppTab.progress.index);
-    expect(find.byType(HistoryScreen), findsOneWidget, reason: "Progress on History's page");
+    expect(find.text('Done'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(HomeDayCard), matching: find.text('Push')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tap a set to correct it, or add one.'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Tap a set to correct it, or add one.'))).pop();
+    await tester.pumpAndSettle();
+
+    // Tomorrow, when in this week: nothing happens.
+    final tomorrow = today.add(const Duration(days: 1));
+    if (tomorrow.isBefore(weekStart.add(const Duration(days: 7)))) {
+      await tester.tap(find.byKey(HomeWeekStrip.keyFor(tomorrow)));
+      await tester.pumpAndSettle();
+      expect(find.text('Done'), findsOneWidget, reason: 'still today');
+    }
   });
 
   testWidgets('the Change sheet marks what Up next would be; picking it again drops the pick (F20)',
@@ -284,21 +335,19 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Start workout'));
-    await tester.pumpAndSettle();
+    await startUpNext(tester);
     expect(find.byType(RoutineBuilderScreen), findsNothing);
     expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
         'legs');
   });
 
-  testWidgets("a tablet's Home has one gear, the rail's; Recent activity says nothing of \"above\" (F283, F284)",
+  testWidgets("a tablet's Home has one gear, the rail's (F283)",
       (tester) async {
     final app = await pumpApp(tester, size: const Size(1180, 820));
     await savePushPullLegs(app);
     await tester.pumpAndSettle();
     expect(find.byType(SettingsButton), findsOneWidget);
     expect(find.descendant(of: find.byType(GlassNavRail), matching: find.byType(SettingsButton)), findsOneWidget);
-    // Beside Up next, not under it: the wording doesn't say where.
-    expect(find.text('No workouts logged yet. Finished workouts show up here.'), findsOneWidget);
+    expect(find.byKey(HomeScreen.startKey), findsOneWidget);
   });
 }

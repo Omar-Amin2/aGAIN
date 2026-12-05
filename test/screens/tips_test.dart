@@ -71,7 +71,8 @@ void main() {
     expect(find.byType(TipCard), findsNothing);
   });
 
-  testWidgets('Routines shows its tip once there is a routine; History its calendar tip', (tester) async {
+  testWidgets(
+    'Routines shows its tip; History shows the calendar date logging hint', (tester) async {
     final app = await pumpApp(tester, prefs: _on);
     await app.routines.save(testRoutine, testRoutineItems);
     await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
@@ -83,18 +84,24 @@ void main() {
 
     final day = DateTime.now().subtract(const Duration(days: 2));
     await app.sessions.insertSession(WorkoutSession(
-        id: 'w', date: day, durationSeconds: 600, finishedAt: day.add(const Duration(minutes: 10))));
+        id: 'w', date: day, durationSeconds: 600, finishedAt: day.add(const Duration(minutes: 10)),
+        ),
+      );
     await app.sessions.insertSet(const SetEntry(
-        id: 'w-1', sessionId: 'w', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1));
+        id: 'w-1', sessionId: 'w', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1,
+        ),
+      );
     await app.history.load();
     MainShell.openProgress(
         tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
-        ProgressSegment.history);
-    await tester.pumpAndSettle();
-    expect(find.text(Tip.pastDay.text), findsNothing, reason: 'only on the calendar');
-    await tester.tap(find.text('Calendar'));
-    await tester.pumpAndSettle();
-    expect(find.text(Tip.pastDay.text), findsOneWidget);
+        ProgressSegment.history,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Tap a date to log a workout'),
+        findsOneWidget, reason:
+            'History opens directly on the calendar with its date logging hint',
+      );
   });
 
   testWidgets('Settings › Tips & gestures lists every tip; Show tips off, then Show tips again', (tester) async {

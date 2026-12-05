@@ -1,9 +1,10 @@
 // Home by level and by program (roadmap §4.9): the running program's days
 // rotate in Up next ("Starter Full Body · day 1 of 2", "5 exercises ·
-// about 25 min"); a Beginner gets the weekly-goal bar, "Train without a
-// plan" as a link and a starter-plan card, Intermediate and Advanced the
-// Freeform button; every level the Change sheet. No "Rest day is a good idea".
+// about 25 min"); a Beginner gets this week against the weekly goal and a
+// starter-plan card; every level the Change sheet and one Start that asks
+// how (workout-ui). No "Rest day is a good idea".
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/models/goal.dart';
@@ -15,17 +16,18 @@ import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/plan_card.dart';
 import 'package:workout_tracker/utils/units.dart';
-import 'package:workout_tracker/widgets/glass.dart';
+import 'package:workout_tracker/widgets/home/start_workout_sheet.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 
 import '../support/harness.dart';
+import '../support/home.dart';
 import '../support/workouts.dart';
 
-/// The Up next card's title (the 40 pt routine name).
+/// The day card's routine name (36 pt) for today.
 Finder upNext(String name) => find.descendant(
     of: find.byType(HomeScreen),
     matching: find.byWidgetPredicate(
-        (w) => w is Text && w.data == name && (w.style?.fontSize ?? 0) >= 40));
+        (w) => w is Text && w.data == name && (w.style?.fontSize ?? 0) >= 36));
 
 Finder onHome(Finder f) => find.descendant(of: find.byType(HomeScreen), matching: f);
 
@@ -56,7 +58,7 @@ void main() {
       expect(upNext('Full Body A'), findsOneWidget);
       expect(find.text('Starter Full Body · day 1 of 2'), findsOneWidget);
       // 13 sets of 40 s and their rest (90 s, the crunch's 60 s): 26 min.
-      expect(find.text('5 exercises · about 25 min · Not done yet'), findsOneWidget);
+      expect(find.text('5 exercises · about 25 min'), findsOneWidget);
 
       await logFinished(app, plan.days[0], ago: const Duration(days: 2));
       // The lifter's own Push doesn't move the plan on.
@@ -67,11 +69,11 @@ void main() {
 
       await logFinished(app, plan.days[1], ago: thisWeeksAgo(app, const Duration(hours: 2)));
       await tester.pumpAndSettle();
-      expect(upNext('Full Body A'), findsOneWidget, reason: 'round again, even the same day');
+      // Trained today, the day card says Done: Up next is in the Start sheet.
+      expect(await homeUpNext(tester), 'Full Body A', reason: 'round again, even the same day');
       expect(find.textContaining('Rest day'), findsNothing);
 
-      await tester.tap(onHome(find.text('Start workout')));
-      await tester.pumpAndSettle();
+      await startUpNext(tester);
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
           plan.days[0].id);
     });
@@ -100,14 +102,14 @@ void main() {
       // bring Up next back.
       await logFinished(app, plan.days[2], ago: thisWeeksAgo(app, const Duration(hours: 1)));
       await tester.pumpAndSettle();
-      expect(upNext(plan.days[2].name), findsNothing);
-      expect(find.text('No program running'), findsOneWidget);
+      // Trained today the card says Done, and the Start sheet offers no Up next.
+      expect(await homeUpNext(tester), isNull);
     });
   });
 
   group('Intermediate and Advanced', () {
     for (final level in [null, 'advanced']) {
-      testWidgets('${level ?? 'no level'}: the Change sheet and the Freeform button, no plan card',
+      testWidgets('${level ?? 'no level'}: the Change sheet, one Start, the week in numbers, no plan card',
           (tester) async {
         final app = await pumpAt(tester, level);
         await savePushPullLegs(app);
@@ -115,44 +117,40 @@ void main() {
         await app.routines.createProgram('PPL', ['push', 'pull', 'legs']);
         await tester.pumpAndSettle();
         expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
-        expect(onHome(find.widgetWithText(OutlinedButton, 'Start freeform workout')), findsOneWidget);
-        expect(onHome(find.widgetWithText(TextButton, 'Start freeform workout')), findsNothing,
-            reason: 'a button, not the link');
+        // Start is Home's one way in (workout-ui); freeform is in its sheet.
+        expect(onHome(find.byKey(HomeScreen.startKey)), findsOneWidget);
+        expect(onHome(find.text('Start freeform workout')), findsNothing);
         expect(find.text('Start with a plan'), findsNothing);
-        expect(find.byType(LinearProgressIndicator), findsNothing, reason: 'the stat tiles instead');
-        expect(find.text('Workouts'), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(find.bySemanticsLabel('This week: 0 workouts'), findsOneWidget, reason: 'no goal: the count alone');
       });
     }
 
-    testWidgets('a fresh install: the empty state, Freeform, and a link to the starter plans',
+    testWidgets('a fresh install: nothing planned, and Start offers freeform, a routine to create and the plans',
         (tester) async {
       await pumpAt(tester, null);
-      expect(find.text('Let\'s build your first program'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, 'Start freeform workout'), findsOneWidget);
-      // One name for it everywhere (UX round 2; it was "Or follow a starter
-      // plan" here).
-      await tester.tap(find.text('Browse starter plans'));
+      expect(find.text('Nothing planned'), findsOneWidget);
+      expect(find.text('week streak'), findsNothing, reason: 'no numbers before there are any');
+      await openStartSheet(tester);
+      expect([for (final r in tester.widgetList<StartOption>(find.byType(StartOption))) r.title],
+          ['Freeform workout', 'Log a past workout', 'Starter plans', 'Create a program']);
+      await tester.tap(find.widgetWithText(StartOption, 'Starter plans'));
       await tester.pumpAndSettle();
       expect(find.byType(ProgramPickerScreen), findsOneWidget);
     });
   });
 
   group('Beginner', () {
-    testWidgets('Change too (owner, 13 Oct); freeform is a link, named as everywhere else (UX round '
-        '2: it was "Train without a plan")', (tester) async {
+    testWidgets('Change too (owner, 13 Oct); freeform is in the Start sheet, named as everywhere else',
+        (tester) async {
       final app = await pumpAt(tester, 'beginner');
       await savePushPullLegs(app);
       // Change is Up next's: a program running (owner, 4 Dec).
       await app.routines.createProgram('PPL', ['push', 'pull', 'legs']);
       await tester.pumpAndSettle();
       expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, 'Start freeform workout'), findsNothing);
       expect(find.text('Train without a plan'), findsNothing);
-      final link = onHome(find.widgetWithText(TextButton, 'Start freeform workout'));
-      expect(link, findsOneWidget);
-      await reveal(tester, link);
-      await tester.tap(link);
-      await tester.pumpAndSettle();
+      await startFromSheet(tester, 'Freeform workout');
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.isFreeform,
           isTrue);
     });
@@ -162,16 +160,13 @@ void main() {
       final app = await pumpAt(tester, 'beginner', prefs: {'training.daysPerWeek': 4});
       final [push, _, _] = await savePushPullLegs(app);
       await tester.pumpAndSettle();
-      expect(find.text('0 of 4 workouts'), findsOneWidget, reason: 'no goal: the answer');
+      expect(find.text('0/4'), findsOneWidget, reason: 'no goal: the answer');
 
       await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 3);
       await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 90)));
       await tester.pumpAndSettle();
-      expect(find.text('1 of 3 workouts'), findsOneWidget);
-      final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
-      expect(bar.value, closeTo(1 / 3, 1e-9));
+      expect(find.text('1/3'), findsOneWidget);
       expect(find.bySemanticsLabel('This week: 1 of 3 workouts'), findsOneWidget);
-      expect(find.text('Workouts'), findsNothing, reason: 'no stat tiles');
     });
 
     testWidgets('with no plan running, a card offers one: Browse starter plans, the recommended one '
@@ -254,12 +249,13 @@ void main() {
       // Each named as everywhere else (UX round 2: "See plans", "Build my
       // own routine" and "Train without a plan" here).
       expect(find.widgetWithText(ElevatedButton, 'Browse starter plans'), findsOneWidget);
-      expect(find.text('Create a program'), findsOneWidget);
-      expect(find.text('Start freeform workout'), findsOneWidget);
       for (final old in ['See plans', 'Build my own routine', 'Train without a plan']) {
         expect(find.text(old), findsNothing, reason: old);
       }
-      expect(find.text('Let\'s build your first program'), findsNothing);
+      // Freeform and a routine of their own, behind Start.
+      await openStartSheet(tester);
+      expect(find.widgetWithText(StartOption, 'Freeform workout'), findsOneWidget);
+      expect(find.widgetWithText(StartOption, 'Create a program'), findsOneWidget);
     });
 
     testWidgets('the compact plan card hides for good with its ×, with Undo (F22)', (tester) async {
@@ -285,7 +281,7 @@ void main() {
       await savePushPullLegs(again);
       await tester.pumpAndSettle();
       expect(find.text('Start with a plan'), findsNothing);
-      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('this week'), findsOneWidget);
     });
 
     testWidgets("a fresh install's plan card is its way in: hiding the compact one never hides it",
@@ -359,15 +355,15 @@ void main() {
                 tester.element(find.descendant(of: find.byType(TrendsScreen), matching: find.byType(TabBarView))))
             .index;
 
-    testWidgets("a Beginner's bar opens Trends › Goals, and reads as a button that says so", (tester) async {
+    testWidgets("a Beginner's week opens Trends › Goals, and reads as a button that says so", (tester) async {
       final semantics = tester.ensureSemantics();
       await beginnerWeek(tester);
       expect(
         tester.getSemantics(find.bySemanticsLabel('This week: 1 of 3 workouts')),
         isSemantics(label: 'This week: 1 of 3 workouts', hint: 'Opens your goals', isButton: true, hasTapAction: true),
       );
-      await reveal(tester, find.text('1 of 3 workouts'));
-      await tester.tap(find.text('1 of 3 workouts'));
+      await reveal(tester, find.text('1/3'));
+      await tester.tap(find.text('1/3'));
       await tester.pumpAndSettle();
       expect(find.text('Your goals'), findsOneWidget);
       expect(find.text('Workouts this week'), findsOneWidget, reason: 'the goal, with its menu to change it');
@@ -375,20 +371,19 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('at large text the bar keeps its label whole, the chevron after it', (tester) async {
+    testWidgets('at large text the numbers keep whole', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await beginnerWeek(tester);
-      await reveal(tester, find.text('1 of 3 workouts'));
+      await reveal(tester, find.text('1/3'));
       expect(tester.takeException(), isNull);
-      expect(tester.getTopLeft(find.byIcon(Icons.chevron_right_rounded)).dx,
-          greaterThan(tester.getTopRight(find.text('1 of 3 workouts')).dx - 1));
+      expect(tester.renderObject<RenderParagraph>(find.text('1/3')).didExceedMaxLines, isFalse);
     });
 
-    testWidgets("from 840 dp the bar brings the dashboard's goals into view", (tester) async {
+    testWidgets("from 840 dp the week brings the dashboard's goals into view", (tester) async {
       await beginnerWeek(tester, size: const Size(900, 600));
-      await reveal(tester, find.text('1 of 3 workouts'));
-      await tester.tap(find.text('1 of 3 workouts'));
+      await reveal(tester, find.text('1/3'));
+      await tester.tap(find.text('1/3'));
       await tester.pumpAndSettle();
       expect(find.byType(TabBar), findsNothing, reason: 'the dashboard');
       final goals = tester.getRect(find.text('Workouts this week'));
@@ -396,7 +391,7 @@ void main() {
       expect(goals.bottom, lessThanOrEqualTo(600));
     });
 
-    testWidgets('Intermediate keeps the tiles, and "See trends" opens Overview whichever tab was left', (tester) async {
+    testWidgets("Intermediate's week opens Overview whichever tab was left", (tester) async {
       final app = await pumpAt(tester, 'intermediate');
       final [push, _, _] = await savePushPullLegs(app);
       await logFinished(app, push, ago: thisWeeksAgo(app, const Duration(minutes: 90)));
@@ -408,9 +403,10 @@ void main() {
       MainShell.goTo(tester.element(find.byType(TrendsScreen)), AppTab.home);
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(GlassPanel, 'Workouts'), findsOneWidget, reason: "read-only, as Trends' own");
-      await reveal(tester, find.widgetWithText(TextButton, 'See trends'));
-      await tester.tap(find.widgetWithText(TextButton, 'See trends'));
+      final week = find.text('this week');
+      expect(week, findsOneWidget);
+      await reveal(tester, week);
+      await tester.tap(week);
       await tester.pumpAndSettle();
       expect(trendsTab(tester), TrendsSection.overview.index);
       expect(find.text('Weight lifted per week'), findsOneWidget);

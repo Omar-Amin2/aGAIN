@@ -57,7 +57,7 @@ void main() {
   setUpAll(() async => L10n.init());
   tearDown(L10n.reset);
 
-  testWidgets("a Beginner's goal bar on Home says \"of\" in Arabic, on screen and spoken", (tester) async {
+  testWidgets("a Beginner's week tile on Home says \"of\" in Arabic, on screen and spoken", (tester) async {
     final semantics = tester.ensureSemantics();
     final app = await _pumpArabic(tester, level: 'beginner');
     final [push, _, _] = await savePushPullLegs(app);
@@ -67,7 +67,7 @@ void main() {
     expect(L10n.isArabic, isTrue);
     final label = tr('{0} of {1}', [1, plural(3, 'workout')]);
     expect(label, isNot(contains(' of ')));
-    expect(find.text(label), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget, reason: "Home's tile shows the numbers; it speaks the words");
     expect(find.textContaining(' of '), findsNothing);
     expect(find.bySemanticsLabel(tr('This week: {0}', [label])), findsOneWidget);
 

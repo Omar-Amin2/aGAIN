@@ -27,6 +27,7 @@ import 'package:workout_tracker/widgets/superset_tag.dart';
 import '../support/builder.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 void main() {
   setUpAll(loadAppFonts);
@@ -409,7 +410,7 @@ void main() {
     expect(spoken('Superset A, 1 of 2'), findsOneWidget);
     expect(tester.getRect(spoken('Superset A, 1 of 2')).top, greaterThanOrEqualTo(0));
     expect(rowsInView(), greaterThanOrEqualTo(5), reason: 'idle');
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(rowsInView(), greaterThanOrEqualTo(4), reason: 'resting');
