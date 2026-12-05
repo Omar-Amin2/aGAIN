@@ -19,7 +19,9 @@ import '../l10n/l10n.dart';
 /// Access turned off later in the Health app leaves the switch on, so saving
 /// picks up again once it is back, and the line under it says so (F274).
 class HealthSettingsSection extends StatefulWidget {
-  const HealthSettingsSection({super.key});
+  const HealthSettingsSection({super.key, this.showSectionLabel = true});
+
+  final bool showSectionLabel;
 
   @override
   State<HealthSettingsSection> createState() => _HealthSettingsSectionState();
@@ -59,7 +61,7 @@ class _HealthSettingsSectionState extends State<HealthSettingsSection> with Widg
   }
 
   Future<void> _checkAccess() async {
-    final ok = await _health?.exporter.canWrite();
+    final ok = await _health?.refreshAccess();
     if (mounted && ok != null) setState(() => _canWrite = ok);
   }
 
@@ -95,7 +97,7 @@ class _HealthSettingsSectionState extends State<HealthSettingsSection> with Widg
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionLabel(health.exporter.name),
+        if (widget.showSectionLabel) SectionLabel(health.exporter.name),
         GlassPanel(
           padding: EdgeInsets.zero,
           child: Material(

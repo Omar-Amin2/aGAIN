@@ -8,13 +8,12 @@ import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass.dart';
-import '../widgets/plan_with_ai.dart';
 import '../widgets/pro_gate.dart';
 import '../widgets/settings_primitives.dart';
 import '../widgets/sync_widgets.dart';
 import 'settings/account_settings_page.dart';
-import 'settings/ai_settings_page.dart';
 import 'settings/backup_data_settings_page.dart';
+import 'settings/connections_settings_page.dart';
 import 'settings/units_settings_page.dart';
 import 'settings/help_about_settings_page.dart';
 import 'settings/language_appearance_page.dart';
@@ -74,10 +73,10 @@ class SettingsScreen extends StatelessWidget {
 enum SettingsGroup {
   account('Account', 'Your name, personal details, sign-in and Pro', Icons.person_outline_rounded),
   workout('Workout', 'Gyms, rating sets, rest, builder and schedule', Icons.fitness_center_rounded),
+  connections('Connections', 'Health apps and AI assistants', Icons.link_rounded),
   units('Units', 'Workout weights, body weight, height and measurements', Icons.straighten_rounded),
   appearance('Language & appearance', 'Mode, theme, background, language', Icons.palette_outlined),
   data('Backup & data', 'Cloud backup, backup files, export, import, Recently deleted', Icons.folder_outlined),
-  ai(kPlanWithAiLabel, kPlanWithAiDetail, Icons.auto_awesome_outlined),
   help('Help & about', 'Tips, the effort guide, feedback', Icons.help_outline_rounded);
 
   const SettingsGroup(this._title, this._summary, this.icon);
@@ -103,10 +102,10 @@ class SettingsGroupScreen extends StatelessWidget {
         child: switch (group) {
           SettingsGroup.account => const AccountSettingsPage(),
           SettingsGroup.workout => const WorkoutSettingsPage(),
+          SettingsGroup.connections => const ConnectionsSettingsPage(),
           SettingsGroup.units => const UnitsSettingsPage(),
           SettingsGroup.appearance => const LanguageAppearancePage(),
           SettingsGroup.data => const BackupDataSettingsPage(),
-          SettingsGroup.ai => const AiSettingsPage(),
           SettingsGroup.help => const HelpAboutSettingsPage(),
         },
       );
@@ -132,11 +131,11 @@ class _HubCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (group) {
         SettingsGroup.account => const _AccountHubCard(),
+        SettingsGroup.connections => const _ConnectionsHubCard(),
         SettingsGroup.data => const _DataHubCard(),
         SettingsGroup.workout ||
         SettingsGroup.units ||
         SettingsGroup.appearance ||
-        SettingsGroup.ai ||
         SettingsGroup.help =>
           _HubTile(group: group),
       };
@@ -234,4 +233,16 @@ class _DataHubCard extends StatelessWidget {
       hasWarning: hasWarning,
     );
   }
+}
+
+class _ConnectionsHubCard extends StatelessWidget {
+  const _ConnectionsHubCard();
+
+  @override
+  Widget build(BuildContext context) => ConnectionsBuilder(
+        builder: (context) => _HubTile(
+          group: SettingsGroup.connections,
+          hasWarning: connectionsHaveAttention(context),
+        ),
+      );
 }

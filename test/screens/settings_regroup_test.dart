@@ -32,10 +32,10 @@ void main() {
     const order = [
       'Account',
       'Workout',
+      'Connections',
       'Units',
       'Language & appearance',
       'Backup & data',
-      'Plan with AI',
       'Help & about',
     ];
     final page = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;

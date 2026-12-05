@@ -354,7 +354,7 @@ void main() {
         ('Units', const SettingsGroupScreen(group: SettingsGroup.units)),
         ('Language & appearance', const SettingsGroupScreen(group: SettingsGroup.appearance)),
         ('Backup & data', const SettingsGroupScreen(group: SettingsGroup.data)),
-        ('Plan with AI', const SettingsGroupScreen(group: SettingsGroup.ai)),
+        ('Connections', const SettingsGroupScreen(group: SettingsGroup.connections)),
         ('Help & about', const SettingsGroupScreen(group: SettingsGroup.help)),
       ]) {
         unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => page)));

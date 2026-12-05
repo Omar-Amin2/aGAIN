@@ -254,9 +254,12 @@ class FakeHealthExporter implements HealthExporter {
 class HealthExport {
   HealthExport(this._prefs, this.exporter) {
     // Asked once, at launch: a phone doesn't gain or lose its health store
-    // while the app runs, and Settings' hub and Body & health read this one
+    // while the app runs, and Settings' hub and Connections read this one
     // answer, so the hub never promises a row the page doesn't have (F275).
-    exporter.isAvailable().then((ok) => available.value = ok, onError: (Object _) {});
+    exporter.isAvailable().then((ok) {
+      available.value = ok;
+      if (ok && enabled) unawaited(refreshAccess());
+    }, onError: (Object _) {});
   }
 
   final SharedPreferences _prefs;
@@ -265,6 +268,15 @@ class HealthExport {
   /// Whether this phone has a health store the build can write to
   /// ([HealthExporter.isAvailable]); false until it has answered.
   final available = ValueNotifier<bool>(false);
+
+  /// Mirrors [enabled] for listeners on Settings Hub and Connections.
+  late final enabledNotifier = ValueNotifier<bool>(enabled);
+
+  /// Last observed write-access check; null until checked.
+  final accessAllowed = ValueNotifier<bool?>(null);
+
+  /// Single cached listenable for UI observers (Settings Hub & Connections).
+  late final Listenable statusListenable = Listenable.merge([available, enabledNotifier, accessAllowed]);
 
   static const enabledKey = 'health.export';
   static const sentKey = 'health.sent';
@@ -302,16 +314,32 @@ class HealthExport {
   /// turning the switch off doesn't forget them). The erase says so: F277.
   bool get hasSent => _sent.isNotEmpty;
 
+  /// Refreshes [accessAllowed] from the underlying health store.
+  Future<bool?> refreshAccess() async {
+    try {
+      final ok = await exporter.canWrite();
+      accessAllowed.value = ok;
+      return ok;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Turns it on (asking for access first; off again when refused) or off.
   /// Off forgets the workouts still waiting: none goes after the lifter
   /// said stop. Returns whether it is on.
   Future<bool> setEnabled(bool on) async {
     if (on && !await exporter.requestAccess()) {
       await _prefs.setBool(enabledKey, false);
+      enabledNotifier.value = false;
       return false;
     }
     await _prefs.setBool(enabledKey, on);
-    if (!on) {
+    enabledNotifier.value = on;
+    if (on) {
+      accessAllowed.value = true;
+    } else {
+      accessAllowed.value = null;
       await _prefs.remove(pendingKey);
       unsent.value = const {};
     }

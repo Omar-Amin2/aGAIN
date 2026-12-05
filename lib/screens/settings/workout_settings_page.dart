@@ -19,7 +19,6 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/effort_picker.dart' show showEffortGuide;
 import '../../widgets/glass.dart';
-import '../../widgets/health_settings.dart';
 import '../../widgets/session/workout_settings_sheet.dart' show keepScreenAwakeTitle;
 import '../../widgets/settings_primitives.dart';
 import '../../widgets/week_start_setting.dart';
@@ -165,8 +164,6 @@ class _WorkoutSettingsPageState extends State<WorkoutSettingsPage> {
 
           SectionLabel(tr('Schedule & trends')),
           _ScheduleTrendsCard(marked: _marked, keyFor: _keyFor),
-
-          const HealthSettingsSection(),
         ],
       ),
     );

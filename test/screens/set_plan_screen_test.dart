@@ -311,8 +311,10 @@ void main() {
       final health = FakeHealthExporter();
       final app = await pumpApp(tester, health: health);
       await openSettings(tester);
-      expect(find.text(SettingsGroup.workout.title), findsOneWidget);
-      await tester.tap(find.text(SettingsGroup.workout.title));
+      expect(find.text(SettingsGroup.connections.title), findsOneWidget);
+      await tester.tap(find.text(SettingsGroup.connections.title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apple Health'));
       await tester.pumpAndSettle();
       final row = find.text('Save workouts to Apple Health');
       await revealInSettings(tester, row);
@@ -327,7 +329,9 @@ void main() {
 
     testWidgets('a refusal leaves it off and says where to allow it', (tester) async {
       final app = await pumpApp(tester, health: FakeHealthExporter(grants: false));
-      await openSettingsGroup(tester, SettingsGroup.workout);
+      await openSettingsGroup(tester, SettingsGroup.connections);
+      await tester.tap(find.text('Apple Health'));
+      await tester.pumpAndSettle();
       final row = find.text('Save workouts to Apple Health');
       await revealInSettings(tester, row);
       await tester.tap(row);
@@ -336,15 +340,14 @@ void main() {
       expect(app.prefs.getBool(HealthExport.enabledKey), isFalse);
     });
 
-    testWidgets('no Health on this phone, or none in this build: no row, and the hub promises none', (tester) async {
+    testWidgets('no Health on this phone, or none in this build: no row, and Workout has none', (tester) async {
       await pumpApp(tester, health: FakeHealthExporter(available: false));
-      await openSettings(tester);
-      expect(find.text(SettingsGroup.workout.title), findsOneWidget);
-      expect(find.textContaining('Apple Health'), findsNothing);
-      await tester.tap(find.text(SettingsGroup.workout.title));
-      await tester.pumpAndSettle();
+      await openSettingsGroup(tester, SettingsGroup.connections);
       expect(find.text('Save workouts to Apple Health'), findsNothing);
       expect(find.text('Apple Health'), findsNothing);
+      await leaveSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.workout);
+      expect(find.textContaining('Apple Health'), findsNothing);
     });
 
     testWidgets('Finish saves the workout to Health when the switch is on', (tester) async {
@@ -367,7 +370,9 @@ void main() {
         (tester) async {
       final health = FakeHealthExporter(grants: false);
       await pumpApp(tester, health: health, prefs: {HealthExport.enabledKey: true});
-      await openSettingsGroup(tester, SettingsGroup.workout);
+      await openSettingsGroup(tester, SettingsGroup.connections);
+      await tester.tap(find.byKey(const ValueKey('connections.health')));
+      await tester.pumpAndSettle();
       final warning = find.textContaining('Access is off in the Health app');
       await revealInSettings(tester, warning);
       final row = find.ancestor(of: find.text('Save workouts to Apple Health'), matching: find.byType(SwitchListTile));
@@ -417,7 +422,9 @@ void main() {
             id: '$id-1', sessionId: id, exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1, loggedAt: date));
       }
       await app.history.load();
-      await openSettingsGroup(tester, SettingsGroup.workout);
+      await openSettingsGroup(tester, SettingsGroup.connections);
+      await tester.tap(find.text('Apple Health'));
+      await tester.pumpAndSettle();
       final offer = find.text('Add your earlier workouts (2)');
       await revealInSettings(tester, offer);
       await tester.tap(offer);

@@ -1821,5 +1821,12 @@
   "Log weight": "تسجيل الوزن",
   "Add your height, sex, and birth year in Account.": "أضف طولك وجنسك وسنة ميلادك في الحساب.",
   "Log your body weight to see your targets.": "سجّل وزن جسمك لرؤية أهدافك.",
-  "No body stats yet.": "لا توجد بيانات للجسم بعد."
+  "No body stats yet.": "لا توجد بيانات للجسم بعد.",
+  "Connections": "الاتصالات",
+  "Health apps and AI assistants": "تطبيقات الصحة ومساعدو الذكاء الاصطناعي",
+  "Connected": "متصل",
+  "Available on this device": "متاح على هذا الجهاز",
+  "Saving finished workouts": "يتم حفظ التمارين المنتهية",
+  "Access is off in the Health app": "تم إيقاف الوصول في تطبيق الصحة",
+  "No connections available on this device.": "لا توجد اتصالات متاحة على هذا الجهاز."
 }
