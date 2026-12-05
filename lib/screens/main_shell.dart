@@ -16,7 +16,6 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/settings_button.dart';
 import '../widgets/workout_bar.dart';
 import '../widgets/sync_widgets.dart';
-import 'exercises_screen.dart';
 import 'home_screen.dart';
 import 'progress_screen.dart';
 import 'routines_screen.dart';
@@ -29,8 +28,9 @@ export '../state/app_tab.dart';
 /// Tab container: floating glass tab bar on phones, a glass
 /// [NavigationRail] from 600 dp. Settings is a gear ([SettingsButton]) on
 /// Home's header on a phone and at the foot of the rail on a tablet (only
-/// there, so a tablet's Home has one gear); the Routines and Exercises tabs
-/// get a floating button on Android (Create, New exercise).
+/// there, so a tablet's Home has one gear); the Programs tab gets a
+/// floating button on Android (Create). The exercise library is the
+/// Programs header's Exercises, a page over the tabs (owner, 5 Dec).
 ///
 /// A workout open but not on screen (minimised, or left open when the app
 /// was closed) has the workout-in-progress bar ([WorkoutInProgressBar],
@@ -40,7 +40,7 @@ export '../state/app_tab.dart';
 /// clear of it. It is the one way back into the workout and to discard
 /// it: Home's and History's banners, and History's badge, went with it.
 ///
-/// Android's Back on Routines, Exercises or Progress (any of its pages)
+/// Android's Back on Programs or Progress (any of its pages)
 /// goes to Home first; from Home it leaves the app (the start tab first, as
 /// most bottom-tab apps do). Screens pushed over the tabs pop first as ever.
 /// Should the shell's route ever get a drawer or a persistent bottom sheet,
@@ -87,12 +87,6 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
-  final _exercises = ExercisesTabController();
-
-  /// The Exercises tab is built the first time it shows, then kept, as its
-  /// page was on Routines: the library (its search field and all) costs
-  /// nothing until the lifter opens it.
-  var _exercisesOpened = false;
   late final _progress = ProgressTabController(context.read<SettingsController>().progressSegment);
 
   /// Built once: the shell's rebuilds (a page switched) rebuild none of its
@@ -187,7 +181,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         NavItem(AppIcons.home, AppIcons.homeSelected, tr('Home')),
         // Programs (owner, 5 Dec: Routines went); the same icon.
         NavItem(AppIcons.routines, AppIcons.routinesSelected, tr('Programs')),
-        NavItem(AppIcons.exercises, AppIcons.exercisesSelected, tr('Exercises')),
         NavItem(AppIcons.trends, AppIcons.trendsSelected, tr('Progress')),
       ];
 
@@ -204,15 +197,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final rail = context.useNavRail;
     final items = _items();
-    _exercisesOpened |= _index == AppTab.exercises.index;
     // In [AppTab] order.
     final tabs = [
       const HomeScreen(),
       const RoutinesScreen(),
-      if (_exercisesOpened)
-        ExercisesScreen(controller: _exercises, scrollController: _scrolls[AppTab.exercises.index])
-      else
-        const SizedBox.shrink(),
       _progressTab,
     ];
     // Back on another tab goes to Home first (see the class doc).
@@ -230,7 +218,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         child: GlassScaffold(
           floatingActionButton: switch (AppTab.values[_index]) {
             AppTab.routines when RoutinesFab.shown => const RoutinesFab(),
-            AppTab.exercises when ExercisesFab.shown => ExercisesFab(controller: _exercises),
             AppTab.progress
                 when ProgressFab.shown && _progress.segment.value == ProgressSegment.measures =>
               ProgressFab(controller: _progress),

@@ -46,8 +46,8 @@ Future<void> openRoutines(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// The Routines page's list (its sections' reorderable lists in one
-/// scroll view) and the Exercises page's results.
+/// The Programs page's list (its sections' reorderable lists in one
+/// scroll view) and the exercise library's results.
 Finder get routineList => find
     .ancestor(of: find.byType(SliverReorderableList).first, matching: find.byType(Scrollable))
     .first;
@@ -160,7 +160,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('Routines$name, both pages, meets them', (tester) async {
+    testWidgets('Programs$name, and the library from its header, meet them', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final semantics = tester.ensureSemantics();
@@ -169,9 +169,9 @@ void main() {
       await openRoutines(tester);
       await expectGuidelinesWhileScrolling(tester, find.byType(RoutinesScreen), all,
           scrollable: routineList);
-      await tester.tap(find.text('Exercises'));
+      await tester.tap(find.byKey(RoutinesScreen.exercisesKey));
       await tester.pumpAndSettle();
-      await expectGuidelinesWhileScrolling(tester, find.byType(RoutinesScreen), all,
+      await expectGuidelinesWhileScrolling(tester, find.byType(ExerciseLibraryScreen), all,
           scrollable: exerciseList);
       semantics.dispose();
     });
@@ -250,7 +250,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await fillLibrary(tester);
     await openRoutines(tester);
-    await tester.tap(find.text('Exercises'));
+    await tester.tap(find.byKey(RoutinesScreen.exercisesKey));
     await tester.pumpAndSettle();
 
     Future<void> check(String what) async {

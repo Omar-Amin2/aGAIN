@@ -38,6 +38,7 @@ import '../widgets/routine_share_sheets.dart';
 import '../widgets/sync_widgets.dart';
 import '../widgets/tip_card.dart';
 import '../widgets/training_max_raise_sheet.dart';
+import 'exercise_library_screen.dart';
 import 'program_editor_screen.dart';
 import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
@@ -135,8 +136,9 @@ class RoutinesFab extends StatelessWidget {
 /// reorders and manages the lifter's programs and their days, in Hevy's
 /// collapsible sections (H15): the program running, then the others under
 /// "Other programs" (My workouts and the former folders among them). The
-/// exercise library, once this tab's second page, is a tab of its own
-/// (owner, 4 Dec: `ExercisesScreen`). The tab has one way to make something
+/// exercise library is the header's Exercises (owner, 5 Dec: it was a tab
+/// of its own, and before that this tab's second page), a page pushed over
+/// the tabs ([openExerciseLibrary]). The tab has one way to make something
 /// (owner feedback, UX round 2): the header's "+" on iOS, the floating
 /// button on Android, both Create ([showCreateMenu]), which holds the
 /// starter plans (Hevy's Explore › Programs) and a shared day too.
@@ -153,6 +155,9 @@ class RoutinesScreen extends StatelessWidget {
   /// "Other programs", between the program running and the rest (for
   /// tests).
   static const othersHeadingKey = ValueKey('routines-others-heading');
+
+  /// The header's Exercises, which opens the exercise library (for tests).
+  static const exercisesKey = ValueKey('routines-exercises');
 
   @override
   Widget build(BuildContext context) {
@@ -171,7 +176,15 @@ class RoutinesScreen extends StatelessWidget {
               ? null
               : [if (programs > 0) plural(programs, 'program'), plural(days, 'day')].join(' · '),
           actions: [
-            // Routines deleted in the last 30 days (F193), as History
+            // The exercise library (owner, 5 Dec: no longer a tab), first,
+            // as it is always there.
+            GlassIconButton(
+              key: exercisesKey,
+              icon: AppIcons.exercises,
+              tooltip: tr('Exercises'),
+              onPressed: () => openExerciseLibrary(context),
+            ),
+            // Days deleted in the last 30 days (F193), as History
             // shows its workouts'.
             if (deleted)
               GlassIconButton(

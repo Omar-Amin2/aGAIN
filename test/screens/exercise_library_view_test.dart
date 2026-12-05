@@ -1,4 +1,4 @@
-// The exercise library (the Exercises tab, and `/library` in pick mode):
+// The exercise library (`/library`: the Programs header's Exercises, and pick mode):
 // browsing, Hevy's muscle and equipment filters, the sort sheet, Hive
 // favorites, and pick mode's checkboxes and preview.
 import 'dart:async';
@@ -12,16 +12,11 @@ import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/widgets/custom_exercise_actions.dart';
-import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/muscle_grid.dart';
 
 import '../support/harness.dart';
+import '../support/navigation.dart';
 import '../support/workouts.dart';
-
-Future<void> openExercises(WidgetTester tester) async {
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
-  await tester.pumpAndSettle();
-}
 
 /// Opens `/library` to pick exercises and completes with what it returns.
 Future<List<Exercise>?> openPicker(WidgetTester tester, {Set<String> alreadyAdded = const {}}) {
@@ -518,7 +513,7 @@ void main() {
     expect(find.widgetWithText(FilterChip, 'Legs · Hamstrings'), findsOneWidget);
 
     // A new exercise starts from it: Legs, its main muscle Hamstrings.
-    await tester.tap(find.widgetWithText(FloatingActionButton, 'New exercise'));
+    await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
     await tester.pumpAndSettle();
     expect(tester.widget<MainMuscleField>(find.byType(MainMuscleField)).value, Muscle.hamstrings);
     Navigator.of(tester.element(find.byType(MainMuscleField))).pop();

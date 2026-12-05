@@ -64,7 +64,7 @@ void main() {
   );
 
   LiveWorkout live(WidgetTester tester) =>
-      tester.element(find.byType(MainShell)).read<LiveWorkout>();
+      tester.element(find.byType(MainShell, skipOffstage: false)).read<LiveWorkout>();
 
   Future<void> minimise(WidgetTester tester) async {
     await tester.tap(find.byTooltip('Minimise workout'));
@@ -73,10 +73,10 @@ void main() {
     expect(find.byType(MainShell), findsOneWidget);
   }
 
-  /// Opens Band Pull Apart's details from the Exercises tab, then its ⋮.
+  /// Opens Band Pull Apart's details from the exercise library (Programs ›
+  /// Exercises), then its ⋮.
   Future<void> openBandMenu(WidgetTester tester) async {
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
-    await tester.pumpAndSettle();
+    await openExercises(tester);
     await tester.enterText(find.byType(TextField).first, 'band pull');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Band Pull Apart').last);
@@ -117,7 +117,9 @@ void main() {
     // held until it is finished.
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.byType(MainShell, skipOffstage: false))).popUntil((r) => r.isFirst);
+    // Back to the library, still on its search.
+    Navigator.of(tester.element(find.byType(MainShell, skipOffstage: false)))
+        .popUntil(ModalRoute.withName(AppRoutes.library));
     await tester.pumpAndSettle();
     live(tester).end();
     expect(live(tester).holds('band'), isTrue, reason: 'the app was closed on it, as far as it knows');
@@ -242,8 +244,7 @@ void main() {
       expect(live(tester).minimised(s.controller.session.id), isNull);
       expect(live(tester).holds('meadows'), isTrue, reason: 'session.order lists it');
 
-      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
-      await tester.pumpAndSettle();
+      await openExercises(tester);
       await tester.enterText(find.byType(TextField).first, 'meadows');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Meadows Row').last);

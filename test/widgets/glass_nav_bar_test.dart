@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
-import 'package:workout_tracker/screens/exercise_library_view.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -39,11 +38,11 @@ Future<AppHarness> pumpDemo(WidgetTester tester,
         seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
 
 void main() {
-  const tabs = ['Home', 'Programs', 'Exercises', 'Progress'];
+  const tabs = ['Home', 'Programs', 'Progress'];
   setUpAll(() async => L10n.init());
   tearDown(L10n.reset);
 
-  testWidgets("a screen-reader tap on 'Progress' selects index 3", (tester) async {
+  testWidgets("a screen-reader tap on 'Progress' selects index 2", (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpApp(tester, prefs: {ProgressSegmentStore.key: ProgressSegment.trends.name});
     expect(find.byType(GlassNavBar), findsOneWidget);
@@ -74,8 +73,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       await pumpApp(tester, size: size);
       expect(find.byType(nav), findsOneWidget);
-      for (final i in [3, 2, 1, 0]) {
-        // The rail's NavigationRail adds "Tab n of 4" after the name.
+      for (final i in [2, 1, 0]) {
+        // The rail's NavigationRail adds "Tab n of 3" after the name.
         tester.semantics.tap(find.semantics.byLabel(RegExp('^${tabs[i]}\\b')));
         await tester.pumpAndSettle();
         expect(shownTab(tester), i, reason: tabs[i]);
@@ -143,36 +142,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(trends.position.pixels, 0);
       expect(history.position.pixels, 600);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
-
-  testWidgets("a re-tap of Exercises scrolls the library to its top; iOS's status bar too (F18)",
-      (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    try {
-      await pumpDemo(tester, librarySeed: bundledLibrary);
-      tester.view.padding = const FakeViewPadding(top: 47 * 3);
-      addTearDown(tester.view.resetPadding);
-      final exercises = find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises'));
-      await tester.tap(exercises);
-      await tester.pumpAndSettle();
-      expect(shownTab(tester), AppTab.exercises.index);
-      final library = listOf(tester, ExerciseLibraryView);
-      library.position.jumpTo(600);
-      await tester.pumpAndSettle();
-
-      await tester.tap(exercises);
-      await tester.pumpAndSettle();
-      expect(library.position.pixels, 0);
-
-      library.position.jumpTo(600);
-      await tester.pumpAndSettle();
-      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(SystemChannels.statusBar.name,
-          SystemChannels.statusBar.codec.encodeMethodCall(const MethodCall('handleScrollToTop')), (_) {});
-      await tester.pumpAndSettle();
-      expect(library.position.pixels, 0);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

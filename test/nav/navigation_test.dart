@@ -295,13 +295,13 @@ void main() {
       ('the phone bar', phoneSize, GlassNavBar),
       ('the tablet rail', const Size(1280, 800), GlassNavRail),
     ]) {
-      testWidgets('$name: four tabs; Progress has History, Trends and Measures under one header', (tester) async {
+      testWidgets('$name: three tabs; Progress has History, Trends and Measures under one header', (tester) async {
         await pumpApp(tester, size: size);
         final bar = find.byType(nav);
-        for (final tab in ['Home', 'Programs', 'Exercises', 'Progress']) {
+        for (final tab in ['Home', 'Programs', 'Progress']) {
           expect(find.descendant(of: bar, matching: find.text(tab)), findsOneWidget, reason: tab);
         }
-        for (final gone in ['History', 'Trends', 'Measures']) {
+        for (final gone in ['History', 'Trends', 'Measures', 'Exercises']) {
           expect(find.descendant(of: bar, matching: find.text(gone)), findsNothing, reason: gone);
         }
         if (nav == GlassNavRail) {

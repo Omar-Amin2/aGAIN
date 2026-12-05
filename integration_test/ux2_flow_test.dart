@@ -173,6 +173,14 @@ late HistoryStore _history;
 
 /// A tab by its label. History, Trends and Measures are the Progress tab's
 /// pages (owner, 17 Oct): Progress, then the page's segment.
+/// The exercise library, from the Programs header's Exercises (owner,
+/// 5 Dec: no longer a tab), a page over the tabs.
+Future<void> _exercises() async {
+  await _tab('Programs');
+  await _tap(find.byKey(RoutinesScreen.exercisesKey));
+  await _waitFor(find.byType(ExerciseLibraryScreen));
+}
+
 Future<void> _tab(String label) async {
   final page = ProgressSegment.values.any((s) => s.label == label);
   await _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(page ? 'Progress' : label)));
@@ -541,14 +549,17 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_15_bar_routines_empty_kept');
   });
 
-  await _step('$mode: the bar on every tab (Exercises, Home, History, Trends)', () async {
-    await _tab('Exercises');
-    expect(_bar, findsOneWidget, reason: 'Exercises');
-    // Chunk ux2-a: the page's one "+" (New exercise); the ⋯ that showed
-    // here too is gone.
+  await _step('$mode: the bar on every tab (Home, History, Trends); the library covers it', () async {
+    // The library, Programs' header's Exercises (owner, 5 Dec): a page
+    // over the tabs, so no bar; its one "+" is New exercise.
+    await _exercises();
+    expect(_bar, findsNothing, reason: 'Exercises is a page over the tabs');
     expect(find.byTooltip('Routines menu'), findsNothing);
     expect(find.byTooltip('New exercise'), findsOneWidget);
-    await _shot('${mode}_16_bar_exercises');
+    await _shot('${mode}_16_exercises_over_the_bar');
+    await _back();
+    await _waitGone(find.byType(ExerciseLibraryScreen));
+    expect(_bar, findsOneWidget, reason: 'back on Programs');
     await _tab('Home');
     expect(_bar, findsOneWidget, reason: 'Home');
     await _shot('${mode}_17_bar_home');

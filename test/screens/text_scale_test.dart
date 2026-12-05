@@ -81,11 +81,12 @@ void main() {
 
     // The tabs share an IndexedStack, which lays out all three, and
     // Progress's pages theirs; each is brought up and scrolled to its end so
-      // every row is built. P2's History calendar is its only view; Routines
-      // and Trends still have their own pages.
+      // every row is built. P2's History calendar is its only view; Trends
+      // still has its own pages. The exercise library, Programs' header's
+      // Exercises, comes after (a page over the tabs).
       for (final (tab, pages) in [
       ('Home', const <String>[]),
-      ('Programs', ['Exercises']),
+      ('Programs', const <String>[]),
       ('History', const <String>[]),
         ('Trends', ['Lifts', 'Goals']),
         ('Measures', const <String>[]),
@@ -109,15 +110,26 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(label);
         await tester.pumpAndSettle();
-        if (page == 'Exercises') {
-            expect(find.byType(ExerciseLibraryView), findsOneWidget);
-          }
-          if (page == 'Calendar') {
+        if (page == 'Calendar') {
             expect(find.byType(HistoryCalendar), findsOneWidget);
           }
           await toEnd();
       }
     }
+    // The exercise library, from Programs' header (owner, 5 Dec: no
+    // longer a tab), scrolled to its end, then back.
+    await openExercises(tester);
+    expect(find.byType(ExerciseLibraryView), findsOneWidget);
+    for (final state in tester
+        .stateList<ScrollableState>(
+            find.descendant(of: find.byType(ExerciseLibraryScreen), matching: find.byType(Scrollable)))
+        .toList()) {
+      if (!state.mounted || state.position.axis != Axis.vertical) continue;
+      state.position.jumpTo(state.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+    }
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     // Settings, from Home's gear at the top.
     await tester.tap(find.text('Home').last);
     await tester.pumpAndSettle();

@@ -42,7 +42,6 @@ import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/custom_exercise_actions.dart';
 import 'package:workout_tracker/widgets/exercise_demo.dart';
-import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/muscle_map.dart';
 import 'package:workout_tracker/widgets/muscle_pictogram.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
@@ -52,6 +51,7 @@ import 'package:workout_tracker/widgets/undo_snack.dart';
 import '../support/contrast.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 const _squat = 'seed-back-squat';
 
@@ -148,8 +148,7 @@ void main() {
   group('the ways in', () {
     testWidgets('the library\'s row opens it on Summary, a named route with the exercise', (tester) async {
       await pumpApp(tester);
-      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
-      await tester.pumpAndSettle();
+      await openExercises(tester);
       await tester.enterText(find.byType(TextField).first, 'squat');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Back Squat').last);

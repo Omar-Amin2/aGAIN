@@ -13,12 +13,12 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/exercise_demo.dart';
-import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/muscle_pictogram.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/navigation.dart';
 import '../support/workouts.dart';
 
 /// The bundled start frame [thumb] shows, or null for the pictogram.
@@ -44,8 +44,7 @@ void main() {
   testWidgets('the library: a starter exercise shows its photo, another its pictogram; '
       'the row reads the name once', (tester) async {
     await pumpApp(tester, librarySeed: bundledLibrary);
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
-    await tester.pumpAndSettle();
+    await openExercises(tester);
     final semantics = tester.ensureSemantics();
 
     await tester.enterText(find.byType(TextField).first, 'back squat');

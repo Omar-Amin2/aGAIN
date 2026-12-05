@@ -156,6 +156,14 @@ BuildContext get _shell => _t.element(find.byType(MainShell, skipOffstage: false
 late SettingsController _settings;
 late RoutineStore _routines;
 
+/// The exercise library, from the Programs header's Exercises (owner,
+/// 5 Dec: no longer a tab), a page over the tabs.
+Future<void> _exercises() async {
+  await _tab('Programs');
+  await _tap(find.byKey(RoutinesScreen.exercisesKey));
+  await _waitFor(find.byType(ExerciseLibraryScreen));
+}
+
 Future<void> _tab(String label) =>
     _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(label)));
 
@@ -597,7 +605,7 @@ Future<void> _pass(String mode) async {
   });
 
   await _step('$mode: the library\'s thumbnails', () async {
-    await _tab('Exercises');
+    await _exercises();
     final view = find.byType(ExerciseLibraryView);
     await _waitFor(find.descendant(of: view, matching: find.byType(ExerciseThumb)));
     await _settle(const Duration(seconds: 2));
@@ -622,7 +630,9 @@ Future<void> _pass(String mode) async {
       find.descendant(of: view, matching: find.byType(TextField)).first,
     );
     expect(search.controller?.text, isEmpty, reason: 'browsing again');
-    await _tab('Programs');
+    await Navigator.of(_t.element(view)).maybePop();
+    await _settle();
+    await _waitGone(find.byType(ExerciseLibraryScreen));
   });
 
   await _step('$mode: a workout: thumbnails, the header "+", a set removed with Undo', () async {
