@@ -54,7 +54,7 @@ Want me to add a third day?''';
       (tester) async {
     fakeClipboard(tester);
     final app = await pumpApp(tester);
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
     await tester.pumpAndSettle();
     await createFromRoutines(tester, kPlanWithAiLabel);
     expect(find.text('Copy the prompt'), findsWidgets);

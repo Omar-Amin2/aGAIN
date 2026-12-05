@@ -47,7 +47,9 @@ class NextWorkout {
   /// lifter's own routines (no `program_id`) while one of them has
   /// exercises: an ended program's days wait in the list, so ending a
   /// program hands Up next back to the lifter's own rotation. With none of
-  /// their own to start, the rules apply to the whole list.
+  /// their own to start, the rules apply to the whole list. Home's Up next
+  /// no longer rotates so (`offeredNext`: the program running alone); the
+  /// first run's plan page still does, over the routines it passes.
   ///
   /// 1. Nothing finished yet: the first routine.
   /// 2. The newest workout was a routine: the next routine after it in list

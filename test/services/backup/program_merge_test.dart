@@ -6,6 +6,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -175,7 +176,9 @@ void main() {
     // Renamed and a day taken out, as the editor does.
     await old.routines.updateProgram(made.copyWith(name: 'Pull Push'), ['pull', 'push']);
     final before = await _rows(old);
-    expect(before['programs']!.single['template_id'], 'custom:3');
+    // Beside it, the programs the lifter's routines are filed in (My
+    // workouts, Summer).
+    expect(before['programs']!.singleWhere((p) => p['id'] == made.id)['template_id'], 'custom:3');
     final bytes = await (await old.backup.createBackup()).file.readAsBytes();
 
     for (final how in ['restore', 'merge']) {
@@ -189,7 +192,7 @@ void main() {
           (made.id, 'Pull Push', true, 3), reason: how);
       expect(phone.routines.routinesIn(made.id).map((r) => (r.id, r.programDay)),
           [('pull', 0), ('push', 1)], reason: how);
-      expect(phone.routines.isOwn(phone.routines.find('legs')!), isTrue, reason: how);
+      expect(phone.routines.find('legs')!.programId, ProgramRepository.holdingId(null), reason: how);
       expect(phone.routines.find('arms')!.folder, 'Summer', reason: how);
       // Up next: day 1 first.
       final next = NextWorkout.resolve(

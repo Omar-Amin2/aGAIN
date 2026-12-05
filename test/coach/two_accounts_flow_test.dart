@@ -398,10 +398,11 @@ void main() {
 
       // Phone 1: three routines, then Clients › Mona › Plan › Send a program.
       app = await _phone(tester, s, email: 'karim@example.com', name: 'Karim', slot: 1);
+      // In order: each is filed in My workouts after the last (owner, 4 Dec).
       for (final (id, name, exercise) in [
-        ('legs', 'Legs', 'seed-back-squat'),
-        ('pull', 'Pull', 'seed-lat-pulldown'),
         ('push', 'Push', 'seed-bench-press'),
+        ('pull', 'Pull', 'seed-lat-pulldown'),
+        ('legs', 'Legs', 'seed-back-squat'),
       ]) {
         await app.routines.save(Routine(id: id, name: name, createdAt: DateTime(2026)), [
           RoutineExercise(
@@ -430,7 +431,7 @@ void main() {
       expect(editor, findsOneWidget);
       Future<void> reveal(Finder f) => tester.scrollUntilVisible(f, 200,
           scrollable: find.descendant(of: editor, matching: find.byType(Scrollable)).first);
-      final addRoutines = find.text('Add routines');
+      final addRoutines = find.text('Add existing days');
       if (addRoutines.evaluate().isEmpty) await reveal(addRoutines);
       await tester.ensureVisible(addRoutines);
       await tester.tap(addRoutines);

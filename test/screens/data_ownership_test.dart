@@ -165,11 +165,11 @@ void main() {
       await pumpApp(tester, size: const Size(1024, 768));
       unawaited(openRoutineBuilder(tester.element(find.byType(MainShell))));
       await tester.pumpAndSettle();
-      final name = find.widgetWithText(TextFormField, 'Routine name');
+      final name = find.widgetWithText(TextFormField, 'Day name');
       expect(name, findsOneWidget);
       expect(tester.getSize(name).width, lessThanOrEqualTo(kFormMaxWidth));
       expect(tester.getCenter(name).dx, closeTo(512, 1), reason: 'centred');
-      expect(tester.getSize(find.widgetWithText(PrimaryButton, 'Save routine')).width,
+      expect(tester.getSize(find.widgetWithText(PrimaryButton, 'Save day')).width,
           lessThanOrEqualTo(kFormMaxWidth));
       expect(tester.takeException(), isNull);
     });

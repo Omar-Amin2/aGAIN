@@ -100,7 +100,9 @@ void main() {
     testWidgets("a tab's title shares the one text edge with its cards' text: 32 dp from the right",
         (tester) async {
       final app = await pumpApp(tester, prefs: _arabic);
-      await savePushPullLegs(app);
+      final days = await savePushPullLegs(app);
+      // A program running, so Home has its day card.
+      await app.routines.createProgram('PPL', [for (final r in days) r.id]);
       await tester.pumpAndSettle();
       final width = tester.getSize(find.byType(HomeScreen)).width;
       final header = find.descendant(of: find.byType(ScreenHeader), matching: find.byType(Text)).first;

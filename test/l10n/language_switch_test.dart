@@ -55,7 +55,7 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator).first).popUntil((r) => r.isFirst);
     await tester.pumpAndSettle();
     expect(find.byType(MainShell), findsOneWidget);
-    for (final tab in ['Home', 'Routines', 'Progress']) {
+    for (final tab in ['Home', 'Programs', 'Progress']) {
       await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr(tab))));
       await tester.pumpAndSettle();
       expect(englishOnScreen(tester), isEmpty, reason: tab);

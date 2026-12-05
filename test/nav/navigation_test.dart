@@ -298,7 +298,7 @@ void main() {
       testWidgets('$name: four tabs; Progress has History, Trends and Measures under one header', (tester) async {
         await pumpApp(tester, size: size);
         final bar = find.byType(nav);
-        for (final tab in ['Home', 'Routines', 'Exercises', 'Progress']) {
+        for (final tab in ['Home', 'Programs', 'Exercises', 'Progress']) {
           expect(find.descendant(of: bar, matching: find.text(tab)), findsOneWidget, reason: tab);
         }
         for (final gone in ['History', 'Trends', 'Measures']) {

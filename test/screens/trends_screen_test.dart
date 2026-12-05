@@ -377,12 +377,16 @@ void main() {
 
     await savePushPullLegs(app);
     await tester.pumpAndSettle();
+    expect(find.widgetWithText(ElevatedButton, 'Start freeform workout'), findsOneWidget,
+        reason: 'no program running: no Up next to start (owner, 4 Dec)');
+    final program = await app.routines.createProgram('PPL', ['push', 'pull', 'legs']);
+    await tester.pumpAndSettle();
     final push = find.widgetWithText(ElevatedButton, 'Start Push');
-    expect(push, findsOneWidget, reason: 'the first routine, as Home offers it');
+    expect(push, findsOneWidget, reason: "the program's first day, as Home offers it");
     expect(find.descendant(of: push, matching: find.byIcon(Icons.play_arrow_rounded)), findsOneWidget);
 
     // Home's Change pick is the one Trends names.
-    await app.settings.upNextPick.save(const UpNextPick(routineId: 'legs'));
+    await app.settings.upNextPick.save(UpNextPick(routineId: 'legs', programId: program.id));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ElevatedButton, 'Start Legs'), findsOneWidget);
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));

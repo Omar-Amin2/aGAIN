@@ -185,7 +185,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   // above the tabs says so on every tab (UX round 2).
   static List<NavItem> _items() => [
         NavItem(AppIcons.home, AppIcons.homeSelected, tr('Home')),
-        NavItem(AppIcons.routines, AppIcons.routinesSelected, tr('Routines')),
+        // Programs (owner, 5 Dec: Routines went); the same icon.
+        NavItem(AppIcons.routines, AppIcons.routinesSelected, tr('Programs')),
         NavItem(AppIcons.exercises, AppIcons.exercisesSelected, tr('Exercises')),
         NavItem(AppIcons.trends, AppIcons.trendsSelected, tr('Progress')),
       ];

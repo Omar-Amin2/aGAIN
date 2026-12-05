@@ -42,9 +42,9 @@ import 'trends_screen.dart' show TrendsSection;
 import '../l10n/l10n.dart';
 
 /// Screen 3: what to do today (Hevy's Workout tab, without the feed). Up
-/// next (the running program's next day, the routine in rotation, or one
-/// the lifter picks with "Change"), a freeform start, this week, and recent
-/// activity. The routine list itself is the Routines tab. A workout under
+/// next (the running program's next day, or one the lifter picks with
+/// "Change"; with no program running, a prompt to start one, owner 4 Dec),
+/// a freeform start, this week, and recent activity. The routine list itself is the Routines tab. A workout under
 /// way is the workout bar's, above the tab bar on every tab (UX round 2),
 /// not a banner here.
 ///
@@ -252,6 +252,22 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: AppSpacing.md),
                       if (noData && beginner)
                         const _StarterPlanCard(prominent: true)
+                      // Routines, but no program running: Up next is the
+                      // running program's alone (offeredNext), so today asks
+                      // for one; any day starts from the Programs tab.
+                      else if (selected == today &&
+                          onDay.isEmpty &&
+                          next == null &&
+                          routines.routines.isNotEmpty &&
+                          routines.activeProgram == null)
+                        EmptyState(
+                          icon: AppIcons.program,
+                          title: tr('No program running'),
+                          message: tr('Start one of your programs and Up next shows its next day. '
+                              'Any day starts from Programs.'),
+                          actionLabel: tr('Choose a program'),
+                          onAction: () => MainShell.goTo(context, AppTab.routines),
+                        )
                       else
                         HomeDayCard(
                           day: selected,

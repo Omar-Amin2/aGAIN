@@ -91,7 +91,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // On Routines, the button is "Create"; on Home there is none.
-    await openTab(tester, 'Routines');
+    await openTab(tester, 'Programs');
     expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
     await openTab(tester, 'Home');
     expect(fab, findsNothing);

@@ -445,7 +445,7 @@ void main() {
     unawaited(confirmDeleteProgram(shell, installed.program));
     await tester.pumpAndSettle();
     screen('Delete program');
-    await tester.tap(find.text(tr('Delete its routines too')));
+    await tester.tap(find.text(tr('Delete its days too')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(tr('Delete program')).last);
     await tester.pumpAndSettle();

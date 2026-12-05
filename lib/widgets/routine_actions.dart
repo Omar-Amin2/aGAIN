@@ -27,8 +27,8 @@ Future<void> renameRoutine(BuildContext context, Routine routine) async {
   final messenger = ScaffoldMessenger.of(context);
   final name = await showRenameSheet(
     context,
-    title: tr('Rename routine'),
-    label: tr('Routine name'),
+    title: tr('Rename day'),
+    label: tr('Day name'),
     initial: routine.name,
     problem: RoutineNames.problem,
     save: (name) => store.rename(routine.id, name),

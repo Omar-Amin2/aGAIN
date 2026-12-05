@@ -18,6 +18,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/routines_screen.dart';
+import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 
 import '../support/fonts.dart';
@@ -26,7 +27,7 @@ import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 Future<void> openRoutinesTab(WidgetTester tester) async {
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
   await tester.pumpAndSettle();
 }
 
@@ -45,15 +46,16 @@ void main() {
   // Real text widths: a card's facts line fits on one line as on a phone.
   setUpAll(loadAppFonts);
 
-  testWidgets('one page, with no Routines | Exercises switch, and a floating "Create": its sheet says '
-      'what each row makes, and Routine opens the builder', (tester) async {
+  testWidgets('Programs (owner, 5 Dec): one page, with no Routines | Exercises switch, and a floating '
+      '"Create": its sheet says what each row makes, Program first, and Day opens the builder', (tester) async {
     await pumpApp(tester);
     await openRoutinesTab(tester);
+    expect(find.descendant(of: find.byType(ScreenHeader), matching: find.text('Programs')), findsOneWidget);
     expect(find.byType(TabBar), findsNothing, reason: 'Exercises is a tab of its own');
     expect(find.byType(ExerciseLibraryView), findsNothing);
     expect(find.byTooltip('Exercise library'), findsNothing, reason: 'no unlabelled book icon');
     expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
-    expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
+    expect(find.byTooltip('Create a program or day'), findsOneWidget);
     final location = tester
         .widget<Scaffold>(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first)
         .floatingActionButtonLocation;
@@ -63,25 +65,31 @@ void main() {
     await tester.pumpAndSettle();
     final menu = createSheet;
     expect(find.descendant(of: menu, matching: find.text('Create')), findsOneWidget);
-    for (final (label, detail) in [
-      ('Routine', 'Exercises and sets to start any time'),
+    final rows = [
       ('Program', 'Routines that take turns on Home, in order'),
+      ('Day', 'Exercises and sets, in My workouts'),
       ('Starter plan', 'A ready-made program to begin with'),
       ('Plan with AI', 'Claude, ChatGPT or another AI plans your routines'),
-      ('Folder', 'Only groups routines'),
-      ('Shared routine', 'One someone sent you'),
-    ]) {
+      ('Shared day', 'One someone sent you'),
+    ];
+    for (final (label, detail) in rows) {
       expect(find.descendant(of: menu, matching: find.text(label)), findsOneWidget);
       expect(find.descendant(of: menu, matching: find.text(detail)), findsOneWidget);
     }
-    await tester.tap(find.descendant(of: menu, matching: find.text('Routine')));
+    // In that order, top to bottom.
+    final tops = [for (final (label, _) in rows) tester.getTopLeft(find.descendant(of: menu, matching: find.text(label))).dy];
+    expect(tops, [...tops]..sort());
+    for (final gone in ['Folder', 'Routine', 'Shared routine']) {
+      expect(find.descendant(of: menu, matching: find.text(gone)), findsNothing, reason: gone);
+    }
+    await tester.tap(find.descendant(of: menu, matching: find.text('Day')));
     await tester.pumpAndSettle();
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
-    expect(find.widgetWithText(AppBar, 'New routine'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'New day'), findsOneWidget);
   });
 
-  testWidgets("each of Create's rows does its job: a program, the starter plans, a folder, a shared "
-      'routine', (tester) async {
+  testWidgets("each of Create's rows does its job: a program, the starter plans, a shared routine",
+      (tester) async {
     await pumpApp(tester);
     await openRoutinesTab(tester);
     Future<void> create(String row) async {
@@ -102,12 +110,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await create('Folder');
-    expect(find.text('New folder'), findsOneWidget, reason: "New folder's sheet");
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-
-    await create('Shared routine');
+    await create('Shared day');
     expect(find.text('Add a shared routine'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Shared routine'), findsOneWidget);
   });
@@ -120,12 +123,14 @@ void main() {
     await openRoutinesTab(tester);
     expect(find.byTooltip('Routines menu'), findsNothing);
     expect(find.byTooltip('New folder'), findsNothing);
-    for (final text in ['New program', 'New routine', 'Add a shared routine', 'Make a program']) {
+    for (final text in ['New program', 'New day', 'Add a shared routine', 'Make a program']) {
       expect(find.text(text, skipOffstage: false), findsNothing, reason: text);
     }
-    // The headings stay, as headings: Programs and Routines.
-    expect(find.text('Programs'), findsOneWidget);
-    expect(find.text('Routines', skipOffstage: false), findsWidgets);
+    // No heading over the programs: the tab and the page say Programs
+    // (owner, 5 Dec). The lifter's routines are in My workouts, one of them.
+    expect(find.descendant(of: find.byType(ScreenHeader), matching: find.text('Programs')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(RoutinesScreen.listKey), matching: find.text('Programs')), findsNothing);
+    expect(find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false), findsNothing);
     // The per-item ⋯ stay: they act on that item.
     expect(inCard('Legs', find.byTooltip('More')), findsOneWidget);
     expect(find.byTooltip('Split options'), findsOneWidget);
@@ -136,7 +141,7 @@ void main() {
     final app = await pumpApp(tester);
     await savePushPullLegs(app);
     await openRoutinesTab(tester);
-    await tester.fling(find.byKey(RoutinesScreen.routinesHeadingKey), const Offset(-400, 0), 1000,
+    await tester.fling(find.byKey(RoutinesScreen.programsHeadingKey), const Offset(-400, 0), 1000,
         warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byType(RoutinesScreen), findsOneWidget);
@@ -176,35 +181,27 @@ void main() {
     expect(find.text('Add a shared routine', skipOffstage: false), findsNothing);
     await tester.tap(fab);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: createSheet, matching: find.text('Shared routine')));
+    await tester.tap(find.descendant(of: createSheet, matching: find.text('Shared day')));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Shared routine'), findsOneWidget);
   });
 
-  group('an empty group: one line and its button, gone once it has something', () {
+  group('programs only (owner, 4 Dec): with none, Programs says how to start one', () {
     final programsHeading = find.byKey(RoutinesScreen.programsHeadingKey, skipOffstage: false);
     final routinesHeading = find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false);
 
-    testWidgets('a new install: Routines leads with Create a routine, then Programs with Create a '
-        'program and Browse starter plans; each does its job', (tester) async {
+    testWidgets('a new install: Programs, with Create a program and Browse starter plans, each doing its '
+        'job; no Routines group', (tester) async {
       await pumpApp(tester);
       await openRoutinesTab(tester);
-      expect(find.text(emptyRoutinesLine), findsOneWidget);
+      expect(programsHeading, findsOneWidget);
+      expect(routinesHeading, findsNothing);
+      expect(find.text(emptyRoutinesLine), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Create a routine'), findsNothing);
       expect(find.text('None yet. A program is routines that take turns on Home, in order.'), findsNothing,
           reason: 'Programs has its two buttons and no line (22 Oct)');
-      expect(find.text('No routines yet'), findsNothing, reason: 'no third, separate empty state');
-      final routinesTop = tester.getTopLeft(routinesHeading).dy;
-      final programsTop = tester.getTopLeft(programsHeading).dy;
-      expect(routinesTop, lessThan(programsTop), reason: 'with neither, Routines leads');
-      expect(find.widgetWithText(OutlinedButton, 'Create a routine'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, 'Create a program'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, 'Browse starter plans'), findsOneWidget);
+      expect(find.text('No routines yet'), findsNothing, reason: 'no second, separate empty state');
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Create a routine'));
-      await tester.pumpAndSettle();
-      expect(find.byType(RoutineBuilderScreen), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(OutlinedButton, 'Create a program'));
       await tester.pumpAndSettle();
       expect(find.byType(ProgramEditorScreen), findsOneWidget);
@@ -216,23 +213,27 @@ void main() {
       expect(find.widgetWithText(AppBar, 'Starter plans'), findsOneWidget);
     });
 
-    testWidgets("routines of the lifter's own: Routines' button goes and Programs' comes after them; "
-        "a program running: Programs leads and its button goes", (tester) async {
+    testWidgets("routines of the lifter's own are a program, My workouts, open and never ended; a program "
+        "running leads", (tester) async {
       final app = await pumpApp(tester);
       await savePushPullLegs(app);
       await openRoutinesTab(tester);
-      expect(find.text(emptyRoutinesLine), findsNothing);
-      expect(find.widgetWithText(OutlinedButton, 'Create a routine'), findsNothing);
-      expect(find.widgetWithText(OutlinedButton, 'Create a program', skipOffstage: false), findsOneWidget);
-      final firstCard = tester.getTopLeft(card('Push')).dy;
-      expect(firstCard, lessThan(tester.getTopLeft(programsHeading).dy),
-          reason: 'their routines first, the empty Programs after them');
+      expect(routinesHeading, findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Create a program'), findsNothing,
+          reason: 'Programs has one: its buttons go');
+      expect(programHeader('My workouts', 3), findsOneWidget);
+      expect(find.textContaining('Ended'), findsNothing, reason: 'it never ran');
+      for (final name in ['Push', 'Pull', 'Legs']) {
+        expect(card(name), findsOneWidget, reason: '$name: open, as it never ran');
+      }
+      expect(tester.getTopLeft(card('Push')).dy, lessThan(tester.getTopLeft(card('Legs')).dy),
+          reason: 'in the order they were saved, each after the last');
 
       await _ownProgram(app);
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(OutlinedButton, 'Create a program'), findsNothing);
-      expect(find.widgetWithText(OutlinedButton, 'Browse starter plans'), findsNothing);
-      expect(tester.getTopLeft(programsHeading).dy, lessThan(tester.getTopLeft(routinesHeading).dy),
+      expect(programHeader('Split', 2), findsOneWidget);
+      expect(programHeader('My workouts', 1), findsOneWidget, reason: 'Push and Pull moved into Split');
+      expect(tester.getTopLeft(programHeader('Split', 2)).dy, lessThan(tester.getTopLeft(programHeader('My workouts', 1)).dy),
           reason: 'a program running leads, as before');
     });
 
@@ -243,20 +244,9 @@ void main() {
       await pumpApp(tester, size: const Size(360, 640));
       await openRoutinesTab(tester);
       expect(tester.takeException(), isNull, reason: 'nothing overflows');
-      // The headings read as headings (Routines' has none while it leads:
-      // the tab says it, 22 Oct).
       final list = find.descendant(of: find.byKey(RoutinesScreen.listKey), matching: find.byType(Scrollable)).first;
-      for (final heading in [programsHeading]) {
-        await tester.scrollUntilVisible(heading, 100, scrollable: list);
-        await tester.pumpAndSettle();
-        expect(
-            find.descendant(
-                of: heading, matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.header == true)),
-            findsOneWidget);
-      }
-      tester.state<ScrollableState>(list).position.jumpTo(0);
       await tester.pumpAndSettle();
-      for (final label in ['Create a routine', 'Create a program', 'Browse starter plans']) {
+      for (final label in ['Create a program', 'Browse starter plans']) {
         final button = find.widgetWithText(OutlinedButton, label);
         await tester.scrollUntilVisible(button, 100, scrollable: list);
         await tester.pumpAndSettle();
@@ -387,14 +377,19 @@ void main() {
       expect(await app.sessions.getSession(push.session.id), isNotNull, reason: 'Push stays open');
     });
 
-    testWidgets("the card Home's Up next offers says so: the rotation, a Change pick, a program's next day",
-        (tester) async {
+    testWidgets("the card Home's Up next offers says so: none with no program running, a program's next "
+        'day, a Change pick', (tester) async {
       final app = await pumpApp(tester);
       final [push, pull, legs] = await savePushPullLegs(app);
       await logFinished(app, push, ago: const Duration(days: 1));
       await openRoutinesTab(tester);
       Finder marked(String name) => inCard(name, find.text('Up next'));
-      expect(marked('Pull'), findsOneWidget, reason: 'after Push, the lifter\'s own rotation');
+      expect(find.text('Up next'), findsNothing, reason: 'no program running: no rotation (owner, 4 Dec)');
+
+      // A program: its next day, which a workout of it moves on.
+      await app.routines.createProgram('PPL', [pull.id, push.id, legs.id]);
+      await tester.pumpAndSettle();
+      expect(marked('Pull'), findsOneWidget, reason: 'its first day');
       expect(find.text('Up next'), findsOneWidget, reason: 'one card');
 
       // Home's Change moves it on both tabs.
@@ -408,10 +403,7 @@ void main() {
       expect(marked('Legs'), findsOneWidget);
       expect(marked('Pull'), findsNothing);
 
-      // A program: its next day, which a workout of it moves on.
-      await app.routines.createProgram('PPL', [pull.id, push.id, legs.id]);
-      await tester.pumpAndSettle();
-      expect(marked('Pull'), findsOneWidget, reason: 'its first day');
+      // A workout of it hands Up next back to the program: the day after.
       await logFinished(app, app.routines.find(pull.id), ago: const Duration(minutes: 30)); // finished since it started
       await tester.pumpAndSettle();
       expect(marked('Push'), findsOneWidget);
@@ -425,10 +417,10 @@ void main() {
       expect(inCard('Empty', find.byTooltip('Start workout')), findsNothing);
       await tester.tap(inCard('Empty', find.byTooltip('Add exercises')));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'Edit routine'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Edit day'), findsOneWidget);
     });
 
-    testWidgets('holding and dragging a card saves the new order (routines.position)',
+    testWidgets("holding and dragging a card saves its program's new order (routines.program_day)",
         (tester) async {
       final app = await pumpApp(tester);
       await savePushPullLegs(app);
@@ -447,7 +439,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(app.routines.routines.map((r) => r.id), ['pull', 'legs', 'push']);
-      final rows = await app.db.db.query('routines', columns: ['id', 'position'], orderBy: 'position');
+      final rows = await app.db.db.query('routines', columns: ['id', 'program_day'], orderBy: 'program_day');
       expect(rows.map((r) => r['id']), ['pull', 'legs', 'push']);
       expect(tester.getTopLeft(card('Pull')).dy, lessThan(tester.getTopLeft(card('Push')).dy));
     });
@@ -474,7 +466,7 @@ void main() {
       await openRoutinesTab(tester);
       await tester.tap(inCard('Push', find.byTooltip('More')));
       await tester.pumpAndSettle();
-      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Edit day'), findsOneWidget);
       expect(find.text('Delete'), findsOneWidget);
       await tester.tap(find.text('Duplicate'));
       await tester.pumpAndSettle();
@@ -488,13 +480,13 @@ void main() {
       // The snackbar's Rename: the first step of a variant.
       await tester.tap(find.widgetWithText(SnackBarAction, 'Rename'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Routine name'), 'Push B');
+      await tester.enterText(find.widgetWithText(TextField, 'Day name'), 'Push B');
       await tester.tap(find.text('Save').last);
       await tester.pumpAndSettle();
       expect(app.routines.find(copy.id)!.name, 'Push B');
     });
 
-    testWidgets("a program day's copy goes to My routines: the snackbar says so and it comes into view, "
+    testWidgets("a program day's copy goes to My workouts: the snackbar says so and it comes into view, "
         'its section opened', (tester) async {
       final app = await pumpApp(tester, size: const Size(390, 700));
       await savePushPullLegs(app);
@@ -502,13 +494,13 @@ void main() {
         const RoutineExercise(id: 'arms-1', routineId: 'arms', exerciseId: 'seed-bicep-curl', targetSets: 3,
             targetReps: 10, targetWeight: 10, orderInRoutine: 0),
       ]);
-      await app.routines.createProgram('Split', ['push', 'pull', 'legs']);
+      final split = await app.routines.createProgram('Split', ['push', 'pull', 'legs']);
       await openRoutinesTab(tester);
-      // My routines collapsed, below the program.
+      // My workouts collapsed, below the program.
       final list = find.descendant(of: find.byKey(RoutinesScreen.listKey), matching: find.byType(Scrollable)).first;
-      await tester.scrollUntilVisible(find.textContaining('My routines ·'), 200, scrollable: list);
+      await tester.scrollUntilVisible(programHeader('My workouts'), 200, scrollable: list);
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('My routines ·'));
+      await tester.tap(programHeader('My workouts'));
       await tester.pumpAndSettle();
       expect(find.text('Arms'), findsNothing);
       await tester.drag(list, const Offset(0, 3000));
@@ -518,9 +510,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Duplicate'));
       await tester.pumpAndSettle();
-      expect(find.text('Saved "Push (copy)" in My routines.'), findsOneWidget);
-      final copy = app.routines.routines.firstWhere((r) => r.name == 'Push (copy)');
-      expect(copy.programId, isNull);
+      expect(find.text('Saved "Push (copy)" in My workouts.'), findsOneWidget);
+      expect(app.routines.routinesIn(split.id).map((r) => r.name), ['Push', 'Pull', 'Legs']);
       expect(find.text('Push (copy)').hitTestable(), findsOneWidget, reason: 'on screen, its section open');
     });
   });

@@ -1143,16 +1143,18 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Routines that are there more than once with the same name and
-  /// exercises (in the same program day, if any): each group oldest first,
-  /// the one kept. A starter program installed on two phones (two ids, one
-  /// template) is [duplicatePrograms]'.
+  /// exercises (in the same program day, if any; the lifter's own, filed
+  /// in a program that never ran, in the same program at any day): each
+  /// group oldest first, the one kept. A starter program installed on two
+  /// phones (two ids, one template) is [duplicatePrograms]'.
   List<List<Routine>> duplicateRoutines() {
     final groups = <String, List<Routine>>{};
+    final own = _routines.ownProgramIds;
     for (final r in _routines.routines) {
       final key = [
         r.name,
         r.programId,
-        r.programDay,
+        if (!own.contains(r.programId)) r.programDay,
         for (final i in _routines.itemsFor(r.id)) _itemKey(i),
       ].join('\u0000');
       groups.putIfAbsent(key, () => []).add(r);

@@ -205,11 +205,16 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
     final added = <Routine>[];
     var kept = false;
     try {
-      // Last first: each new routine goes to the top, so they end up in order.
-      for (final day in _days.reversed) {
-        final (routine, items) = await day.build(create);
-        await routines.addShared(routine, items);
-        added.add(routine);
+      // Last first: each new routine goes to the top, so they end up in
+      // order, and are filed so at the load after the last.
+      try {
+        for (final day in _days.reversed) {
+          final (routine, items) = await day.build(create);
+          await routines.addShared(routine, items, reload: false);
+          added.add(routine);
+        }
+      } finally {
+        await routines.load();
       }
       final ids = [for (final r in added.reversed) r.id];
       await folders.move(ids, folder);

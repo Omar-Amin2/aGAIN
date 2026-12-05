@@ -420,7 +420,7 @@ void main() {
     final app = await pumpApp(tester, prefs: {'training.level': 'advanced'}, size: const Size(390, 1800));
     unawaited(Navigator.of(tester.element(find.byType(MainShell))).pushNamed(AppRoutes.routineBuilder));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Heavy');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Heavy');
     await tester.tap(find.text('Add exercises'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Back Squat'));
@@ -437,7 +437,7 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: builderCard('Dumbbell Bicep Curl'), matching: find.text('8–12')),
         findsNWidgets(3));
-    await saveBuilder(tester, 'Save routine');
+    await saveBuilder(tester, 'Save day');
 
     final routine = app.routines.routines.single;
     final items = app.routines.itemsFor(routine.id);

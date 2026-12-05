@@ -161,7 +161,7 @@ void main() {
 
     testWidgets('on Routines and Trends: the refresh and a store message', (tester) async {
       final app = await pumpApp(tester);
-      for (final (tab, shown) in [('Routines', 1), ('Trends', 2)]) {
+      for (final (tab, shown) in [('Programs', 1), ('Trends', 2)]) {
         if (tab == 'Trends') {
           await openProgress(tester, ProgressSegment.trends);
         } else {

@@ -70,8 +70,9 @@ class RoutineSection {
   String get label => '$title · ${routines.length}';
 
   /// An ended program starts collapsed: its days are the lifter's to keep,
-  /// but no longer what they train. Everything else starts open.
-  bool get collapsedByDefault => program != null && !program!.isActive;
+  /// but no longer what they train. Everything else starts open, one that
+  /// never ran too ([Program.neverRan]: the lifter's routines, filed).
+  bool get collapsedByDefault => program != null && !program!.isActive && !program!.neverRan;
 
   /// [routines] (in the store's order: program days first, then the
   /// lifter's own by position) in sections: one per program with days left
@@ -244,7 +245,7 @@ abstract final class RoutineNames {
   /// Why [raw] can't name a routine; null when it can. Routines may share
   /// a name: a copy and its original do until one is renamed.
   static String? problem(String raw) =>
-      FolderNames.clean(raw).isEmpty ? tr('Give the routine a name.') : null;
+      FolderNames.clean(raw).isEmpty ? tr('Give the day a name.') : null;
 
   /// "[base] N" for the smallest N from [from] that none of [taken] is
   /// called (case and spaces not counting): what a new routine is called

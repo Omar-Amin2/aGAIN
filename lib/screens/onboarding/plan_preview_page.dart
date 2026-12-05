@@ -160,12 +160,16 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     _downloading = download;
   }
 
-  /// The lifter's own routines that can start (no program's, with
-  /// exercises), in their order.
-  static List<Routine> _ownRoutines(RoutineStore store) => [
-    for (final r in store.routines)
-      if (r.programId == null && store.itemsFor(r.id).isNotEmpty) r,
-  ];
+  /// The lifter's own routines that can start (in no program, or filed in
+  /// one that never ran: [RoutineStore.ownProgramIds]; with exercises), in
+  /// their order.
+  static List<Routine> _ownRoutines(RoutineStore store) {
+    final own = store.ownProgramIds;
+    return [
+      for (final r in store.routines)
+        if ((r.programId == null || own.contains(r.programId)) && store.itemsFor(r.id).isNotEmpty) r,
+    ];
+  }
 
   List<Exercise> _exercisesOf(ProgramTemplate program) {
     final library = context.read<LibraryStore>();
