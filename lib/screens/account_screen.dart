@@ -100,6 +100,12 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
+  /// Pop back to the caller when sign-in/sign-up completes from a signed-out
+  /// entry, instead of morphing into Back up & sync (`_SignedInView`).
+  bool? _popOnSignIn;
+  bool _lastReauth = false;
+  bool _popping = false;
+
   @override
   void initState() {
     super.initState();
@@ -111,16 +117,45 @@ class _AccountScreenState extends State<AccountScreen> {
     final (status, user) = context.select<AccountController, (AccountStatus, AccountUser?)>(
       (a) => (a.status, a.user),
     );
+    if (status == AccountStatus.signedOut || status == AccountStatus.needsReauth) {
+      _popOnSignIn ??= true;
+      _lastReauth = status == AccountStatus.needsReauth;
+    } else if (status == AccountStatus.signedIn) {
+      _popOnSignIn ??= false;
+    }
+
+    final leavingOnSignIn = _popOnSignIn == true && status == AccountStatus.signedIn;
+    if (leavingOnSignIn && !_popping) {
+      _popping = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final route = ModalRoute.of(context);
+        if (route == null || !route.isCurrent) return;
+        final nav = Navigator.of(context);
+        if (nav.canPop()) {
+          nav.pop();
+        } else {
+          setState(() {
+            _popOnSignIn = false;
+            _popping = false;
+          });
+        }
+      });
+    }
+
+    final effectiveStatus = leavingOnSignIn
+        ? (_lastReauth ? AccountStatus.needsReauth : AccountStatus.signedOut)
+        : status;
     final showBackupTitle =
-        status == AccountStatus.signedIn || status == AccountStatus.unavailable;
+        effectiveStatus == AccountStatus.signedIn || effectiveStatus == AccountStatus.unavailable;
     return GlassScaffold(
-      maxWidth: status == AccountStatus.signedIn ? null : kFormMaxWidth,
+      maxWidth: effectiveStatus == AccountStatus.signedIn ? null : kFormMaxWidth,
       appBar: AppBar(
         title: Text(tr(showBackupTitle ? kCloudBackupLabel : 'Account')),
       ),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
-        child: switch (status) {
+        child: switch (effectiveStatus) {
           AccountStatus.starting => const _Starting(key: ValueKey('starting')),
           AccountStatus.unavailable => const _Unavailable(key: ValueKey('unavailable')),
           AccountStatus.signedOut => const _SignedOutView(key: ValueKey('signedOut')),

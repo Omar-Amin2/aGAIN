@@ -164,11 +164,15 @@ void main() {
     // agreement (the sync controller reads it). This one has none, so the
     // signed-in view asks before anything uploads.
     await tapVisible(tester, find.text('Continue with Google'));
+    expect(find.byType(AccountScreen), findsNothing, reason: 'returns to the caller after sign-in');
+    expect(find.text('Signed in as lee@gmail.com.'), findsOneWidget);
+    expect(account.backupEnabled, isFalse);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('signedIn')), findsOneWidget, reason: 'the signed-in view');
     expect(find.text('Back up & sync'), findsOneWidget, reason: "the title stays: Settings' row's name");
     expect(find.text('Signed in with Google'), findsOneWidget);
-    expect(find.text('Signed in as lee@gmail.com.'), findsOneWidget);
-    expect(account.backupEnabled, isFalse);
     expect(find.text('Backup is off'), findsOneWidget);
     expect(find.textContaining("Tick the box below to back up this phone's workouts"), findsOneWidget);
     await agree(tester);
@@ -194,7 +198,10 @@ void main() {
     expect(tester.getTopLeft(apple).dy, lessThan(tester.getTopLeft(find.text('Continue with Google')).dy),
         reason: "Apple's rules: at least as prominent as the other providers");
     await tapVisible(tester, apple);
+    expect(find.byType(AccountScreen), findsNothing);
     expect(account.user!.usesApple, isTrue);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
     expect(find.text('Signed in with Apple'), findsOneWidget);
   });
 
@@ -255,12 +262,16 @@ void main() {
     await tapVisible(tester, primary);
 
     expect(account.status, AccountStatus.signedIn);
+    expect(find.byType(AccountScreen), findsNothing);
+    expect(find.textContaining('Account created'), findsOneWidget);
+    expect(account.hasConsent, isTrue);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('signedIn')), findsOneWidget, reason: 'the signed-in view');
     expect(find.text('Sam Lifter'), findsOneWidget);
     expect(find.text('sam@example.com'), findsOneWidget);
     expect(find.textContaining('Verify your email'), findsOneWidget);
-    expect(find.textContaining('Account created'), findsOneWidget);
-    expect(account.hasConsent, isTrue);
   });
 
   testWidgets("the email check's failures show by the card, once", (tester) async {
@@ -299,7 +310,8 @@ void main() {
 
     await tester.enterText(field('Password'), 'secret123');
     await tapVisible(tester, primary);
-    expect(find.byKey(const ValueKey('signedIn')), findsOneWidget, reason: 'the signed-in view');
+    expect(account.status, AccountStatus.signedIn);
+    expect(find.byType(AccountScreen), findsNothing);
   });
 
   testWidgets('forgot password sends a reset link without revealing accounts', (tester) async {
@@ -334,6 +346,9 @@ void main() {
     await tester.enterText(field('Password'), 'secret123');
     await tapVisible(tester, primary);
     expect(account.user!.usesGoogle, isTrue);
+    expect(find.byType(AccountScreen), findsNothing);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
     expect(find.text('Signed in with email and Google'), findsOneWidget);
   });
 
@@ -548,6 +563,7 @@ void main() {
     await tester.enterText(field('Password'), 'secret123');
     await tapVisible(tester, primary);
     expect(account.status, AccountStatus.signedIn);
+    expect(find.byKey(const ValueKey('signedIn')), findsOneWidget);
   });
 
   testWidgets('a lost Google sign-in says so and fills in no email', (tester) async {
@@ -555,7 +571,10 @@ void main() {
     final account = await open(tester, consent: true);
     await tapVisible(tester, find.text('Continue with Google'));
     expect(account.status, AccountStatus.signedIn);
+    expect(find.byType(AccountScreen), findsNothing);
     auth.expireSession();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('You signed in with Google.'), findsOneWidget);
     expect(tester.widget<TextFormField>(field('Email')).controller!.text, isEmpty);
@@ -574,6 +593,7 @@ void main() {
 
     await tapVisible(tester, primary);
     expect(account.status, AccountStatus.signedIn, reason: 'one tap on Sign in finishes');
+    expect(find.byType(AccountScreen), findsNothing);
   });
 
   testWidgets('switching to Sign in hides consent and clears its error', (tester) async {
@@ -597,6 +617,8 @@ void main() {
     auth
       ..addAccount(email: 'sam@example.com', password: 'secret123')
       ..signInAs('sam@example.com');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, -400));
     await tester.pumpAndSettle();
@@ -626,6 +648,9 @@ void main() {
     await tapVisible(tester, find.text('Sign in').first);
     auth.googleEmail = 'a.really.long.address.for.testing@example.com';
     await tapVisible(tester, find.text('Continue with Google'));
+    expect(find.byType(AccountScreen), findsNothing);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('signedIn')), findsOneWidget, reason: 'the signed-in view');
     await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await tester.pumpAndSettle();
@@ -706,6 +731,9 @@ void main() {
 
         await tester.enterText(field('Password'), 'secret123');
         await tapVisible(tester, primary);
+        expect(find.byType(AccountScreen), findsNothing);
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
         for (final action in ['Turn off backup and erase the cloud copy', 'Delete account']) {
           await tester.ensureVisible(find.text(action));
           await tester.pumpAndSettle();
@@ -755,6 +783,9 @@ void main() {
       final account = await open(tester, size: const Size(320, 568), textScale: 2.0);
       await tapVisible(tester, find.text('Continue with Google'));
       expect(account.backupEnabled, isFalse);
+      expect(find.byType(AccountScreen), findsNothing);
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
       await tapVisible(tester, find.text('Review and agree'));
       final box = tester.getRect(find.byType(CheckboxListTile));
       final view = tester.getRect(find.byType(ListView));
