@@ -1,0 +1,5 @@
+AGAIN 1.0.1 (16). Coach fixes:
+- Import a PDF plan is fast again: it reads in seconds, and if the AI is busy it asks another one instead of timing out ("That PDF took too long").
+- Coaches: a client's page has new tabs. Five icons always fit; the one you're on shows its name. Long-press an icon to see what it is.
+- Everything from build 15: clearer card outlines, no dead ends on check-ins and programs, and a note when you start or stop being coached.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.

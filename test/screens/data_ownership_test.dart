@@ -12,7 +12,6 @@ import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
-import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/recently_deleted_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
@@ -28,9 +27,11 @@ import 'package:workout_tracker/theme/layout.dart';
 import 'package:workout_tracker/utils/csv.dart';
 import 'package:workout_tracker/utils/validators.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
 import 'package:workout_tracker/widgets/settings_primitives.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
+import 'package:workout_tracker/widgets/history_calendar.dart';
+import 'package:workout_tracker/widgets/session_tile.dart'
+    show showSessionDetail;
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -165,11 +166,11 @@ void main() {
       await pumpApp(tester, size: const Size(1024, 768));
       unawaited(openRoutineBuilder(tester.element(find.byType(MainShell))));
       await tester.pumpAndSettle();
-      final name = find.widgetWithText(TextFormField, 'Routine name');
+      final name = find.widgetWithText(TextFormField, 'Day name');
       expect(name, findsOneWidget);
       expect(tester.getSize(name).width, lessThanOrEqualTo(kFormMaxWidth));
       expect(tester.getCenter(name).dx, closeTo(512, 1), reason: 'centred');
-      expect(tester.getSize(find.widgetWithText(PrimaryButton, 'Save routine')).width,
+      expect(tester.getSize(find.widgetWithText(PrimaryButton, 'Save day')).width,
           lessThanOrEqualTo(kFormMaxWidth));
       expect(tester.takeException(), isNull);
     });
@@ -193,10 +194,14 @@ void main() {
   });
 
   group('Recently deleted', () {
-    Future<void> openWorkout(WidgetTester tester) async {
+    Future<void> openWorkout(WidgetTester tester, AppHarness app) async {
       await openProgress(tester, ProgressSegment.history);
-      await tester.tap(find.descendant(
-          of: find.byType(HistoryScreen), matching: find.byType(SessionTile)));
+      unawaited(
+        showSessionDetail(
+          tester.element(find.byType(HistoryCalendar)),
+          app.history.sessions.single,
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -204,7 +209,7 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester, seed: _seedWorkout);
       expect(find.byTooltip('Recently deleted'), findsNothing, reason: 'nothing deleted yet');
-      await openWorkout(tester);
+      await openWorkout(tester, app);
       await _tapRow(tester, 'Delete workout');
       // No question first (owner, UX round 1): Undo and Recently deleted
       // are the ways back.
@@ -227,14 +232,14 @@ void main() {
       expect(app.history.sessions.map((s) => s.id), ['s']);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byType(HistoryScreen), matching: find.byType(SessionTile)),
+      expect(find.byType(HistoryCalendar),
           findsOneWidget);
       expect(find.byTooltip('Recently deleted'), findsNothing);
     });
 
     testWidgets('Undo on the snackbar restores it at once', (tester) async {
       final app = await pumpApp(tester, seed: _seedWorkout);
-      await openWorkout(tester);
+      await openWorkout(tester, app);
       await _tapRow(tester, 'Delete workout');
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
@@ -244,7 +249,7 @@ void main() {
 
     testWidgets("deleting a workout's only set moves the workout there, with Undo", (tester) async {
       final app = await pumpApp(tester, seed: (db) => _seedWorkout(db, sets: 1));
-      await openWorkout(tester);
+      await openWorkout(tester, app);
       await tester.tap(find.text('100 kg × 5'));
       await tester.pumpAndSettle();
       await _tapRow(tester, 'Delete set');
@@ -267,7 +272,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       final app = await pumpApp(tester, seed: (db) => _seedWorkout(db, sets: 3));
       final before = [for (final s in await app.sessions.getAllSets()) s.toMap()];
-      await openWorkout(tester);
+      await openWorkout(tester, app);
       await tester.tap(find.text('Set 2'));
       await tester.pumpAndSettle();
       await _tapRow(tester, 'Delete set');
@@ -301,8 +306,8 @@ void main() {
 
     testWidgets("a set deleted far down a long workout: its Undo is in view at the sheet's bottom, "
         'and nothing moves (UX round 1 review)', (tester) async {
-      await pumpApp(tester, size: const Size(390, 844), seed: (db) => _seedWorkout(db, sets: 20));
-      await openWorkout(tester);
+        final app = await pumpApp(tester, size: const Size(390, 844), seed: (db) => _seedWorkout(db, sets: 20));
+      await openWorkout(tester, app);
       await tester.ensureVisible(find.text('Set 18'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Set 18'));
@@ -762,7 +767,12 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await openProgress(tester, ProgressSegment.history);
-      await tester.tap(find.byType(SessionTile).first);
+      unawaited(
+        showSessionDetail(
+          tester.element(find.byType(HistoryCalendar)),
+          app.history.sessions.single,
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Pendlay Row'), findsOneWidget);
       expect(find.text('Meadows Row'), findsNothing);

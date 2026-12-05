@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -41,7 +42,10 @@ void main() {
   setUp(() async {
     final db = await openTestDatabase();
     repo = _FlakyRoutines(db.db);
-    store = RoutineStore(repo);
+    // The list's own order (routines.position) of routines in no program,
+    // which the folders keep until they go: not filed in programs
+    // (file_loose_test.dart has that).
+    store = RoutineStore(repo, fileLoose: false);
     // Saved last first: a new routine goes to the top.
     for (final id in ['c', 'b', 'a']) {
       await store.save(Routine(id: id, name: id.toUpperCase(), createdAt: DateTime(2026)),
@@ -55,7 +59,7 @@ void main() {
     expect(store.routines.map((r) => r.id), ['c', 'a', 'b']);
     expect(store.routines.map((r) => r.position), [0, 1, 2]);
 
-    final fresh = RoutineStore(repo);
+    final fresh = RoutineStore(repo, fileLoose: false);
     await fresh.load();
     expect(fresh.routines.map((r) => r.id), ['c', 'a', 'b']);
   });
@@ -96,7 +100,7 @@ void main() {
     expect(store.itemsFor('b'), hasLength(2), reason: 'the original is untouched');
   });
 
-  test("a copy stays in the original's folder; a program day's copy is the lifter's own", () async {
+  test("a copy stays in the original's folder, and out of a program the store doesn't know", () async {
     await repo.save(Routine(id: 'f', name: 'Arms', createdAt: DateTime(2026), folder: 'Summer'),
         [item('f', 'f-1')]);
     await store.load();
@@ -106,8 +110,9 @@ void main() {
     expect(store.find(copy.id)!.folder, 'Summer');
 
     final day = Routine(id: 'day', name: 'Day', createdAt: DateTime(2026), folder: 'Summer');
+    // A known program's day is copied into it (file_loose_test.dart).
     final dayCopy = await store.duplicate(day.copyWith(programId: () => 'p', programDay: () => 0));
-    expect((dayCopy.programId, dayCopy.folder), (null, null));
+    expect((store.find(dayCopy.id)!.programId, dayCopy.folder), (null, 'Summer'));
   });
 
   test('a copy that cannot be moved next to the original is still saved, at the top', () async {
@@ -149,13 +154,15 @@ void main() {
       expect(kept.find('a'), isNotNull);
     });
 
-    test('Restore makes it again under new ids, at the end, with its targets and its workouts', () async {
+    test("Restore makes it again under new ids, last in its folder's program, with its targets and its workouts",
+        () async {
       await kept.moveToFolder(['a'], 'Summer');
       await kept.delete('a');
       final (back, workouts) = await kept.restoreDeleted(kept.recentlyDeleted.single, folders: {'Summer'});
       expect(back!.id, isNot('a'), reason: 'a delete another phone has stays final');
       expect((back.name, back.folder), ('A', 'Summer'));
-      expect(kept.routines.last.id, back.id);
+      expect(back.programId, ProgramRepository.holdingId('Summer'));
+      expect(kept.routinesIn(back.programId!).last.id, back.id);
       final items = kept.itemsFor(back.id);
       expect(items.map((i) => i.targetSets), [3, 4]);
       expect(items.map((i) => i.id).toSet().intersection({'a-1', 'a-2'}), isEmpty);
@@ -182,7 +189,7 @@ void main() {
       await kept.deleteProgram(program.id, withRoutines: true);
       expect(kept.recentlyDeleted.map((d) => d.name).toSet(), {'B', 'C'});
       final (b, _) = await kept.restoreDeleted(kept.recentlyDeleted.firstWhere((d) => d.id == 'b'));
-      expect(b!.programId, isNull, reason: 'its program is gone');
+      expect(b!.programId, ProgramRepository.holdingId(null), reason: 'its program is gone: in My workouts');
 
       await withClock(Clock.fixed(DateTime.now().add(const Duration(days: 31))), () async {
         final later = RoutineStore(RoutineRepository(db), prefs: await SharedPreferences.getInstance());

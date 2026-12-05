@@ -59,7 +59,8 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     SetKeypad.closeOn(item, (setNumber: entry.setNumber, side: entry.side));
     final plus = PlusSetResult.of(item.target, item.slotFor(entry.setNumber, side: entry.side), entry, item.previous);
     if (records.isEmpty && outcome.recordCheck == null) {
-      HapticFeedback.lightImpact();
+      // A set done is the dock's real moment: firmer than a stepper's tick.
+      HapticFeedback.mediumImpact();
       if (plus != null) _plusSet(context, item, entry, plus);
     } else {
       celebrateRecords(context, item, entry, records, plus: plus, check: outcome.recordCheck);
@@ -231,6 +232,38 @@ Future<void> undoLastLog(BuildContext context) async {
         view, tr('Undone. {0} of {1} is to do again', [capitalized(name), undone.exercise.exercise.displayName]),
         Directionality.of(context));
   }
+  final error = await undone.saved;
+  if (error != null && context.mounted) showSnack(context, error);
+}
+
+/// A tap on a done set's ✓ (owner, Dec 2026): takes that set back
+/// ([ActiveSessionController.unlog]); its row is to do again with what it
+/// was logged with, and Undo in a snackbar logs it again. A rest it started
+/// goes with it.
+Future<void> unlogSet(BuildContext context, SessionExercise item, String entryId) async {
+  final c = context.read<ActiveSessionController>();
+  final rest = context.read<RestTimerController>();
+  final messenger = ScaffoldMessenger.of(context);
+  final entry = item.sets.where((s) => s.id == entryId).firstOrNull;
+  if (entry == null) return;
+  final row = (setNumber: entry.setNumber, side: entry.side);
+  final name = capitalized(rowName(item, row));
+  final undone = c.unlog(item, entryId);
+  if (undone == null) return;
+  HapticFeedback.selectionClick();
+  if ((rest.isActive || rest.canResumeSkipped) && restStartedBy[rest] == entryId) {
+    restStartedBy[rest] = null;
+    rest.skip();
+  }
+  showUndoSnack(
+    messenger,
+    tr('{0} not done', [name]),
+    undo: () async {
+      await undone.saved;
+      if (!item.isLogged(row)) c.focusRow(item, row);
+      if (context.mounted && !item.isLogged(row)) await logSet(context, item, row: row);
+    },
+  );
   final error = await undone.saved;
   if (error != null && context.mounted) showSnack(context, error);
 }

@@ -298,7 +298,7 @@ void main() {
     expect(find.text('A routine is here twice after joining your account. Remove the copy?'), findsOneWidget);
     // The next snackbar anywhere replaces that one: the offer stays on Routines.
     ScaffoldMessenger.of(tester.element(find.byType(GlassNavBar))).hideCurrentSnackBar();
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
     await tester.pumpAndSettle();
     expect(find.text('A routine is here twice after joining your account.'), findsOneWidget);
     return app;

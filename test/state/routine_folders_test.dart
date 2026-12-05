@@ -51,7 +51,7 @@ void main() {
 
   /// The routines as a fresh store reads them: (id, folder) in list order.
   Future<List<(String, String?)>> saved() async {
-    final fresh = RoutineStore(RoutineRepository(db.db));
+    final fresh = RoutineStore(RoutineRepository(db.db), fileLoose: false);
     await fresh.load();
     return [for (final x in fresh.routines) (x.id, x.folder)];
   }
@@ -64,7 +64,7 @@ void main() {
 
   setUp(() async {
     db = await openTestDatabase(library: bundledLibrary);
-    store = RoutineStore(RoutineRepository(db.db));
+    store = RoutineStore(RoutineRepository(db.db), fileLoose: false);
     final box = await Hive.openBox<dynamic>('folders-${DateTime.now().microsecondsSinceEpoch}',
         bytes: Uint8List(0));
     addTearDown(box.close);
@@ -239,7 +239,7 @@ void main() {
   group('Move to… between programs (owner request, 1.0.1)', () {
     /// Program [id]'s days as a fresh store reads them: (id, day).
     Future<List<(String, int?)>> daysOf(String programId) async {
-      final fresh = RoutineStore(RoutineRepository(db.db));
+      final fresh = RoutineStore(RoutineRepository(db.db), fileLoose: false);
       await fresh.load();
       return [for (final x in fresh.routinesIn(programId)) (x.id, x.programDay)];
     }
@@ -347,7 +347,7 @@ void main() {
   });
 
   test('a failed save puts the list back and rethrows', () async {
-    final failing = RoutineStore(_FailingFolders(db.db));
+    final failing = RoutineStore(_FailingFolders(db.db), fileLoose: false);
     await failing.load();
     await expectLater(failing.moveToFolder(['c'], 'Summer'), throwsStateError);
     expect(failing.find('c')!.folder, isNull, reason: 'read back as saved');

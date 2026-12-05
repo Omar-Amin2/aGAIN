@@ -37,10 +37,9 @@ enum ProgressSegment {
   final UpsellPlace? upsellPlace;
 }
 
-/// What the Progress tab shares with the shell, as Routines' does
-/// ([RoutinesTabController]): the page shown, kept on this phone
-/// ([ProgressSegmentStore]) so the tab opens where it was left, after a
-/// restart too; Trends' section ([TrendsTabController]); Measures' page,
+/// What the Progress tab shares with the shell: the page shown, kept on
+/// this phone ([ProgressSegmentStore]) so the tab opens where it was left,
+/// after a restart too; Trends' section ([TrendsTabController]); Measures' page,
 /// whose "Log measurement" the shell's floating button and the header's
 /// "+" call; and each page's list.
 class ProgressTabController {
@@ -99,7 +98,7 @@ void openMeasures(BuildContext context) {
 
 /// Measures' floating "Log measurement", on the shell while the Progress
 /// tab shows Measures, as its own screen has it. Android only: iOS has the
-/// same action as the "+" in the tab's header ([RoutinesFab]'s split).
+/// same action as the "+" in the tab's header (as [RoutinesFab]).
 class ProgressFab extends StatelessWidget {
   const ProgressFab({super.key, required this.controller});
 
@@ -116,9 +115,8 @@ class ProgressFab extends StatelessWidget {
       );
 }
 
-/// The Progress tab: History | Trends | Measures under one header, as
-/// Routines has Routines | Exercises under its own. The header and the
-/// segmented control stay put; the pages are all built, one shown, so each
+/// The Progress tab: History | Trends | Measures under one header. The
+/// header and the segmented control stay put; the pages are all built, one shown, so each
 /// keeps its state and its list's place, and a switch rebuilds none of
 /// them. The header's line is the workouts logged, on every page, and it
 /// is as tall without buttons as with them, so the control under it never

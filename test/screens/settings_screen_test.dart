@@ -15,7 +15,7 @@ import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
+import 'package:workout_tracker/widgets/history_calendar.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -56,7 +56,9 @@ void main() {
     await leaveSettings(tester);
 
     await app.routines.save(testRoutine, testRoutineItems);
-    unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));
+    unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine,
+        ),
+      );
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
     expect(app.screenAwake.calls, isEmpty, reason: 'never kept on');
@@ -108,10 +110,13 @@ void main() {
     final underHistory = tester
         .elementList(find.descendant(
             of: find.byType(HistoryScreen, skipOffstage: false),
-            matching: find.byType(SessionTile, skipOffstage: false),
-            skipOffstage: false))
+            matching: find.byType(HistoryCalendar, skipOffstage: false),
+            skipOffstage: false,
+            ),
+          )
         .toSet();
-    expect(underHistory, isNotEmpty, reason: 'History lists the workout');
+    expect(underHistory, isNotEmpty, reason: 'History keeps its calendar mounted',
+      );
     final rebuilt = <Element>{};
     debugOnRebuildDirtyWidget = (e, _) => rebuilt.add(e);
     try {
@@ -124,7 +129,8 @@ void main() {
     expect(types, contains(HomeScreen), reason: 'the greeting');
     expect(types, isNot(contains(HistoryScreen)));
     expect(types, isNot(contains(TrendsScreen)));
-    expect(rebuilt.intersection(underHistory), isEmpty, reason: 'its tiles only show the unit');
+    expect(rebuilt.intersection(underHistory), isEmpty, reason: 'the calendar does not use the lifter name',
+      );
     expect(find.text('Hi, Sam'), findsOneWidget);
   });
 
@@ -284,5 +290,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(find.byType(OnboardingQuestionPage), findsNothing);
-  });
+  },
+  );
 }

@@ -308,7 +308,7 @@ void main() {
     });
 
     await _step("Library: a Beginner's chip, on by itself", () async {
-      await _tap(find.widgetWithText(Tab, 'Exercises'));
+      await _tab('Exercises');
       final chip = find.widgetWithText(FilterChip, 'Beginner-friendly');
       expect(chip, findsOneWidget);
       expect(tester.widget<FilterChip>(chip).selected, isTrue);

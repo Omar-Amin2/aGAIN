@@ -102,9 +102,9 @@ Future<void> _open(WidgetTester tester, {String tab = 'Check-ins'}) async {
   await tester.tap(find.text('Mona'));
   await tester.pumpAndSettle();
   // A small phone scrolls the tabs: to it first, as a person would.
-  await tester.ensureVisible(find.widgetWithText(Tab, tab));
+  await tester.ensureVisible(find.byTooltip(tab));
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(Tab, tab));
+  await tester.tap(find.byTooltip(tab));
   await tester.pumpAndSettle();
 }
 
@@ -862,7 +862,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mona'));
       await tester.pumpAndSettle();
-      double x(String t) => tester.getTopLeft(find.widgetWithText(Tab, t)).dx;
+      double x(String t) => tester.getTopLeft(find.byTooltip(t)).dx;
       expect(x('Body'), lessThan(x('Check-ins')));
       expect(x('Check-ins'), lessThan(x('Plan')));
     });
@@ -900,7 +900,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mona'));
       await tester.pumpAndSettle();
-      final tab = find.widgetWithText(Tab, tr('Check-ins'));
+      final tab = find.byTooltip(tr('Check-ins'));
       await tester.ensureVisible(tab);
       await tester.pumpAndSettle();
       await tester.tap(tab);

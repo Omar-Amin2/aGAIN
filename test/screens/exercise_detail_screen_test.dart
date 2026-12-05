@@ -148,9 +148,7 @@ void main() {
   group('the ways in', () {
     testWidgets('the library\'s row opens it on Summary, a named route with the exercise', (tester) async {
       await pumpApp(tester);
-      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(Tab, 'Exercises'));
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'squat');
       await tester.pumpAndSettle();
@@ -817,8 +815,9 @@ void main() {
 
       Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
       await tester.pumpAndSettle();
-      // Home's week and the workout's tile: 2 × 12 × 10.
-      expect(find.descendant(of: find.byType(SessionTile), matching: find.text('240 kg')), findsOneWidget);
+      // Home's week, lifted: 2 × 12 × 10.
+      expect(find.text('240'), findsOneWidget);
+      expect(find.text('kg lifted'), findsOneWidget);
     });
 
     testWidgets('a library bodyweight exercise shows its share; a custom one takes 0 / 50 / 65 / 100%',

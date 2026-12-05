@@ -7,12 +7,18 @@ import { type PlanReader, PlanReadError, modelDeadlineMs } from './import.ts';
 
 export interface GeminiOptions {
   apiKey: string;
-  /** The model id (IMPORT_MODEL), e.g. a Gemini Flash; a leading `models/` (as AI Studio lists it) is dropped. */
+  /**
+   * The model ids (IMPORT_MODEL), comma-separated, tried in turn: a busy or
+   * slow one hands the next try to the next. A leading `models/` (as AI
+   * Studio lists them) is dropped.
+   */
   model: string;
   prompt: string;
   fetch: typeof fetch;
   /** How long the model may take, retries included; [modelDeadlineMs] by default. */
   deadlineMs?: number;
+  /** How long one try may take before the next model is asked; [tryMs] by default. */
+  tryMs?: number;
   /** Waits between tries; a real timer by default (tests pass a fake). */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -21,7 +27,14 @@ export interface GeminiOptions {
 const busy = new Set([429, 500, 502, 503, 504]);
 
 /** The pause before each retry; 3 tries in all. */
-const retryPausesMs = [2_000, 5_000];
+const retryPausesMs = [1_000, 2_000];
+
+/**
+ * One try's limit. A lite model reads a 12-week plan in ~6 s; one still
+ * thinking after this is as good as busy (1 Dec: 3.8 Flash answered 503 or
+ * ran past Hosting's 60 s cut, "That PDF took too long").
+ */
+export const tryMs = 22_000;
 
 /** Why a candidate holds no answer: the model declined to read the PDF. */
 const refusals = ['SAFETY', 'RECITATION', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'];
@@ -37,30 +50,44 @@ export class GeminiPlanReader implements PlanReader {
 
   async read(pdf: Buffer): Promise<unknown> {
     const { apiKey, prompt, fetch, deadlineMs = modelDeadlineMs } = this.o;
-    const model = this.o.model.replace(/^models\//, '');
-    const signal = AbortSignal.timeout(deadlineMs);
+    const models = this.o.model
+      .split(',')
+      .map((m) => m.trim().replace(/^models\//, ''))
+      .filter((m) => m !== '');
+    const deadline = AbortSignal.timeout(deadlineMs);
     const sleep = this.o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     let body: unknown;
     try {
       for (let attempt = 0; ; attempt++) {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify({
-            contents: [{ parts: [{ inline_data: { mime_type: 'application/pdf', data: pdf.toString('base64') } }, { text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0 },
-          }),
-          signal,
-        });
-        if (res.ok) {
-          body = await res.json();
-          break;
+        const model = models[attempt % models.length];
+        const slow = AbortSignal.timeout(this.o.tryMs ?? tryMs);
+        let status: number;
+        try {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+            body: JSON.stringify({
+              contents: [{ parts: [{ inline_data: { mime_type: 'application/pdf', data: pdf.toString('base64') } }, { text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+            }),
+            signal: AbortSignal.any([deadline, slow]),
+          });
+          if (res.ok) {
+            body = await res.json();
+            break;
+          }
+          status = res.status;
+          const reason = await res.text().catch(() => '');
+          console.error(`gemini: ${model} HTTP ${status} (try ${attempt + 1}) ${reason.slice(0, 300)}`);
+        } catch (e) {
+          // Past one try's limit but not the whole deadline: treated as busy.
+          if (!aborted(e) || deadline.aborted || !slow.aborted) throw e;
+          status = 504;
+          console.error(`gemini: ${model} still reading after ${this.o.tryMs ?? tryMs} ms (try ${attempt + 1})`);
         }
-        const reason = await res.text().catch(() => '');
-        console.error(`gemini: HTTP ${res.status} (try ${attempt + 1}) ${reason.slice(0, 300)}`);
-        if (!busy.has(res.status) || attempt >= retryPausesMs.length) throw new PlanReadError('failed');
+        if (!busy.has(status) || attempt >= retryPausesMs.length) throw new PlanReadError('failed');
         await sleep(retryPausesMs[attempt]);
-        signal.throwIfAborted();
+        deadline.throwIfAborted();
       }
     } catch (e) {
       if (e instanceof PlanReadError) throw e;

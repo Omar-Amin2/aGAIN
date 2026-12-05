@@ -343,8 +343,7 @@ Future<void> _pass(String mode) async {
 
   await _step('$mode: Barbell Bench Press\'s detail from the library: Summary, records, History, How to',
       () async {
-    await _tab('Routines');
-    await _tap(find.widgetWithText(Tab, 'Exercises'));
+    await _tab('Exercises');
     await _t.enterText(find.byType(TextField).first, 'barbell bench press');
     await _settle();
     FocusManager.instance.primaryFocus?.unfocus();

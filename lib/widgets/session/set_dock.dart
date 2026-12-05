@@ -3,6 +3,9 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/training_limits.dart';
@@ -27,6 +30,8 @@ import 'set_keypad.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
 import '../../l10n/l10n.dart';
+import '../press_scale.dart';
+import '../rolling_number.dart';
 
 /// The glass slab docked at the bottom of the workout (H1, §7.6): chrome,
 /// so it is the one glass surface the set table scrolls under. It holds
@@ -115,9 +120,12 @@ class SetDock extends StatelessWidget {
     final compact = folded || saved;
     // Finding its weight moves on the Easy / Good / Hard picks alone, so
     // the effort row stays in a dock folded by hand while it does (F235).
-    final calibrates = context.select<SettingsController, bool>((s) => s.effortScale == EffortScale.simple) &&
+    final calibrates =
+        context.select<SettingsController, bool>((s) => s.effortScale == EffortScale.simple) &&
         (e.progression?.calibrating ?? false);
-    final showEffort = !folded && (!saved || calibrates);
+    // The effort row folds with the steppers, unless it stays for that.
+    final effortStays = !folded && calibrates;
+    final effortFolds = !folded && !calibrates;
     final unit = ex.unitOverride ?? settingsUnit;
     final tracking = ex.tracking;
     final row = c.currentRowOf(e, exercise: ex);
@@ -173,22 +181,22 @@ class SetDock extends StatelessWidget {
     // the reps typed are what was done.
     final plus = c.amrapRepsOf(e, row);
     Widget repsStepper() => DockStepper(
-          label: tr('Reps'),
-          unitLabel: plus != null ? tr('{0}+ reps', [plus]) : tr('reps'),
-          value: '$r',
-          semanticLabel: tr('Reps'),
-          semanticValue: plus != null ? tr('{0}, at least {1}, as many as possible', [r, plus]) : '$r',
-          increasedValue: '${r + 1}',
-          decreasedValue: r > 1 ? '${r - 1}' : null,
-          onTapValue: () => editRowValue(context, e, data, SetField.reps),
-          onMinus: r > 1
-              ? () {
-                  final reps = now().reps;
-                  if (reps > 1) c.updateDraft(e, reps: reps - 1, exercise: ex);
-                }
-              : null,
-          onPlus: () => c.updateDraft(e, reps: now().reps + 1, exercise: ex),
-        );
+      label: tr('Reps'),
+      unitLabel: plus != null ? tr('{0}+ reps', [plus]) : tr('reps'),
+      value: '$r',
+      semanticLabel: tr('Reps'),
+      semanticValue: plus != null ? tr('{0}, at least {1}, as many as possible', [r, plus]) : '$r',
+      increasedValue: '${r + 1}',
+      decreasedValue: r > 1 ? '${r - 1}' : null,
+      onTapValue: () => editRowValue(context, e, data, SetField.reps),
+      onMinus: r > 1
+          ? () {
+              final reps = now().reps;
+              if (reps > 1) c.updateDraft(e, reps: reps - 1, exercise: ex);
+            }
+          : null,
+      onPlus: () => c.updateDraft(e, reps: now().reps + 1, exercise: ex),
+    );
 
     Widget timeStepper() {
       final step = tracking == ExerciseTracking.cardio ? cardioTimeStep : holdTimeStep;
@@ -217,7 +225,8 @@ class SetDock extends StatelessWidget {
       final m = values.metres;
       final d = distanceIn(m, unit);
       final du = distanceUnitLabel(unit);
-      double moved(double metres, int by) => metersFrom(math.max(0, ((distanceIn(metres, unit) + by * 0.1) * 10).round() / 10), unit);
+      double moved(double metres, int by) =>
+          metersFrom(math.max(0, ((distanceIn(metres, unit) + by * 0.1) * 10).round() / 10), unit);
       String say(double metres) => spokenDistance(metres, unit);
       return DockStepper(
         label: tr('Distance ({0})', [du]),
@@ -236,11 +245,7 @@ class SetDock extends StatelessWidget {
     // "+ Add weight" on a bodyweight set or a hold, until it is opened or
     // a row has a weight (logging.md §14.2).
     final weightShown = !tracking.weightIsOptional || e.addedWeightShown || w > 0;
-    Widget optionalWeight() => weightShown
-        ? weightStepper()
-        : AddWeightButton(
-            onPressed: () => c.showAddedWeight(e),
-          );
+    Widget optionalWeight() => weightShown ? weightStepper() : AddWeightButton(onPressed: () => c.showAddedWeight(e));
 
     final (Widget first, Widget second) = switch (tracking) {
       ExerciseTracking.weightReps => (weightStepper(), repsStepper()),
@@ -250,13 +255,36 @@ class SetDock extends StatelessWidget {
       ExerciseTracking.cardio => (distanceStepper(), timeStepper()),
     };
 
-    final fold = DockFoldButton(
-      compact: compact,
-      onPressed: () {
-        if (folded) SetKeypad.hide();
-        if (!folded || saved) context.read<SettingsController>().setCompactDock(!saved);
-      },
-    );
+    // What the grabber folds away and opens again ([DockGrabber]): the
+    // section grows and shrinks with a drag, and is not built at all while
+    // folded and still. The keypad (F24) keeps it folded, never saved.
+    Widget foldable(List<Widget> children) => folded
+        ? const SizedBox.shrink()
+        : ValueListenableBuilder<double?>(
+            valueListenable: DockFold.progress,
+            builder: (context, folding, _) {
+              final open = folding == null ? (saved ? 0.0 : 1.0) : 1 - folding;
+              if (open <= 0 || children.isEmpty) return const SizedBox.shrink();
+              final section = _Measured(
+                onHeight: (h) => DockFold.extent = h,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              );
+              if (folding == null) return section;
+              // The top edge follows the finger: the steppers next to Log
+              // are the last to go.
+              return ClipRect(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: open,
+                  child: Opacity(opacity: open.clamp(0.0, 1.0), child: section),
+                ),
+              );
+            },
+          );
     // Folded, Log says what it will log: the steppers that showed it are
     // away (a hold's Log already names its time). Not while the keypad over
     // it holds digits typed into this row: Log saves those first.
@@ -273,15 +301,16 @@ class SetDock extends StatelessWidget {
               distanceM: tracking.usesDistance ? values.metres : null,
             ),
             ex,
-            unit)
+            unit,
+          )
         : null;
     // A "+" set's reps planned, with their "+": "85 kg × 5+", or "5+ reps"
     // where only reps are named (an unweighted bodyweight or assisted set).
     final shownSummary = summary == null || plus == null || !tracking.usesReps
         ? summary
         : tracking == ExerciseTracking.weightReps || w > 0
-            ? '$summary+'
-            : tr('{0}+ reps', [plus]);
+        ? '$summary+'
+        : tr('{0}+ reps', [plus]);
 
     final finish = onFinish;
     final done = c.workoutComplete;
@@ -290,14 +319,20 @@ class SetDock extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showEffort) ...[const EffortRow(), const SizedBox(height: 6)],
+          if (effortStays) ...[const EffortRow(), const SizedBox(height: 6)],
+          foldable([
+            if (effortFolds) ...[const EffortRow(), const SizedBox(height: 6)],
+          ]),
           if (!done) ...[
             TextButton.icon(
               onPressed: () => logSet(context, e),
               style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               icon: const Icon(Icons.add_rounded),
-              label: Text('${tr('Log {0}', [name])} · ${e.exercise.displayName}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              label: Text(
+                '${tr('Log {0}', [name])} · ${e.exercise.displayName}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             const SizedBox(height: 6),
           ],
@@ -315,8 +350,6 @@ class SetDock extends StatelessWidget {
                     onPressed: finish,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                fold,
               ],
             ),
           ),
@@ -328,11 +361,9 @@ class SetDock extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showEffort) ...[
-          const EffortRow(),
-          SizedBox(height: compact ? 6 : AppSpacing.xs),
-        ],
-        if (!compact) ...[
+        if (effortStays) ...[const EffortRow(), const SizedBox(height: 6)],
+        foldable([
+          if (effortFolds) ...[const EffortRow(), const SizedBox(height: AppSpacing.xs)],
           Row(
             children: [
               Expanded(child: first),
@@ -341,11 +372,11 @@ class SetDock extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-        ],
-        // Undo keeps its place before the first log too (disabled), and
-        // the fold its own, so Log never moves or changes width.
+        ]),
+        // Undo keeps its place before the first log too (disabled), so Log
+        // never moves or changes width.
         if (tracking == ExerciseTracking.duration)
-          HoldActions(item: e, rowName: name, targetSeconds: values.seconds, undo: const _UndoSlot(), fold: fold)
+          HoldActions(item: e, rowName: name, targetSeconds: values.seconds, undo: const _UndoSlot())
         else
           IntrinsicHeight(
             child: Row(
@@ -362,8 +393,6 @@ class SetDock extends StatelessWidget {
                     onPressed: () => logSet(context, e),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                fold,
               ],
             ),
           ),
@@ -405,10 +434,12 @@ class AddWeightButton extends StatelessWidget {
                 Icon(Icons.add_rounded, color: p.accentText, size: 20),
                 const SizedBox(width: 4),
                 Flexible(
-                  child: Text(tr('Add weight'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    tr('Add weight'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),
@@ -468,56 +499,231 @@ class _UndoSlotState extends State<_UndoSlot> {
   }
 }
 
-/// The dock's ⌄ / ⌃ (owner, 12 Oct): folds the effort row and the
-/// steppers away, leaving the Log row, or opens them again
-/// ([SettingsController.compactDock], remembered). At the Log row's end in
-/// both states, as tall as Log, so it is always in the same place.
-class DockFoldButton extends StatelessWidget {
-  const DockFoldButton({super.key, required this.compact, required this.onPressed});
+/// How far the dock's foldable part ([SetDock]: the effort row and the
+/// steppers) is folded while [DockGrabber] drags or settles it: 0 open, 1
+/// folded; null when still, where [SettingsController.compactDock] says.
+abstract final class DockFold {
+  static final progress = ValueNotifier<double?>(null);
 
-  /// Folded: the button opens the dock.
-  final bool compact;
-  final VoidCallback onPressed;
+  /// The foldable part's height when open, last measured: how far a drag
+  /// goes to fold it.
+  static double extent = 140;
+}
 
-  static const width = 48.0;
+/// Reports its child's height after each layout.
+class _Measured extends SingleChildRenderObjectWidget {
+  const _Measured({required this.onHeight, super.child});
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMeasured(onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasured renderObject) => renderObject.onHeight = onHeight;
+}
+
+class _RenderMeasured extends RenderProxyBox {
+  _RenderMeasured(this.onHeight);
+  ValueChanged<double> onHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size.height > 0) onHeight(size.height);
+  }
+}
+
+/// The grabber at the top of the workout's bottom panel (workout-ui, in
+/// place of the ⌄ / ⌃ beside Log): drag it down to fold the effort row
+/// and the steppers away, leaving the rest and Log; drag it up, or tap it,
+/// to open them again ([SettingsController.compactDock], remembered).
+///
+/// The fold follows the finger 1:1, stretches with resistance past either
+/// end, and on release springs to the end the flick was heading for. With
+/// the keypad up it puts the keypad away, as the ⌃ did.
+class DockGrabber extends StatefulWidget {
+  const DockGrabber({super.key, required this.child, this.enabled = true});
+
+  /// The panel under the handle: a vertical drag anywhere on it moves the
+  /// fold, so the handle needs no aim.
+  final Widget child;
+
+  /// Off, the handle is hidden and drags do nothing (a text keyboard up,
+  /// no exercise in focus).
+  final bool enabled;
+
+  /// The handle's strip, for finding it in tests.
+  static const handleKey = ValueKey('dock-grabber-handle');
+
   static const foldLabel = 'Hide steppers and effort';
   static const openLabel = 'Show steppers and effort';
+
+  /// The strip's height: the handle, with room above it and more below
+  /// before the panel's first line.
+  static const height = 24.0;
+
+  @override
+  State<DockGrabber> createState() => _DockGrabberState();
+}
+
+class _DockGrabberState extends State<DockGrabber> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController.unbounded(vsync: this)
+    ..addListener(() => DockFold.progress.value = _c.value);
+
+  /// The drag's progress before resistance; null when the drag went to the
+  /// keypad.
+  double? _raw;
+
+  bool get _saved => context.read<SettingsController>().compactDock;
+
+  double get _now => DockFold.progress.value ?? (_saved ? 1.0 : 0.0);
+
+  /// Past an end it moves less and less: at most 12% more.
+  static double _resist(double x) {
+    double band(double over) => 0.12 * (1 - 1 / (1 + over * 2.5));
+    if (x < 0) return -band(-x);
+    if (x > 1) return 1 + band(x - 1);
+    return x;
+  }
+
+  /// The keypad's way: put it away, and open a dock that was folded by
+  /// hand.
+  bool _keypad() {
+    if (!SetKeypad.isOpen) return false;
+    SetKeypad.hide();
+    if (_saved) context.read<SettingsController>().setCompactDock(false);
+    return true;
+  }
+
+  void _settle(double target, double velocity) {
+    if (MediaQuery.disableAnimationsOf(context)) return _done(target);
+    final from = _now;
+    // A flick may overshoot a little; a tap or a slow release settles
+    // without a bounce.
+    final spring = SpringDescription.withDampingRatio(mass: 1, stiffness: 420, ratio: velocity.abs() > 1 ? 0.85 : 1);
+    _c.value = from;
+    _c
+        .animateWith(
+          SpringSimulation(spring, from, target, velocity, tolerance: const Tolerance(distance: 0.002, velocity: 0.05)),
+        )
+        .then((_) => _done(target));
+  }
+
+  void _done(double target) {
+    if (!mounted) return;
+    final compact = target >= 0.5;
+    if (compact != _saved) context.read<SettingsController>().setCompactDock(compact);
+    DockFold.progress.value = null;
+  }
+
+  void _toggle() {
+    if (_keypad()) return;
+    _c.stop();
+    _settle(_now >= 0.5 ? 0 : 1, 0);
+  }
+
+  /// A screen reader's swipe up (open) or down (fold).
+  void _to(double target) {
+    if (_keypad()) return;
+    if ((_now - target).abs() < 0.01) return;
+    _c.stop();
+    _settle(target, 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    // Not mid-build: the dock listens to it.
+    if (DockFold.progress.value != null) Future.microtask(() => DockFold.progress.value = null);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final label = compact ? tr(openLabel) : tr(foldLabel);
-    final br = BorderRadius.circular(AppRadii.md);
-    return Tooltip(
-      message: label,
-      excludeFromSemantics: true,
-      child: Semantics(
-        button: true,
-        label: label,
-        onTap: onPressed,
-        excludeSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: br,
-            onTap: onPressed,
+    final compact = context.select<SettingsController, bool>((s) => s.compactDock) || SetKeypad.isOpen;
+    final label = compact ? tr(DockGrabber.openLabel) : tr(DockGrabber.foldLabel);
+    // Adjustable, as a grabber is: a screen reader swipes up to open and
+    // down to fold. The Workout settings sheet has the same switch.
+    final handle = Semantics(
+      key: DockGrabber.handleKey,
+      container: true,
+      label: label,
+      onIncrease: compact ? () => _to(0) : null,
+      onDecrease: compact ? null : () => _to(1),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggle,
+        child: SizedBox(
+          height: DockGrabber.height,
+          child: Align(
+            alignment: const Alignment(0, -0.35),
             child: Container(
-              width: width,
-              constraints: const BoxConstraints(minHeight: LogSetButton.height),
+              width: 40,
+              height: 5,
               decoration: BoxDecoration(
-                color: p.glassFill,
-                borderRadius: br,
-                border: Border.all(color: p.controlBorder),
+                color: p.textTertiary.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(3),
               ),
-              child: Icon(compact ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                  color: p.textPrimary),
             ),
           ),
         ),
       ),
     );
+    final on = widget.enabled;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      // The handle speaks for it.
+      excludeFromSemantics: true,
+      onVerticalDragStart: on
+          ? (_) {
+              if (_keypad()) {
+                _raw = null;
+                return;
+              }
+              _c.stop();
+              _raw = _now;
+              DockFold.progress.value = _raw;
+            }
+          : null,
+      onVerticalDragUpdate: on
+          ? (d) {
+              final raw = _raw;
+              if (raw == null) return;
+              _raw = raw + (d.primaryDelta ?? 0) / DockFold.extent;
+              DockFold.progress.value = _resist(_raw!);
+            }
+          : null,
+      onVerticalDragEnd: on
+          ? (d) {
+              if (_raw == null) return;
+              _raw = null;
+              final velocity = (d.primaryVelocity ?? 0) / DockFold.extent;
+              // Where the flick would carry it, not where the finger let go.
+              final projected = _now + velocity * 0.2;
+              _settle(projected >= 0.5 ? 1 : 0, velocity);
+            }
+          : null,
+      onVerticalDragCancel: on
+          ? () {
+              if (_raw == null) return;
+              _raw = null;
+              _settle(_now >= 0.5 ? 1 : 0, 0);
+            }
+          : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Offstage(offstage: !on, child: handle),
+          widget.child,
+        ],
+      ),
+    );
   }
 }
+
 
 /// Takes back the set logged last (H1): the deliberate way back from a
 /// stray ✓, which is not a toggle. Tonal, beside the red Log, and as tall.
@@ -548,20 +754,23 @@ class UndoLogButton extends StatelessWidget {
         label: label,
         onTap: onPressed,
         excludeSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: br,
-            onTap: onPressed,
-            child: Container(
-              width: width,
-              constraints: const BoxConstraints(minHeight: height),
-              decoration: BoxDecoration(
-                color: p.glassFill,
-                borderRadius: br,
-                border: Border.all(color: enabled ? p.controlBorder : p.glassBorder),
+        child: PressScale(
+          enabled: enabled,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: br,
+              onTap: onPressed,
+              child: Container(
+                width: width,
+                constraints: const BoxConstraints(minHeight: height),
+                decoration: BoxDecoration(
+                  color: p.glassFill,
+                  borderRadius: br,
+                  border: Border.all(color: enabled ? p.controlBorder : p.glassBorder),
+                ),
+                child: Icon(Icons.undo_rounded, color: enabled ? p.textPrimary : p.textDisabled),
               ),
-              child: Icon(Icons.undo_rounded, color: enabled ? p.textPrimary : p.textDisabled),
             ),
           ),
         ),
@@ -602,57 +811,53 @@ class LogSetButton extends StatelessWidget {
       label: '$label, $exercise',
       onTap: onPressed,
       excludeSemantics: true,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: height),
-        decoration: BoxDecoration(
-          borderRadius: br,
-          color: p.primary,
-          // Darker lower lip, like the rim of a rubber plate.
-          border: Border(
-            bottom: BorderSide(
-              color: Color.alphaBlend(const Color(0x40000000), p.primary),
-              width: 3,
-            ),
-          ),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
+      child: PressScale(
+        scale: 0.96,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: height),
+          decoration: BoxDecoration(
             borderRadius: br,
-            onTap: onPressed,
-            splashColor: p.onPrimary.withValues(alpha: 0.2),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, color: p.onPrimary, size: 22),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Two lines at large text before anything is cut:
-                        // "right side" is part of what to do.
-                        Text(
-                          label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              color: p.onPrimary, fontWeight: FontWeight.w700, fontSize: 17),
-                        ),
-                        Text(
-                          exercise,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: p.onPrimary, fontWeight: FontWeight.w500, fontSize: 12.5),
-                        ),
-                      ],
+            color: p.primary,
+            // Darker lower lip, like the rim of a rubber plate.
+            border: Border(bottom: BorderSide(color: Color.alphaBlend(const Color(0x40000000), p.primary), width: 3)),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: br,
+              onTap: onPressed,
+              splashColor: p.onPrimary.withValues(alpha: 0.2),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, color: p.onPrimary, size: 22),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Two lines at large text before anything is cut:
+                          // "right side" is part of what to do.
+                          Text(
+                            label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: p.onPrimary, fontWeight: FontWeight.w700, fontSize: 17),
+                          ),
+                          Text(
+                            exercise,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.onPrimary, fontWeight: FontWeight.w500, fontSize: 12.5),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -710,19 +915,7 @@ class DockStepper extends StatelessWidget {
     final p = context.palette;
     // Off at 0 kg or 1 rep: read as a dimmed button, not one that does
     // nothing.
-    Widget btn(IconData icon, VoidCallback? onTap, String tip) => Semantics(
-          button: true,
-          enabled: onTap != null,
-          label: tip,
-          child: InkResponse(
-            onTap: onTap,
-            radius: 26,
-            child: SizedBox.fromSize(
-              size: buttonSize,
-              child: Icon(icon, color: onTap == null ? p.textDisabled : p.textPrimary),
-            ),
-          ),
-        );
+    Widget btn(IconData icon, VoidCallback? onTap, String tip) => _StepButton(icon: icon, onStep: onTap, label: tip);
     return Container(
       decoration: BoxDecoration(
         color: p.glassFill,
@@ -754,15 +947,14 @@ class DockStepper extends StatelessWidget {
                     children: [
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(
-                          value,
-                          maxLines: 1,
-                          style: AppType.numeral(28, color: p.textPrimary),
-                        ),
+                        // Rolls up or down to a new value (workout-ui).
+                        child: RollingNumber(value, style: AppType.numeral(28, color: p.textPrimary)),
                       ),
-                      Text(unitLabel,
-                          maxLines: 1,
-                          style: TextStyle(color: p.textSecondary, fontSize: 11.5, height: 1.2)),
+                      Text(
+                        unitLabel,
+                        maxLines: 1,
+                        style: TextStyle(color: p.textSecondary, fontSize: 11.5, height: 1.2),
+                      ),
                     ],
                   ),
                 ),
@@ -771,6 +963,122 @@ class DockStepper extends StatelessWidget {
           ),
           btn(Icons.add_rounded, onPlus, tr('Increase {0}', [label])),
         ],
+      ),
+    );
+  }
+}
+
+/// A stepper's − or + (workout-ui: "a noticeable effect"): a disc lights
+/// up and the glyph dips the moment a finger lands, a tick under the thumb
+/// with each step, and held it repeats, faster the longer it is held.
+class _StepButton extends StatefulWidget {
+  const _StepButton({required this.icon, required this.onStep, required this.label});
+
+  final IconData icon;
+  final VoidCallback? onStep;
+  final String label;
+
+  @override
+  State<_StepButton> createState() => _StepButtonState();
+}
+
+class _StepButtonState extends State<_StepButton> {
+  bool _down = false;
+  Timer? _repeat;
+  int _repeats = 0;
+
+  void _step() {
+    final step = widget.onStep;
+    if (step == null) return _stop();
+    HapticFeedback.selectionClick();
+    step();
+  }
+
+  void _start() {
+    _repeats = 0;
+    _step();
+    _schedule();
+  }
+
+  void _schedule() {
+    // 180 ms between steps at first, down to 50 ms.
+    final gap = math.max(50, 180 - _repeats * 14);
+    _repeat = Timer(Duration(milliseconds: gap), () {
+      if (!mounted) return;
+      _repeats++;
+      _step();
+      if (_repeat != null) _schedule();
+    });
+  }
+
+  void _stop() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
+
+  void _press(bool down) {
+    if (_down != down && mounted) setState(() => _down = down);
+  }
+
+  @override
+  void didUpdateWidget(_StepButton old) {
+    super.didUpdateWidget(old);
+    // At its limit (0 kg, 1 rep): the hold ends there.
+    if (widget.onStep == null) {
+      _stop();
+      _down = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final enabled = widget.onStep != null;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      onTap: widget.onStep,
+      excludeSemantics: true,
+      child: Listener(
+        onPointerDown: enabled ? (_) => _press(true) : null,
+        onPointerUp: (_) => _press(false),
+        onPointerCancel: (_) => _press(false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? _step : null,
+          onLongPressStart: enabled ? (_) => _start() : null,
+          onLongPressEnd: (_) => _stop(),
+          onLongPressCancel: _stop,
+          child: SizedBox.fromSize(
+            size: DockStepper.buttonSize,
+            child: Center(
+              child: AnimatedContainer(
+                duration: Duration(milliseconds: _down ? 60 : 220),
+                curve: Curves.easeOut,
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _down ? p.accent.withValues(alpha: 0.28) : Colors.transparent,
+                ),
+                child: AnimatedScale(
+                  scale: _down && !reduceMotion ? 0.82 : 1,
+                  duration: Duration(milliseconds: _down ? 60 : 260),
+                  curve: _down ? Curves.easeOut : Curves.easeOutCubic,
+                  child: Icon(widget.icon, color: enabled ? p.textPrimary : p.textDisabled),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

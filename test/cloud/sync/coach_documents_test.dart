@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart' as ft show test;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart' show replaceEarlierCoachVersions, seedCoachDoc;
@@ -337,7 +338,9 @@ void main() {
         reason: 'nor on the phone');
     expect(remote.doc(uid, 'sessions', workout)!['finishedAt'], sessionBefore['finishedAt']);
     expect(routines.routinesIn(second.programId).map((r) => r.name), ['Push A', 'Pull A', 'Legs']);
-    expect([for (final r in routines.routines) if (r.programId == null) r.name]..sort(), ['My arms', 'Push A (copy)']);
+    // The lifter's own, filed in My workouts (owner, 4 Dec).
+    expect([for (final r in routines.routinesIn(ProgramRepository.holdingId(null))) r.name]..sort(),
+        ['My arms', 'Push A (copy)']);
   });
 
   test("an earlier link generation's program is left alone by the new link's send (Ruling P7)", () async {

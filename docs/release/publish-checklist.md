@@ -508,7 +508,11 @@ done
   `--export-options-plist=<ExportOptions.plist with destination export>`, then
   `xcrun altool --upload-app --type ios -f build/ios/ipa/workout_tracker.ipa --apiKey … --apiIssuer …`
   (`API_PRIVATE_KEYS_DIR=~/.appstoreconnect/private_keys`). Fixes
-  to Dart code then go out with `shorebird patch ios|android` and the same flags.
+  to Dart code then go out with `shorebird patch ios|android --release-version=<the store build,
+  e.g. 1.0.1+13> -- --dart-define-from-file=config/billing.json`. **Not** the release's flags:
+  `patch` has no `--flutter-version` (it reuses the release's Flutter and refuses the flag), and
+  iOS adds `--export-options-plist=…` as above. Release first, always: a plain `flutter build`
+  can never be patched.
 
 ### 11. The update modal (23 Oct, decisions.md)
 

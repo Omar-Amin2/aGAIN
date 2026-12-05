@@ -41,8 +41,8 @@ import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/glass_sheet.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
-import 'package:workout_tracker/widgets/session_tile.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
+import 'package:workout_tracker/widgets/history_calendar.dart';
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
@@ -83,7 +83,9 @@ void main() {
     final started = DateTime.now().subtract(ago);
     await app.sessions.insertSession(WorkoutSession(id: id, date: started, durationSeconds: 0, name: name));
     await app.sessions.insertSet(SetEntry(
-        id: '$id-1', sessionId: id, exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1));
+        id: '$id-1', sessionId: id, exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1,
+      ),
+    );
     await app.history.load();
   }
 
@@ -104,7 +106,7 @@ void main() {
       await minimise(tester);
       for (final (tab, screen) in [
         ('Home', HomeScreen),
-        ('Routines', RoutinesScreen),
+        ('Programs', RoutinesScreen),
         ('History', HistoryScreen),
         ('Trends', TrendsScreen),
         ('Measures', BodyScreen),
@@ -134,7 +136,7 @@ void main() {
         'right there on Routines, "No sets yet" and the first-time line; it opens the same workout', (tester) async {
       final app = await pumpApp(tester, prefs: {RestStore.permissionAskedKey: true});
       await app.routines.save(testRoutine, testRoutineItems);
-      await openTab(tester, 'Routines');
+      await openTab(tester, 'Programs');
       await tester.tap(find.descendant(of: find.byType(RoutinesScreen), matching: find.byTooltip('Start workout')));
       await tester.pumpAndSettle();
       final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
@@ -150,13 +152,11 @@ void main() {
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller, same(c));
     });
 
-    testWidgets('Routines › Exercises has it too; focusing the library search (the keyboard up) hides it until '
+    testWidgets('the Exercises tab has it too; focusing the library search (the keyboard up) hides it until '
         'the keyboard goes', (tester) async {
       await pumpSession(tester);
       await minimise(tester);
-      await openTab(tester, 'Routines');
-      await tester.tap(find.widgetWithText(Tab, 'Exercises'));
-      await tester.pumpAndSettle();
+      await openTab(tester, 'Exercises');
       expect(find.byType(ExerciseLibraryView), findsOneWidget);
       expect(workoutBar.hitTestable(), findsOneWidget);
       final search = find.descendant(of: find.byType(ExerciseLibraryView), matching: find.byType(TextField)).first;
@@ -180,7 +180,9 @@ void main() {
       final app = await pumpApp(tester, prefs: {RestStore.permissionAskedKey: true});
       await logFinished(app, null, ago: const Duration(days: 2));
       unawaited(openExerciseDetail(tester.element(find.byType(MainShell)), app.library.find('seed-back-squat')!,
-          tab: ExerciseDetailTab.history));
+          tab: ExerciseDetailTab.history,
+          ),
+        );
       await tester.pumpAndSettle();
       await tester.tap(find.text('100 kg × 5'));
       await tester.pumpAndSettle();
@@ -209,7 +211,9 @@ void main() {
       expect(workoutBar.hitTestable(), findsNothing);
       // A resume asked for meanwhile (a tap on Home's spot, a stale frame):
       // nothing opens on the closing workout.
-      unawaited(resumeWorkout(tester.element(find.byType(MainShell, skipOffstage: false)), s.controller.session));
+      unawaited(resumeWorkout(tester.element(find.byType(MainShell, skipOffstage: false)), s.controller.session,
+          ),
+        );
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsNothing);
       expect(live(tester).onScreen, isFalse);
@@ -281,9 +285,13 @@ void main() {
         final repo = SessionRepository(db);
         // Past the prune's hour of grace (P9: SessionRepository.emptySessionGrace).
         await repo.insertSession(
-            WorkoutSession(id: 'put', date: now.subtract(const Duration(minutes: 70)), durationSeconds: 0));
+            WorkoutSession(id: 'put', date: now.subtract(const Duration(minutes: 70)), durationSeconds: 0,
+              ),
+            );
         await repo.insertSession(
-            WorkoutSession(id: 'bare', date: now.subtract(const Duration(minutes: 80)), durationSeconds: 0));
+            WorkoutSession(id: 'bare', date: now.subtract(const Duration(minutes: 80)), durationSeconds: 0,
+              ),
+            );
       });
       expect(await app.sessions.getSession('put'), isNotNull, reason: 'its exercises are kept');
       expect(await app.sessions.getSession('bare'), isNull, reason: 'nothing in it, as before');
@@ -424,7 +432,9 @@ void main() {
     });
 
     ScrollPosition listPosition(WidgetTester tester) => tester
-        .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)))
+        .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable),
+          ),
+        )
         .position;
 
     testWidgets("Resume opens where the lifter was: the fifth exercise's current row in view above the dock, "
@@ -557,7 +567,9 @@ void main() {
       final ends = DateTime.now().add(const Duration(minutes: 1));
       final app = await pumpApp(tester, prefs: {
         RestStore.activeKey:
-            jsonEncode(RestSnapshot(sessionId: 'open', phase: RestPhase.running, totalSeconds: 90, endsAt: ends)),
+            jsonEncode(RestSnapshot(sessionId: 'open', phase: RestPhase.running, totalSeconds: 90, endsAt: ends,
+              ),
+            ),
       });
       await leftOpen(app, 'open', ago: const Duration(minutes: 10));
       await tester.pumpAndSettle();
@@ -573,7 +585,9 @@ void main() {
       final ends = DateTime.now().add(const Duration(minutes: 1));
       final app = await pumpApp(tester, prefs: {
         RestStore.activeKey:
-            jsonEncode(RestSnapshot(sessionId: 'other', phase: RestPhase.running, totalSeconds: 90, endsAt: ends)),
+            jsonEncode(RestSnapshot(sessionId: 'other', phase: RestPhase.running, totalSeconds: 90, endsAt: ends,
+            ),
+          ),
       });
       await leftOpen(app, 'open', ago: const Duration(minutes: 10));
       await tester.pumpAndSettle();
@@ -678,9 +692,11 @@ void main() {
       final list = find.descendant(of: find.byType(HistoryScreen), matching: find.byType(Scrollable)).first;
       await tester.fling(list, const Offset(0, -4000), 3000);
       await tester.pumpAndSettle();
-      final last = tester.getRect(find.byType(SessionTile).last);
-      expect(last.bottom, lessThanOrEqualTo(tester.getRect(workoutBar).top),
-          reason: 'its height is in the list\'s end clearance');
+      final last = tester.getRect(find.byType(HistoryCalendar));
+        expect(
+          last.bottom, lessThanOrEqualTo(tester.getRect(workoutBar).top),
+          reason: 'the calendar ends clear of the workout bar',
+        );
       expect(tester.getRect(workoutBar).bottom, lessThanOrEqualTo(tester.getRect(find.byType(GlassNavBar)).top));
     });
 
@@ -689,7 +705,7 @@ void main() {
       await logSet(tester);
       s.rest.skip();
       await minimise(tester);
-      await openTab(tester, 'Routines');
+      await openTab(tester, 'Programs');
       final fab = find.byType(FloatingActionButton);
       expect(fab, findsOneWidget);
       expect(tester.getRect(fab).bottom, lessThanOrEqualTo(tester.getRect(workoutBar).top));
@@ -710,7 +726,9 @@ void main() {
       // line is said once in a snackbar instead of a row in the bar.
       expect(bar.height, lessThanOrEqualTo(110), reason: '${bar.height}');
       final details = tester.renderObject<RenderParagraph>(
-          find.descendant(of: find.byKey(WorkoutInProgressBar.detailsKey), matching: find.byType(RichText)));
+          find.descendant(of: find.byKey(WorkoutInProgressBar.detailsKey), matching: find.byType(RichText),
+          ),
+        );
       expect(details.maxLines, 1);
       expect(find.descendant(of: workoutBar, matching: find.text(WorkoutInProgressBar.hint)), findsNothing);
       expect(find.widgetWithText(SnackBar, WorkoutInProgressBar.hintSnack), findsOneWidget);
@@ -723,7 +741,7 @@ void main() {
       expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isFalse);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      for (final tab in ['Routines', 'History', 'Trends']) {
+      for (final tab in ['Programs', 'History', 'Trends']) {
         await openTab(tester, tab);
         expect(workoutBar, findsOneWidget, reason: tab);
       }
@@ -758,9 +776,13 @@ void main() {
         await minimise(tester);
         final node = find.semantics.byLabel('Workout in progress, Legs, 12 minutes, 1 set saved');
         expect(node, findsOne);
-        expect(node.evaluate().single, isSemantics(isButton: true, hasTapAction: true, onTapHint: 'resume'));
+        expect(node.evaluate().single, isSemantics(isButton: true, hasTapAction: true, onTapHint: 'resume',
+            ),
+          );
         expect(tester.getSemantics(find.byKey(WorkoutInProgressBar.discardKey)),
-            isSemantics(tooltip: 'Discard workout', isButton: true, hasTapAction: true));
+            isSemantics(tooltip: 'Discard workout', isButton: true, hasTapAction: true,
+            ),
+          );
 
         // Its double tap resumes.
         tester.semantics.tap(node);
@@ -777,11 +799,15 @@ void main() {
         await pumpSession(tester, prefs: {NudgeQueue.kWorkoutBarHint: true});
         await logSet(tester);
         await minimise(tester);
-        expect(find.semantics.byLabel(RegExp(r'^Workout in progress, Legs, under a minute, resting, 1 minute \d+ seconds left, 1 set saved$')),
+        expect(find.semantics.byLabel(RegExp(r'^Workout in progress, Legs, under a minute, resting, 1 minute \d+ seconds left, 1 set saved$',
+            ),
+          ),
             findsOne);
         live(tester).kept!.pause();
         await tester.pump();
-        expect(find.semantics.byLabel(RegExp(r'^Workout in progress, Legs, under a minute, paused, 1 set saved$')),
+        expect(find.semantics.byLabel(RegExp(r'^Workout in progress, Legs, under a minute, paused, 1 set saved$',
+            ),
+          ),
             findsOne);
         live(tester).keptRest!.skip();
       });
@@ -823,7 +849,9 @@ void main() {
           final words = find.descendant(
               of: workoutBar,
               matching: find.byElementPredicate(
-                  (e) => e.widget is RichText && e.findAncestorWidgetOfExactType<Icon>() == null));
+                  (e) => e.widget is RichText && e.findAncestorWidgetOfExactType<Icon>() == null,
+            ),
+          );
           expectReadableText(tester, words, palette);
           for (final icon in find.descendant(of: workoutBar, matching: find.byType(Icon)).evaluate()) {
             final color = (icon.widget as Icon).color ?? IconTheme.of(icon).color!;
@@ -944,7 +972,9 @@ void main() {
             exerciseId: 'seed-back-squat',
             actualReps: 5,
             actualWeight: 100,
-            setNumber: 1));
+            setNumber: 1,
+            ),
+          );
       });
       expect(find.text('In progress on another phone'), findsOneWidget);
       await startFromShell(tester);

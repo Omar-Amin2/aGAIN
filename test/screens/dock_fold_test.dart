@@ -1,8 +1,9 @@
 // The set dock folded to its Log row (owner, 12 Oct: "bottom log and
-// difficulty could be something the user chooses to collapse"): the ⌄ at
-// the end of the Log row hides the effort row and the steppers, ⌃ brings
-// them back, the choice is remembered, and the Workout settings sheet has
-// the same switch.
+// difficulty could be something the user chooses to collapse"): the
+// grabber at the top of the bottom panel (workout-ui) hides the effort row
+// and the steppers with a drag down or a tap, brings them back with a drag
+// up or a tap, the choice is remembered, and the Workout settings sheet
+// has the same switch.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,19 +23,19 @@ import '../support/harness.dart';
 void main() {
   setUpAll(loadAppFonts);
 
-  Finder fold() => find.bySemanticsLabel(DockFoldButton.foldLabel);
-  Finder open() => find.bySemanticsLabel(DockFoldButton.openLabel);
+  Finder fold() => find.bySemanticsLabel(DockGrabber.foldLabel);
+  Finder open() => find.bySemanticsLabel(DockGrabber.openLabel);
   Finder steppers() => find.byType(DockStepper);
 
-  testWidgets('⌄ folds the effort row and the steppers away, Log says what it logs, ⌃ opens them again',
-      (tester) async {
+  testWidgets('a tap on the grabber folds the effort row and the steppers away, Log says what it logs, '
+      'another opens them again', (tester) async {
     final s = await pumpSession(tester);
     expect(steppers(), findsNWidgets(2));
     expect(find.byType(EffortRow), findsOneWidget);
     expect(find.text('Back Squat'), findsWidgets);
 
     await tester.tap(fold());
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(steppers(), findsNothing);
     expect(find.byType(EffortRow), findsNothing);
     expect(find.text('Log set 1'), findsOneWidget);
@@ -53,7 +54,7 @@ void main() {
     expect(find.bySemanticsLabel('Undo set 1'), findsOneWidget, reason: 'Undo stays in the Log row');
 
     await tester.tap(open());
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(steppers(), findsNWidgets(2));
     expect(find.byType(EffortRow), findsOneWidget);
     expect(fold(), findsOneWidget);
@@ -68,16 +69,51 @@ void main() {
     expect(steppers(), findsNothing);
     expect(open(), findsOneWidget);
     final log = tester.getRect(find.byType(LogSetButton));
-    final fold = tester.getRect(find.byType(DockFoldButton));
-    expect(fold.width, greaterThanOrEqualTo(48));
-    expect(fold.height, greaterThanOrEqualTo(48));
-    expect(fold.left, greaterThan(log.right), reason: 'at the end of the Log row');
-    expect(fold.center.dy, closeTo(log.center.dy, 0.5));
+    final grabber = tester.getRect(find.byKey(DockGrabber.handleKey));
+    expect(grabber.width, greaterThanOrEqualTo(48));
+    expect(grabber.bottom, lessThanOrEqualTo(log.top), reason: 'at the top of the panel');
+    expect(grabber.top, closeTo(tester.getTopLeft(find.byType(DockSurface)).dy, 1.5), reason: 'under the glass edge');
 
     await tester.tap(open());
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log keeps its place and width');
+  });
+
+  testWidgets('a drag follows the finger, and the release settles where the flick was heading', (tester) async {
+    final s = await pumpSession(tester);
+    final log = tester.getRect(find.byType(LogSetButton));
+    final top = tester.getTopLeft(find.byType(DockSurface)).dy;
+
+    // Partway down: the panel shrinks with the finger, Log stays put.
+    final gesture = await tester.startGesture(tester.getCenter(find.byKey(DockGrabber.handleKey)));
+    await gesture.moveBy(const Offset(0, 20));
+    await gesture.moveBy(const Offset(0, 12));
     await tester.pump();
-    expect(tester.getRect(find.byType(DockFoldButton)).left, fold.left, reason: 'the same place open');
-    expect(tester.getSize(find.byType(LogSetButton)).width, log.width, reason: 'Log keeps its width');
+    final folded = DockFold.progress.value!;
+    expect(folded, inExclusiveRange(0.1, 0.5));
+    expect(tester.getTopLeft(find.byType(DockSurface)).dy, closeTo(top + folded * DockFold.extent, 1),
+        reason: '1:1 with the finger');
+    expect(tester.getRect(find.byType(LogSetButton)), log);
+    // Let go slowly, short of halfway: back open.
+    await tester.pump(const Duration(seconds: 1));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(DockFold.progress.value, isNull);
+    expect(s.app.settings.compactDock, isFalse);
+    expect(steppers(), findsNWidgets(2));
+
+    // A quick flick down folds it, however short.
+    await tester.timedDrag(find.byKey(DockGrabber.handleKey), const Offset(0, 30), const Duration(milliseconds: 40));
+    await tester.pumpAndSettle();
+    expect(s.app.settings.compactDock, isTrue);
+    expect(steppers(), findsNothing);
+    expect(tester.getRect(find.byType(LogSetButton)), log);
+
+    // And a flick up opens it.
+    await tester.timedDrag(find.byKey(DockGrabber.handleKey), const Offset(0, -30), const Duration(milliseconds: 40));
+    await tester.pumpAndSettle();
+    expect(s.app.settings.compactDock, isFalse);
+    expect(steppers(), findsNWidgets(2));
   });
 
   testWidgets('Workout settings switches it too', (tester) async {
@@ -99,7 +135,7 @@ void main() {
     expect(steppers(), findsNWidgets(2));
   });
 
-  testWidgets('360×640: folded, the dock gives back over 100 dp, so three more set rows show', (tester) async {
+  testWidgets('360×640: folded, the dock gives back its steppers, so another set row shows', (tester) async {
     final s = await pumpSession(tester, size: const Size(360, 640), items: [
       testRoutineItems.single.copyWith(targetSets: 10),
     ]);
@@ -113,8 +149,10 @@ void main() {
     await s.app.settings.setCompactDock(true);
     await tester.pump();
     final folded = tester.getSize(find.byType(DockSurface)).height;
-    expect(open - folded, greaterThan(100), reason: 'open $open dp, folded $folded dp');
-    expect(rowsDone(), greaterThanOrEqualTo(before + 2));
+    // The effort row waits for a log (workout-ui), so the open dock is the
+    // steppers and Log: folding gives back the steppers' row.
+    expect(open - folded, greaterThan(50), reason: 'open $open dp, folded $folded dp');
+    expect(rowsDone(), greaterThanOrEqualTo(before + 1));
   });
 
   group('every tracking folds', () {
@@ -138,8 +176,7 @@ void main() {
 
     // The largest text each Log label stays whole at on a 360 dp phone:
     // the app's own clamp (2.0) for "Log set 1"; 1.3 for a hold, whose
-    // "Start 0:45 hold" shares its row with Undo, ⏱̸ and the fold (at 2.0
-    // it was cut before the fold too).
+    // "Start 0:45 hold" shares its row with Undo and ⏱̸.
     for (final (what, items, log, summary, scale) in [
       ('a hold', [item('my-plank', seconds: 45)], 'Start 0:45 hold', 'Plank', 1.3),
       ('a run', [item('my-run', seconds: 1500, metres: 5000)], 'Log set 1', '5 km · 25:00 · Treadmill Run', 2.0),
@@ -171,7 +208,7 @@ void main() {
         expect(steppers(), findsWidgets);
         expect(tester.renderObject<RenderParagraph>(find.text(log)).didExceedMaxLines, isFalse,
             reason: '"$log" is whole, open');
-        for (final button in [find.byType(DockFoldButton), find.byType(UndoLogButton)]) {
+        for (final button in [find.byType(UndoLogButton)]) {
           final size = tester.getSize(button);
           expect(size.width >= 48 && size.height >= 48, isTrue, reason: '$button is $size');
         }

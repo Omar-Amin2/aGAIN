@@ -6,10 +6,8 @@ import '../models/experience_level.dart';
 import '../models/routine.dart';
 import '../services/next_workout.dart';
 import '../services/stats_service.dart';
-import '../services/workout_estimate.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
-import '../state/library_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -20,20 +18,20 @@ import '../theme/layout.dart';
 import '../utils/date_grouping.dart';
 import '../utils/units.dart';
 import '../widgets/adaptive.dart';
-import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/coach_checkin_card.dart';
 import '../widgets/coach_program_card.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/home/home_muscles.dart';
+import '../widgets/home/home_week.dart';
+import '../widgets/home/start_workout_sheet.dart';
 import '../widgets/home_nudges.dart';
 import '../widgets/pro_offer_cards.dart';
 import '../widgets/settings_button.dart';
 import '../widgets/pro_status.dart';
 import '../widgets/program_sheets.dart';
-import '../widgets/session_tile.dart';
-import '../widgets/training_max_raise_sheet.dart' show CycleDoneHint;
 import '../widgets/volume_context.dart';
 import '../widgets/sync_widgets.dart';
 import '../widgets/undo_snack.dart';
@@ -41,13 +39,12 @@ import 'main_shell.dart';
 import 'nutrition_screen.dart' show NutritionHomeCard;
 import 'routine_builder_screen.dart';
 import 'trends_screen.dart' show TrendsSection;
-import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
 /// Screen 3: what to do today (Hevy's Workout tab, without the feed). Up
-/// next (the running program's next day, the routine in rotation, or one
-/// the lifter picks with "Change"), a freeform start, this week, and recent
-/// activity. The routine list itself is the Routines tab. A workout under
+/// next (the running program's next day, or one the lifter picks with
+/// "Change"; with no program running, a prompt to start one, owner 4 Dec),
+/// a freeform start, this week, and recent activity. The routine list itself is the Routines tab. A workout under
 /// way is the workout bar's, above the tab bar on every tab (UX round 2),
 /// not a banner here.
 ///
@@ -60,6 +57,9 @@ import '../l10n/l10n.dart';
 /// named as everywhere else (owner feedback, UX round 2): "Start freeform
 /// workout", "Create a routine", "Browse starter plans".
 class HomeScreen extends StatefulWidget {
+  /// Home's Start workout, which opens [showStartWorkoutSheet].
+  static const startKey = ValueKey('home-start-workout');
+
   const HomeScreen({super.key});
 
   @override
@@ -111,8 +111,8 @@ class _HomeScreenState extends State<HomeScreen> {
         suggestedNote: suggested == null
             ? null
             : program != null && suggested.programId == program.id
-                ? tr('Next in {0}', [program.name])
-                : tr('Next in order'),
+            ? tr('Next in {0}', [program.name])
+            : tr('Next in order'),
       ),
     );
     if (chosen == null || !mounted) return;
@@ -120,11 +120,9 @@ class _HomeScreenState extends State<HomeScreen> {
       // Back to the plan: no pick left to keep.
       await store.clear();
     } else {
-      await store.save(UpNextPick(
-        routineId: chosen.id,
-        afterSessionId: history.sessions.firstOrNull?.id,
-        programId: program?.id,
-      ));
+      await store.save(
+        UpNextPick(routineId: chosen.id, afterSessionId: history.sessions.firstOrNull?.id, programId: program?.id),
+      );
     }
     if (mounted) setState(() {});
   }
@@ -147,15 +145,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// The day the card under the week shows; today until another is
+  /// picked.
+  DateTime? _picked;
+
   @override
   Widget build(BuildContext context) {
     final name = context.select<SettingsController, String>((s) => s.displayName);
     final routines = context.watch<RoutineStore>();
     final history = context.watch<HistoryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final beginner = context.select<TrainingProfile, bool>(
-        (t) => t.effectiveLevel == ExperienceLevel.beginner);
+    final beginner = context.select<TrainingProfile, bool>((t) => t.effectiveLevel == ExperienceLevel.beginner);
+    final daysPerWeek = context.select<TrainingProfile, int>((t) => t.daysPerWeek);
+    final weekly = context.watch<GoalStore>().weekly;
     final now = DateTime.now();
+    final today = DateUtils.dateOnly(now);
 
     final firstName = name.split(' ').first;
     final withExercises = {
@@ -163,40 +167,54 @@ class _HomeScreenState extends State<HomeScreen> {
         if (routines.itemsFor(r.id).isNotEmpty) r.id,
     };
     final next = _upNext(routines, history, withExercises);
-    final recent = history.sessions.take(5).toList();
     final firstWeekday = context.select<SettingsController, int>((s) => s.weekStart);
     final weekStart = StatsService.startOfWeek(now, firstWeekday: firstWeekday);
-    final thisWeek = history.sessions.where((s) => !s.date.isBefore(weekStart));
+    final days = [for (var i = 0; i < 7; i++) DateTime(weekStart.year, weekStart.month, weekStart.day + i)];
+    final thisWeek = history.sessions.where((s) => !s.date.isBefore(weekStart)).toList();
+    final trained = {for (final s in thisWeek) DateUtils.dateOnly(s.date)};
+    // A day picked last week (the app left open overnight) goes back to today.
+    final picked = _picked;
+    final selected = picked != null && days.contains(picked) && !picked.isAfter(today) ? picked : today;
+    final onDay = history.sessions.where((s) => DateUtils.isSameDay(s.date, selected)).toList();
     // Bodyweight work counts the body weight of its day (logging.md §17).
     final rules = context.watchVolumeRules();
     final weekVolume = thisWeek.fold<double>(
-        0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date));
+      0,
+      (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date),
+    );
+    final streak = weekStreak(history.sessions.map((s) => s.date), now: now, firstWeekday: firstWeekday);
+    // The weekly goal, or a Beginner's days a week until they set one.
+    final goal = weekly != null
+        ? weekly.targetValue.round().clamp(1, 14)
+        : beginner
+        ? daysPerWeek
+        : null;
 
-    final noData = routines.routines.isEmpty &&
-        history.sessions.isEmpty &&
-        history.inProgress.isEmpty;
+    final noData = routines.routines.isEmpty && history.sessions.isEmpty && history.inProgress.isEmpty;
     // A Beginner without a plan is offered one, until they hide the card
     // (a fresh install's first card can't be: it is their way in).
     final offerPlan = beginner && routines.activeProgram == null;
     final planCardHidden = context.read<SettingsController>().planCard.hidden;
 
-    // Freeform: a button for Intermediate and Advanced, a link for
-    // Beginners, whose way in is a plan. One name for it (Trends' and the
-    // first run's are the same).
-    final Widget freeform = beginner
-        ? Center(
-            child: AdaptiveTextButton(
-              label: tr(kStartFreeformLabel),
-              onPressed: () => startWorkout(context),
-            ),
-          )
-        : GlassButton(
-            label: tr(kStartFreeformLabel),
-            icon: Icons.bolt_rounded,
-            expand: true,
-            onPressed: () => startWorkout(context),
-          );
+    // Cards that come and go (a nudge, a coach's program or check-in, Pro):
+    // under the stats (workout-ui), so the week, today and Start are
+    // always where the eye lands first.
+    const extras = [
+      // A routine the builder lost to the app being closed (F69).
+      UnsavedRoutineCard(),
+      // A program a coach sent, until started or put off (Not now).
+      CoachProgramCard(home: true),
+      // A check-in a coach asked for, until it is sent.
+      CoachCheckinCard(),
+      HomeNudges(),
+      // Once per install, right after onboarding (ProOffers).
+      ProWelcomeOffer(),
+      // Pro in one line, not a card (owner, 18 Oct).
+      ProHomeRow(margin: EdgeInsets.only(top: AppSpacing.sm)),
+    ];
 
+    // Home (workout-ui): the week as bubbles, the picked day's card, one
+    // Start that asks how, then three numbers. Big type, few words.
     return ListView(
       padding: EdgeInsets.only(bottom: navClearance(context)),
       children: [
@@ -208,156 +226,103 @@ class _HomeScreenState extends State<HomeScreen> {
           // different settings (one home per action, UX round 2).
           actions: [const SyncTroubleButton(), if (!context.useNavRail) const SettingsButton()],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // A routine the builder lost to the app being closed (F69).
-              const UnsavedRoutineCard(),
-              // Pro in one line, not a card (owner, 18 Oct).
-              const ProHomeRow(margin: EdgeInsets.only(bottom: AppSpacing.md)),
-              const HomeNudges(),
-              // A program a coach sent, until started or put off (Not now).
-              const CoachProgramCard(home: true),
-              // A check-in a coach asked for, until it is sent.
-              const CoachCheckinCard(),
-              // Once per install, right after onboarding (ProOffers).
-              const ProWelcomeOffer(),
-              if (noData) ...[
-                if (beginner) ...[
-                  const _StarterPlanCard(prominent: true),
-                  const SizedBox(height: AppSpacing.sm),
-                  Center(
-                    child: AdaptiveTextButton(
-                      label: tr(kCreateRoutineLabel),
-                      onPressed: () => openRoutineBuilder(context),
-                    ),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Wider than the cards, so each day keeps a 48 dp target on
+                // a 360 dp phone.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.sm, AppSpacing.sm, 0),
+                  child: HomeWeekStrip(
+                    days: days,
+                    today: today,
+                    selected: selected,
+                    trained: trained,
+                    onSelect: (d) => setState(() => _picked = d),
                   ),
-                  freeform,
-                  const NutritionHomeCard(top: AppSpacing.md),
-                ] else ...[
-                  EmptyState(
-                    icon: Icons.fitness_center_rounded,
-                    title: tr('Let\'s build your first routine'),
-                    message:
-                        tr('Group the exercises you do together, set your targets, and start logging in a tap.'),
-                    actionLabel: tr(kCreateRoutineLabel),
-                    onAction: () => openRoutineBuilder(context),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  freeform,
-                  const SizedBox(height: AppSpacing.sm),
-                  Center(
-                    child: AdaptiveTextButton(
-                      label: tr(kBrowseStarterPlansLabel),
-                      onPressed: () => choosePlan(context),
-                    ),
-                  ),
-                  const NutritionHomeCard(top: AppSpacing.md),
-                ],
-              ] else
-                // Tablets: plan on the left, recent activity on the right.
-                AdaptiveSplit(
-                  breakpoint: 820,
-                  startFlex: 5,
-                  endFlex: 4,
-                  start: Column(
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SectionLabel(
-                        tr('Up next'),
-                        // Every level (owner, 13 Oct): a Beginner's plan
-                        // says what's next, but they can still swap a day.
-                        trailing: next != null &&
-                                !next.needsExercises &&
-                                withExercises.length > 1
-                            ? AdaptiveTextButton(
-                                label: tr('Change'),
-                                onPressed: () => _change(next.routine, withExercises),
-                              )
-                            : null,
-                      ),
-                      if (next != null)
-                        _UpNextCard(next: next)
-                      else
+                      const SizedBox(height: AppSpacing.md),
+                      if (noData && beginner)
+                        const _StarterPlanCard(prominent: true)
+                      // Routines, but no program running: Up next is the
+                      // running program's alone (offeredNext), so today asks
+                      // for one; any day starts from the Programs tab.
+                      else if (selected == today &&
+                          onDay.isEmpty &&
+                          next == null &&
+                          routines.routines.isNotEmpty &&
+                          routines.activeProgram == null)
                         EmptyState(
-                          icon: Icons.list_alt_rounded,
-                          title: tr('No routines yet'),
-                          message: tr('Save your go-to workouts as routines to start them in one tap.'),
-                          actionLabel: tr(kCreateRoutineLabel),
-                          onAction: () => openRoutineBuilder(context),
+                          icon: AppIcons.program,
+                          title: tr('No program running'),
+                          message: tr('Start one of your programs and Up next shows its next day. '
+                              'Any day starts from Programs.'),
+                          actionLabel: tr('Choose a program'),
+                          onAction: () => MainShell.goTo(context, AppTab.routines),
+                        )
+                      else
+                        HomeDayCard(
+                          day: selected,
+                          today: today,
+                          sessions: onDay,
+                          next: next,
+                          // Every level (owner, 13 Oct): a Beginner's plan says
+                          // what's next, but they can still swap a day.
+                          onChange: next != null && !next.needsExercises && withExercises.length > 1
+                              ? () => _change(next.routine, withExercises)
+                              : null,
                         ),
-                      SizedBox(height: beginner ? AppSpacing.xs : AppSpacing.md),
-                      freeform,
-                      if (offerPlan && !planCardHidden) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      // The page's one solid button: every way into a workout
+                      // is behind it (showStartWorkoutSheet).
+                      PrimaryButton(
+                        key: HomeScreen.startKey,
+                        label: tr('Start workout'),
+                        icon: Icons.play_arrow_rounded,
+                        height: 60,
+                        onPressed: () => showStartWorkoutSheet(context, next: next),
+                      ),
+                      if (!noData) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        HomeStats(
+                          streak: streak,
+                          workouts: thisWeek.length,
+                          goal: goal,
+                          volume: weekVolume,
+                          unit: unit,
+                          onOpen: () => MainShell.openTrends(
+                            context,
+                            goal != null ? TrendsSection.goals : TrendsSection.overview,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        HomeMuscles(
+                          weekStart: weekStart,
+                          now: now,
+                          onOpen: () => MainShell.openTrends(context, TrendsSection.overview),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      const _Extras(children: extras),
+                      if (offerPlan && !planCardHidden && !noData) ...[
                         const SizedBox(height: AppSpacing.md),
                         _StarterPlanCard(prominent: false, onHide: _hidePlanCard),
                       ],
-                      SectionLabel(
-                        tr('This week'),
-                        // The tiles stay read-only, as Trends' own are; the
-                        // weekly chart is a link away, as Recent activity's
-                        // whole list is. A Beginner's bar opens the goal.
-                        trailing: beginner
-                            ? null
-                            : AdaptiveTextButton(
-                                label: tr('See trends'),
-                                onPressed: () => MainShell.openTrends(context, TrendsSection.overview),
-                              ),
-                      ),
-                      if (beginner)
-                        _WeeklyGoalBar(done: thisWeek.length)
-                      else
-                        Row(
-                          children: [
-                            Expanded(
-                              child: StatTile(
-                                label: tr('Workouts'),
-                                value: '${thisWeek.length}',
-                                icon: Icons.event_available_rounded,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: StatTile(
-                                label: tr('{0} lifted', [unit.label]),
-                                value: formatCompact(unit.fromKg(weekVolume)),
-                                icon: Icons.stacked_bar_chart_rounded,
-                              ),
-                            ),
-                          ],
-                        ),
                       // The nutrition targets, once set (owner, 18 Oct).
                       const NutritionHomeCard(top: AppSpacing.md),
                     ],
                   ),
-                  end: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SectionLabel(
-                        tr('Recent activity'),
-                        trailing: recent.isEmpty
-                            ? null
-                            : AdaptiveTextButton(
-                                label: tr('See all'),
-                                onPressed: () => MainShell.openProgress(context, ProgressSegment.history),
-                              ),
-                      ),
-                      if (recent.isEmpty)
-                        GlassPanel(
-                          child: Text(
-                            // Beside Up next on a tablet, not under it: no "above".
-                            tr('No workouts logged yet. Finished workouts show up here.'),
-                            style: context.secondaryText,
-                          ),
-                        )
-                      else
-                        for (final s in recent) SessionTile(session: s),
-                    ],
-                  ),
                 ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -365,163 +330,17 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// The routine to do next: for a program day, the program and which day it
-/// is; its name; "5 exercises · about 45 min · Last done Tue"; what it
-/// works and holds; and Start. A routine with no exercises offers to add
-/// some instead. A tap anywhere else on the card opens the routine, as a
-/// routine card's on the Routines tab does; only Start starts.
-///
-/// At large text (over 130%) the name stops growing at 130% and the
-/// exercise list goes, so Start stays on screen at 200% (the facts line and
-/// what it works stay).
-class _UpNextCard extends StatelessWidget {
-  const _UpNextCard({required this.next});
-  final NextWorkout next;
+/// Home's cards that come and go, under Up next, each a [AppSpacing.md]
+/// apart; nothing at all when none shows (each is empty then).
+class _Extras extends StatelessWidget {
+  const _Extras({required this.children});
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final routine = next.routine;
-    final store = context.watch<RoutineStore>();
-    final items = store.itemsFor(routine.id);
-    final library = context.watch<LibraryStore>();
-    final training = context.watch<TrainingProfile>();
-    final exercises = items.map((i) => library.find(i.exerciseId)).nonNulls.toList();
-    final groups = exercises.map((e) => e.muscleGroup).toSet();
-    final estimate = WorkoutEstimate.labelFor(items, library: library, training: training);
-    // Only the plan running says which day this is; an ended one's days
-    // are routines like any other.
-    final program = store.findProgram(routine.programId);
-    final days = program == null || !program.isActive
-        ? const <Routine>[]
-        : store.routinesIn(program.id);
-    final day = days.indexWhere((r) => r.id == routine.id);
-    final facts = [
-      plural(items.length, 'exercise'),
-      ?estimate,
-      lastDoneLabel(next.lastDone),
-    ].join(' · ');
-    final large = isLargeText(context);
-
-    return GlassPanel(
-      padding: const EdgeInsets.all(AppSpacing.cardInset),
-      onTap: () => openRoutineBuilder(context, routine: routine),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (program != null && day >= 0 && days.isNotEmpty) ...[
-            Text(
-              tr('{0} · routine {1} of {2}', [program.name, day + 1, days.length]),
-              style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-          ],
-          // 5/3/1's first week after a cycle, before the maxes go up (F253).
-          CycleDoneHint(routine: routine),
-          // Held at 130%, as the summary's score is held: at 200% it was two
-          // 80 pt lines that pushed Start below the fold. Still two lines,
-          // for long names and Arabic ones.
-          Text(routine.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-              style: AppType.title(40, color: p.textPrimary)),
-          const SizedBox(height: AppSpacing.sm),
-          Text(facts, style: context.secondaryText),
-          if (groups.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              children: [for (final g in groups) MuscleTag(g)],
-            ),
-          ],
-          // A secondary line, dropped at large text as the banner's hint and
-          // the header's totals are; the routine itself is a tap away.
-          if (exercises.isNotEmpty && !large) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              exercises.map((e) => e.displayName).join(listComma),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.secondaryText.copyWith(fontSize: 13),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          if (next.needsExercises)
-            GlassButton(
-              label: tr('Add exercises to start'),
-              icon: Icons.add_rounded,
-              expand: true,
-              onPressed: () => openRoutineBuilder(context, routine: routine),
-            )
-          else
-            PrimaryButton(
-              label: tr('Start workout'),
-              icon: Icons.play_arrow_rounded,
-              onPressed: () => startWorkout(context, routine: routine),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A Beginner's this week: "1 of 3 workouts" and a bar. The goal is their
-/// weekly goal ([GoalStore.weekly], which Training settings' days slider
-/// moves while it equals the days), or the days a week they answered when
-/// they have none. A tap opens Trends › Goals, where the goal is changed
-/// (ux.md's This week).
-class _WeeklyGoalBar extends StatelessWidget {
-  const _WeeklyGoalBar({required this.done});
-
-  /// Workouts finished this week.
-  final int done;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final weekly = context.watch<GoalStore>().weekly;
-    final days = context.select<TrainingProfile, int>((t) => t.daysPerWeek);
-    final target = weekly == null ? days : weekly.targetValue.round().clamp(1, 14);
-    final label = tr('{0} of {1}', [done, plural(target, 'workout')]);
-    final met = done >= target;
-    return GlassPanel(
-      padding: const EdgeInsets.all(AppSpacing.cardInset),
-      onTap: () => MainShell.openTrends(context, TrendsSection.goals),
-      child: Semantics(
-        // Whole sentences, so Arabic has no English fragment in it.
-        label: met ? tr('This week: {0}, goal met', [label]) : tr('This week: {0}', [label]),
-        hint: tr('Opens your goals'),
-        excludeSemantics: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(met ? Icons.check_circle_rounded : Icons.event_available_rounded,
-                    size: 20, color: met ? p.success : p.textSecondary),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(label,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                ),
-                ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: (done / target).clamp(0.0, 1.0),
-                minHeight: 8,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.sm),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  );
 }
 
 /// A starter plan for a Beginner who runs none (roadmap §4.9): the picker,
@@ -540,7 +359,8 @@ class _StarterPlanCard extends StatelessWidget {
     // Through tr() here, as literals, so the catalog test sees them.
     final title = tr('Start with a plan');
     final message = tr(
-        'Ready-made workouts for your first months, with the weights to start at. Up next follows the plan.');
+      'Ready-made workouts for your first months, with the weights to start at. Up next follows the plan.',
+    );
     if (prominent) {
       return GlassPanel(
         padding: const EdgeInsets.all(AppSpacing.cardInset),
@@ -565,8 +385,7 @@ class _StarterPlanCard extends StatelessWidget {
     }
     // As the level card's: the × at the end, its text kept off that edge.
     return GlassPanel(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-          AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.md),
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -650,11 +469,13 @@ class _ChangeSheet extends StatelessWidget {
                       value: r.id,
                       contentPadding: EdgeInsets.zero,
                       title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text([
-                        if (r.id == suggestedId) ?suggestedNote,
-                        lastDoneLabel(lastDone[r.id]),
-                        plural(store.itemsFor(r.id).length, 'exercise'),
-                      ].join(' · ')),
+                      subtitle: Text(
+                        [
+                          if (r.id == suggestedId) ?suggestedNote,
+                          lastDoneLabel(lastDone[r.id]),
+                          plural(store.itemsFor(r.id).length, 'exercise'),
+                        ].join(' · '),
+                      ),
                     ),
                 ],
               ),

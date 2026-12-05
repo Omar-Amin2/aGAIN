@@ -4,6 +4,7 @@
 // one-time card after the first workout, through P3's NudgeQueue: "Set up"
 // opens them, × is "Not now", and either answers it for good. Onboarding's
 // step says it is optional and has a big "Skip for now".
+import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart' show kGoHomeLabel;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -40,6 +41,9 @@ void main() {
     await tester.pump();
     expect(app.prefs.getString(NudgeQueue.kLastShown), 'nutrition@home', reason: "the day's one nudge");
 
+    // Under the stats and the muscles (workout-ui): scrolled to.
+    await tester.ensureVisible(find.byTooltip('Not now'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Not now'));
     await tester.pumpAndSettle();
     expect(_card, findsNothing);
@@ -48,6 +52,8 @@ void main() {
 
   testWidgets('"Set up" opens the targets and answers the card', (tester) async {
     final app = await pumpApp(tester, prefs: _toOffer, seed: (db) => _seedWorkouts(db, 1));
+    await Scrollable.ensureVisible(tester.element(find.text('Set up')), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Set up'));
     await tester.pumpAndSettle();
     expect(find.byType(NutritionScreen), findsOneWidget);

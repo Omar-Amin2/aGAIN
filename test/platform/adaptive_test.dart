@@ -121,20 +121,20 @@ void main() {
     expect(find.byType(SettingsScreen), findsNothing);
   });
 
-  group('Routines: the "New …" action', () {
+  group('Routines and Exercises: the "New …" action', () {
     Future<void> openRoutines(WidgetTester tester) async {
-      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
       await tester.pumpAndSettle();
     }
 
-    /// Create's five rows, each with the line that says what it makes
-    /// (owner feedback, UX round 2).
+    /// Create's rows, each with the line that says what it makes (owner
+    /// feedback, UX round 2); no Folder since folders became programs
+    /// (owner, 4 Dec), Program first and Day for Routine (owner, 5 Dec).
     const createRows = {
-      'Routine': 'Exercises and sets to start any time',
       'Program': 'Routines that take turns on Home, in order',
+      'Day': 'Exercises and sets, in My workouts',
       'Starter plan': 'A ready-made program to begin with',
-      'Folder': 'Only groups routines',
-      'Shared routine': 'One someone sent you',
+      'Shared day': 'One someone sent you',
     };
 
     void expectCreateSheet(Finder menu) {
@@ -145,14 +145,14 @@ void main() {
       }
     }
 
-    testWidgets('iOS: no floating button, one header + that follows the page', (tester) async {
+    testWidgets('iOS: no floating button, one header + on each tab', (tester) async {
       await pumpApp(tester);
       await openRoutines(tester);
       expect(find.byType(FloatingActionButton), findsNothing);
       final add = find.descendant(
           of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.add));
       expect(add, findsOneWidget);
-      expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
+      expect(find.byTooltip('Create a program or day'), findsOneWidget);
       // The one control in the header (UX round 2): no ⋯, no folder icon.
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
           findsOneWidget);
@@ -191,7 +191,7 @@ void main() {
       await pumpApp(tester);
       await openRoutines(tester);
       expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
-      expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
+      expect(find.byTooltip('Create a program or day'), findsOneWidget);
       // The floating button is the page's one "+" (UX round 2: the ⋯ and
       // the folder icon went into Create).
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
@@ -227,6 +227,7 @@ void main() {
     expect(tabIcons(tester), [
       CupertinoIcons.house_fill,
       CupertinoIcons.list_bullet,
+      CupertinoIcons.book,
       CupertinoIcons.chart_bar_alt_fill,
     ]);
   }, variant: ios);
@@ -236,6 +237,7 @@ void main() {
     expect(tabIcons(tester), [
       Icons.home_rounded,
       Icons.list_alt_outlined,
+      Icons.menu_book_outlined,
       Icons.insights_outlined,
     ]);
   });

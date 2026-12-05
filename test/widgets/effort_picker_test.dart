@@ -6,6 +6,7 @@ import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/widgets/effort_picker.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
@@ -25,56 +26,94 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('RPE: ½ makes the next chip half a point higher, and there is no 10½',
+  testWidgets('a swipe down that starts on the slider rates nothing; a held tap still rates', (tester) async {
+    final s = await pumpSession(tester);
+    await logSet1(tester);
+    await tester.pumpAndSettle();
+    final eight = tester.getCenter(find.bySemanticsLabel('RPE for set 1: 8'));
+
+    // Resting the finger first, so the slider has seen it come down.
+    final swipe = await tester.startGesture(eight);
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 6; i++) {
+      await swipe.moveBy(const Offset(0, 20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await swipe.up();
+    await tester.pumpAndSettle();
+    expect((await onlySet(s)).rpe, isNull);
+
+    // The panel may have folded under that swipe: open it again.
+    if (find.bySemanticsLabel('RPE for set 1: 8').evaluate().isEmpty) {
+      await s.app.settings.setCompactDock(false);
+      await tester.pumpAndSettle();
+    }
+    final tap = await tester.startGesture(tester.getCenter(find.bySemanticsLabel('RPE for set 1: 8')));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tap.up();
+    await tester.pumpAndSettle();
+    expect((await onlySet(s)).rpe, 8);
+  });
+
+  testWidgets('RPE is a slider: a tap or a drag rates on release, in half points; Confirm puts it away',
       (tester) async {
     final s = await pumpSession(tester);
     await logSet1(tester);
-    await tester.tap(find.bySemanticsLabel('Half a point higher'));
+    expect(find.text('How hard was set 1? RPE'), findsOneWidget);
+    expect(find.text('Confirm'), findsNothing, reason: 'nothing picked yet');
+    final question = tester.getRect(find.text('How hard was set 1? RPE'));
+    expect(question.bottom, lessThanOrEqualTo(tester.getTopLeft(find.bySemanticsLabel('RPE for set 1: 8')).dy),
+        reason: 'the question above the slider');
+
+    await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
+    await tester.pumpAndSettle();
+    expect((await onlySet(s)).rpe, 8);
+    expect(find.text('2 reps left'), findsOneWidget, reason: 'what 8 means, on the question line');
+
+    // A drag from 8 to halfway to 9 lands on 8½, and only on release.
+    final eight = tester.getCenter(find.bySemanticsLabel('RPE for set 1: 8'));
+    final nine = tester.getCenter(find.bySemanticsLabel('RPE for set 1: 9'));
+    final gesture = await tester.startGesture(eight);
+    await gesture.moveBy(Offset((nine.dx - eight.dx) / 2, 0));
     await tester.pump();
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Half a point higher')),
-      isSemantics(isButton: true, hasToggledState: true, isToggled: true, hasEnabledState: true,
-          isEnabled: true, hasTapAction: true),
-      reason: 'on, and filled so it shows',
-    );
-    // The chips say what they rate now, and 10 goes: there is no 10½.
-    expect(find.text('6½'), findsOneWidget);
-    expect(find.text('9½'), findsOneWidget);
-    expect(find.bySemanticsLabel('RPE for set 1: 10'), findsNothing);
-    expect(find.bySemanticsLabel('RPE for set 1: 10.5'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('RPE for set 1: 8.5'));
-    await tester.pump();
+    expect((await onlySet(s)).rpe, 8, reason: 'not while dragging');
+    await gesture.up();
+    await tester.pumpAndSettle();
     expect((await onlySet(s)).rpe, 8.5);
     expect(find.text('8½'), findsOneWidget);
+    expect(find.text('1–2 reps left'), findsOneWidget);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Half a point higher')),
-      isSemantics(isButton: true, hasToggledState: true, isToggled: false, hasEnabledState: true,
-          isEnabled: true, hasTapAction: true),
-      reason: '½ is spent on one tap',
+      tester.getSemantics(find.bySemanticsLabel('RPE for set 1: 8.5')),
+      isSemantics(isButton: true, isSelected: true, hasSelectedState: true, hasEnabledState: true, isEnabled: true,
+          hasTapAction: true),
     );
 
-    // The selected chip clears it.
-    await tester.tap(find.bySemanticsLabel('RPE for set 1: 8.5'));
-    await tester.pump();
-    expect((await onlySet(s)).rpe, isNull);
+    // Confirm: the row goes for this set, the rating stays.
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EffortPicker), findsNothing);
+    expect((await onlySet(s)).rpe, 8.5);
   });
 
   testWidgets('RIR is stored as RPE 10 − RIR', (tester) async {
     final s = await pumpSession(tester, prefs: {'settings.effortScale': 'rir'});
-    expect(find.bySemanticsLabel('Reps in reserve for set 1: 2'), findsOneWidget, reason: 'rated before Log too');
+    expect(find.bySemanticsLabel('Reps in reserve for set 1: 2'), findsNothing, reason: 'asked after Log (workout-ui)');
     await logSet1(tester);
-    expect(find.text('Reps left? RIR · set 1'), findsOneWidget);
+    expect(find.text('Reps left after set 1? RIR'), findsOneWidget);
+    // The guide, from the ⓘ at the slider's end before anything is picked.
+    await tester.tap(find.byTooltip('What is RIR?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('saved as RPE (10 − RIR)'), findsOneWidget);
+    Navigator.of(tester.element(find.textContaining('saved as RPE (10 − RIR)'))).pop();
+    await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Reps in reserve for set 1: 2'));
     await tester.pump();
     expect(((await onlySet(s)).rpe, (await onlySet(s)).effort), (8.0, null));
     await tester.tap(find.bySemanticsLabel('Reps in reserve for set 1: 4 or more'));
     await tester.pump();
     expect((await onlySet(s)).rpe, 6);
-
-    await tester.tap(find.byTooltip('What is RIR?'));
-    await tester.pumpAndSettle();
+    expect(find.text('4 or more'), findsNothing);
     expect(find.text('4+'), findsWidgets);
-    expect(find.textContaining('saved as RPE (10 − RIR)'), findsOneWidget);
   });
 
   testWidgets('Easy / Good / Hard writes effort, never RPE', (tester) async {
@@ -83,9 +122,9 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Effort for set 1: Hard'));
     await tester.pump();
     expect(((await onlySet(s)).effort, (await onlySet(s)).rpe), (Effort.hard, null));
-    await tester.tap(find.bySemanticsLabel('Effort for set 1: Hard'));
+    await tester.tap(find.bySemanticsLabel('Effort for set 1: Good'));
     await tester.pump();
-    expect((await onlySet(s)).effort, isNull, reason: 'the selected one clears');
+    expect(((await onlySet(s)).effort, (await onlySet(s)).rpe), (Effort.good, null), reason: 'changed by a tap');
   });
 
   testWidgets('until a scale is picked it follows the level: Beginners rate Easy / Good / Hard',
@@ -112,25 +151,30 @@ void main() {
     expect(await s.app.sessions.getAllSets(), hasLength(1));
   });
 
-  testWidgets('the effort row keeps one height from before set 1 on', (tester) async {
+  testWidgets('the effort row comes in above the dock: Log stays where the thumb is', (tester) async {
     await pumpSession(tester);
-    final dock = find.byType(SetDock);
-    final before = tester.getSize(dock).height;
+    final log = find.byType(LogSetButton);
+    final before = tester.getRect(log);
     await logSet1(tester);
-    expect(tester.getSize(dock).height, before);
+    expect(find.textContaining(RegExp(r'How hard.*RPE')), findsOneWidget);
+    expect(tester.getRect(log), before);
   });
 
-  testWidgets('on a 320 dp phone every chip keeps 44 dp and the ⓘ moves up', (tester) async {
+  testWidgets('on a 320 dp phone every number keeps 44 dp, and the ⓘ opens the guide', (tester) async {
     await pumpSession(tester, size: const Size(320, 568));
+    await logSet1(tester);
     for (final r in ['6', '7', '8', '9', '10']) {
       final size = tester.getSize(find.bySemanticsLabel('RPE for set 1: $r'));
-      expect(size.width, greaterThanOrEqualTo(44), reason: 'chip $r is $size');
-      expect(size.height, greaterThanOrEqualTo(48), reason: 'chip $r is $size');
+      expect(size.width, greaterThanOrEqualTo(44), reason: '$r is $size');
+      expect(size.height, greaterThanOrEqualTo(44), reason: '$r is $size');
     }
     final info = find.byTooltip('What is RPE?');
-    expect(tester.getSize(info).shortestSide, greaterThanOrEqualTo(48));
-    expect(tester.getCenter(info).dy, lessThan(tester.getTopLeft(find.bySemanticsLabel('RPE for set 1: 6')).dy),
-        reason: 'beside the label, above the chips');
+    expect(tester.getSize(info).shortestSide, greaterThanOrEqualTo(44));
+    expect(tester.getCenter(info).dx, greaterThan(tester.getTopRight(find.bySemanticsLabel('RPE for set 1: 10')).dx),
+        reason: 'at the end of the slider');
+    await tester.tap(info);
+    await tester.pumpAndSettle();
+    expect(find.text('RPE: how hard was that set?'), findsOneWidget);
   });
 
   testWidgets('the History edit sheet rates with the same picker, in the chosen scale',
@@ -157,8 +201,9 @@ void main() {
     }
 
     await edit();
-    await tester.tap(find.bySemanticsLabel('Half a point higher'));
-    await tester.tap(find.bySemanticsLabel('RPE for set 1: 7'));
+    final seven = tester.getCenter(find.bySemanticsLabel('RPE for set 1: 7'));
+    final eight = tester.getCenter(find.bySemanticsLabel('RPE for set 1: 8'));
+    await tester.dragFrom(seven, Offset((eight.dx - seven.dx) / 2, 0));
     await tester.pump();
     await tester.tap(find.text('Save set'));
     await tester.pumpAndSettle();

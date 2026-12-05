@@ -14,9 +14,7 @@ import '../support/harness.dart';
 
 Future<AppHarness> openLibrary(WidgetTester tester, {String? level}) async {
   final app = await pumpApp(tester, librarySeed: bundledLibrary, prefs: {'training.level': ?level});
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(Tab, 'Exercises'));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
   await tester.pumpAndSettle();
   return app;
 }

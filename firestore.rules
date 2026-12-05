@@ -276,6 +276,8 @@ service cloud.firestore {
     function optMatch(data, key, pattern) {
       return !(key in data) || (data[key] is string && data[key].matches(pattern));
     }
+    // isCoach: the owner turned coaching on (the Clients tab shows). What the
+    // app shows only; the functions check a coach's limits themselves.
     function validProfile(data) {
       return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym', 'unit', 'tz', 'isCoach', 'isClient'])
         && 'name' in data && data.name is string && data.name.size() <= 100

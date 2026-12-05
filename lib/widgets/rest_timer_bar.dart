@@ -16,7 +16,9 @@ import '../utils/units.dart';
 import 'common.dart';
 import 'feature_gate.dart';
 import 'rest_plan_strip.dart';
+import 'press_scale.dart';
 import 'session/duration_sheet.dart' show spokenDuration;
+import 'session/rest_sheet.dart' show showSessionRestSheet;
 import 'session/set_labels.dart';
 import 'undo_snack.dart' show kUndoDuration;
 import '../l10n/l10n.dart';
@@ -276,7 +278,7 @@ class _Running extends StatelessWidget {
         ltr: true,
       ),
       RestBarButton(
-          label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: () => _skipByHand(rest), emphasized: true),
+          label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: () => _skipByHand(rest)),
     ];
     // Apart enough that a thumb on +15 doesn't catch Skip, the widest gap
     // before it (Skip has an Undo too: RestSkippedLine).
@@ -404,10 +406,15 @@ class _WorkoutDone extends StatelessWidget {
   }
 }
 
-/// Hevy's one-line form (H7, its keyboard accessory row): `−15 · 02:11 ·
-/// +15 · Skip`, or `Go · +0:12 · Done` past zero, on one 48 dp line.
+/// The workout screen's rest (workout-ui): a large countdown with a line
+/// draining under it, and Skip beside it; `Go · +0:12` and Done past zero.
+/// No ±15 here: a tap on the time opens the exercise's rest sheet, where
+/// the rest is changed ([showSessionRestSheet]).
 class _CompactRest extends StatelessWidget {
   const _CompactRest({super.key});
+
+  /// Still under the full panel's [RestTimerBar.minHeight].
+  static const height = 60.0;
 
   @override
   Widget build(BuildContext context) {
@@ -415,55 +422,147 @@ class _CompactRest extends StatelessWidget {
     final rest = context.watch<RestTimerController>();
     if (rest.isOvertime) {
       final over = rest.overtimeSeconds;
-      return Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              label: tr('Rest over {0} ago', [spokenRest(over)]),
-              excludeSemantics: true,
-              child: Text(tr('Go · +{0}', [formatDuration(over)]),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.numeral(24, color: p.successText)),
+      return SizedBox(
+        height: height,
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: tr('Rest over {0} ago', [spokenRest(over)]),
+                excludeSemantics: true,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(tr('Go · +{0}', [formatDuration(over)]),
+                        maxLines: 1, style: AppType.numeral(_compactTime - 6, color: p.successText)),
+                  ),
+                ),
+              ),
             ),
-          ),
-          RestBarButton(label: tr('Done'), semanticLabel: tr('Done resting'), onTap: rest.skip, emphasized: true),
-        ],
+            const SizedBox(width: AppSpacing.md),
+            _PanelAction(label: tr('Done'), semanticLabel: tr('Done resting'), onTap: rest.skip, icon: Icons.check_rounded),
+          ],
+        ),
       );
     }
     final left = rest.remainingSeconds;
-    return Row(
-      children: [
-        RestBarButton(
-          label: '−${RestLimits.step}',
-          semanticLabel: tr('{0} seconds less rest', [RestLimits.step]),
-          onTap: () => _minus15(rest),
-        ),
-        Expanded(
-          child: Semantics(
-            label: tr('Resting, {0} left', [spokenRest(left)]),
-            excludeSemantics: true,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(_twoDigits(left), maxLines: 1, style: AppType.numeral(26, color: p.accentLarge)),
+    final subject = rest.subject;
+    final open = subject is SessionExercise ? () => showSessionRestSheet(context, subject) : null;
+    return SizedBox(
+      height: height,
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: open != null,
+              label: tr('Resting, {0} left', [spokenRest(left)]),
+              hint: open == null ? null : tr('Change this rest'),
+              onTap: open,
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: open,
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Bounded both ways, so large text shrinks it to fit.
+                      Flexible(
+                        child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(_twoDigits(left),
+                            maxLines: 1, style: AppType.numeral(_compactTime, color: p.accentLarge).copyWith(height: 1.05)),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: SizedBox(
+                          height: 4,
+                          child: ColoredBox(
+                            color: p.textPrimary.withValues(alpha: 0.1),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: FractionallySizedBox(
+                                widthFactor: rest.progress,
+                                heightFactor: 1,
+                                child: ColoredBox(color: p.accentLarge),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        RestBarButton(
-          label: '+${RestLimits.step}',
-          semanticLabel: tr('{0} seconds more rest', [RestLimits.step]),
-          onTap: () => rest.adjust(RestLimits.step),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        RestBarButton(
-            label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: () => _skipByHand(rest), emphasized: true),
-      ],
+          const SizedBox(width: AppSpacing.md),
+          _PanelAction(
+              label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: () => _skipByHand(rest), icon: Icons.skip_next_rounded),
+        ],
+      ),
     );
   }
 
   /// "02:11", as Hevy's row has it.
   static String _twoDigits(int seconds) =>
       '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+/// The compact rest's countdown size.
+const _compactTime = 38.0;
+
+/// Skip and Done beside the compact rest: tonal, 48 tall, with a glyph,
+/// so they read as the panel's one action and not as a label.
+class _PanelAction extends StatelessWidget {
+  const _PanelAction({required this.label, required this.semanticLabel, required this.onTap, required this.icon});
+
+  final String label;
+  final String semanticLabel;
+  final VoidCallback onTap;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final br = BorderRadius.circular(AppRadii.md);
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: PressScale(
+        child: Material(
+          color: p.accent.withValues(alpha: 0.16),
+          shape: RoundedRectangleBorder(borderRadius: br, side: BorderSide(color: p.selectionEdge, width: 1.2)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 96),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 20, color: p.textPrimary),
+                    const SizedBox(width: 6),
+                    Text(label,
+                        maxLines: 1,
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: p.textPrimary)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The bar's Skip: kept a while for its Undo ([RestSkippedLine]), with a

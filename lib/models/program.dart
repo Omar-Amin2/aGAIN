@@ -30,6 +30,12 @@ class Program {
 
   bool get isActive => archivedAt == null;
 
+  /// Never ran: it ended the moment it began. So start the programs the
+  /// lifter's routines were filed in when Routines went (owner, 4 Dec;
+  /// `ProgramRepository.fileLoose`), until the lifter starts one. Not
+  /// running, but not over either: it doesn't say "Ended".
+  bool get neverRan => archivedAt != null && !archivedAt!.isAfter(startedAt);
+
   /// [templateId] of a program the lifter made themselves.
   static const customTemplateId = 'custom';
 

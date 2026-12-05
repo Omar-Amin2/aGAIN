@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/services/cloud/public_profiles.dart';
@@ -67,6 +69,19 @@ void main() {
     expect(fake['u1']!.bio, 'Hi', reason: 'saveUnit leaves the rest');
     expect(() => fake.saveRaw('u1', {'name': 'Mona', 'unit': 'stone'}), throwsStateError);
     expect(fake['u1']!.unit, WeightUnit.lb);
+  });
+
+  test('isCoach, as firestore.rules takes it: true or false, nothing else', () async {
+    final fake = FakePublicProfiles();
+    await fake.saveRaw('u1', {'name': 'Mona', 'isCoach': true});
+    await fake.saveRaw('u1', {'name': 'Mona', 'isCoach': false});
+    await fake.saveRaw('u1', {'name': 'Mona'});
+    expect(() => fake.saveRaw('u1', {'name': 'Mona', 'isCoach': 'yes'}), throwsStateError);
+    expect(() => fake.saveRaw('u1', {'name': 'Mona', 'isCoach': 1}), throwsStateError);
+    final rules = File('firestore.rules').readAsStringSync();
+    expect(rules, contains("'tz', 'isCoach'])"));
+    expect(rules, contains("optBool(data, 'isCoach')"));
+    expect(rules, isNot(contains('isClient')), reason: 'a client is known from coachLinks, which only the server writes');
   });
 
   test('toJson carries tz, so a profile saved after saveTz still has it', () async {

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -31,7 +32,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
-import '../widgets/adaptive.dart' show AdaptiveTextButton;
+import '../widgets/adaptive.dart' show AdaptiveTextButton, AppIcons;
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/custom_exercise_actions.dart' show ExerciseHolder;
@@ -43,6 +44,8 @@ import '../widgets/rest_timer_bar.dart';
 import '../widgets/session/duration_sheet.dart';
 import '../widgets/session/exercise_card.dart';
 import '../widgets/session/focus_strip.dart';
+import '../widgets/session/workout_menu.dart';
+import '../widgets/session/workout_overview.dart';
 import '../widgets/session/past_workout_finish_sheet.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session/session_actions.dart';
@@ -186,6 +189,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   bool _pausedBefore = false;
   bool _timersBefore = true;
 
+  /// The focus view shows the workout's overview (every exercise as a
+  /// row) rather than one exercise's screen. A workout opens on its
+  /// exercise, one with nothing in it on the overview.
+  late final _overview = ValueNotifier<bool>(_c.exercises.isEmpty);
+
+  /// One exercise at a time with an overview, rather than every card.
+  bool get _focusView => _settings.workoutView == WorkoutView.focus;
+
   ActiveSessionController get _c => widget.controller;
 
   @override
@@ -196,7 +207,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     // any other workout kept is ended.
     final kept = _live?.open(_c);
     final rests = _settings.rest;
-    _rest = kept ??
+    _rest =
+        kept ??
         (RestTimerController(
           sessionId: _c.session.id,
           // The header's ⏱ with no exercise to go by.
@@ -237,19 +249,27 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     WidgetsBinding.instance.addObserver(this);
     // The lock screen's rest buttons act on this workout now, and the taps
     // kept while the app was closed are replayed after the first frame.
-    final replayed = _live?.attach(_c, _rest, screen: this, onLogged: _celebrateLockScreen, notify: (message) {
-      if (mounted) showSnack(context, message);
-    });
+    final replayed = _live?.attach(
+      _c,
+      _rest,
+      screen: this,
+      onLogged: _celebrateLockScreen,
+      notify: (message) {
+        if (mounted) showSnack(context, message);
+      },
+    );
     // A workout reopened from the bar: the time since it was left isn't
     // workout time. Once the replay is over, so a set completed on the lock
     // screen meanwhile counts as activity.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited((replayed ?? Future<void>.value()).whenComplete(() {
-        if (!mounted) return;
-        _excludeTimeAway();
-        // Records the lock screen logged while it was minimised (F264).
-        _celebrateLockScreen();
-      }));
+      unawaited(
+        (replayed ?? Future<void>.value()).whenComplete(() {
+          if (!mounted) return;
+          _excludeTimeAway();
+          // Records the lock screen logged while it was minimised (F264).
+          _celebrateLockScreen();
+        }),
+      );
     });
     // A workout opened again, from the bar or rebuilt after the app was
     // closed, opens where the lifter was: the focused exercise's current
@@ -273,8 +293,15 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final best = _c.takeLockScreenRecord();
     if (best == null) return;
     final (:exercise, :entry) = best;
-    celebrateRecords(context, exercise, entry, _c.recordsOf(exercise, entry.id),
-        check: _c.recordCheck(exercise, entry.id), controller: _c, toaster: _toaster);
+    celebrateRecords(
+      context,
+      exercise,
+      entry,
+      _c.recordsOf(exercise, entry.id),
+      check: _c.recordCheck(exercise, entry.id),
+      controller: _c,
+      toaster: _toaster,
+    );
   }
 
   void _onHoldTarget(HoldRun<SessionExercise, SetRowKey> run) {
@@ -282,7 +309,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final view = View.maybeOf(context);
     if (view != null) {
       SemanticsService.sendAnnouncement(
-          view, tr('{0}: target time reached', [run.card.exercise.displayName]), Directionality.of(context));
+        view,
+        tr('{0}: target time reached', [run.card.exercise.displayName]),
+        Directionality.of(context),
+      );
     }
   }
 
@@ -298,6 +328,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     _toaster.dispose();
     _tapsTimer?.cancel();
     _tapsHeld.dispose();
+    _overview.dispose();
     _scroll.dispose();
     if (!_kept) {
       _rest.dispose();
@@ -577,7 +608,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// Picks exercises to add: at the end, or after [after] ("Add exercise
   /// below" in a card's menu), in the order picked. From the top of the
   /// list ([reveal]) the first of them scrolls into view.
-  Future<void> _addExercise({SessionExercise? after, bool reveal = false}) async {
+  Future<void> _addExercise({SessionExercise? after, bool reveal = false, bool open = false}) async {
     // `/library` in pick mode, as the workout's: its details sheets offer
     // no Merge or Delete for exercises this workout may hold.
     // Those in the workout say "Added", and can be added again: the same
@@ -593,6 +624,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       final added = _c.addExercise(e, after: at);
       first ??= added;
       if (at != null) at = added;
+    }
+    // From the overview or the ⋯ menu, in the focus view: straight on to
+    // the first one added, ready to log.
+    if (open && first != null && _focusView) {
+      _c.focusRow(first, _c.currentRowOf(first));
+      _overview.value = false;
+      return;
     }
     if (reveal && first != null) {
       await WidgetsBinding.instance.endOfFrame;
@@ -638,6 +676,45 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     );
   }
 
+  /// The header's ⋯: rest, add, the note, the view, settings and Discard,
+  /// everything the workout does besides logging (workout-ui).
+  Future<void> _openMenu() async {
+    final view = _settings.workoutView;
+    final action = await showWorkoutMenu(
+      context,
+      resting: _rest.isRunning,
+      hasNote: (_c.notes ?? '').trim().isNotEmpty,
+      listView: view == WorkoutView.list,
+      canSwitchView: _c.exercises.length > 1,
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case WorkoutMenuAction.rest:
+        _startRest();
+      case WorkoutMenuAction.addExercise:
+        await _addExercise(reveal: true, open: true);
+      case WorkoutMenuAction.note:
+        await showWorkoutNotesSheet(context, initial: _c.notes, save: _c.setNotes);
+      case WorkoutMenuAction.view:
+        await _settings.setWorkoutView(view == WorkoutView.list ? WorkoutView.focus : WorkoutView.list);
+      case WorkoutMenuAction.settings:
+        await showWorkoutSettings(context, _c);
+      case WorkoutMenuAction.discard:
+        await _discard();
+    }
+  }
+
+  /// Back on the exercise screen goes to the overview; anywhere else it
+  /// minimises the workout.
+  void _back() {
+    if (_closing) return;
+    if (_focusView && !_overview.value && _c.exercises.isNotEmpty) {
+      _overview.value = true;
+      return;
+    }
+    _minimise();
+  }
+
   /// With nothing logged there is nothing to save: the workout is
   /// discarded without a question (roadmap P3 item 8), unless sets were
   /// filled in without their ✓ (the keypad's Next walks the table without
@@ -667,8 +744,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       final ok = await confirmDialog(
         context,
         title: tr('No sets marked done'),
-        message:
-            tr('A set is saved once you tap its ✓. Mark the {0} you filled in as done?', [plural(drafts, 'set')]),
+        message: tr('A set is saved once you tap its ✓. Mark the {0} you filled in as done?', [plural(drafts, 'set')]),
         confirmLabel: tr('Mark done'),
         destructive: false,
       );
@@ -677,8 +753,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     }
     final unit = context.read<SettingsController>().workoutUnit;
     final missed = _c.plannedSetsNotLogged;
-    final totals =
-        tr('{0}, {1} {2} lifted in total.', [plural(_c.totalSets, 'set'), formatCompact(unit.fromKg(_c.totalVolume)), unit.label]);
+    final totals = tr('{0}, {1} {2} lifted in total.', [
+      plural(_c.totalSets, 'set'),
+      formatCompact(unit.fromKg(_c.totalVolume)),
+      unit.label,
+    ]);
     final message = missed == 0 ? totals : tr('{0} not logged.\n{1}', [plural(missed, 'planned set'), totals]);
     // A past workout (H19) was typed in after the fact: it asks how long
     // it took, offering what its sets and rests suggest, and when it
@@ -835,9 +914,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         setState(() => _closing = false);
         showSnack(
           context,
-          save
-              ? tr('Couldn\'t save. Your sets are safe, try again.')
-              : tr('Couldn\'t discard the workout. Try again.'),
+          save ? tr('Couldn\'t save. Your sets are safe, try again.') : tr('Couldn\'t discard the workout. Try again.'),
         );
       }
       return;
@@ -862,7 +939,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       } else {
         // History couldn't read it back: it waits, and goes as History has
         // it at the next launch (F274).
-        unawaited(health.later(HealthWorkout.of(_c.session, title: healthTitle, sets: healthSets, volumeKg: healthVolume)));
+        unawaited(
+          health.later(HealthWorkout.of(_c.session, title: healthTitle, sets: healthSets, volumeKg: healthVolume)),
+        );
       }
     }
     messenger.hideCurrentSnackBar();
@@ -872,8 +951,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     nav.popUntil((r) => r == route);
     if (saved) {
       // The summary takes the workout's place; Done there goes Home.
-      unawaited(nav.pushReplacementNamed(WorkoutSummaryScreen.routeName,
-          arguments: WorkoutSummaryScreen.arguments(sessionId, plan: plan)));
+      unawaited(
+        nav.pushReplacementNamed(
+          WorkoutSummaryScreen.routeName,
+          arguments: WorkoutSummaryScreen.arguments(sessionId, plan: plan),
+        ),
+      );
     } else {
       nav.pop();
     }
@@ -895,7 +978,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         canPop: false,
         // Back minimises, as the chevron does: nothing is lost either way.
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !_closing) _minimise();
+          if (!didPop && !_closing) _back();
         },
         child: GlassScaffold(
           // While the workout is being saved nothing else responds, so
@@ -904,19 +987,24 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
             absorbing: _closing,
             child: Column(
               children: [
-                _Header(
-                  key: _headerKey,
-                  onMinimise: _closing ? null : _minimise,
-                  onAddExercise: () => _addExercise(reveal: true),
-                  onFinish: _finish,
-                  onStartRest: _startRest,
-                  onDuration: () => showDurationSheet(context, _c),
-                  finishing: _closing,
+                ValueListenableBuilder<bool>(
+                  valueListenable: _overview,
+                  builder: (context, overview, _) => _Header(
+                    key: _headerKey,
+                    onMinimise: _closing ? null : _minimise,
+                    onBack: _closing || overview ? null : () => _overview.value = true,
+                    onAddExercise: () => _addExercise(reveal: true),
+                    onFinish: _finish,
+                    onMenu: _openMenu,
+                    onDuration: () => showDurationSheet(context, _c),
+                    finishing: _closing,
+                  ),
                 ),
                 Expanded(
                   child: _ExerciseList(
                     scroll: _scroll,
                     tapsHeld: _tapsHeld,
+                    overview: _overview,
                     onAddExercise: _addExercise,
                     onSettings: () => showWorkoutSettings(context, _c),
                     onDiscard: _discard,
@@ -933,8 +1021,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           navigationBar: AbsorbPointer(
             absorbing: _closing,
             child: ListenableBuilder(
-                listenable: SetKeypad.changes,
-                builder: (_, _) => _BottomBar(onFinish: _finish, onDockFinish: () => _finish(fromDock: true))),
+              listenable: Listenable.merge([SetKeypad.changes, _overview]),
+              builder: (_, _) => _BottomBar(
+                overview: _overview.value,
+                onContinue: () => _overview.value = false,
+                onFinish: _finish,
+                onDockFinish: () => _finish(fromDock: true),
+              ),
+            ),
           ),
         ),
       ),
@@ -960,13 +1054,19 @@ String workoutTitleFor(String title, {DateTime? loggedFor, bool routine = false}
   return day == null ? tr('Earlier today') : tr('Workout on {0}', [day]);
 }
 
+/// The workout's header, the same on every screen of it (workout-ui):
+/// the way out (⌄ minimises; on an exercise's screen ‹ goes back to the
+/// overview), the title with the honest duration, ⋯ for everything else,
+/// and Finish. The list view keeps its "+" where there is room: it has no
+/// overview to add from.
 class _Header extends StatelessWidget {
   const _Header({
     super.key,
     required this.onMinimise,
+    required this.onBack,
     required this.onAddExercise,
     required this.onFinish,
-    required this.onStartRest,
+    required this.onMenu,
     required this.onDuration,
     required this.finishing,
   });
@@ -974,10 +1074,15 @@ class _Header extends StatelessWidget {
   /// Back to the tabs, the workout going on; null while it is being saved.
   final VoidCallback? onMinimise;
 
+  /// Back to the overview from an exercise's screen; null elsewhere.
+  final VoidCallback? onBack;
+
   /// Picks exercises to add at the end, the first scrolled into view.
   final VoidCallback onAddExercise;
   final VoidCallback onFinish;
-  final VoidCallback onStartRest;
+
+  /// Opens the ⋯ sheet ([showWorkoutMenu]).
+  final VoidCallback onMenu;
 
   /// Opens the Duration sheet (Pause, the start time).
   final VoidCallback onDuration;
@@ -985,14 +1090,17 @@ class _Header extends StatelessWidget {
   /// The workout is being saved: Finish shows a spinner and ignores taps.
   final bool finishing;
 
-  /// Whether a header [width] wide has room for the "+" (Add exercise at the
-  /// top, owner feedback, UX round 1) with the title keeping at least its
-  /// duration line whole: every phone at its usual text size (360 dp ones
-  /// with the totals cut short), not a small one at large text, where
-  /// "Add exercise" is above a freeform workout's first card or at the end
-  /// of a routine's list instead (and each card's ⋮ › "Add exercise below"
-  /// adds after it). Either way the workout has one Add (UX round 2). The
-  /// "+" costs no set row (§7.6), as a line over a routine's list would.
+  /// The ‹ back to the overview (for tests).
+  static const backKey = ValueKey('workout-back-to-overview');
+
+  /// The ⋯ (for tests).
+  static const menuKey = ValueKey('workout-menu');
+
+  /// Whether a header [width] wide has room for the list view's "+" with
+  /// the title keeping at least its duration line whole: every phone at
+  /// its usual text size, not a small one at large text, where "Add
+  /// exercise" is above a freeform workout's first card or at the end of
+  /// the list instead. The ⋯ adds too, on every phone.
   static bool hasRoomForAdd(BuildContext context, double width) {
     final scaler = MediaQuery.textScalerOf(context);
     final base = DefaultTextStyle.of(context).style;
@@ -1011,7 +1119,7 @@ class _Header extends StatelessWidget {
     final finish = measure(tr('Finish'), const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)) + 32;
     // The icon, its gap, the longest time, the gap before the totals.
     final durationLine = 14 + 4 + measure('0:00:00', const TextStyle(fontSize: 13)) + AppSpacing.sm;
-    // Minimise, "+" (or, in the focus view, the view's button) and rest.
+    // Minimise, "+" and ⋯.
     final buttons = 3 * GlassIconButton.minTarget + AppSpacing.sm + 2 * AppSpacing.xs;
     final title = width - 2 * AppSpacing.lg - buttons - finish;
     return title >= math.max(durationLine, 80);
@@ -1020,28 +1128,30 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ActiveSessionController>();
-    final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
     final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
-    final settings = context.read<SettingsController>();
     final view = context.select<SettingsController, WorkoutView>((s) => s.workoutView);
-    final focus = view == WorkoutView.focus && c.exercises.isNotEmpty;
-    // In the focus view Add is under the card, so the header keeps to
-    // what is used mid-set (tester feedback, 17 Nov).
-    final room = hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
-    final withAdd = !focus && room;
-    // The focus view's way to every exercise takes the "+"'s place; with no
-    // room for it, it is on the focus strip instead.
-    final withToggle = focus && room && c.exercises.length > 1;
+    final focus = view == WorkoutView.focus;
+    final withAdd = !focus && hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
+    final back = focus ? onBack : null;
     final row = Padding(
       // 56 dp with its 48 dp buttons (§7.6).
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, AppSpacing.xs),
       child: Row(
         children: [
-          GlassIconButton(
-            icon: Icons.keyboard_arrow_down_rounded,
-            tooltip: tr('Minimise workout'),
-            onPressed: onMinimise,
-          ),
+          if (back != null)
+            GlassIconButton(
+              key: backKey,
+              // Chevrons mirror themselves in Arabic.
+              icon: Icons.chevron_left_rounded,
+              tooltip: tr('All exercises'),
+              onPressed: back,
+            )
+          else
+            GlassIconButton(
+              icon: Icons.keyboard_arrow_down_rounded,
+              tooltip: tr('Minimise workout'),
+              onPressed: onMinimise,
+            ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: _DurationButton(
@@ -1052,15 +1162,6 @@ class _Header extends StatelessWidget {
               onTap: onDuration,
             ),
           ),
-          if (withToggle) ...[
-            GlassIconButton(
-              key: ActiveSessionScreen.viewToggleKey,
-              icon: Icons.view_agenda_outlined,
-              tooltip: tr('Show all exercises'),
-              onPressed: () => settings.setWorkoutView(WorkoutView.list),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-          ],
           if (withAdd) ...[
             GlassIconButton(
               key: ActiveSessionScreen.addHeaderKey,
@@ -1070,12 +1171,13 @@ class _Header extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.xs),
           ],
-          // Manual rest; while resting, the picker for this rest only (the
-          // panel above the dock runs it).
           GlassIconButton(
-            icon: Icons.hourglass_bottom_rounded,
-            tooltip: resting ? tr('Change this rest') : tr('Start rest'),
-            onPressed: onStartRest,
+            key: menuKey,
+            // The card's ⋯ is the exercise's; this one names the workout,
+            // so two menus on a screen say which is which (workout-ui).
+            icon: AppIcons.more,
+            tooltip: tr('Workout options'),
+            onPressed: onMenu,
           ),
           const SizedBox(width: AppSpacing.xs),
           _FinishButton(loading: finishing, onPressed: onFinish),
@@ -1088,7 +1190,12 @@ class _Header extends StatelessWidget {
     return Stack(
       children: [
         row,
-        const PositionedDirectional(start: 0, end: 0, bottom: 0, child: RestProgressLine(key: RestProgressLine.headerKey)),
+        const PositionedDirectional(
+          start: 0,
+          end: 0,
+          bottom: 0,
+          child: RestProgressLine(key: RestProgressLine.headerKey),
+        ),
       ],
     );
   }
@@ -1120,7 +1227,9 @@ class _FinishButton extends StatelessWidget {
             ? SizedBox.square(
                 dimension: 20,
                 child: CircularProgressIndicator.adaptive(
-                    strokeWidth: 2.4, valueColor: AlwaysStoppedAnimation(p.textPrimary)),
+                  strokeWidth: 2.4,
+                  valueColor: AlwaysStoppedAnimation(p.textPrimary),
+                ),
               )
             : Text(tr('Finish'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
       ),
@@ -1158,8 +1267,11 @@ class _DurationButton extends StatelessWidget {
         final s = seconds();
         return Semantics(
           button: true,
-          label: tr('{0}. Duration {1}. {2}',
-              [title, [spokenDuration(s), if (paused) tr('paused')].join(listComma), totals]),
+          label: tr('{0}. Duration {1}. {2}', [
+            title,
+            [spokenDuration(s), if (paused) tr('paused')].join(listComma),
+            totals,
+          ]),
           onTapHint: tr('Duration and pause'),
           onTap: onTap,
           excludeSemantics: true,
@@ -1172,14 +1284,19 @@ class _DurationButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   Row(
                     children: [
-                      Icon(paused ? Icons.pause_circle_filled_rounded : Icons.timer_outlined,
-                          size: 14, color: p.accent),
+                      Icon(
+                        paused ? Icons.pause_circle_filled_rounded : Icons.timer_outlined,
+                        size: 14,
+                        color: p.accent,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         formatDuration(s),
@@ -1228,7 +1345,18 @@ class _DurationButton extends StatelessWidget {
 /// a rest is that one line (F24); the bar keeps its safe-area inset, which
 /// the keypad above it doesn't get.
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.onFinish, required this.onDockFinish});
+  const _BottomBar({
+    required this.overview,
+    required this.onContinue,
+    required this.onFinish,
+    required this.onDockFinish,
+  });
+
+  /// The focus view's overview is up: its Continue takes the dock's place.
+  final bool overview;
+
+  /// The overview's Continue: back to the exercise the dock is on.
+  final VoidCallback onContinue;
 
   /// "All sets done"'s Finish.
   final VoidCallback onFinish;
@@ -1240,8 +1368,7 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final phase = context.select<RestTimerController, RestPhase>((r) => r.phase);
     final paused = context.select<ActiveSessionController, bool>((c) => c.isPaused);
-    final hasFocus =
-        context.select<ActiveSessionController, bool>((c) => c.focusedExercise != null);
+    final hasFocus = context.select<ActiveSessionController, bool>((c) => c.focusedExercise != null);
     final complete = context.select<ActiveSessionController, bool>((c) => c.workoutComplete);
     final oneLine = context.select<SettingsController, bool>((s) => s.compactRestBar);
     // A rest skipped by hand, for its Undo: in the panel's place, before
@@ -1249,6 +1376,18 @@ class _BottomBar extends StatelessWidget {
     final skipped = context.select<RestTimerController, bool>((r) => r.canResumeSkipped);
     final state = restBarState(phase: phase, workoutComplete: complete);
     final panel = state != RestBarState.hidden;
+    final focusView = context.select<SettingsController, bool>((s) => s.workoutView == WorkoutView.focus);
+    final empty = context.select<ActiveSessionController, bool>((c) => c.exercises.isEmpty);
+    if (focusView && (overview || empty)) {
+      return _OverviewBar(
+        state: state,
+        paused: paused,
+        skipped: skipped,
+        oneLine: oneLine,
+        onContinue: onContinue,
+        onFinish: onFinish,
+      );
+    }
     if (!panel && !skipped && !hasFocus && !paused) return const SizedBox.shrink();
     // A text keyboard is up (a note, a typed value): only a rest under way
     // shows, as one line right above the keys (H7's compact form).
@@ -1256,7 +1395,10 @@ class _BottomBar extends StatelessWidget {
     final typing = keyboard > 0;
     final resting = RestTimerBar.isRest(state);
     final keypad = SetKeypad.isOpen;
-    final compact = typing || oneLine || keypad;
+    // The exercise screen keeps a rest to one line (workout-ui): with the
+    // effort chips asked after a log, the full panel made the bottom of the
+    // screen its busiest part just when the lifter is catching their breath.
+    final compact = typing || oneLine || keypad || (focusView && hasFocus);
     // With the dock up, its Log has become "Finish workout": one Finish.
     final bar = RestTimerBar(state: state, onFinish: hasFocus ? null : onFinish, compact: compact);
     // One tree in every case, so the dock keeps its place in it (and
@@ -1269,27 +1411,35 @@ class _BottomBar extends StatelessWidget {
           DockSurface(
             child: Padding(
               padding: EdgeInsets.only(bottom: typing ? keyboard : 0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (paused && !typing && !keypad)
-                    const Padding(padding: EdgeInsets.only(top: 6), child: PausedBanner()),
-                  if (skipped && !resting)
-                    RestSkippedLine(compact: typing || keypad)
-                  else if (compact && resting)
-                    Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs), child: bar)
-                  else if (!typing && !keypad && panel)
-                    bar,
-                  if (hasFocus)
-                    Offstage(
-                      offstage: typing,
-                      child: Padding(
-                        padding: EdgeInsets.only(top: panel && (resting || !keypad) || skipped ? 0 : 6),
-                        child: SetDock(onFinish: onDockFinish, folded: keypad),
+              // The grabber folds the dock's steppers and effort row
+              // (workout-ui), dragged anywhere on the panel; its handle is
+              // the panel's gap from its top edge.
+              child: DockGrabber(
+                enabled: !typing && hasFocus,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (paused && !typing && !keypad) const PausedBanner(),
+                    if (skipped && !resting)
+                      RestSkippedLine(compact: typing || keypad)
+                    else if (compact && resting)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                        child: bar,
+                      )
+                    else if (!typing && !keypad && panel)
+                      bar,
+                    if (hasFocus)
+                      Offstage(
+                        offstage: typing,
+                        child: Padding(
+                          padding: EdgeInsets.zero,
+                          child: SetDock(onFinish: onDockFinish, folded: keypad),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1307,10 +1457,75 @@ class _BottomBar extends StatelessWidget {
   }
 }
 
+/// The overview's glass at the bottom (workout-ui): the paused banner, a
+/// rest under way, and Continue (or Finish workout) where the exercise
+/// screen's Log is, so the thumb finds the next step in the same place.
+class _OverviewBar extends StatelessWidget {
+  const _OverviewBar({
+    required this.state,
+    required this.paused,
+    required this.skipped,
+    required this.oneLine,
+    required this.onContinue,
+    required this.onFinish,
+  });
+
+  final RestBarState state;
+  final bool paused;
+  final bool skipped;
+  final bool oneLine;
+  final VoidCallback onContinue;
+  final VoidCallback onFinish;
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final typing = keyboard > 0;
+    final resting = RestTimerBar.isRest(state);
+    final compact = typing || oneLine;
+    final hasCta = context.select<ActiveSessionController, bool>((c) => c.workoutComplete || c.focusedExercise != null);
+    if (!hasCta && !resting && !skipped && !paused) return const SizedBox.shrink();
+    return Offstage(
+      offstage: typing && !resting && !skipped,
+      child: Stack(
+        children: [
+          DockSurface(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: typing ? keyboard : 0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (paused && !typing) const Padding(padding: EdgeInsets.only(top: 6), child: PausedBanner()),
+                  if (skipped && !resting)
+                    RestSkippedLine(compact: typing)
+                  else if (resting)
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: compact ? AppSpacing.xs : 0),
+                      child: RestTimerBar(state: state, compact: compact),
+                    ),
+                  if (!typing && hasCta)
+                    Padding(
+                      padding: EdgeInsets.only(top: resting || skipped ? 0 : AppSpacing.md),
+                      child: OverviewContinueButton(onContinue: onContinue, onFinish: onFinish),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          // No progress line of its own (workout-ui): the header's runs
+          // already, and one yellow line is enough.
+        ],
+      ),
+    );
+  }
+}
+
 class _ExerciseList extends StatefulWidget {
   const _ExerciseList({
     required this.scroll,
     required this.tapsHeld,
+    required this.overview,
     required this.onAddExercise,
     required this.onSettings,
     required this.onDiscard,
@@ -1321,9 +1536,12 @@ class _ExerciseList extends StatefulWidget {
   /// The list's taps are held for a moment after it jumped under the finger.
   final ValueNotifier<bool> tapsHeld;
 
+  /// The focus view shows its overview, not one exercise's screen.
+  final ValueNotifier<bool> overview;
+
   /// Picks exercises to add at the end, or after the one given; [reveal]
-  /// scrolls to the first one added.
-  final void Function({SessionExercise? after, bool reveal}) onAddExercise;
+  /// scrolls to the first one added, [open] opens it in the focus view.
+  final void Function({SessionExercise? after, bool reveal, bool open}) onAddExercise;
   final VoidCallback onSettings;
   final VoidCallback onDiscard;
 
@@ -1362,6 +1580,31 @@ class _ExerciseListState extends State<_ExerciseList> {
     } else {
       setState(() => _pinned = step.first);
     }
+    widget.overview.value = false;
+  }
+
+  /// Which way the content slid in last: a step further on (or into an
+  /// exercise from the overview) comes from the end, back from the start.
+  int _enterFrom = 1;
+  Object? _shownScreen;
+
+  /// Counts the screens shown, so a new one is a new [_SlideIn].
+  int _screenRun = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.overview.addListener(_onOverview);
+  }
+
+  @override
+  void dispose() {
+    widget.overview.removeListener(_onOverview);
+    super.dispose();
+  }
+
+  void _onOverview() {
+    if (mounted) setState(() {});
   }
 
   /// The rest-alert card's place at the top (roadmap §3.12): the card only
@@ -1370,8 +1613,7 @@ class _ExerciseListState extends State<_ExerciseList> {
   /// ([_AlertsSlot.held]), until the list has scrolled it out of view, and
   /// then goes with the scroll offset moved by as much: nothing in the list
   /// moves when the first set is logged (§3.9, H7).
-  late _AlertsSlot _alerts =
-      context.read<ActiveSessionController>().hasEntries ? _AlertsSlot.gone : _AlertsSlot.card;
+  late _AlertsSlot _alerts = context.read<ActiveSessionController>().hasEntries ? _AlertsSlot.gone : _AlertsSlot.card;
   final _alertsKey = GlobalKey();
   double _heldHeight = 0;
 
@@ -1415,7 +1657,8 @@ class _ExerciseListState extends State<_ExerciseList> {
     // The moving lines say how far each exercise is: read again as sets
     // come and go (cheap; the cards are kept).
     context.select<ActiveSessionController, int>(
-        (c) => c.exercises.fold(0, (n, e) => n + e.groups.length * 1000 + e.rowCount));
+      (c) => c.exercises.fold(0, (n, e) => n + e.groups.length * 1000 + e.rowCount),
+    );
     final c = context.read<ActiveSessionController>();
     final logged = context.select<ActiveSessionController, bool>((c) => c.hasEntries);
     if (logged && _alerts == _AlertsSlot.card) _holdAlertsSlot();
@@ -1444,7 +1687,14 @@ class _ExerciseListState extends State<_ExerciseList> {
       _pinned = null;
     }
     if (_pinned != null && !c.exercises.contains(_pinned)) _pinned = null;
-    final focusMode = view == WorkoutView.focus && c.exercises.isNotEmpty;
+    final overview =
+        context.select<SettingsController, bool>((s) => s.workoutView == WorkoutView.focus) &&
+        c.exercises.isNotEmpty &&
+        widget.overview.value;
+    // The overview steps back from any exercise opened from it: Continue
+    // goes to where the dock is.
+    if (overview) _pinned = null;
+    final focusMode = view == WorkoutView.focus && c.exercises.isNotEmpty && !overview;
     final steps = focusMode ? workoutSteps(c) : const <List<SessionExercise>>[];
     var stepAt = focusMode ? steps.indexWhere((s) => s.contains(_pinned ?? focused)) : -1;
     if (focusMode && stepAt < 0) stepAt = 0;
@@ -1460,6 +1710,31 @@ class _ExerciseListState extends State<_ExerciseList> {
     } else if (!focusMode) {
       _shownStep = null;
     }
+    // Which screen this is: the overview, one step, or every card. A new
+    // one slides in, from the end going on, from the start going back.
+    final Object screen = overview
+        ? #overview
+        : focusMode
+        ? steps[stepAt].first
+        : #list;
+    if (!identical(screen, _shownScreen)) {
+      final before = _shownScreen;
+      _shownScreen = screen;
+      if (before != null) {
+        _screenRun++;
+        _enterFrom = switch ((before, screen)) {
+          _ when overview => -1,
+          (final SessionExercise b, final SessionExercise n) =>
+            c.exercises.indexOf(b) > c.exercises.indexOf(n) ? -1 : 1,
+          _ => 1,
+        };
+        if (overview || before == #overview) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && widget.scroll.hasClients) widget.scroll.jumpTo(0);
+          });
+        }
+      }
+    }
     final roomInHeader = _Header.hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
     final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
     // Off at Beginner, so the set number opens nothing: no tip teaching it.
@@ -1468,18 +1743,33 @@ class _ExerciseListState extends State<_ExerciseList> {
       controller: widget.scroll,
       // The dock floats over the end of the list; MediaQuery's bottom
       // padding is its height.
-      padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg, 0, AppSpacing.lg, MediaQuery.paddingOf(context).bottom + AppSpacing.lg),
+      // The overview's rows and the exercise screen's demo run edge to
+      // edge (owner, Dec 2026), each a little clear of the header.
+      padding: focusMode || overview
+          ? EdgeInsets.fromLTRB(
+              0,
+              overview ? AppSpacing.xl : AppSpacing.lg,
+              0,
+              MediaQuery.paddingOf(context).bottom + AppSpacing.lg,
+            )
+          : EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, MediaQuery.paddingOf(context).bottom + AppSpacing.lg),
       children: [
-        switch (_alerts) {
-          _AlertsSlot.card => KeyedSubtree(key: _alertsKey, child: const RestPermissionCard()),
-          _AlertsSlot.held => SizedBox(key: ActiveSessionScreen.heldAlertsKey, height: _heldHeight),
-          _AlertsSlot.gone => const SizedBox.shrink(),
-        },
+        if (!overview)
+          switch (_alerts) {
+            _AlertsSlot.card => KeyedSubtree(
+              key: _alertsKey,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: focusMode ? AppSpacing.lg : 0),
+                child: const RestPermissionCard(),
+              ),
+            ),
+            _AlertsSlot.held => SizedBox(key: ActiveSessionScreen.heldAlertsKey, height: _heldHeight),
+            _AlertsSlot.gone => const SizedBox.shrink(),
+          },
         // A first-time tip (owner, 11 Oct), one at a time: not with the
         // rest-alert card, nor while a rest counts down. Each only where its
         // gesture works (left out, not marked seen, so it shows once it does).
-        if (c.exercises.isNotEmpty)
+        if (c.exercises.isNotEmpty && !overview)
           TipSlot(
             candidates: [
               for (final t in Tip.workout)
@@ -1488,48 +1778,62 @@ class _ExerciseListState extends State<_ExerciseList> {
                   // Pausing a past workout typed in afterwards means nothing.
                   if (t != Tip.pause || c.loggedFor == null) t,
             ],
-            hidden: resting ||
+            hidden:
+                resting ||
                 // The rest-alert card asking (its first step): it goes first.
                 (_alerts == _AlertsSlot.card && (context.read<RestPermissionFlow?>()?.shouldOffer ?? false)),
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            padding: EdgeInsets.fromLTRB(
+              focusMode ? AppSpacing.lg : 0,
+              0,
+              focusMode ? AppSpacing.lg : 0,
+              AppSpacing.md,
+            ),
           ),
         // Where the header has no room for its "+" (a small phone at large
         // text), a freeform workout's one Add is above its first card: put
         // together as it goes, it is added to while seeing the top (owner
         // feedback, UX round 1). A routine's is at the end of the list
         // (H11): a line above would cost its first card a set row (§7.6).
-        if (!focusMode && !roomInHeader && c.isFreeform && c.exercises.isNotEmpty)
+        if (view == WorkoutView.list && !roomInHeader && c.isFreeform && c.exercises.isNotEmpty)
           _TopAddExercise(onPressed: () => widget.onAddExercise(reveal: true)),
-        if (focusMode) ...[
-          FocusStrip(
-            index: stepAt,
-            done: [for (final s in steps) !s.any(c.hasPending)],
-            onStep: (i) => _goTo(c, steps[i]),
-            // The header's button where it has room, else here.
-            onAll: roomInHeader || steps.length < 2
-                ? null
-                : () => context.read<SettingsController>().setWorkoutView(WorkoutView.list),
-          ),
-          for (final e in steps[stepAt]) _cardOf[e]!,
-          // Adding stays here too, quietly: a freeform workout is put
-          // together as it goes. The rest is in the list view.
-          Center(
-            child: AdaptiveTextButton(
-              key: ActiveSessionScreen.addEndKey,
-              label: tr('Add exercise'),
-              onPressed: widget.onAddExercise,
-            ),
-          ),
-        ] else if (c.exercises.isEmpty)
+        if (overview)
+          WorkoutOverview(
+            onOpen: (i) => _goTo(c, workoutSteps(c)[i]),
+            onAddExercise: () => widget.onAddExercise(open: true),
+          )
+        else if (focusMode)
+          // The exercise's screen: its card and nothing else. The overview
+          // (‹ in the header) has every other exercise and Add.
+          if (steps[stepAt].length == 1)
+            // One exercise: its demo leads, the table under it.
+            Selector<ActiveSessionController, (SessionExercise, int)>(
+              key: ObjectKey(steps[stepAt].single),
+              selector: (_, _) => (steps[stepAt].single, steps[stepAt].single.revision),
+              builder: (_, selected, _) => SessionExerciseCard(
+                item: selected.$1,
+                hero: true,
+                onAddBelow: () => widget.onAddExercise(after: selected.$1),
+              ),
+            )
+          else
+            // A superset: its members' cards together, as in the list.
+            for (final e in steps[stepAt])
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: _cardOf[e]!,
+              )
+        else if (c.exercises.isEmpty)
           EmptyState(
             icon: c.loggedFor == null ? Icons.bolt_rounded : Icons.event_available_rounded,
             title: c.loggedFor == null ? tr('Freeform workout') : tr('Past workout'),
             message: switch (c.loggedFor) {
               null => tr('Add the exercises you\'re doing as you go.'),
-              final day => tr('Add the exercises you did. It\'s saved on {0} when you finish.', [DateFormat.MMMMEEEEd().format(day)]),
+              final day => tr('Add the exercises you did. It\'s saved on {0} when you finish.', [
+                DateFormat.MMMMEEEEd().format(day),
+              ]),
             },
             actionLabel: tr('Add exercise'),
-            onAction: widget.onAddExercise,
+            onAction: () => widget.onAddExercise(open: true),
           )
         else ...[
           // Two exercise cards side by side on tablets.
@@ -1542,7 +1846,7 @@ class _ExerciseListState extends State<_ExerciseList> {
         // The workout's own note (H12), under the exercises, out of the way
         // of the logging. Only in the list view: the focus view is the
         // exercise and nothing else.
-        if (!focusMode) ...[
+        if (!focusMode && !overview && view == WorkoutView.list) ...[
           if (c.exercises.length > 1)
             Center(
               child: AdaptiveTextButton(
@@ -1578,7 +1882,146 @@ class _ExerciseListState extends State<_ExerciseList> {
       child: ValueListenableBuilder<bool>(
         valueListenable: widget.tapsHeld,
         builder: (_, held, child) => IgnorePointer(ignoring: held, child: child),
-        child: NotificationListener<ScrollEndNotification>(onNotification: _onScrollEnd, child: list),
+        child: NotificationListener<ScrollEndNotification>(
+          onNotification: _onScrollEnd,
+          child: _EdgeSwipeBack(
+            enabled: focusMode && !overview,
+            onBack: () => widget.overview.value = true,
+            child: _SlideIn(key: ValueKey(_screenRun), from: _enterFrom, animate: _screenRun > 0, child: list),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The exercise screen's way back by hand (workout-ui): a drag from the
+/// screen's start edge pulls the exercise toward the end, glued to the
+/// finger. Let go past a third of the width, or with a flick that way, and
+/// it carries on out at the finger's speed and the overview comes in from
+/// the start, the way it came; short of that it springs back. Either can
+/// be grabbed again mid-flight. Only the edge listens, so a set row's
+/// swipe to delete keeps the rest of the width.
+class _EdgeSwipeBack extends StatefulWidget {
+  const _EdgeSwipeBack({required this.enabled, required this.onBack, required this.child});
+  final bool enabled;
+  final VoidCallback onBack;
+  final Widget child;
+
+  /// The strip along the start edge that starts the drag.
+  static const edgeWidth = 20.0;
+  static const stripKey = ValueKey('workout-edge-swipe');
+
+  @override
+  State<_EdgeSwipeBack> createState() => _EdgeSwipeBackState();
+}
+
+class _EdgeSwipeBackState extends State<_EdgeSwipeBack> with SingleTickerProviderStateMixin {
+  /// How far the exercise is pulled toward the end, in logical pixels.
+  late final _offset = AnimationController.unbounded(vsync: this)..addListener(() => setState(() {}));
+  double _width = 1;
+
+  double get _dir => Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+
+  @override
+  void dispose() {
+    _offset.dispose();
+    super.dispose();
+  }
+
+  void _start(DragStartDetails _) => _offset.stop();
+
+  void _update(DragUpdateDetails d) => _offset.value = math.max(0, _offset.value + d.delta.dx * _dir);
+
+  void _end(DragEndDetails d) {
+    final v = d.velocity.pixelsPerSecond.dx * _dir;
+    final commit = v > 600 || (v > -200 && _offset.value > _width / 3);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (commit) {
+      if (reduced) {
+        _offset.value = 0;
+        widget.onBack();
+        return;
+      }
+      // Out at the finger's speed, then the overview takes its place.
+      _offset
+          .animateWith(
+            SpringSimulation(
+              const SpringDescription(mass: 1, stiffness: 400, damping: 40),
+              _offset.value,
+              _width,
+              math.max(v, 800),
+            ),
+          )
+          .whenCompleteOrCancel(() {
+            if (!mounted || _offset.value < _width * 0.9) return;
+            _offset.value = 0;
+            widget.onBack();
+          });
+    } else {
+      _offset.animateWith(
+        SpringSimulation(const SpringDescription(mass: 1, stiffness: 400, damping: 40), _offset.value, 0, v),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _width = math.max(constraints.maxWidth, 1);
+        return Stack(
+          children: [
+            Transform.translate(offset: Offset(_offset.value * _dir, 0), child: widget.child),
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: 0,
+              width: _EdgeSwipeBack.edgeWidth,
+              child: GestureDetector(
+                key: _EdgeSwipeBack.stripKey,
+                // Opaque: the edge is the swipe's alone, so a set row's own
+                // swipe there doesn't take it.
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: _start,
+                onHorizontalDragUpdate: _update,
+                onHorizontalDragEnd: _end,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A screen of the workout arriving (workout-ui): it slides a little from
+/// [from]'s side (1 the end, -1 the start, mirrored in Arabic) and fades
+/// in, critically damped, nothing to overshoot. With reduced motion it is
+/// simply there. Only the arrival is drawn: the screen it replaces is gone
+/// at once, so one card never shows twice.
+class _SlideIn extends StatelessWidget {
+  const _SlideIn({super.key, required this.from, required this.animate, required this.child});
+  final int from;
+
+  /// False for the workout's first screen, which is simply there.
+  final bool animate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!animate || MediaQuery.disableAnimationsOf(context)) return child;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final dx = (rtl ? -from : from) * 32.0;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(dx * (1 - t), 0), child: child),
       ),
     );
   }
@@ -1676,12 +2119,7 @@ class _ListEndActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final settings = GlassButton(
-      label: tr(_settings),
-      icon: Icons.tune_rounded,
-      expand: true,
-      onPressed: onSettings,
-    );
+    final settings = GlassButton(label: tr(_settings), icon: Icons.tune_rounded, expand: true, onPressed: onSettings);
     final discard = GlassButton(
       label: tr(_discard),
       icon: Icons.delete_outline_rounded,
@@ -1689,35 +2127,41 @@ class _ListEndActions extends StatelessWidget {
       expand: true,
       onPressed: onDiscard,
     );
-    return LayoutBuilder(builder: (context, constraints) {
-      final style = DefaultTextStyle.of(context).style.copyWith(fontWeight: FontWeight.w600);
-      double widthOf(String label) {
-        final painter = TextPainter(
-          text: TextSpan(text: label, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: 1,
-        )..layout();
-        final w = painter.width;
-        painter.dispose();
-        return w;
-      }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final style = DefaultTextStyle.of(context).style.copyWith(fontWeight: FontWeight.w600);
+        double widthOf(String label) {
+          final painter = TextPainter(
+            text: TextSpan(text: label, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final w = painter.width;
+          painter.dispose();
+          return w;
+        }
 
-      final half = (constraints.maxWidth - AppSpacing.sm) / 2;
-      final fits = [tr(_settings), tr(_discard)].every((l) => widthOf(l) + _chrome <= half);
-      if (!fits) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [settings, const SizedBox(height: AppSpacing.sm), discard],
+        final half = (constraints.maxWidth - AppSpacing.sm) / 2;
+        final fits = [tr(_settings), tr(_discard)].every((l) => widthOf(l) + _chrome <= half);
+        if (!fits) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              settings,
+              const SizedBox(height: AppSpacing.sm),
+              discard,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: settings),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: discard),
+          ],
         );
-      }
-      return Row(
-        children: [
-          Expanded(child: settings),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: discard),
-        ],
-      );
-    });
+      },
+    );
   }
 }

@@ -64,54 +64,13 @@ Future<void> showReorderFoldersSheet(BuildContext context) =>
     showGlassSheet<void>(context, builder: (_) => const _ReorderFoldersSheet());
 
 /// A routine's ⋯ › Move to… (owner request, 1.0.1): another program, where
-/// it becomes the last day, "My routines", the other folders, or a new one.
-/// A program day filed in a folder leaves its program; the one day a
-/// running program has left has no Move to… ([RoutineStore.canMove]).
+/// it becomes the last day (owner, 4 Dec: programs only, as folders became
+/// programs). The one day a running program has left has no Move to…
+/// ([RoutineStore.moveTargets]).
 Future<void> showMoveToSheet(BuildContext context, Routine routine) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final pick = await showGlassSheet<_Destination>(
-      context, builder: (_) => _MoveToSheet(routine: routine));
-  if (pick == null || !context.mounted) return;
-  if (pick.program case final program?) {
-    await moveRoutineToProgram(context, routine, program);
-    return;
-  }
-  if (pick.isNew) {
-    final folders = _folders(context);
-    // Any of the lifter's routines may be ticked in the sheet.
-    final before = folders.snapshot([routine.id, for (final r in folders.movable) r.id]);
-    final made = await showNewFolderSheet(context, moving: {routine.id});
-    if (made == null) return;
-    // The lifter may have unticked it, or ticked others too.
-    final text = made.moved.length == 1 && made.moved.contains(routine.id)
-        ? tr('Moved {0} to {1}.', [routine.name, made.name])
-        : _madeText(made);
-    if (made.moved.isEmpty) {
-      _say(messenger, text);
-      return;
-    }
-    // Undo moves them back, and the folder goes if that empties it.
-    showUndoSnack(
-      messenger,
-      text,
-      undo: () async {
-        await folders.putBack(MovedRoutines(
-          folders: {
-            for (final id in made.moved)
-              if (before.folders.containsKey(id)) id: before.folders[id],
-          },
-          // A program day's program as it was, its other days too.
-          days: before.days,
-          order: before.order,
-        ));
-        if (folders.routines.routinesInFolder(made.name).isEmpty) await folders.delete(made.name);
-      },
-      failed: tr('Couldn\'t bring {0} back. Try again.',
-          [made.moved.length == 1 ? routine.name : plural(made.moved.length, 'routine')]),
-    );
-    return;
-  }
-  await moveRoutines(context, [routine], pick.folder);
+  final program = await showGlassSheet<Program>(context, builder: (_) => _MoveToSheet(routine: routine));
+  if (program == null || !context.mounted) return;
+  await moveRoutineToProgram(context, routine, program);
 }
 
 /// Files [routines] in [folder] (null: "My routines"), before routine
@@ -639,25 +598,6 @@ class _ReorderFoldersSheetState extends State<_ReorderFoldersSheet> {
   }
 }
 
-/// Where Move to… sends a routine: a program, a folder, "My routines"
-/// (no program, no folder), or a new folder.
-class _Destination {
-  const _Destination.folder(this.folder)
-      : program = null,
-        isNew = false;
-  const _Destination.program(Program this.program)
-      : folder = null,
-        isNew = false;
-  const _Destination.create()
-      : folder = null,
-        program = null,
-        isNew = true;
-
-  final String? folder;
-  final Program? program;
-  final bool isNew;
-}
-
 class _MoveToSheet extends StatelessWidget {
   const _MoveToSheet({required this.routine});
   final Routine routine;
@@ -666,19 +606,12 @@ class _MoveToSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final store = context.watch<RoutineStore>();
-    final folders = _folders(context);
     final day = store.find(routine.id) ?? routine;
-    // A program's day is in no folder while it is one: filing it takes it
-    // out of the program.
     final from = store.isOwn(day) ? null : store.findProgram(day.programId);
-    final current = from != null ? null : day.folder;
-    // The programs with days, as the list shows them (running first).
-    final programs = [
-      for (final s in RoutineSection.group(store.routines, store.programs))
-        if (s.program case final program? when program.id != from?.id) program,
-    ];
-    String count(String? folder) => plural(store.routinesInFolder(folder).length, 'routine');
-    Widget row(IconData icon, String title, String? subtitle, _Destination to) => ListTile(
+    // The programs with days, as the list shows them (running first). No
+    // folders since they became programs (owner, 4 Dec).
+    final programs = store.moveTargets(day);
+    Widget row(IconData icon, String title, String? subtitle, Program to) => ListTile(
           contentPadding: EdgeInsets.zero,
           minTileHeight: 48,
           leading: Icon(icon, color: p.textSecondary),
@@ -694,7 +627,10 @@ class _MoveToSheet extends StatelessWidget {
         );
     final String now;
     if (from == null) {
-      now = tr('Now in {0}.', [current ?? tr(RoutineSection.mineTitle)]);
+      // Not filed yet (RoutineStore.load files it).
+      now = tr('Now in {0}.', [day.folder ?? tr(RoutineSection.mineTitle)]);
+    } else if (from.neverRan) {
+      now = tr('Now in {0}.', [from.name]);
     } else if (!from.isActive) {
       now = tr('It leaves {0}. Start again won\'t include it.', [from.name]);
     } else {
@@ -721,25 +657,15 @@ class _MoveToSheet extends StatelessWidget {
               Text(tr('Its training maxes and cycle won\'t count it then.'), style: context.secondaryText),
             ],
             const SizedBox(height: AppSpacing.sm),
-            if (programs.isNotEmpty) ...[
-              heading(tr('Programs')),
-              for (final program in programs)
-                row(
-                    AppIcons.program,
-                    program.name,
-                    program.isActive
-                        ? tr('As day {0}', [store.routinesIn(program.id).length + 1])
-                        : tr('Ended. As day {0}', [store.routinesIn(program.id).length + 1]),
-                    _Destination.program(program)),
-              heading(tr('Folders')),
-            ],
-            if (current != null || from != null)
-              row(Icons.folder_off_outlined, tr(RoutineSection.mineTitle), count(null),
-                  const _Destination.folder(null)),
-            for (final name in folders.names)
-              if (name != current)
-                row(Icons.folder_outlined, name, count(name), _Destination.folder(name)),
-            row(Icons.create_new_folder_outlined, tr('New folder'), null, const _Destination.create()),
+            heading(tr('Programs')),
+            for (final program in programs)
+              row(
+                  AppIcons.program,
+                  program.name,
+                  program.isActive || program.neverRan
+                      ? tr('As day {0}', [store.routinesIn(program.id).length + 1])
+                      : tr('Ended. As day {0}', [store.routinesIn(program.id).length + 1]),
+                  program),
           ],
         ),
       ),

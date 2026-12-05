@@ -12,6 +12,7 @@ import 'package:workout_tracker/widgets/session/set_keypad.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 void main() {
   setUpAll(loadAppFonts);
@@ -140,8 +141,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpSession(tester, size: const Size(360, 740));
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     expect(find.byType(SetKeypad), findsOneWidget);
     expect(tester.takeException(), isNull);
     for (final label in ['1', '0', 'Next', 'Delete', 'Minus 2.5 kg', 'Hide keypad']) {
@@ -153,25 +153,21 @@ void main() {
         reason: "a barbell's plates above the keys (100 kg)");
   });
 
-  testWidgets("the KG header and the ⋮ menu switch an exercise's own unit", (tester) async {
+  testWidgets("the ⋯ menu switches an exercise's own unit; the KG header is only a label", (tester) async {
     final s = await pumpSession(tester); // Back Squat 3 × 5 at 100 kg
-    await tester.tap(find.text('KG'));
+    // No ⇄ shortcut on the header (workout-ui): a tap there changes nothing.
+    await tester.tap(find.text('KG'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(s.app.library.find('seed-back-squat')!.unitOverride, isNull);
+
+    await tester.tap(find.byTooltip('Options for Back Squat').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use lb for this exercise'));
     await tester.pumpAndSettle();
     expect(s.app.library.find('seed-back-squat')!.unitOverride, WeightUnit.lb);
     expect(find.text('LB'), findsOneWidget);
     expect(find.text('220.5'), findsWidgets, reason: '100 kg in pounds');
     expect(s.controller.exercises.single.draftWeight, 100, reason: 'stored in kg, unchanged');
-    // A stray tap on the small header is said, with Undo (F34).
-    expect(find.text('Back Squat now in lb'), findsOneWidget);
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect(s.app.library.find('seed-back-squat')!.unitOverride, isNull, reason: "Undo: Settings' unit again");
-    expect(find.text('KG'), findsOneWidget);
-    await tester.tap(find.text('KG'));
-    await tester.pumpAndSettle();
-    expect(find.text('LB'), findsOneWidget);
-    ScaffoldMessenger.of(tester.element(find.text('LB'))).removeCurrentSnackBar();
-    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Options for Back Squat').first);
     await tester.pumpAndSettle();
@@ -179,7 +175,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.app.library.find('seed-back-squat')!.unitOverride, isNull, reason: "back to Settings' unit");
     expect(find.text('KG'), findsOneWidget);
-    expect(find.text('Back Squat now in kg'), findsNothing, reason: 'the menu, a choice made on purpose, has no Undo');
   });
 
   testWidgets('the dock has no dotted underline under its values (owner, 12 Oct)', (tester) async {
