@@ -136,7 +136,7 @@ void main() {
     /// feedback, UX round 2); no Folder since folders became programs
     /// (owner, 4 Dec), Program first and Day for Routine (owner, 5 Dec).
     const createRows = {
-      'Program': 'Routines that take turns on Home, in order',
+      'Program': 'Days that take turns on Home, in order',
       'Day': 'Exercises and sets, in My workouts',
       'Starter plan': 'A ready-made program to begin with',
       'Shared day': 'One someone sent you',

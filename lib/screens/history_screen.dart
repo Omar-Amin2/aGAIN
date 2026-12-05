@@ -20,8 +20,8 @@ import '../widgets/tip_card.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
 import 'main_shell.dart';
+import 'program_editor_screen.dart';
 import 'recently_deleted_screen.dart';
-import 'routine_builder_screen.dart';
 import '../l10n/l10n.dart';
 
 /// How History shows the workouts: a list grouped by day, week or month,
@@ -119,13 +119,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
               title: tr('No workouts yet'),
               message: hasRoutines
                   ? tr('Finish a workout and it\'ll appear here, grouped by day, week or month.')
-                  : tr('Create your first routine, then log a workout — it\'ll appear here.'),
-              actionLabel: hasRoutines ? tr('Go to routines') : tr(kCreateRoutineLabel),
+                  : tr('Create your first program, then log a workout — it\'ll appear here.'),
+              actionLabel: hasRoutines ? tr('Go to Programs') : tr(kCreateProgramLabel),
               // It goes there; it doesn't add one.
               actionIcon: hasRoutines ? AppIcons.routines : null,
               onAction: () => hasRoutines
                   ? MainShell.goTo(context, AppTab.routines)
-                  : openRoutineBuilder(context),
+                  : openProgramEditor(context),
             ),
           ),
           // Workouts done before the app (a paper log): H19's "Log a past

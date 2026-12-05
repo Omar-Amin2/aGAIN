@@ -44,11 +44,6 @@ import '../widgets/undo_snack.dart';
 import 'exercise_library_screen.dart';
 import '../l10n/l10n.dart';
 
-/// What a button that opens the builder on a new routine says, wherever
-/// it is: Home, History's and the Routines page's empty states, the first
-/// run (owner feedback, UX round 2: one name for one action).
-const kCreateRoutineLabel = 'Create a routine';
-
 /// Opens the builder on [routine], or on a new routine when null: the
 /// named route [AppRoutes.routineBuilder] with `{'routine': routine}`. A
 /// new routine is called [name] until the lifter names it ("Day 3" from
@@ -874,7 +869,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       nav.pop();
     } catch (_) {
       // The screen stays, every edit on it and Save working again.
-      if (mounted) _notice(tr('Couldn\'t save the routine. Your changes are still here. Try again.'));
+      if (mounted) _notice(tr('Couldn\'t save the day. Your changes are still here. Try again.'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

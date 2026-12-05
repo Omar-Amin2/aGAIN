@@ -342,13 +342,13 @@ void main() {
     final message = SharedRoutine.encodeFolderText('Summer', routines, WeightUnit.kg);
     await openRoutinesTab(tester);
     await createFromRoutines(tester, 'Shared day');
-    await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
+    await tester.enterText(find.widgetWithText(TextField, 'Shared day'), message);
     await tester.pumpAndSettle();
-    expect(find.text('2 routines'), findsOneWidget);
+    expect(find.text('2 days'), findsOneWidget);
     expect(find.text('Put them in Summer'), findsOneWidget);
-    await tap(tester, find.text('Add 2 routines'));
+    await tap(tester, find.text('Add 2 days'));
 
-    expect(find.text('Added 2 routines to Summer.'), findsOneWidget);
+    expect(find.text('Added 2 days to Summer.'), findsOneWidget);
     expect(daysOf(app, 'Summer'), ['Back A', 'Back B']);
     expect(app.library.all.where((e) => e.name == 'Meadows Row'), hasLength(1),
         reason: 'the new exercise both use is made once');
@@ -356,10 +356,10 @@ void main() {
 
     // Again, the switch off: My workouts.
     await createFromRoutines(tester, 'Shared day');
-    await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
+    await tester.enterText(find.widgetWithText(TextField, 'Shared day'), message);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Put them in Summer'));
-    await tap(tester, find.text('Add 2 routines'));
+    await tap(tester, find.text('Add 2 days'));
     expect(daysOf(app, 'My workouts'), ['Back A', 'Back B']);
     expect(daysOf(app, 'Summer'), ['Back A', 'Back B']);
   });

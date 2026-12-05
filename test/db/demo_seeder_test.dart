@@ -54,11 +54,12 @@ void main() {
     expect([for (final r in routines) (r.name, r.position)],
         [('Push Day', 0), ('Leg Day', 1), ('Pull Day', 2)],
         reason: 'listed in the order the demo trains them');
-    // The Routines tab's sections (H15): a folder beside My routines, no
-    // program (Up next stays the lifter's own Push Day).
+    // A folder and a day in none, no program: the first load files them,
+    // Upper body as a program of its name and Leg Day in My workouts (owner,
+    // 4 Dec), none running (Up next waits for one). Until then, apart.
     expect([for (final r in routines) r.folder], ['Upper body', null, 'Upper body']);
     final sections = RoutineSection.group(routines, await ProgramRepository(h.db).getAll());
-    expect([for (final s in sections) s.label], ['Upper body · 2', 'My routines · 1']);
+    expect([for (final s in sections) s.label], ['My workouts · 3']);
     expect(await h.db.query('programs'), isEmpty);
     expect((training.daysPerWeek, training.equipment), (4, EquipmentAccess.gym));
     final weekly = (await h.db.query('goals', where: "type = 'weeklySessionCount'")).single;

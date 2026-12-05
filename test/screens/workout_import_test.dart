@@ -420,10 +420,10 @@ void main() {
     }
     await _openImport(tester);
     await _chooseFile(tester, app, _doc('push.csv', '${rows.join('\n')}\n'));
-    expect(find.text('Create routines from your frequent workouts'), findsOneWidget);
+    expect(find.text('Create days from your frequent workouts'), findsOneWidget);
     expect(find.textContaining('Push Day. Each is built'), findsOneWidget);
     await _tap(tester, find.text('Import 3 workouts'));
-    expect(find.textContaining('1 routine created'), findsOneWidget);
+    expect(find.textContaining('1 day created'), findsOneWidget);
     expect(app.routines.routines.single.name, 'Push Day');
     expect(app.history.sessions.every((s) => s.routineId == app.routines.routines.single.id),
         isTrue);

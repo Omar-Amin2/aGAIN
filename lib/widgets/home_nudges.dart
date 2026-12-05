@@ -148,7 +148,8 @@ class LevelPickCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
               child: Text(
-                tr('You\'re on Intermediate: the app works as it always has. New to lifting? Beginner keeps each screen simple and starts you on a plan. Your routines and history don\'t change.'),
+                tr('You\'re on Intermediate: the app works as it always has. New to lifting? Beginner keeps '
+                   'each screen simple and starts you on a plan. Your programs and history don\'t change.'),
                 style: TextStyle(color: p.textSecondary),
               ),
             ),

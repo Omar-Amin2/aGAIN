@@ -535,7 +535,7 @@ void main() {
       await phone.signIn(tester);
       await settle(tester);
       expect(phone.sync.duplicateCount, 1);
-      expect(duplicatesLine(phone.sync), 'A routine is here twice after joining your account.');
+      expect(duplicatesLine(phone.sync), 'A day is here twice after joining your account.');
 
       await drive(tester, phone.routines.delete('push-a'));
       await settle(tester);

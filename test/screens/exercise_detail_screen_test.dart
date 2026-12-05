@@ -178,7 +178,7 @@ void main() {
       expect(_tabShown(tester), ExerciseDetailTab.summary);
       expect((ModalRoute.of(tester.element(find.byType(ExerciseDetailScreen)))!.settings.arguments! as Map)['holder'],
           ExerciseHolder.routineBuilder);
-      expect(find.textContaining('outside the routine editor'), findsOneWidget);
+      expect(find.textContaining('outside the day editor'), findsOneWidget);
 
       Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
       await tester.pumpAndSettle();
@@ -728,7 +728,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Tap a set to correct it, or add one.'), findsOneWidget);
       expect(find.text('Repeat workout'), findsNothing);
-      expect(find.text('Save as routine'), findsOneWidget, reason: 'keeping it as a plan starts nothing');
+      expect(find.text('Save as a day'), findsOneWidget, reason: 'keeping it as a plan starts nothing');
       expect(find.byType(ActiveSessionScreen, skipOffstage: false), findsOneWidget);
     });
 

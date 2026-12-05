@@ -33,9 +33,9 @@ void main() {
     expect(_with('customary').isCustom, isFalse);
   });
 
-  test('ProgramNames: a name, not "My routines", at most 40 characters', () {
+  test('ProgramNames: a name, at most 40 characters; any name, as programs may share one', () {
     expect(ProgramNames.problem('  '), 'Give the program a name.');
-    expect(ProgramNames.problem('my ROUTINES'), contains('Pick another name'));
+    expect(ProgramNames.problem('My workouts'), isNull, reason: 'My workouts is a program too');
     expect(ProgramNames.problem('x' * 40), isNull);
     expect(ProgramNames.problem('x' * 41), 'That name is too long.');
     expect(ProgramNames.problem('Push Pull Legs'), isNull);

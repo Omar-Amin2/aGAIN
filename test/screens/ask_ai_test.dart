@@ -1,5 +1,5 @@
 // Plan with AI › Copy & paste (was "Ask your AI", owner 12 Oct): from
-// Routines › Create › Plan with AI, it copies a prompt for any chat AI and reads its answer back into Add a shared
+// Programs › Create › Plan with AI, it copies a prompt for any chat AI and reads its answer back into Add a shared
 // routine, which adds the routines (here into the folder the AI named).
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,8 +72,8 @@ Want me to add a third day?''';
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paste the answer'));
     await tester.pumpAndSettle();
-    expect(find.text('Add a shared routine'), findsOneWidget);
-    expect(find.text('2 routines'), findsOneWidget);
+    expect(find.text('Add a shared day'), findsOneWidget);
+    expect(find.text('2 days'), findsOneWidget);
     expect(find.text('AI Upper'), findsOneWidget);
     expect(find.text('AI Lower'), findsOneWidget);
     expect(find.text('Put them in AI Upper Lower'), findsOneWidget);
@@ -81,9 +81,9 @@ Want me to add a third day?''';
     expect(find.text('New exercises'), findsOneWidget);
     expect(find.text('Banded Hip Thrust'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Add 2 routines'));
+    await tester.ensureVisible(find.text('Add 2 days'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add 2 routines'));
+    await tester.tap(find.text('Add 2 days'));
     await tester.pumpAndSettle();
     final added = {for (final r in app.routines.routines) r.name: r};
     expect(added.keys, containsAll(['AI Upper', 'AI Lower']));
@@ -104,7 +104,7 @@ Want me to add a third day?''';
     await tester.tap(find.text('Paste the answer'));
     await tester.pumpAndSettle();
     expect(find.text("Nothing to paste. Copy the AI's whole answer first."), findsOneWidget);
-    expect(find.text('Add a shared routine'), findsNothing);
+    expect(find.text('Add a shared day'), findsNothing);
   });
 
   testWidgets("pasting the AI's questions says it isn't the plan yet and stays open", (tester) async {
@@ -118,7 +118,7 @@ Want me to add a third day?''';
     await tester.tap(find.text('Paste the answer'));
     await tester.pumpAndSettle();
     expect(find.textContaining("That's not the plan yet."), findsOneWidget);
-    expect(find.text('Add a shared routine'), findsNothing);
+    expect(find.text('Add a shared day'), findsNothing);
     expect(find.text('Copy the prompt'), findsWidgets, reason: 'the steps stay on screen');
 
     // A plan the app can't read is not "not the plan yet".
@@ -128,7 +128,7 @@ Want me to add a third day?''';
     await tester.tap(find.text('Paste the answer'));
     await tester.pumpAndSettle();
     expect(find.textContaining("The AI's plan has a mistake"), findsOneWidget);
-    expect(find.text('Add a shared routine'), findsNothing);
+    expect(find.text('Add a shared day'), findsNothing);
   });
 
   testWidgets('Settings has it as its own page, Plan with AI', (tester) async {

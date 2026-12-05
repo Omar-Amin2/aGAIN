@@ -391,7 +391,7 @@ void main() {
     // done, so Merge and Delete wait (main's ExerciseHolder), while the
     // library itself offers them.
     for (final (holder, why) in [
-      (ExerciseHolder.routineBuilder, 'outside the routine editor'),
+      (ExerciseHolder.routineBuilder, 'outside the day editor'),
       (ExerciseHolder.workout, 'after your workout'),
     ]) {
       testWidgets('previewed from the ${holder.name} picker, a custom exercise can\'t be merged '

@@ -556,8 +556,8 @@ void main() {
     expect(described, findsOneWidget);
     expect(find.descendant(of: find.ancestor(of: described, matching: find.byType(CheckboxListTile)),
         matching: find.text('Changed in this workout')), findsOneWidget, reason: 'ticked: the lifter made it');
-    await tester.ensureVisible(find.text('Update routine'));
-    await tester.tap(find.text('Update routine'));
+    await tester.ensureVisible(find.text('Update day'));
+    await tester.tap(find.text('Update day'));
     await tester.pumpAndSettle();
     final items = s.app.routines.itemsFor(testRoutine.id);
     expect([for (final i in items) (i.exerciseId, i.supersetGroup)], [

@@ -342,7 +342,7 @@ void main() {
 
       await _tap(tester, find.text('Open in the editor'));
 
-      expect(find.text("Couldn't add the routines. Try again."), findsOneWidget);
+      expect(find.text("Couldn't add the days. Try again."), findsOneWidget);
       expect(find.byType(ProgramEditorScreen), findsNothing);
       expect([for (final d in r.app.routines.routines) d.name], isNot(anyOf(contains('Day B'), contains('Day C'))));
       expect(r.app.routines.recentlyDeleted, isEmpty, reason: 'never the coach\'s to restore');

@@ -233,7 +233,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Recently deleted'));
     await tester.pumpAndSettle();
-    expect(find.text('Routines'), findsOneWidget);
+    expect(find.text('Days'), findsOneWidget);
     expect(find.text('Push'), findsOneWidget);
     expect(find.text('2 exercises · Removed in 30 days'), findsOneWidget);
     await tester.tap(find.widgetWithText(GlassButton, 'Restore').first);
@@ -266,7 +266,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Delete Push for good'));
     await tester.pumpAndSettle();
-    expect(find.text('This routine is gone for good. Workouts you logged with it stay in History.'), findsOneWidget);
+    expect(find.text('This day is gone for good. Workouts you logged with it stay in History.'), findsOneWidget);
     await tester.tap(find.text('Delete').last);
     await tester.pumpAndSettle();
     expect(find.text('Push'), findsNothing);
@@ -274,7 +274,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Delete Pull for good'));
     await tester.pumpAndSettle();
-    expect(find.text('This routine is gone for good.'), findsOneWidget, reason: 'Pull was never logged');
+    expect(find.text('This day is gone for good.'), findsOneWidget, reason: 'Pull was never logged');
     expect(find.textContaining('Workouts you logged'), findsNothing);
   });
 
@@ -291,7 +291,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Workouts'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Push'), 200, scrollable: find.byType(Scrollable).last);
-    expect(find.text('Routines'), findsOneWidget);
+    expect(find.text('Days'), findsOneWidget);
     // A RenderFlex overflow would have failed the test by now.
   });
 

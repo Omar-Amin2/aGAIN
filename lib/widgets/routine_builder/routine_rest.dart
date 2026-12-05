@@ -197,13 +197,13 @@ class RoutineRestPanel extends StatelessWidget {
         : !beginner
             ? null
             : switch (ownRest) {
-                0 => tr('After each set of every exercise in this routine.'),
+                0 => tr('After each set of every exercise in this day.'),
                 1 => tr('After each set. 1 exercise keeps its own rest.'),
                 final n => tr('After each set. {0} exercises keep their own rest.', [n]),
               };
     final stepper = RestStepper(
       seconds: seconds,
-      subject: beginner ? tr('this routine') : tr('new exercises'),
+      subject: beginner ? tr('this day') : tr('new exercises'),
       onChanged: onChanged,
     );
     final label = Column(

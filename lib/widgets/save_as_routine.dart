@@ -48,7 +48,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
     if (_saving) return;
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = tr('Give the routine a name.'));
+      setState(() => _error = tr('Give the day a name.'));
       return;
     }
     final routines = context.read<RoutineStore>();
@@ -75,7 +75,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = tr('Couldn\'t save the routine. Please try again.');
+        _error = tr('Couldn\'t save the day. Please try again.');
       });
     }
   }
@@ -86,9 +86,9 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(tr('Save as routine'), style: Theme.of(context).textTheme.titleMedium),
+        Text(tr('Save as a day'), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 2),
-        Text(tr('Plan a routine from this workout: its exercises, sets and weights.'),
+        Text(tr('Plan a day from this workout: its exercises, sets and weights. It goes to My workouts.'),
             style: TextStyle(color: p.textSecondary)),
         const SizedBox(height: AppSpacing.md),
         TextField(
@@ -97,7 +97,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
           textCapitalization: TextCapitalization.sentences,
           textInputAction: TextInputAction.done,
           maxLength: 60,
-          decoration: InputDecoration(labelText: tr('Routine name'), counterText: ''),
+          decoration: InputDecoration(labelText: tr('Day name'), counterText: ''),
           onSubmitted: (_) => _save(),
         ),
         if (_error != null) ...[
@@ -121,7 +121,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
                         strokeWidth: 2.2, valueColor: AlwaysStoppedAnimation(p.textPrimary)),
                   )
                 : const Icon(Icons.bookmark_add_outlined),
-            label: Text(tr('Save routine'), style: TextStyle(fontWeight: FontWeight.w700)),
+            label: Text(tr('Save day'), style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ),
       ],
@@ -148,7 +148,7 @@ class SavedAsRoutineLine extends StatelessWidget {
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Text(
-              tr('Saved as routine “{0}”', [routine.name]),
+              tr('Saved “{0}” in My workouts', [routine.name]),
               style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
             ),
           ),

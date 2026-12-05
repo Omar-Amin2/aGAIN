@@ -23,8 +23,8 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/nutrition_screen.dart';
 import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart';
 import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
+import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
-import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/pro_offers.dart';
 import 'package:workout_tracker/services/demo_service.dart';
@@ -85,24 +85,24 @@ void _locale(WidgetTester tester, Locale locale) {
 }
 
 /// Taps, counting each, and lets an answer's 250 ms advance finish. The
-/// keyboard must never show on the way, only once a tap [toBuilder] opens
-/// the routine builder: a new routine asks for its name first (UX round 1).
+/// keyboard must never show on the way, only once a tap [toEditor] opens
+/// the program editor: a new program asks for its name first (UX round 1).
 class _Taps {
   _Taps(this.tester);
   final WidgetTester tester;
   int count = 0;
 
-  Future<void> call(Finder finder, {bool settle = true, bool toBuilder = false}) async {
+  Future<void> call(Finder finder, {bool settle = true, bool toEditor = false}) async {
     await tester.ensureVisible(finder);
     await tester.pumpAndSettle();
     await tester.tap(finder);
     count++;
     await tester.pump(OnboardingQuestionPage.advanceDelay);
     if (settle) await tester.pumpAndSettle();
-    if (toBuilder) {
-      expect(tester.testTextInput.isVisible, isTrue, reason: "the new routine's name");
-      final field = tester.widget<EditableText>(find.descendant(
-          of: find.widgetWithText(TextFormField, 'Day name'), matching: find.byType(EditableText)));
+    if (toEditor) {
+      expect(tester.testTextInput.isVisible, isTrue, reason: "the new program's name");
+      final field = tester.widget<EditableText>(
+          find.descendant(of: find.byType(ProgramEditorScreen), matching: find.byType(EditableText)).first);
       expect(field.focusNode.hasFocus, isTrue);
     } else {
       expect(tester.testTextInput.isVisible, isFalse, reason: 'no keyboard, ever');
@@ -191,7 +191,7 @@ void main() {
     await tap(find.text("I'm experienced"));
     expect(tap.count, 2);
     expect(find.byType(PlanPreviewPage), findsOneWidget);
-    for (final offer in ['Start freeform workout', 'Create a routine', 'Browse starter plans']) {
+    for (final offer in ['Start freeform workout', 'Create a program', 'Browse starter plans']) {
       expect(find.text(offer), findsOneWidget, reason: offer);
     }
     expect(find.text('Weight units'), findsOneWidget, reason: 'units always show');
@@ -236,15 +236,15 @@ void main() {
     final tap = _Taps(tester);
     await tap(find.text('Get started'));
     await tap(find.text("I'm experienced"));
-    await tap(find.text('Create a routine'), toBuilder: true);
-    expect(find.byType(RoutineBuilderScreen), findsOneWidget);
-    expect(find.byType(NutritionScreen), findsNothing, reason: 'nothing before the builder either');
+    await tap(find.text('Create a program'), toEditor: true);
+    expect(find.byType(ProgramEditorScreen), findsOneWidget);
+    expect(find.byType(NutritionScreen), findsNothing, reason: 'nothing before the editor either');
     expect(app.alerts.permissionRequests, 0, reason: 'no workout yet, no prompt');
     expect(app.settings.restAlerts, isTrue, reason: 'the switch was on');
     expect(app.settings.rest.permissionAsked, isFalse, reason: 'still to ask, in the first workout');
   });
 
-  testWidgets("Experienced: Create a routine opens the builder; Browse starter plans shows that plan",
+  testWidgets("Experienced: Create a program opens the program editor; Browse starter plans shows that plan",
       (tester) async {
     final app = await fresh(tester);
     final tap = _Taps(tester);
@@ -258,9 +258,9 @@ void main() {
     expect(find.byType(PlanPreviewPage), findsOneWidget);
     expect(find.text('Start Power Upper now'), findsOneWidget);
     await tap(find.text('Back to my own log'));
-    expect(find.text('Create a routine'), findsOneWidget);
-    await tap(find.text('Create a routine'), toBuilder: true);
-    expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+    expect(find.text('Create a program'), findsOneWidget);
+    await tap(find.text('Create a program'), toEditor: true);
+    expect(find.byType(ProgramEditorScreen), findsOneWidget);
     expect(app.training.level, ExperienceLevel.advanced);
     expect(app.routines.programs, isEmpty);
   });

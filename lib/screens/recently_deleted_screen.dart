@@ -50,7 +50,7 @@ class RecentlyDeletedScreen extends StatelessWidget {
                 ? EmptyState(
                     icon: Icons.delete_outline_rounded,
                     title: tr('Nothing here'),
-                    message: tr('Workouts and routines you delete stay here for {0} days, so you can put them back.', [_days]),
+                    message: tr('Workouts and days you delete stay here for {0} days, so you can put them back.', [_days]),
                   )
                 : routines.isNotEmpty
                     ? Column(
@@ -59,7 +59,8 @@ class RecentlyDeletedScreen extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset),
                             child: Text(
-                              tr('Deleted workouts and routines stay here for {0} days, then they are removed for good. Restore one to put it back.', [_days]),
+                              tr('Deleted workouts and days stay here for {0} days, then they are removed for good. Restore '
+                                 'one to put it back.', [_days]),
                               style: TextStyle(color: p.textSecondary),
                             ),
                           ),
@@ -71,7 +72,7 @@ class RecentlyDeletedScreen extends StatelessWidget {
                               children: [for (final s in deleted) _DeletedTile(session: s)],
                             ),
                           ],
-                          SectionLabel(tr('Routines')),
+                          SectionLabel(tr('Days')),
                           AdaptiveColumns(
                             minItemWidth: 360,
                             runSpacing: AppSpacing.md,
@@ -226,8 +227,8 @@ class _DeletedRoutineTile extends StatelessWidget {
       context,
       title: tr('Delete for good?'),
       message: logged
-          ? tr('This routine is gone for good. Workouts you logged with it stay in History.')
-          : tr('This routine is gone for good.'),
+          ? tr('This day is gone for good. Workouts you logged with it stay in History.')
+          : tr('This day is gone for good.'),
       confirmLabel: tr('Delete'),
     );
     if (!ok || !context.mounted) return;

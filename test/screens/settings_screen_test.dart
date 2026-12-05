@@ -200,7 +200,7 @@ void main() {
       }
     }
     expect(stale, isEmpty);
-    expect(settingsPath(SettingsGroup.data, 'Add a shared routine'), 'Settings › Backup & data › Add a shared routine');
+    expect(settingsPath(SettingsGroup.data, 'Add a shared day'), 'Settings › Backup & data › Add a shared day');
   });
 
   testWidgets("Language's first choice is System, as Mode's is", (tester) async {

@@ -15,7 +15,7 @@ enum Tip {
   previous(Icons.history_rounded, "Tap PREVIOUS to copy last time's set."),
   // The routine card's own ⋯ or ⋮, likewise.
   routineMenu(null,
-      "A routine's three-dot menu renames, deletes or moves it. Or hold its handle and drag it into a folder."),
+      "A day's three-dot menu renames, deletes or moves it. Or hold its handle and drag it into another program."),
   pastDay(Icons.event_available_rounded, 'Tap an empty past day to log a past workout.'),
   // Added after the others: the seen list stores tips by name.
   best(Icons.emoji_events_outlined, 'Hold PREVIOUS to see your best at those reps.'),

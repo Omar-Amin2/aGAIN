@@ -42,7 +42,7 @@ String _message({int? perWeek = 4}) => SharedRoutine.encodeProgramText(
 
 Future<void> _paste(WidgetTester tester, String message) async {
   await createFromRoutines(tester, 'Shared day');
-  await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
+  await tester.enterText(find.widgetWithText(TextField, 'Shared day'), message);
   await tester.pumpAndSettle();
 }
 
@@ -103,7 +103,7 @@ void main() {
     expect(find.text('Run it as your program'), findsOneWidget);
     expect(find.text('Upper Lower, with Up next following its days.'), findsOneWidget);
     expect(find.textContaining('Put them in'), findsNothing, reason: 'a program, not a folder');
-    await tap(tester, find.text('Add 2 routines'));
+    await tap(tester, find.text('Add 2 days'));
 
     expect(find.text('Added Upper Lower. Up next follows its days.'), findsOneWidget);
     final program = app.routines.programs.single;
@@ -122,17 +122,17 @@ void main() {
     await openRoutinesTab(tester);
     final running = app.routines.programs.single.name;
     await _paste(tester, _message());
-    expect(find.text('Ends $running; its routines stay.'), findsOneWidget);
+    expect(find.text('Ends $running; its days stay.'), findsOneWidget);
     expect(find.text('Put them in Upper Lower'), findsOneWidget);
-    await tap(tester, find.text('Add 2 routines'));
-    expect(find.text('Added 2 routines to Upper Lower.'), findsOneWidget);
+    await tap(tester, find.text('Add 2 days'));
+    expect(find.text('Added 2 days to Upper Lower.'), findsOneWidget);
     expect(app.routines.activeProgram?.name, running);
     expect(app.routines.programs.singleWhere((p) => p.name == 'Upper Lower').isActive, isFalse);
 
     // Switched on, it takes over.
     await _paste(tester, _message(perWeek: null));
     await tap(tester, find.text('Run it as your program'));
-    await tap(tester, find.text('Add 2 routines'));
+    await tap(tester, find.text('Add 2 days'));
     final active = app.routines.programs.where((p) => p.isActive).single;
     expect(active.name, 'Upper Lower');
     expect(active.daysPerWeek, isNull);
@@ -149,7 +149,7 @@ void main() {
     expect(find.textContaining('advanced programs'), findsOneWidget);
     await tap(tester, find.text('Share as a message'));
     final note = app.sharer.sharedText.single;
-    expect(note, contains('Routines › Create › Starter plan › $name'));
+    expect(note, contains('Programs › Create › Starter plan › $name'));
     expect(note, isNot(contains(SharedRoutine.textPrefix)));
   });
 
@@ -174,7 +174,7 @@ void main() {
       expect(find.text('Include my weights'), findsNothing, reason: 'not the routine sheet');
       await tap(tester, find.text('Share as a message'));
       final note = app.sharer.sharedText.single;
-      expect(note, contains('Routines › Create › Starter plan › $name'));
+      expect(note, contains('Programs › Create › Starter plan › $name'));
       expect(note, isNot(contains(SharedRoutine.textPrefix)));
     });
 

@@ -130,7 +130,7 @@ void main() {
     final program = await app.routines.createProgram('Split', [pull.id, push.id, legs.id]);
     await tester.pumpAndSettle();
     expect(upNext('Pull'), findsOneWidget, reason: 'day 1, not the pick from before it');
-    expect(find.text('Split · routine 1 of 3'), findsOneWidget);
+    expect(find.text('Split · day 1 of 3'), findsOneWidget);
 
     // Ended: no program runs, so neither that pick nor a rotation of the
     // ended program's days (owner, 4 Dec).
@@ -161,10 +161,10 @@ void main() {
       expect(upNext(name), findsNothing, reason: name);
     }
     expect(find.text('No program running'), findsOneWidget);
-    expect(find.text('Start one of your programs and Up next shows its next day. Any day starts from Routines.'),
+    expect(find.text('Start one of your programs and Up next shows its next day. Any day starts from Programs.'),
         findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Change'), findsNothing, reason: 'nothing to change');
-    expect(find.text('No routines yet'), findsNothing, reason: 'there are routines');
+    expect(find.text('No programs yet'), findsNothing, reason: 'there are routines');
 
     // Its button: the programs, on the Routines tab.
     await tester.tap(find.text('Choose a program'));

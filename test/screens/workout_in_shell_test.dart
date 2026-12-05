@@ -466,7 +466,7 @@ void main() {
 
     showSessionDetail(tester.element(find.byType(MainShell)), app.history.sessions.single).ignore();
     await tester.pumpAndSettle();
-    for (final action in ['Date and time', 'Repeat workout', 'Save as routine', 'Delete workout']) {
+    for (final action in ['Date and time', 'Repeat workout', 'Save as a day', 'Delete workout']) {
       expect(find.text(action), findsOneWidget, reason: action);
     }
     await tester.ensureVisible(find.text('Delete workout'));

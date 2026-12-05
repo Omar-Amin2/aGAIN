@@ -331,7 +331,7 @@ void main() {
       expect(find.text("You'll see: rep ranges, RPE, rest per exercise, set types, strength charts."),
           findsOneWidget);
       expect(find.text('Hidden, not deleted: form tips, automatic weight increases.'), findsOneWidget);
-      expect(find.text("Routines and history don't change."), findsOneWidget);
+      expect(find.text("Programs and history don't change."), findsOneWidget);
       await _shot('12_level_switch_sheet_b_to_i');
       await _tap(find.text('Cancel'));
       expect(find.text('Switch to Intermediate?'), findsNothing);
@@ -407,7 +407,7 @@ void main() {
 
       await _tap(_segment('Beginner'));
       await _waitFor(find.text('Switch to Beginner?'));
-      expect(find.text("Your 1 custom setting stays; routines and history don't change."), findsOneWidget);
+      expect(find.text("Your 1 custom setting stays; programs and history don't change."), findsOneWidget);
       await _shot('15_level_switch_sheet_a_to_b');
       await _tap(find.text('Switch to Beginner'));
       await _waitFor(find.text("You're on Beginner now."));

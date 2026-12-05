@@ -1,7 +1,7 @@
 // UX round 1 (the owner's feedback) walked through the real app on a
-// simulator or phone, in dark and then light mode: the Routines tab's "+"
+// simulator or phone, in dark and then light mode: the Programs tab's "+"
 // (its Create sheet closed by its X, then Program); a program of the
-// lifter's own with 3 days (two routines they have, one made new in the
+// lifter's own with 3 days (two days they have, one made new in the
 // builder from its bar's "+"), renamed from its ⋯; Home's Up next following
 // it; Delete program with Undo; in the builder a set and an exercise removed
 // with Undo, the set-type sheet closed by its X, and a long-press reorder; a
@@ -20,7 +20,7 @@
 // "UX1 MODE <dark|light>".
 //
 // What it changes is put back: the program it makes is deleted (its two
-// demo routines kept, in their folder and place), the routine it makes is
+// demo days kept, in My workouts), the day it makes is
 // deleted, the workout it starts is discarded, and the theme and the
 // preferences it touches are restored.
 //
@@ -180,6 +180,9 @@ Future<void> _routineMenu(String routine, String item) async {
   await _tapInPlace(find.text(item).last);
 }
 
+/// A running program's header line, under its name (owner, 5 Dec).
+const _running = 'Your plan · Up next follows it · 3 days · 3\u00A0days\u00A0a\u00A0week';
+
 Future<void> _programMenu(String program, String item) async {
   await _tap(find.byTooltip('$program options'));
   await _tapInPlace(find.text(item).last);
@@ -294,28 +297,26 @@ Future<void> _pass(String mode) async {
   await _settings.setThemeMode(mode == 'dark' ? ThemeMode.dark : ThemeMode.light);
   await _settle(const Duration(seconds: 1));
   final mine = RoutineSection.mineTitle;
-  final pushFolder = _routines.routines.firstWhere((r) => r.name == _push).folder;
   final order = [for (final r in _routines.routines) r.name];
 
-  await _step('$mode: the Routines tab, its Programs heading', () async {
-    await _tab('Routines');
+  await _step("$mode: the Programs tab: the demo's days, filed in programs, none running", () async {
+    await _tab('Programs');
     await _toTop();
-    // With no program its empty group comes after the lifter's routines
-    // (UX round 2), below the fold on a phone: scrolled to.
-    await _waitFor(find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false));
-    await _t.scrollUntilVisible(find.byKey(RoutinesScreen.programsHeadingKey), 200, scrollable: _routinesList);
+    await _waitFor(find.byKey(RoutinesScreen.listKey));
     await _settle();
-    expect(find.text('Programs'), findsOneWidget);
-    expect(_routines.programs, isEmpty);
-    await _shot('${mode}_01_routines_tab');
+    // Its folders became programs at the first load, its other days My
+    // workouts (owner, 4 Dec); none of them runs.
+    expect(_routines.programs, isNotEmpty);
+    expect(_routines.activeProgram, isNull);
+    await _shot('${mode}_01_programs_tab');
     await _toTop();
   });
 
   await _step('$mode: the "+" chooser (Create, UX round 2) has an X that closes it', () async {
-    await _tapInPlace(find.byTooltip('Create a routine, program or folder'));
+    await _tapInPlace(find.byTooltip('Create a program or day'));
     final chooser = find.byWidgetPredicate((w) => w is ChooserSheet);
     await _waitFor(chooser);
-    for (final row in ['Routine', 'Program', 'Starter plan', 'Folder', 'Shared routine']) {
+    for (final row in ['Program', 'Day', 'Starter plan', 'Plan with AI', 'Shared day']) {
       expect(find.descendant(of: chooser, matching: find.text(row)), findsOneWidget, reason: row);
     }
     expect(_close, findsOneWidget);
@@ -326,8 +327,8 @@ Future<void> _pass(String mode) async {
   });
 
   late String armsId;
-  await _step('$mode: New program: named, 3 days a week, two routines picked', () async {
-    await _tapInPlace(find.byTooltip('Create a routine, program or folder'));
+  await _step('$mode: New program: named, 3 days a week, two days picked', () async {
+    await _tapInPlace(find.byTooltip('Create a program or day'));
     await _tapInPlace(
       find.descendant(
         of: find.byWidgetPredicate((w) => w is ChooserSheet),
@@ -347,19 +348,19 @@ Future<void> _pass(String mode) async {
     await _tap(find.descendant(of: _editor, matching: find.text('3')));
     await _shot('${mode}_03_program_editor_named');
 
-    await _tap(find.descendant(of: _editor, matching: find.text('Add routines')));
+    await _tap(find.descendant(of: _editor, matching: find.text('Add existing days')));
     await _waitFor(find.text('Add days'));
-    expect(_close, findsOneWidget, reason: 'the X on the Add routines sheet');
+    expect(_close, findsOneWidget, reason: 'the X on the Add days sheet');
     await _tapInPlace(find.widgetWithText(CheckboxListTile, _push));
     await _tapInPlace(find.widgetWithText(CheckboxListTile, _legs));
-    await _shot('${mode}_04_add_routines_sheet');
+    await _shot('${mode}_04_add_days_sheet');
     await _tapInPlace(find.text('Add 2 days'));
     await _waitFor(find.descendant(of: _editor, matching: find.text('Days (2)')));
   });
 
-  await _step('$mode: a new routine as day 3, from the builder\'s "+" (its one Add)', () async {
+  await _step('$mode: a new day as day 3, from the builder\'s "+" (its one Add)', () async {
     // Under the days: the editor's list builds it once scrolled to.
-    final newRoutine = find.descendant(of: _editor, matching: find.text('New routine'));
+    final newRoutine = find.descendant(of: _editor, matching: find.text('New day'));
     await _t.scrollUntilVisible(
       newRoutine,
       200,
@@ -368,7 +369,7 @@ Future<void> _pass(String mode) async {
     await _settle();
     await _tap(newRoutine);
     await _waitFor(find.byType(RoutineBuilderScreen));
-    final name = find.widgetWithText(TextFormField, 'Routine name');
+    final name = find.widgetWithText(TextFormField, 'Day name');
     expect(
       _t
           .widget<EditableText>(find.descendant(of: name, matching: find.byType(EditableText)))
@@ -396,7 +397,7 @@ Future<void> _pass(String mode) async {
     await _tapInPlace(top);
     await _pick(_crunch);
     await _waitFor(_builderCard(_crunch));
-    await _tap(find.text('Save routine'));
+    await _tap(find.text('Save day'));
     await _waitFor(find.descendant(of: _editor, matching: find.text('Days (3)')));
     armsId = _routines.routines.firstWhere((r) => r.name == _arms).id;
     expect(_itemNames(armsId), [_curl, _pushdown, _crunch]);
@@ -412,8 +413,8 @@ Future<void> _pass(String mode) async {
     expect((program.name, program.isCustom, program.daysPerWeek), (_plan, true, 3));
     expect(_routines.routinesIn(program.id).map((r) => r.name), [_push, _legs, _arms]);
     await _toTop();
-    await _waitFor(find.text('$_plan · 3'));
-    expect(find.text('Your plan · Up next follows it · 3 days a week'), findsOneWidget);
+    // Its header: the name, then what it is (owner, 5 Dec).
+    await _waitFor(find.text(_running));
     await _shot('${mode}_07_program_started');
   });
 
@@ -426,7 +427,7 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_08_rename_program_sheet');
     await _tapInPlace(find.text('Save').last);
     await _waitFor(find.text('Renamed "$_plan" to "$_block".'));
-    await _waitFor(find.text('$_block · 3'));
+    await _waitFor(find.text(_block));
     expect(_routines.activeProgram!.name, _block);
   });
 
@@ -437,7 +438,7 @@ Future<void> _pass(String mode) async {
     // ux1: a program counts only what is done since it started).
     final label = find.descendant(
       of: find.byType(HomeScreen),
-      matching: find.text('$_block · workout 1 of 3'),
+      matching: find.text('$_block · day 1 of 3'),
     );
     await _waitFor(label);
     final upNext = find.descendant(
@@ -450,8 +451,8 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_09_home_up_next');
   });
 
-  await _step('$mode: Delete program (keep its routines), Undo brings it back', () async {
-    await _tab('Routines');
+  await _step('$mode: Delete program (keep its days), Undo brings it back', () async {
+    await _tab('Programs');
     await _toTop();
     await _programMenu(_block, 'Delete program');
     final sheet = find.byType(DeleteProgramSheet);
@@ -460,12 +461,12 @@ Future<void> _pass(String mode) async {
     expect(_close, findsOneWidget);
     await _shot('${mode}_10_delete_program_sheet');
     await _tapInPlace(find.descendant(of: sheet, matching: find.text('Delete program')));
-    await _waitFor(find.text('Deleted $_block. Its routines are in $mine.'));
-    expect(_routines.programs, isEmpty);
+    await _waitFor(find.text('Deleted $_block. Its days are in $mine.'));
+    expect(_routines.programs.where((p) => p.name == _block), isEmpty);
     expect(find.text('Undo'), findsOneWidget);
     await _shot('${mode}_11_program_deleted_undo', quick: true);
     await _tapInPlace(find.text('Undo'));
-    await _waitFor(find.text('$_block · 3'));
+    await _waitFor(find.text(_running));
     expect(_routines.activeProgram?.name, _block);
     expect(_routines.routinesIn(_routines.activeProgram!.id).map((r) => r.name), [
       _push,
@@ -477,12 +478,12 @@ Future<void> _pass(String mode) async {
     await _programMenu(_block, 'Delete program');
     await _waitFor(sheet);
     await _tapInPlace(find.descendant(of: sheet, matching: find.text('Delete program')));
-    await _waitFor(find.text('Deleted $_block. Its routines are in $mine.'));
+    await _waitFor(find.text('Deleted $_block. Its days are in $mine.'));
     await _waitGone(find.text('Undo'));
-    expect(_routines.programs, isEmpty);
+    expect(_routines.programs.where((p) => p.name == _block), isEmpty);
     final push = _routines.routines.firstWhere((r) => r.name == _push);
-    expect(push.folder, pushFolder, reason: 'back in its folder');
-    expect(push.programId, isNull);
+    expect(_routines.isMyWorkouts(_routines.findProgram(push.programId)), isTrue,
+        reason: 'a kept day goes to My workouts');
   });
 
   await _step('$mode: the builder: the set-type sheet\'s X, a set removed with Undo', () async {
@@ -560,7 +561,7 @@ Future<void> _pass(String mode) async {
     await _routineMenu(_arms, 'Rename');
     await _waitFor(find.text('Rename routine'));
     expect(_close, findsOneWidget);
-    await _t.enterText(find.widgetWithText(TextField, 'Routine name'), _armsDay);
+    await _t.enterText(find.widgetWithText(TextField, 'Day name'), _armsDay);
     await _settle();
     await _shot('${mode}_18_rename_routine_sheet');
     await _tapInPlace(find.text('Save').last);
@@ -621,7 +622,7 @@ Future<void> _pass(String mode) async {
       find.descendant(of: view, matching: find.byType(TextField)).first,
     );
     expect(search.controller?.text, isEmpty, reason: 'browsing again');
-    await _tab('Routines');
+    await _tab('Programs');
   });
 
   await _step('$mode: a workout: thumbnails, the header "+", a set removed with Undo', () async {

@@ -9,16 +9,13 @@ enum RoutineSectionKind {
   /// One program's days ("Starter Full Body · 2"), running or ended.
   program,
 
-  /// A folder the lifter made (`routines.folder`).
-  folder,
-
-  /// The lifter's own routines in no folder.
+  /// The lifter's days in no program yet: a filing that failed, until the
+  /// next load files them (RoutineStore.load).
   mine,
 }
 
-/// One collapsible section of the Routines tab (hevy-reference H15): a
-/// program's days, a folder, or "My routines", with its routines in list
-/// order.
+/// One collapsible section of the Programs tab (hevy-reference H15): a
+/// program's days, or the days no program holds yet, in list order.
 class RoutineSection {
   const RoutineSection._({
     required this.key,
@@ -29,11 +26,11 @@ class RoutineSection {
   });
 
   /// Stable across launches: what `RoutineSectionsStore` keeps the collapse
-  /// state under (`program:<id>`, `folder:<name>`, `mine`).
+  /// state under (`program:<id>`, `mine`; folders had `folder:<name>`).
   final String key;
   final RoutineSectionKind kind;
 
-  /// The program's or folder's name, or "My routines".
+  /// The program's name, or "My workouts".
   final String title;
 
   /// In the order the list shows them: a program's by day, the rest by
@@ -44,7 +41,10 @@ class RoutineSection {
   final Program? program;
 
   static const mineKey = 'mine';
-  static const mineTitle = 'My routines';
+
+  /// What the days in no program are called: where a load files them
+  /// (RoutineStore.mineProgramName).
+  static const mineTitle = 'My workouts';
 
   static String programKey(String programId) => 'program:$programId';
 
@@ -52,7 +52,8 @@ class RoutineSection {
   /// with `folder:` it stays within Hive's 255.
   static const maxFolderKeyBytes = 200;
 
-  /// A folder's key. Hive stores a key's length in one byte, of its UTF-8
+  /// A folder's key (the sections box still keeps those of older
+  /// versions' folders). Hive stores a key's length in one byte, of its UTF-8
   /// bytes rather than its characters (an Arabic letter is two bytes, an
   /// emoji four), and a longer key breaks the box. So a name over
   /// [maxFolderKeyBytes] bytes is keyed by a hash of it (FNV-1a, the same on
@@ -76,35 +77,23 @@ class RoutineSection {
 
   /// [routines] (in the store's order: program days first, then the
   /// lifter's own by position) in sections: one per program with days left
-  /// (running first, then ended ones, as the list orders them), then one
-  /// per folder, in the lifter's [folderOrder] (A–Z without one, and for
-  /// those it doesn't list, after them; [FolderNames.ordered]), then "My
-  /// routines" for the rest, when there are any or there is a folder
-  /// (Hevy's default section: a routine dragged out of the last folder needs
-  /// somewhere to go). [folders] are the folders the lifter keeps
-  /// (`RoutineSectionsStore`): one with no routines in it is a section too,
-  /// empty. A routine whose program [programs] doesn't know is the lifter's
-  /// own; a program day shows with its program whatever its folder says.
-  static List<RoutineSection> group(List<Routine> routines, List<Program> programs,
-      {Iterable<String> folders = const [], List<String> folderOrder = const []}) {
+  /// (running first, then ended ones, as the list orders them), then "My
+  /// workouts" for the days in no program [programs] knows, whatever folder
+  /// they name, when there are any: a filing that failed, until the next
+  /// load files them (RoutineStore.load). A program day shows with its
+  /// program whatever its folder says.
+  static List<RoutineSection> group(List<Routine> routines, List<Program> programs) {
     final byId = {for (final p in programs) p.id: p};
     final programDays = <String, List<Routine>>{};
-    final filed = <String, List<Routine>>{};
     final mine = <Routine>[];
     for (final r in routines) {
       final programId = r.programId;
       if (programId != null && byId.containsKey(programId)) {
         programDays.putIfAbsent(programId, () => []).add(r);
-      } else if (r.folder case final folder?) {
-        filed.putIfAbsent(folder, () => []).add(r);
       } else {
         mine.add(r);
       }
     }
-    for (final name in folders) {
-      filed.putIfAbsent(name, () => []);
-    }
-    final folderNames = FolderNames.ordered(filed.keys, folderOrder);
     // Running first, then in the list's own order (newest ended first).
     final programIds = [
       for (final id in programDays.keys)
@@ -125,14 +114,7 @@ class RoutineSection {
           routines: List.unmodifiable(programDays[id]!..sort(byDay)),
           program: byId[id],
         ),
-      for (final name in folderNames)
-        RoutineSection._(
-          key: folderKey(name),
-          kind: RoutineSectionKind.folder,
-          title: name,
-          routines: List.unmodifiable(filed[name]!),
-        ),
-      if (mine.isNotEmpty || folderNames.isNotEmpty)
+      if (mine.isNotEmpty)
         RoutineSection._(
           key: mineKey,
           kind: RoutineSectionKind.mine,
@@ -142,25 +124,18 @@ class RoutineSection {
     ];
   }
 
-  /// The keys [group] could give for [routines], [programs] and [folders]
-  /// now, every section counted whether shown or not: what
+  /// The keys [group] could give for [routines] and [programs] now, every
+  /// section counted whether shown or not: what
   /// `RoutineSectionsStore.prune` keeps.
-  static Set<String> keysFor(List<Routine> routines, List<Program> programs,
-          {Iterable<String> folders = const []}) =>
-      {for (final s in group(routines, programs, folders: folders)) s.key, mineKey};
+  static Set<String> keysFor(List<Routine> routines, List<Program> programs) =>
+      {for (final s in group(routines, programs)) s.key, mineKey};
 
   bool get isEmpty => routines.isEmpty;
-
-  /// Whether a routine moved here (Move to…, a drag) is filed in a folder:
-  /// a folder or "My routines". One moved to a program becomes its day.
-  bool get takesRoutines => kind != RoutineSectionKind.program;
-
-  /// The folder a routine filed here has: the title for a folder, null for
-  /// "My routines" (and a program, which [takesRoutines] rules out).
-  String? get folder => kind == RoutineSectionKind.folder ? title : null;
 }
 
-/// What a folder may be called (hevy-reference H15, `routines.folder`).
+/// What a folder may be called (hevy-reference H15, `routines.folder`):
+/// a coach's client's, a shared message's. A load files each folder's days
+/// in a program of its name.
 abstract final class FolderNames {
   /// The longest name the folder sheets take, in characters (runes here:
   /// an emoji is one). At four UTF-8 bytes a rune at most, any such name
@@ -204,7 +179,7 @@ abstract final class FolderNames {
     final name = clean(raw);
     if (name.isEmpty) return tr('Give the folder a name.');
     if (same(name, RoutineSection.mineTitle) || same(name, tr(RoutineSection.mineTitle))) {
-      return tr('"{0}" holds the routines in no folder. Pick another name.', [tr(RoutineSection.mineTitle)]);
+      return tr('"{0}" already holds your days. Pick another name.', [tr(RoutineSection.mineTitle)]);
     }
     // Kept as it is in its section's key, so its collapse state and an
     // empty folder fit a Hive key (RoutineSection.folderKey).
@@ -231,10 +206,6 @@ abstract final class ProgramNames {
   static String? problem(String raw) {
     final name = FolderNames.clean(raw);
     if (name.isEmpty) return tr('Give the program a name.');
-    if (FolderNames.same(name, RoutineSection.mineTitle) ||
-        FolderNames.same(name, tr(RoutineSection.mineTitle))) {
-      return tr('"{0}" holds the routines in no folder. Pick another name.', [tr(RoutineSection.mineTitle)]);
-    }
     if (name.runes.length > maxLength) return tr('That name is too long.');
     return null;
   }

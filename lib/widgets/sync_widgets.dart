@@ -158,7 +158,7 @@ class _SyncFeedbackState extends State<SyncFeedback> {
       case RoutinesUpdatedNotice(:final names):
         _snack(names.length == 1
             ? tr('\'{0}\' was updated from your other phone.', [names.single])
-            : tr('{0} were updated from your other phone.', [plural(names.length, 'routine')]));
+            : tr('{0} were updated from your other phone.', [plural(names.length, 'day')]));
       case ConsentNeededNotice():
         _snack(
           tr('Backup is paused: we\'ve updated what it covers. Review it to keep backing up.'),
@@ -177,8 +177,8 @@ class _SyncFeedbackState extends State<SyncFeedback> {
         if (sync == null) return;
         _snack(
           count == 1
-              ? tr('A routine is here twice after joining your account. Remove the copy?')
-              : tr('{0} are here twice after joining your account. Remove the copies?', [plural(count, 'routine')]),
+              ? tr('A day is here twice after joining your account. Remove the copy?')
+              : tr('{0} are here twice after joining your account. Remove the copies?', [plural(count, 'day')]),
           action: SnackBarAction(
             label: tr('Remove'),
             onPressed: () => removeDuplicatesWithUndo(context, sync),
@@ -211,7 +211,7 @@ Future<void> removeDuplicatesWithUndo(BuildContext context, SyncController sync)
   final removed = await sync.removeDuplicateRoutines();
   if (removed.count == 0 && removed.goals.isEmpty) return;
   final what = listAnd([
-    if (removed.count > 0) plural(removed.count, 'duplicate routine'),
+    if (removed.count > 0) plural(removed.count, 'duplicate day'),
     if (removed.goals.isNotEmpty) plural(removed.goals.length, 'duplicate goal'),
   ]);
   showUndoSnack(
@@ -231,9 +231,9 @@ String? duplicatesLine(SyncController sync) {
   final goals = sync.duplicateGoalCount;
   final lines = [
     if (n == 1)
-      tr('A routine is here twice after joining your account.')
+      tr('A day is here twice after joining your account.')
     else if (n > 1)
-      tr('{0} are here twice after joining your account.', [plural(n, 'routine')]),
+      tr('{0} are here twice after joining your account.', [plural(n, 'day')]),
     for (final group in sync.duplicatePrograms())
       tr('{0} is here twice. Removing the copy keeps the one started {1}.',
           [group.first.name, DateFormat.yMMMd().format(group.first.startedAt)]),
@@ -704,7 +704,8 @@ Future<void> showOwnerChoiceSheet(BuildContext context) async {
     final ok = await confirmDialog(
       context,
       title: tr('Erase this phone\'s workouts?'),
-      message: tr('Workouts, routines, exercises and goals on this phone are deleted, then this account downloads. Progress photos stay. This can\'t be undone.'),
+      message: tr('Workouts, programs, exercises and goals on this phone are deleted, then this account '
+                  'downloads. Progress photos stay. This can\'t be undone.'),
       confirmLabel: tr('Erase'),
     );
     if (!ok) return;

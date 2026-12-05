@@ -94,7 +94,8 @@ class _OpenedFileHandlerState extends State<OpenedFileHandler> {
         if (mounted) {
           _say(tooBig
               ? tr('{0} is too big to open.', [file.name])
-              : tr('{0} opens shared routines ({1}), backups ({2}) and Strong or Hevy exports (.csv). {3} is none of these.', [AppInfo.name, SharedRoutine.extension, BackupFormat.extension, file.name]));
+              : tr('{0} opens shared days ({1}), backups ({2}) and Strong or Hevy exports (.csv). {3} is none '
+                   'of these.', [AppInfo.name, SharedRoutine.extension, BackupFormat.extension, file.name]));
         }
         return;
       }

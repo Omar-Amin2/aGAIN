@@ -1,5 +1,5 @@
 // Home by level and by program (roadmap §4.9): the running program's days
-// rotate in Up next ("Starter Full Body · routine 1 of 2", "5 exercises ·
+// rotate in Up next ("Starter Full Body · day 1 of 2", "5 exercises ·
 // about 25 min"); a Beginner gets the weekly-goal bar, "Train without a
 // plan" as a link and a starter-plan card, Intermediate and Advanced the
 // Freeform button; every level the Change sheet. No "Rest day is a good idea".
@@ -54,7 +54,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(upNext('Full Body A'), findsOneWidget);
-      expect(find.text('Starter Full Body · routine 1 of 2'), findsOneWidget);
+      expect(find.text('Starter Full Body · day 1 of 2'), findsOneWidget);
       // 13 sets of 40 s and their rest (90 s, the crunch's 60 s): 26 min.
       expect(find.text('5 exercises · about 25 min · Not done yet'), findsOneWidget);
 
@@ -63,7 +63,7 @@ void main() {
       await logFinished(app, app.routines.find('push'), ago: const Duration(days: 1));
       await tester.pumpAndSettle();
       expect(upNext('Full Body B'), findsOneWidget);
-      expect(find.text('Starter Full Body · routine 2 of 2'), findsOneWidget);
+      expect(find.text('Starter Full Body · day 2 of 2'), findsOneWidget);
 
       await logFinished(app, plan.days[1], ago: thisWeeksAgo(app, const Duration(hours: 2)));
       await tester.pumpAndSettle();
@@ -127,7 +127,7 @@ void main() {
     testWidgets('a fresh install: the empty state, Freeform, and a link to the starter plans',
         (tester) async {
       await pumpAt(tester, null);
-      expect(find.text('Let\'s build your first routine'), findsOneWidget);
+      expect(find.text('Let\'s build your first program'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, 'Start freeform workout'), findsOneWidget);
       // One name for it everywhere (UX round 2; it was "Or follow a starter
       // plan" here).
@@ -254,12 +254,12 @@ void main() {
       // Each named as everywhere else (UX round 2: "See plans", "Build my
       // own routine" and "Train without a plan" here).
       expect(find.widgetWithText(ElevatedButton, 'Browse starter plans'), findsOneWidget);
-      expect(find.text('Create a routine'), findsOneWidget);
+      expect(find.text('Create a program'), findsOneWidget);
       expect(find.text('Start freeform workout'), findsOneWidget);
       for (final old in ['See plans', 'Build my own routine', 'Train without a plan']) {
         expect(find.text(old), findsNothing, reason: old);
       }
-      expect(find.text('Let\'s build your first routine'), findsNothing);
+      expect(find.text('Let\'s build your first program'), findsNothing);
     });
 
     testWidgets('the compact plan card hides for good with its ×, with Undo (F22)', (tester) async {
@@ -271,7 +271,7 @@ void main() {
       await tester.tap(hide);
       await tester.pumpAndSettle();
       expect(find.text('Start with a plan'), findsNothing);
-      expect(find.text('Hidden. Starter plans stay in Routines › Create.'), findsOneWidget);
+      expect(find.text('Hidden. Starter plans stay in Programs › Create.'), findsOneWidget);
       expect(app.prefs.getBool(PlanCardStore.key), isTrue);
 
       await tester.tap(find.text('Undo'));

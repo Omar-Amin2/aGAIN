@@ -15,7 +15,7 @@ import '../l10n/l10n.dart';
 
 /// Plan with AI's labels, for its entry points and tests.
 const kPlanWithAiLabel = 'Plan with AI';
-const kPlanWithAiDetail = 'Claude, ChatGPT or another AI plans your routines';
+const kPlanWithAiDetail = 'Claude, ChatGPT or another AI plans your programs';
 
 /// The two ways an AI plans routines for the lifter.
 enum PlanWithAiWay {

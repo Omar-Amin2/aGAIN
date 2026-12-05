@@ -82,7 +82,7 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
     final ok = await confirmDialog(
       context,
       title: name.isEmpty ? tr('End coaching?') : tr('End coaching with {0}?', [name]),
-      message: tr('They stop seeing your data at once. You keep your workouts and the routines they sent.'),
+      message: tr('They stop seeing your data at once. You keep your workouts and the programs they sent.'),
       confirmLabel: tr('End coaching'),
     );
     if (!ok || !mounted) return;

@@ -218,7 +218,7 @@ void main() {
       // The typo is the record, with History's medal (F53).
       final typo = find.bySemanticsLabel(RegExp(r'^Set 2, personal record'));
       expect(typo, findsOneWidget);
-      for (final gone in ['Repeat workout', 'Save as routine', 'Change date', 'Delete workout']) {
+      for (final gone in ['Repeat workout', 'Save as a day', 'Change date', 'Delete workout']) {
         expect(find.text(gone), findsNothing, reason: "$gone: the summary's or History's");
       }
       await tester.tap(typo);
@@ -326,7 +326,7 @@ void main() {
 
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Update routine').last);
+      await tester.tap(find.text('Update day').last);
       await tester.pumpAndSettle();
       expect(find.byType(WorkoutSummaryScreen), findsNothing);
       expect(find.byType(MainShell), findsOneWidget);
@@ -337,8 +337,8 @@ void main() {
       final app = await withAddedCurl(tester);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Keep routine as is'), findsNWidgets(2), reason: "the card's and the question's");
-      await tester.tap(find.text('Keep routine as is').last);
+      expect(find.text('Keep day as is'), findsNWidgets(2), reason: "the card's and the question's");
+      await tester.tap(find.text('Keep day as is').last);
       await tester.pumpAndSettle();
       expect(find.byType(WorkoutSummaryScreen), findsNothing);
       expect(exercises(app), ['seed-back-squat']);
@@ -358,8 +358,8 @@ void main() {
       expect(find.byType(WorkoutSummaryScreen), findsNothing, reason: 'nothing ticked: nothing to ask');
 
       await openSummary(tester, 'today');
-      await tester.scrollUntilVisible(find.text('Update routine'), 200, scrollable: find.byType(Scrollable).last);
-      await tester.tap(find.text('Update routine'));
+      await tester.scrollUntilVisible(find.text('Update day'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('Update day'));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -406,8 +406,8 @@ void main() {
     final name = find.widgetWithText(TextField, 'Workout Jan 5');
     expect(name, findsOneWidget, reason: 'named for its day');
     await tester.enterText(name, 'Arms and legs');
-    await tester.ensureVisible(find.text('Save routine'));
-    await tester.tap(find.text('Save routine'));
+    await tester.ensureVisible(find.text('Save day'));
+    await tester.tap(find.text('Save day'));
     await tester.pumpAndSettle();
 
     final routine = app.routines.routines.single;
@@ -415,15 +415,15 @@ void main() {
     expect(app.routines.itemsFor(routine.id).map((i) => (i.exerciseId, i.targetSets, i.targetReps, i.targetWeight)),
         [('seed-back-squat', 2, 5, 100.0), ('seed-bicep-curl', 1, 12, 12.5)]);
     expect(app.history.sessions.single.routineId, routine.id, reason: "now that routine's last workout");
-    expect(find.text('Saved as routine “Arms and legs”'), findsOneWidget);
+    expect(find.text('Saved “Arms and legs” in My workouts'), findsOneWidget);
 
     // Scrolled away and back, it is still saved: never offered twice.
     await tester.drag(find.byType(Scrollable).last, const Offset(0, 2000));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -2000));
     await tester.pumpAndSettle();
-    expect(find.text('Saved as routine “Arms and legs”'), findsOneWidget);
-    expect(find.text('Save routine'), findsNothing);
+    expect(find.text('Saved “Arms and legs” in My workouts'), findsOneWidget);
+    expect(find.text('Save day'), findsNothing);
   });
 
   testWidgets('volume against the last workout of the routine, and one record per exercise with a medal',
@@ -493,8 +493,8 @@ void main() {
     expect(find.text('Back Squat: 4 sets (was 3)'), findsOneWidget);
     expect(find.text('Back Squat: 5 × 105 kg (was 5 × 100 kg)'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Keep routine as is'));
-    await tester.tap(find.text('Keep routine as is'));
+    await tester.ensureVisible(find.text('Keep day as is'));
+    await tester.tap(find.text('Keep day as is'));
     await tester.pumpAndSettle();
     expect(find.text('Legs kept as is'), findsOneWidget);
     expect(app.routines.itemsFor('routine-legs').single.toMap(), testRoutineItems.single.toMap());
@@ -519,8 +519,8 @@ void main() {
     testWidgets('two buttons of equal weight, under a line of what Update would change', (tester) async {
       await open(tester);
       expect(find.text('Back Squat: 4 sets (was 3)'), findsOneWidget, reason: 'the ticked change, collapsed');
-      final update = find.widgetWithText(FilledButton, 'Update routine');
-      final keep = find.widgetWithText(FilledButton, 'Keep routine as is');
+      final update = find.widgetWithText(FilledButton, 'Update day');
+      final keep = find.widgetWithText(FilledButton, 'Keep day as is');
       expect(update, findsOneWidget);
       expect(keep, findsOneWidget, reason: 'a button, not grey text');
       expect(tester.widget<FilledButton>(keep).style, tester.widget<FilledButton>(update).style);
@@ -529,7 +529,7 @@ void main() {
 
     testWidgets('Keep, then "Update it": the routine gets the ticked changes', (tester) async {
       final app = await open(tester);
-      await tapButton(tester, 'Keep routine as is');
+      await tapButton(tester, 'Keep day as is');
       expect(find.text('Legs kept as is'), findsOneWidget);
       expect(app.routines.itemsFor('routine-legs').single.targetSets, 3);
 
@@ -540,7 +540,7 @@ void main() {
 
     testWidgets('Update, Undo, then "Update it" again', (tester) async {
       final app = await open(tester);
-      await tapButton(tester, 'Update routine');
+      await tapButton(tester, 'Update day');
       expect(app.routines.itemsFor('routine-legs').single.targetSets, 4);
 
       await tapButton(tester, 'Undo');
@@ -560,7 +560,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Back Squat: 4 sets (was 3)'));
       await tester.pumpAndSettle();
-      await tapButton(tester, 'Keep routine as is');
+      await tapButton(tester, 'Keep day as is');
 
       await tapButton(tester, 'Update it');
       expect(find.text('Update Legs?'), findsOneWidget);
@@ -589,8 +589,8 @@ void main() {
     // Meanwhile the routine was edited: its squat is a new item.
     await s.app.routines.save(testRoutine, [testRoutineItems.single.copyWith(id: 'item-new')]);
 
-    await tester.ensureVisible(find.text('Update routine'));
-    await tester.tap(find.text('Update routine'));
+    await tester.ensureVisible(find.text('Update day'));
+    await tester.tap(find.text('Update day'));
     await tester.pumpAndSettle();
     expect(find.text(RoutineChangeSet.restNotSaved), findsOneWidget);
     expect(s.app.routines.itemsFor('routine-legs').single.restSeconds, 90);
@@ -628,13 +628,13 @@ void main() {
     await tester.scrollUntilVisible(find.text('Update Legs?'), 200, scrollable: find.byType(Scrollable).last);
     await tester.tap(find.text('Update Legs?'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Keep routine as is'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.text('Keep day as is'), 200, scrollable: find.byType(Scrollable).last);
     expect(tester.takeException(), isNull);
     expect(find.text('Done'), findsOneWidget);
     // Updated, with its Undo under the words.
-    await tester.tap(find.text('Update routine'));
+    await tester.tap(find.text('Update day'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.bySemanticsLabel('Undo the routine update'), 200,
+    await tester.scrollUntilVisible(find.bySemanticsLabel('Undo the day update'), 200,
         scrollable: find.byType(Scrollable).last);
     expect(tester.takeException(), isNull);
   });

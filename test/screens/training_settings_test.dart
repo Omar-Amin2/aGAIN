@@ -183,10 +183,10 @@ void main() {
           reason: 'form tips are already off by hand');
       expect(find.text('Rate sets in RPE instead of Easy / Good / Hard.'), findsOneWidget);
       expect(
-          find.text('New routine exercises start at 3 × 6–10 for big lifts and 3 × 8–12 for the rest.'),
+          find.text('New exercises in a day start at 3 × 6–10 for big lifts and 3 × 8–12 for the rest.'),
           findsOneWidget);
       expect(find.text('Rest for new exercises: 2:00 after big lifts, 1:30 after the rest.'), findsOneWidget);
-      expect(find.text("Your 2 custom settings stay; routines and history don't change."), findsOneWidget);
+      expect(find.text("Your 2 custom settings stay; programs and history don't change."), findsOneWidget);
       expect(find.textContaining('summaries'), findsNothing, reason: 'both levels score a workout');
       expect(app.training.level, ExperienceLevel.beginner, reason: 'nothing changes before Switch');
 
@@ -249,11 +249,11 @@ void main() {
           findsNothing, reason: 'RIR was picked by hand');
       expect(find.textContaining('Rest for new exercises'), findsNothing, reason: 'set by hand');
       expect(
-          find.text('New routine exercises start at 3 × 5–8 @ RPE 8 for big lifts and '
+          find.text('New exercises in a day start at 3 × 5–8 @ RPE 8 for big lifts and '
               '3 × 8–12 for the rest.'),
           findsOneWidget);
       expect(find.text('Workout summaries leave out the score.'), findsOneWidget);
-      expect(find.text("Your 1 custom setting stays; routines and history don't change."), findsOneWidget);
+      expect(find.text("Your 1 custom setting stays; programs and history don't change."), findsOneWidget);
 
       await tester.tap(find.text('Switch to Advanced'));
       await tester.pumpAndSettle();
@@ -277,7 +277,7 @@ void main() {
       expect(offer('Dumbbell Basics'), findsOneWidget, reason: 'B2 for dumbbells');
       expect(tester.widget<CheckboxListTile>(offer('Dumbbell Basics')).value, isFalse,
           reason: 'offered, never assumed');
-      expect(find.text('Its 2 routines are added; yours stay.'), findsOneWidget);
+      expect(find.text('Its 2 days are added; yours stay.'), findsOneWidget);
       await tester.ensureVisible(offer('Dumbbell Basics'));
       await tester.tap(offer('Dumbbell Basics'));
       await tester.pumpAndSettle();
@@ -289,7 +289,7 @@ void main() {
       expect(app.routines.activeProgram?.templateId, 'beg_dumbbell');
       expect(app.routines.routines.map((r) => r.name), ['Dumbbell A', 'Dumbbell B', 'Legs'],
           reason: 'the program days first, the own routine kept');
-      expect(find.text("You're on Beginner now, with Dumbbell Basics in your routines."), findsOneWidget);
+      expect(find.text("You're on Beginner now, with Dumbbell Basics in Programs."), findsOneWidget);
 
       // Back to Intermediate: I3 is offered; the running B2 isn't offered again.
       await tapLevel(tester, 'Intermediate');
@@ -338,7 +338,7 @@ void main() {
       expect(app.training.level, ExperienceLevel.beginner);
       expect(app.routines.programs, isEmpty);
       expect(
-          find.text("You're on Beginner now. No-Equipment Starter couldn't be set up. Or add it from Routines › "
+          find.text("You're on Beginner now. No-Equipment Starter couldn't be set up. Or add it from Programs › "
               'Create › Starter plan.'),
           findsOneWidget);
       expect(find.textContaining('Settings ›'), findsNothing, reason: 'Training has no way to start it');
@@ -389,10 +389,10 @@ void main() {
       expect(c.hiddenLine, 'Hidden, not deleted: rep ranges, RPE, rest per exercise, set types, '
           'strength charts.');
       expect(c.effortLine, 'Rate sets as Easy / Good / Hard instead of RPE.');
-      expect(c.newItemLine, 'New routine exercises start at 3 × 10.');
+      expect(c.newItemLine, 'New exercises in a day start at 3 × 10.');
       expect(c.restLine, 'Rest for new exercises: 1:30.');
       expect(c.summaryLine, 'Workout summaries show the score again.');
-      expect(c.keptLine, "Routines and history don't change.");
+      expect(c.keptLine, "Programs and history don't change.");
     });
 
     test('the effort line reads naturally for every scale', () {
@@ -416,22 +416,22 @@ void main() {
     test("the new-item line is what the builder gives: the level's numbers, shaped by Advanced "
         'targets as they will be', () {
       expect(LevelChange.between(ExperienceLevel.intermediate, ExperienceLevel.advanced).newItemLine,
-          'New routine exercises start at 3 × 5–8 @ RPE 8 for big lifts and 3 × 8–12 for the rest.');
+          'New exercises in a day start at 3 × 5–8 @ RPE 8 for big lifts and 3 × 8–12 for the rest.');
       // Advanced targets turned off by hand: no range or target RPE.
       final off = {Feature.builderAdvanced: false};
       expect(
           LevelChange.between(ExperienceLevel.intermediate, ExperienceLevel.advanced, overrides: off)
               .newItemLine,
-          'New routine exercises start at 3 × 5 for big lifts and 3 × 8 for the rest.');
+          'New exercises in a day start at 3 × 5 for big lifts and 3 × 8 for the rest.');
       expect(
           LevelChange.between(ExperienceLevel.advanced, ExperienceLevel.beginner, overrides: off)
               .newItemLine,
-          'New routine exercises start at 3 × 10.');
+          'New exercises in a day start at 3 × 10.');
       // On by hand, a Beginner's numbers are still a fixed count.
       expect(
           LevelChange.between(ExperienceLevel.intermediate, ExperienceLevel.beginner,
               overrides: {Feature.builderAdvanced: true}).newItemLine,
-          'New routine exercises start at 3 × 10.');
+          'New exercises in a day start at 3 × 10.');
     });
 
     test('own rest on one side only: the other follows the level', () {
@@ -488,7 +488,7 @@ void main() {
       await tester.tap(reset());
       await tester.pumpAndSettle();
       expect(find.text('Reset to Intermediate defaults?'), findsOneWidget);
-      expect(find.text("Your 2 custom settings go back to what Intermediate shows. Routines and history "
+      expect(find.text("Your 2 custom settings go back to what Intermediate shows. Programs and history "
           "don't change."), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -556,7 +556,7 @@ void main() {
       await pumpApp(tester, size: small, prefs: {'training.level': 'beginner'});
       await openTraining(tester);
       expect(find.textContaining(note), findsOneWidget);
-      expect(find.textContaining("finishing updates your routine's targets"), findsOneWidget);
+      expect(find.textContaining("finishing updates your day's targets"), findsOneWidget);
       await tapLevel(tester, 'Intermediate');
       await tester.tap(find.text('Switch to Intermediate'));
       await tester.pumpAndSettle();
@@ -835,7 +835,7 @@ void main() {
   });
 
   group('suggestions on your own routines (roadmap §4.7)', () {
-    Finder suggestions() => find.widgetWithText(SwitchListTile, 'Suggestions on your own routines');
+    Finder suggestions() => find.widgetWithText(SwitchListTile, 'Suggestions on your own days');
 
     testWidgets('Intermediate and Advanced can turn them on or off here; Beginners always have them',
         (tester) async {

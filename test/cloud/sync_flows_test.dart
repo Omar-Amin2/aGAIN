@@ -295,20 +295,20 @@ void main() {
       ),
     ]);
     await signIn(tester, app);
-    expect(find.text('A routine is here twice after joining your account. Remove the copy?'), findsOneWidget);
+    expect(find.text('A day is here twice after joining your account. Remove the copy?'), findsOneWidget);
     // The next snackbar anywhere replaces that one: the offer stays on Routines.
     ScaffoldMessenger.of(tester.element(find.byType(GlassNavBar))).hideCurrentSnackBar();
     await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
     await tester.pumpAndSettle();
-    expect(find.text('A routine is here twice after joining your account.'), findsOneWidget);
+    expect(find.text('A day is here twice after joining your account.'), findsOneWidget);
     return app;
   }
 
   testWidgets('a routine twice after joining: Routines offers to remove the copy, with Undo', (tester) async {
     final app = await joinWithATwin(tester);
     await tapVisible(tester, find.text('Remove copies'));
-    expect(find.text('Removed 1 duplicate routine. Their workouts are kept.'), findsOneWidget);
-    expect(find.text('A routine is here twice after joining your account.'), findsNothing);
+    expect(find.text('Removed 1 duplicate day. Their workouts are kept.'), findsOneWidget);
+    expect(find.text('A day is here twice after joining your account.'), findsNothing);
     expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(1));
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
@@ -547,7 +547,7 @@ void main() {
   testWidgets('a routine twice after joining: "Keep them" closes the offer for good', (tester) async {
     final app = await joinWithATwin(tester);
     await tapVisible(tester, find.text('Keep them'));
-    expect(find.text('A routine is here twice after joining your account.'), findsNothing);
+    expect(find.text('A day is here twice after joining your account.'), findsNothing);
     expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(2));
     expect(app.prefs.getBool(SyncController.kDuplicatesOffered), isNull);
   });

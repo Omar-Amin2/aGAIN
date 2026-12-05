@@ -214,7 +214,7 @@ class _AcceptCoachScreenState extends State<AcceptCoachScreen> {
           children: [
             Text(tr('{0} will see', [name]), style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: AppSpacing.xs),
-            Text(tr('Your workouts and sets, your routines and programs, and your PRs.')),
+            Text(tr('Your workouts and sets, your programs, and your PRs.')),
             const SizedBox(height: AppSpacing.md),
             Material(
               type: MaterialType.transparency,

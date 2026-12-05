@@ -276,8 +276,8 @@ class OwnRoutineSuggestionsCard extends StatelessWidget {
       return _AnsweredCard(
         on: answer,
         text: answer
-            ? tr('Suggestions are on for your own routines.')
-            : tr('No suggestions on your own routines.'),
+            ? tr('Suggestions are on for your own days.')
+            : tr('No suggestions on your own days.'),
         onChange: () => openTrainingSettings(context),
       );
     }
@@ -290,13 +290,15 @@ class OwnRoutineSuggestionsCard extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              tr('Want weight suggestions on your own routines?'),
+              tr('Want weight suggestions on your own days?'),
               style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            tr('After each workout of {0} and the other routines you build or import, the next weight for every lift is worked out from how it went, as programs do. Nothing changes until you use it.', [routineName]),
+            tr('After each workout of {0} and the other days you build or import, the next weight for '
+               'every lift is worked out from how it went, as programs do. Nothing changes until you use '
+               'it.', [routineName]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -366,7 +368,8 @@ class AutoSuggestionsCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             '${tr('You used every suggestion in your last {0}.', [plural(workouts, 'workout')])} '
-            '${tr('Workouts start at the suggested weight and reps, with Undo, and finishing updates your routine\'s targets, with Undo.')}',
+            '${tr('Workouts start at the suggested weight and reps, with Undo, and finishing updates your '
+                  'day\'s targets, with Undo.')}',
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.sm),

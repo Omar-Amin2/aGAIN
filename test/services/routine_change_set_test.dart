@@ -18,7 +18,7 @@ import 'package:workout_tracker/state/routine_store.dart';
 import '../support/harness.dart';
 
 /// "Update Legs? 3 changes" (roadmap P3 item 8): what a finished workout
-/// changes about its routine, and "Save as routine".
+/// changes about its routine, and "Save as a day".
 void main() {
   final legs = Routine(id: 'legs', name: 'Legs', createdAt: DateTime(2026));
   final start = DateTime(2026, 10, 6, 18);

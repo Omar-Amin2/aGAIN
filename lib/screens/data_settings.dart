@@ -105,7 +105,7 @@ class DataSettingsSection extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.playlist_add_rounded),
-                  title: Text(tr('Add a shared routine')),
+                  title: Text(tr('Add a shared day')),
                   subtitle: Text(tr('From a message or a {0} file', [SharedRoutine.extension]),
                       style: sub(p.textSecondary)),
                   onTap: () => showAddSharedRoutine(context),
@@ -116,11 +116,11 @@ class DataSettingsSection extends StatelessWidget {
                   title: Text(tr('Recently deleted')),
                   subtitle: Text(
                     deleted == 0 && routinesDeleted == 0
-                        ? tr('Deleted workouts and routines stay here for {0} days', [days])
+                        ? tr('Deleted workouts and days stay here for {0} days', [days])
                         : tr('{0} · kept for {1} days', [
                             listAnd([
                               if (deleted > 0) plural(deleted, 'workout'),
-                              if (routinesDeleted > 0) plural(routinesDeleted, 'routine'),
+                              if (routinesDeleted > 0) plural(routinesDeleted, 'day'),
                             ]),
                             days,
                           ]),
@@ -135,7 +135,7 @@ class DataSettingsSection extends StatelessWidget {
                   leading: Icon(Icons.delete_forever_outlined, color: p.dangerText),
                   title: Text(tr('Erase all data on this phone'),
                       style: TextStyle(color: p.dangerText, fontWeight: FontWeight.w600)),
-                  subtitle: Text(tr('Workouts, routines, exercises, photos and settings'),
+                  subtitle: Text(tr('Workouts, programs, exercises, photos and settings'),
                       style: sub(p.textSecondary)),
                   onTap: () => eraseAllData(context),
                 ),
@@ -400,7 +400,8 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                tr('This deletes every workout, routine, custom exercise, goal, photo and setting on this phone, Recently deleted included. It can\'t be undone.'),
+                tr('This deletes every workout, program, custom exercise, goal, photo and setting on this '
+                   'phone, Recently deleted included. It can\'t be undone.'),
               ),
               if (hasAccount) ...[
                 const SizedBox(height: AppSpacing.sm),

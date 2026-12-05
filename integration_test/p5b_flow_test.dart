@@ -444,7 +444,7 @@ void main() {
       await _trainingSettings();
       expect(find.textContaining('Toward Advanced:'), findsOneWidget);
       await _shot('14_i_training_settings_readiness');
-      final sw = find.text('Suggestions on your own routines');
+      final sw = find.text('Suggestions on your own days');
       await _t.scrollUntilVisible(sw, 250,
           scrollable:
               find.descendant(of: find.byType(TrainingSettingsScreen), matching: find.byType(Scrollable)).first);
@@ -465,7 +465,7 @@ void main() {
       // Beginner's Leg Day below adds weight.
       await _logAllOf(_name('seed-back-squat'), before: (_) => _plus('Reps', 1));
       await _finishWorkout();
-      final ask = find.text('Want weight suggestions on your own routines?');
+      final ask = find.text('Want weight suggestions on your own days?');
       await _waitFor(ask);
       await _summaryShow(ask);
       await _shot('16_q_summary_question');

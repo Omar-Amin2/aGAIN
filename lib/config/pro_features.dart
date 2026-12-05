@@ -13,7 +13,7 @@ enum ProFeature {
       'Volume that ramps across the block',
       'Deload weeks built in',
       // The RPE rule joins Top set as Pro (owner, 19 Oct, the money plan).
-      'The RPE and Top set rules for your own routines',
+      'The RPE and Top set rules for your own days',
     ],
   ),
   insightsPlus(
@@ -55,11 +55,11 @@ enum ProFeature {
   /// free too (owner, 20 Oct).
   aiConnect(
     title: 'Connect an AI app',
-    summary: 'Claude, ChatGPT or another AI app plans your routines and puts them straight into the app.',
+    summary: 'Claude, ChatGPT or another AI app plans your programs and puts them straight into the app.',
     points: [
       'Works with Claude, ChatGPT and other apps that take connectors',
-      'It sees your routines and recent workouts, so the plan fits',
-      'It makes and changes routines; it can\'t delete anything',
+      'It sees your programs and recent workouts, so the plan fits',
+      'It makes and changes days; it can\'t delete anything',
       'Copy & paste with any AI stays free',
     ],
   );
@@ -114,7 +114,7 @@ enum ProBenefit {
   // Not measured yet (owner, 18 Oct): after the measured ones.
   ai(
     'Connect an AI app',
-    'Claude or ChatGPT plans your routines and puts them straight into the app',
+    'Claude or ChatGPT plans your programs and puts them straight into the app',
     ProFeature.aiConnect,
   ),
   liveSync('Live sync on all your phones', 'Every phone you sign in on stays up to date'),

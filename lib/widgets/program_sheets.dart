@@ -369,7 +369,7 @@ class ProgramPreviewSheet extends StatelessWidget {
         routines.routinesIn(running.id).isNotEmpty;
     final minutes = days.isEmpty ? 0 : (days.first.estimate.inSeconds / 300).round() * 5;
     final facts = [
-      plural(days.length, 'routine'),
+      plural(days.length, 'day'),
       if (minutes > 0) tr('about {0} min each', [minutes]),
     ].join(' · ');
     return SingleChildScrollView(
@@ -467,7 +467,7 @@ class ProgramDetailsSheet extends StatelessWidget {
           Text(
               [
                 status,
-                plural(days.length, 'routine'),
+                plural(days.length, 'day'),
                 if (current.daysPerWeek case final n?) tr('{0} a week', [plural(n, 'day')]),
               ].join(' · '),
               style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
@@ -630,7 +630,8 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
                 : widget.edit
                     ? tr('Every day of the program takes its weights from these. After each deload, raise them: about {0} on upper-body lifts, {1} on lower.',
                         [for (final lower in [false, true]) unit.format(TrainingMaxRaise.stepKg(lower, unit))])
-                    : tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start light; you can change them in each routine.', [tr(widget.template!.name)]),
+                    : tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start '
+                         'light; you can change them in each day.', [tr(widget.template!.name)]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.md),

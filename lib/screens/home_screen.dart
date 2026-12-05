@@ -39,6 +39,7 @@ import '../widgets/sync_widgets.dart';
 import '../widgets/undo_snack.dart';
 import 'main_shell.dart';
 import 'nutrition_screen.dart' show NutritionHomeCard;
+import 'program_editor_screen.dart';
 import 'routine_builder_screen.dart';
 import 'trends_screen.dart' show TrendsSection;
 import 'workout_launcher.dart';
@@ -139,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
     showUndoSnack(
       messenger,
-      tr('Hidden. Starter plans stay in Routines › Create.'),
+      tr('Hidden. Starter plans stay in Programs › Create.'),
       undo: () async {
         await store.show();
         if (mounted) setState(() {});
@@ -230,8 +231,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   Center(
                     child: AdaptiveTextButton(
-                      label: tr(kCreateRoutineLabel),
-                      onPressed: () => openRoutineBuilder(context),
+                      label: tr(kCreateProgramLabel),
+                      onPressed: () => openProgramEditor(context),
                     ),
                   ),
                   freeform,
@@ -239,11 +240,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ] else ...[
                   EmptyState(
                     icon: Icons.fitness_center_rounded,
-                    title: tr('Let\'s build your first routine'),
+                    title: tr('Let\'s build your first program'),
                     message:
                         tr('Group the exercises you do together, set your targets, and start logging in a tap.'),
-                    actionLabel: tr(kCreateRoutineLabel),
-                    onAction: () => openRoutineBuilder(context),
+                    actionLabel: tr(kCreateProgramLabel),
+                    onAction: () => openProgramEditor(context),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   freeform,
@@ -280,25 +281,24 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       if (next != null)
                         _UpNextCard(next: next)
-                      // Routines, but no program running: Up next is the
+                      // Days, but no program running: Up next is the
                       // running program's alone (offeredNext), so it asks
-                      // for one; any day starts from the Routines tab.
+                      // for one; any day starts from the Programs tab.
                       else if (routines.routines.isNotEmpty && routines.activeProgram == null)
                         EmptyState(
                           icon: AppIcons.program,
                           title: tr('No program running'),
-                          message: tr('Start one of your programs and Up next shows its next day. '
-                              'Any day starts from Routines.'),
+                          message: tr('Start one of your programs and Up next shows its next day. Any day starts from Programs.'),
                           actionLabel: tr('Choose a program'),
                           onAction: () => MainShell.goTo(context, AppTab.routines),
                         )
                       else
                         EmptyState(
                           icon: Icons.list_alt_rounded,
-                          title: tr('No routines yet'),
-                          message: tr('Save your go-to workouts as routines to start them in one tap.'),
-                          actionLabel: tr(kCreateRoutineLabel),
-                          onAction: () => openRoutineBuilder(context),
+                          title: tr('No programs yet'),
+                          message: tr('Make a program of your go-to workouts and start each day in one tap.'),
+                          actionLabel: tr(kCreateProgramLabel),
+                          onAction: () => openProgramEditor(context),
                         ),
                       SizedBox(height: beginner ? AppSpacing.xs : AppSpacing.md),
                       freeform,
@@ -423,7 +423,7 @@ class _UpNextCard extends StatelessWidget {
         children: [
           if (program != null && day >= 0 && days.isNotEmpty) ...[
             Text(
-              tr('{0} · routine {1} of {2}', [program.name, day + 1, days.length]),
+              tr('{0} · day {1} of {2}', [program.name, day + 1, days.length]),
               style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -645,7 +645,7 @@ class _ChangeSheet extends StatelessWidget {
       children: [
         Text(tr('Up next'), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: AppSpacing.xs),
-        Text(tr('Choose the routine to start from Home.'), style: context.secondaryText),
+        Text(tr('Choose the day to start from Home.'), style: context.secondaryText),
         const SizedBox(height: AppSpacing.sm),
         Flexible(
           // Rows paint their ink on this, above the sheet's glass.
