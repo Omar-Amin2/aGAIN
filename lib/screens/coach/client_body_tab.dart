@@ -13,7 +13,7 @@ import '../../state/client_data_store.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
-import '../../utils/units.dart' show WeightUnit;
+import '../../utils/units.dart' show LengthUnit, WeightUnit;
 import '../../widgets/charts.dart';
 import 'chart_date.dart';
 
@@ -103,7 +103,9 @@ class _ClientBodyTabState extends State<ClientBodyTab> {
         feed.state == ClientFeedState.offline ? tr("You're offline. Connect and try again.") : tr('No body data yet.'),
       );
     }
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final (unit, length) = context.select<SettingsController, (WeightUnit, LengthUnit)>(
+      (s) => (s.bodyWeightUnit, s.tapeUnit),
+    );
     final weight = body[MeasurementKind.weight];
     return ListView(
       padding: padding.copyWith(top: AppSpacing.md),
@@ -117,7 +119,7 @@ class _ClientBodyTabState extends State<ClientBodyTab> {
           if (body[kind] case final list?)
             Padding(
               padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
-              child: Text(_line(kind, list, unit), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+              child: Text(_line(kind, list, unit, length), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
             ),
       ],
     );
@@ -125,12 +127,12 @@ class _ClientBodyTabState extends State<ClientBodyTab> {
 
   /// "Skeletal muscle 32.1 kg (+0.4)": the latest, and the change since the
   /// one before it (none for a first).
-  static String _line(MeasurementKind kind, List<BodyMeasurement> list, WeightUnit unit) {
+  static String _line(MeasurementKind kind, List<BodyMeasurement> list, WeightUnit unit, LengthUnit length) {
     final latest = list.last;
-    final text = '${kind.label} ${kind.format(latest.value, unit)}';
+    final text = '${kind.label} ${kind.format(latest.value, unit, length: length)}';
     if (list.length < 2) return text;
     final delta = latest.value - list[list.length - 2].value;
-    return '$text (${kind.formatChange(delta, unit, withUnit: false)})';
+    return '$text (${kind.formatChange(delta, unit, length: length, withUnit: false)})';
   }
 
   Widget _weightChart(List<BodyMeasurement> weight, WeightUnit unit) {

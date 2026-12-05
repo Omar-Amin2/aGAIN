@@ -42,15 +42,15 @@ class HeightController extends ChangeNotifier {
     _shown = (cm.text, feet.text, inches.text);
   }
 
-  bool _untouched(WeightUnit unit) => unit == WeightUnit.kg
+  bool _untouched(LengthUnit unit) => unit == LengthUnit.cm
       ? cm.text == _shown.$1
       : (feet.text, inches.text) == (_shown.$2, _shown.$3);
 
   /// The height typed, in cm, as shown in [unit]: null with no [error] when
   /// the field is empty, and null with one when it isn't a height.
-  ({double? cm, String? error}) read(WeightUnit unit) {
+  ({double? cm, String? error}) read(LengthUnit unit) {
     if (_untouched(unit)) return (cm: _stored, error: null);
-    if (unit == WeightUnit.kg) {
+    if (unit == LengthUnit.cm) {
       final text = cm.text.trim();
       if (text.isEmpty) return (cm: null, error: null);
       final n = Validators.parseDouble(text);
@@ -65,16 +65,16 @@ class HeightController extends ChangeNotifier {
     return (cm: (ft * 12 + inch) * _cmPerInch, error: null);
   }
 
-  bool isEmpty(WeightUnit unit) {
+  bool isEmpty(LengthUnit unit) {
     final h = read(unit);
     return h.cm == null && h.error == null;
   }
 
-  /// [heightCm] as a limit in [unit]'s words: "120", or "4 ft 0 in" with lb,
+  /// [heightCm] as a limit in [unit]'s words: "120", or "4 ft 0 in" with inch,
   /// in whole inches rounded inward ([up] for a lower limit), so a height at
   /// the limit shown is inside it.
-  static String limit(double heightCm, WeightUnit unit, {required bool up}) {
-    if (unit == WeightUnit.kg) return formatNumber(heightCm);
+  static String limit(double heightCm, LengthUnit unit, {required bool up}) {
+    if (unit == LengthUnit.cm) return formatNumber(heightCm);
     final total = heightCm / _cmPerInch;
     final whole = up ? total.ceil() : total.floor();
     return '${whole ~/ 12} ft ${whole % 12} in';
@@ -119,7 +119,7 @@ class HeightField extends StatelessWidget {
   });
 
   final HeightController controller;
-  final WeightUnit unit;
+  final LengthUnit unit;
   final String? Function() validator;
   final bool enabled;
   final VoidCallback? onChanged;
@@ -138,7 +138,7 @@ class HeightField extends StatelessWidget {
   Widget _field(BuildContext context) {
     final decimal = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     const keyboard = TextInputType.numberWithOptions(decimal: true);
-    if (unit == WeightUnit.kg) {
+    if (unit == LengthUnit.cm) {
       return TextFormField(
         controller: controller.cm,
         enabled: enabled,

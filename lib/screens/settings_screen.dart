@@ -15,7 +15,7 @@ import '../widgets/sync_widgets.dart';
 import 'settings/account_settings_page.dart';
 import 'settings/ai_settings_page.dart';
 import 'settings/backup_data_settings_page.dart';
-import 'settings/body_settings_page.dart';
+import 'settings/units_settings_page.dart';
 import 'settings/help_about_settings_page.dart';
 import 'settings/language_appearance_page.dart';
 import 'settings/rest_alerts_settings_page.dart';
@@ -73,8 +73,8 @@ class SettingsScreen extends StatelessWidget {
 /// Settings' groups, in the order the hub lists them.
 enum SettingsGroup {
   account('Account', 'Your name, sign-in and cloud backup', Icons.person_outline_rounded),
-  workout('Workout', 'Gyms, rating sets, units, rest, builder and schedule', Icons.fitness_center_rounded),
-  body('Body', 'Height, body weight, nutrition', Icons.accessibility_new_rounded),
+  workout('Workout', 'Gyms, rating sets, rest, builder and schedule', Icons.fitness_center_rounded),
+  units('Units', 'Workout weights, body weight, height and measurements', Icons.straighten_rounded),
   appearance('Language & appearance', 'Mode, theme, background, language', Icons.palette_outlined),
   data('Backup & data', 'Cloud backup, backup files, export, import, Recently deleted', Icons.folder_outlined),
   ai(kPlanWithAiLabel, kPlanWithAiDetail, Icons.auto_awesome_outlined),
@@ -103,7 +103,7 @@ class SettingsGroupScreen extends StatelessWidget {
         child: switch (group) {
           SettingsGroup.account => const AccountSettingsPage(),
           SettingsGroup.workout => const WorkoutSettingsPage(),
-          SettingsGroup.body => const BodySettingsPage(),
+          SettingsGroup.units => const UnitsSettingsPage(),
           SettingsGroup.appearance => const LanguageAppearancePage(),
           SettingsGroup.data => const BackupDataSettingsPage(),
           SettingsGroup.ai => const AiSettingsPage(),
@@ -134,7 +134,7 @@ class _HubCard extends StatelessWidget {
         SettingsGroup.account => const _AccountHubCard(),
         SettingsGroup.data => const _DataHubCard(),
         SettingsGroup.workout ||
-        SettingsGroup.body ||
+        SettingsGroup.units ||
         SettingsGroup.appearance ||
         SettingsGroup.ai ||
         SettingsGroup.help =>

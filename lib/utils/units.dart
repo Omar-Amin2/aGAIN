@@ -3,6 +3,16 @@ import '../l10n/l10n.dart';
 
 export '../l10n/l10n.dart' show plural;
 
+enum LengthUnit {
+  cm,
+  inch;
+
+  String get label => this == LengthUnit.cm ? 'cm' : 'in';
+  String get heightLabel => this == LengthUnit.cm ? 'cm' : 'ft · in';
+}
+
+enum UnitPreset { metric, imperial, custom }
+
 enum WeightUnit {
   kg,
   lb;

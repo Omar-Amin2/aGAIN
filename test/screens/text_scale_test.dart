@@ -351,7 +351,7 @@ void main() {
         ('Account', const SettingsGroupScreen(group: SettingsGroup.account)),
         ('Workout', const SettingsGroupScreen(group: SettingsGroup.workout)),
         ('Rest & alerts', SettingsPageScaffold(title: 'Rest & alerts', child: const RestAlertsSettingsPage())),
-        ('Body', const SettingsGroupScreen(group: SettingsGroup.body)),
+        ('Units', const SettingsGroupScreen(group: SettingsGroup.units)),
         ('Language & appearance', const SettingsGroupScreen(group: SettingsGroup.appearance)),
         ('Backup & data', const SettingsGroupScreen(group: SettingsGroup.data)),
         ('Plan with AI', const SettingsGroupScreen(group: SettingsGroup.ai)),

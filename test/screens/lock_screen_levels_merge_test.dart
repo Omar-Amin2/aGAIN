@@ -388,7 +388,7 @@ void main() {
     expect(find.text('Gyms & equipment'), findsWidgets);
     expect(find.textContaining('Full gym'), findsOneWidget);
     expect(tester.getTopLeft(find.byType(GymSettingsEntry)).dy,
-        lessThan(tester.getTopLeft(find.text('Weight units')).dy),
+        lessThan(tester.getTopLeft(find.text('Weights & progression')).dy),
         reason: 'Gyms & equipment at top, Weights & progression below');
     final entryRect = tester.getRect(find.byType(GymSettingsEntry));
     expect(entryRect.left, greaterThanOrEqualTo(0));

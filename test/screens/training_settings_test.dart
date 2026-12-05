@@ -86,7 +86,7 @@ void main() {
 
       await revealInSettings(tester, entry);
       expect(find.descendant(of: entry, matching: find.text('Full gym · kg (app)')), findsOneWidget);
-      expect(tester.getTopLeft(entry).dy, lessThan(tester.getTopLeft(find.text('Weight units')).dy));
+      expect(tester.getTopLeft(entry).dy, lessThan(tester.getTopLeft(find.text('Weights & progression')).dy));
 
       await tester.tap(entry);
       await tester.pumpAndSettle();

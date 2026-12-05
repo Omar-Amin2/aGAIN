@@ -60,6 +60,9 @@ class SettingsController extends ChangeNotifier {
       (u) => u.name == _prefs.getString(_kUnit),
       orElse: () => WeightUnit.kg,
     );
+    _bodyWeightUnit = _readWeightUnit(_prefs.getString(_kBodyWeightUnit));
+    _heightUnit = _readLengthUnit(_prefs.getString(_kHeightUnit));
+    _tapeUnit = _readLengthUnit(_prefs.getString(_kTapeUnit));
     _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop));
     _displayName = _prefs.getString(displayNameKey) ?? '';
     _restAlerts = _prefs.getBool(_kRestAlerts) ?? true;
@@ -93,6 +96,9 @@ class SettingsController extends ChangeNotifier {
 
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
+  static const _kBodyWeightUnit = 'settings.bodyWeightUnit';
+  static const _kHeightUnit = 'settings.heightUnit';
+  static const _kTapeUnit = 'settings.tapeUnit';
   static const _kBackdrop = 'settings.backdrop';
   static const _kRestAlerts = RestStore.alertsKey;
   static const _kRestTimersEnabled = RestStore.timersEnabledKey;
@@ -137,6 +143,9 @@ class SettingsController extends ChangeNotifier {
   late AppPalette _palette;
   late ThemeMode _themeMode;
   late WeightUnit _unit;
+  WeightUnit? _bodyWeightUnit;
+  LengthUnit? _heightUnit;
+  LengthUnit? _tapeUnit;
   late BackdropStyle _backdrop;
   late String _displayName;
   late bool _restAlerts;
@@ -471,6 +480,39 @@ class SettingsController extends ChangeNotifier {
 
   WeightUnit get unit => _unit;
 
+  /// Unit for body weight in Measures and Nutrition; falls back to [unit].
+  WeightUnit get bodyWeightUnit => _bodyWeightUnit ?? _unit;
+
+  /// Unit for height; falls back to [unit] (cm with kg, ft/in with lb).
+  LengthUnit get heightUnit =>
+      _heightUnit ?? (_unit == WeightUnit.lb ? LengthUnit.inch : LengthUnit.cm);
+
+  /// Unit for tape measurements; falls back to [unit] (cm with kg, in with lb).
+  LengthUnit get tapeUnit =>
+      _tapeUnit ?? (_unit == WeightUnit.lb ? LengthUnit.inch : LengthUnit.cm);
+
+  UnitPreset get unitPreset {
+    final l = _unit == WeightUnit.lb ? LengthUnit.inch : LengthUnit.cm;
+    if (bodyWeightUnit == _unit && heightUnit == l && tapeUnit == l) {
+      return _unit == WeightUnit.kg ? UnitPreset.metric : UnitPreset.imperial;
+    }
+    return UnitPreset.custom;
+  }
+
+  static WeightUnit? _readWeightUnit(String? name) {
+    for (final u in WeightUnit.values) {
+      if (u.name == name) return u;
+    }
+    return null;
+  }
+
+  static LengthUnit? _readLengthUnit(String? name) {
+    for (final u in LengthUnit.values) {
+      if (u.name == name) return u;
+    }
+    return null;
+  }
+
   /// Effective weight unit for workouts, plate math, progression and gym steps:
   /// the active gym's override when set, otherwise the app-native [unit].
   WeightUnit get workoutUnit => _gymUnit ?? _unit;
@@ -557,6 +599,36 @@ class SettingsController extends ChangeNotifier {
     _unit = u;
     notifyListeners();
     await _prefs.setString(_kUnit, u.name);
+  }
+
+  Future<void> applyUnitPreset(WeightUnit preset) async {
+    _unit = preset;
+    _bodyWeightUnit = null;
+    _heightUnit = null;
+    _tapeUnit = null;
+    notifyListeners();
+    await _prefs.setString(_kUnit, preset.name);
+    await _prefs.remove(_kBodyWeightUnit);
+    await _prefs.remove(_kHeightUnit);
+    await _prefs.remove(_kTapeUnit);
+  }
+
+  Future<void> setBodyWeightUnit(WeightUnit u) async {
+    _bodyWeightUnit = u;
+    notifyListeners();
+    await _prefs.setString(_kBodyWeightUnit, u.name);
+  }
+
+  Future<void> setHeightUnit(LengthUnit u) async {
+    _heightUnit = u;
+    notifyListeners();
+    await _prefs.setString(_kHeightUnit, u.name);
+  }
+
+  Future<void> setTapeUnit(LengthUnit u) async {
+    _tapeUnit = u;
+    notifyListeners();
+    await _prefs.setString(_kTapeUnit, u.name);
   }
 }
 

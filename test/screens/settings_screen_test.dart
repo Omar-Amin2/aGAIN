@@ -172,7 +172,8 @@ void main() {
     for (final (group, rows) in [
       (SettingsGroup.account, ['Your name', 'Sign in or create an account', 'AGAIN Pro']),
       (SettingsGroup.data, ['Offline backup files (.wtbackup)', 'Erase all data on this phone']),
-      (SettingsGroup.workout, ['Gyms & equipment', 'Weight units', 'Rate each set', 'Keep screen awake']),
+      (SettingsGroup.units, ['Preset', 'Workout weights', 'Body weight', 'Height', 'Body measurements']),
+      (SettingsGroup.workout, ['Gyms & equipment', 'Body weight in volume', 'Rate each set', 'Keep screen awake']),
     ]) {
       await openSettingsGroup(tester, group);
       for (final row in rows) {

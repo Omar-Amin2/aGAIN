@@ -15,7 +15,6 @@ import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/nutrition_results_screen.dart';
 import 'package:workout_tracker/screens/nutrition_screen.dart';
-import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/services/nutrition_calculator.dart';
 import 'package:workout_tracker/state/nutrition_profile.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
@@ -52,23 +51,15 @@ void main() {
     await _tap(tester, find.byType(NutritionTargetsCard));
     expect(find.byType(NutritionScreen), findsOneWidget);
     expect(find.text('Fill in the questions below to see your daily targets.'), findsOneWidget);
-    expect(find.text('Height (cm)'), findsNothing, reason: 'no duplicate standalone Height input');
-    expect(find.text('Body weight (kg)'), findsNothing, reason: 'no duplicate standalone Weight input');
-    expect(find.text('Body stats'), findsOneWidget);
-    expect(find.text('80 kg · 180 cm'), findsOneWidget);
+    expect(find.text('Edit in Body'), findsNothing);
+    expect(find.widgetWithText(TextFormField, 'Height (cm)'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Body weight (kg)'), findsOneWidget);
 
-    // Edit in Body opens Settings › Body so Sex & Birth year are set in one place.
-    await _tap(tester, find.text('Edit in Body'));
-    expect(find.byType(SettingsGroupScreen), findsOneWidget);
+    // Sex & Birth year are edited directly inside About you (no Settings bounce).
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
-    await _tap(tester, find.text('Birth year'));
-    await tester.enterText(find.widgetWithText(TextFormField, 'Birth year'), '${DateTime(2026).year - 30}');
-    await _tap(tester, find.text('Save'));
-    await tester.pageBack();
+    await tester.enterText(_field('Birth year'), '${DateTime(2026).year - 30}');
     await tester.pumpAndSettle();
 
-    expect(find.byType(NutritionScreen), findsOneWidget);
-    expect(find.text('80 kg · 180 cm · Male · 30 yrs'), findsOneWidget);
     expect(find.text('2,760'), findsOneWidget, reason: 'maintenance, active, the preview');
     expect(find.text('145 g'), findsOneWidget);
 
@@ -108,10 +99,15 @@ void main() {
     expect(find.text('Protein is 2.2 g for each kg of your body weight.'), findsOneWidget);
     expect(find.text('Fat is about a quarter of the calories, and carbs make up the rest.'), findsOneWidget);
 
-    // Edit details: the form again, as it was filled in.
+    // Edit details: back to the compact summary card, with Edit to expand inline.
     await _tap(tester, find.text('Edit details'));
     expect(find.byType(NutritionResultsScreen), findsNothing);
     expect(find.text('80 kg · 180 cm · Male · 30 yrs'), findsOneWidget);
+    await Scrollable.ensureVisible(tester.element(find.text('Edit')), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, 'Height (cm)'), findsOneWidget);
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Build muscle'));
     await _tap(tester, find.text('Save targets'));
     expect(find.text('To build muscle, your target is 10% over that.'), findsOneWidget);
@@ -226,8 +222,8 @@ void main() {
     unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Save targets'));
-    expect(find.text('Add your height, weight, sex, and birth year in Body.'), findsNWidgets(2),
-        reason: 'both the snackbar and the banner inline error');
+    expect(find.text('Pick male or female: the estimate differs by it.'), findsOneWidget);
+    expect(find.text('Pick one'), findsOneWidget);
     expect(app.settings.nutrition.isSetUp, isFalse);
     ScaffoldMessenger.of(tester.element(find.byType(NutritionScreen))).removeCurrentSnackBar();
     await tester.pageBack();

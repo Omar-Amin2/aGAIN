@@ -191,13 +191,15 @@ class _MeasurementFormState extends State<MeasurementForm> {
   late final bool _fellBack = _proLocked && !_editing && EarlyAccess.isProMeasurement(widget.kind);
 
   late MeasurementKind _kind = _fellBack ? MeasurementKind.weight : widget.kind;
-  late final WeightUnit _unit = context.read<SettingsController>().unit;
+  late final SettingsController _settings = context.read<SettingsController>();
+  late final WeightUnit _unit = _settings.bodyWeightUnit;
+  late final LengthUnit _length = _settings.tapeUnit;
 
   /// The value as the sheet opened with it, to tell an untouched value
   /// (saved exactly as stored) from a typed one.
   late final String _initialText = widget.editing == null
       ? ''
-      : formatNumber(widget.editing!.kind.toDisplay(widget.editing!.value, _unit));
+      : formatNumber(widget.editing!.kind.toDisplay(widget.editing!.value, _unit, length: _length));
   late final _draft = widget.editing == null && _logDrafts[context.read<BodyStore>()]?.kind == _kind
       ? _logDrafts[context.read<BodyStore>()]
       : null;
@@ -352,7 +354,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
       _valueError = tr('Must be above 0');
       return null;
     }
-    final stored = _kind.fromDisplay(shown, _unit);
+    final stored = _kind.fromDisplay(shown, _unit, length: _length);
     if (_kind == MeasurementKind.bodyFat && stored > MeasurementKind.maxBodyFat) {
       _valueError = tr('Body fat is at most {0}%', [formatNumber(MeasurementKind.maxBodyFat)]);
       return null;
@@ -594,7 +596,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
     final body = context.read<BodyStore>();
     final photos = context.read<ProgressPhotoStore>();
     final last = body.latest(_kind);
-    final unitLabel = _kind.displayUnit(_unit);
+    final unitLabel = _kind.displayUnit(_unit, length: _length);
     // Offered with no photos yet too: Add photo then takes or chooses one.
     final offerPhoto = photos.canSave && !_proLocked;
     return SingleChildScrollView(
@@ -652,7 +654,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
               suffixText: unitLabel,
               hintText: last == null || _editing
                   ? null
-                  : tr('Last: {0}', [formatNumber(_kind.toDisplay(last.value, _unit))]),
+                  : tr('Last: {0}', [formatNumber(_kind.toDisplay(last.value, _unit, length: _length))]),
               errorText: _valueError,
             ),
             onSubmitted: (_) => _save(),

@@ -1804,5 +1804,15 @@
   "Used for workouts, plates & steps": "تُستخدم للتمارين والأوزان والزيادات",
   "Filters plans and exercise swaps": "يفلتر الخطط وبدائل التمارين",
   "Increment size for suggestions and + / −": "مقدار الزيادة للاقتراحات و + / −",
-  "Saves units, equipment & steps per gym": "يحفظ الوحدات والمعدات والزيادات لكل جيم"
+  "Saves units, equipment & steps per gym": "يحفظ الوحدات والمعدات والزيادات لكل جيم",
+  "Units": "الوحدات",
+  "Workout weights, body weight, height and measurements": "أوزان التمرين ووزن الجسم والطول والقياسات",
+  "Gyms, rating sets, rest, builder and schedule": "الجيمات وتقييم المجموعات والراحة والمنشئ والجدول",
+  "Preset": "الإعداد المسبق",
+  "Metric": "متري",
+  "Imperial": "إمبراطوري",
+  "Workout weights": "أوزان التمرين",
+  "Gyms and exercises can override this": "يمكن للجيمات والتمارين تجاوز هذا",
+  "Body & measures": "الجسم والقياسات",
+  "Waist, chest, arms and more": "الخصر والصدر والذراعان والمزيد"
 }

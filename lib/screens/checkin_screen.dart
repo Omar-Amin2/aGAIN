@@ -127,7 +127,7 @@ class _CheckinScreenState extends State<CheckinScreen> {
     super.dispose();
   }
 
-  WeightUnit get _unit => context.read<SettingsController>().unit;
+  WeightUnit get _unit => context.read<SettingsController>().bodyWeightUnit;
 
   /// [uid]'s draft for this request, made (and kept) when there is none or
   /// the one kept is another request's.

@@ -14,11 +14,12 @@ import '../../state/settings_controller.dart';
 import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
-import '../../utils/units.dart';
+import '../../utils/units.dart' show formatDuration;
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/effort_picker.dart' show showEffortGuide;
 import '../../widgets/glass.dart';
+import '../../widgets/health_settings.dart';
 import '../../widgets/session/workout_settings_sheet.dart' show keepScreenAwakeTitle;
 import '../../widgets/settings_primitives.dart';
 import '../../widgets/week_start_setting.dart';
@@ -164,6 +165,8 @@ class _WorkoutSettingsPageState extends State<WorkoutSettingsPage> {
 
           SectionLabel(tr('Schedule & trends')),
           _ScheduleTrendsCard(marked: _marked, keyFor: _keyFor),
+
+          const HealthSettingsSection(),
         ],
       ),
     );
@@ -226,8 +229,6 @@ class _WeightsProgressionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _AppWeightUnitsRow(),
-          divider,
           const _BodyweightVolumeRow(),
           divider,
           const _PrefillFromControl(),
@@ -464,63 +465,6 @@ class _RestAlertsRow extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _AppWeightUnitsRow extends StatelessWidget {
-  const _AppWeightUnitsRow();
-
-  @override
-  Widget build(BuildContext context) {
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final onChanged = context.read<SettingsController>().setUnit;
-    final title = Text(tr('Weight units'), style: _subheading);
-    final subtitle = Text(
-      tr('App default'),
-      style: context.secondaryText,
-    );
-    if (isLargeText(context)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          title,
-          const SizedBox(height: 2),
-          subtitle,
-          const SizedBox(height: AppSpacing.sm),
-          GlassSegmented<WeightUnit>(
-            values: WeightUnit.values,
-            selected: unit,
-            labelOf: (u) => u == WeightUnit.kg ? tr('Kilograms (kg)') : tr('Pounds (lb)'),
-            shortLabelOf: (u) => u.label,
-            onChanged: onChanged,
-          ),
-        ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              title,
-              const SizedBox(height: 2),
-              subtitle,
-            ],
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        SizedBox(
-          width: 140,
-          child: GlassSegmented<WeightUnit>(
-            values: WeightUnit.values,
-            selected: unit,
-            labelOf: (u) => u.label,
-            onChanged: onChanged,
-          ),
-        ),
-      ],
     );
   }
 }

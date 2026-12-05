@@ -184,12 +184,11 @@ void main() {
       await tester.pumpAndSettle();
       await leaveSettings(tester);
 
-      await openSettingsGroup(tester, SettingsGroup.body);
-      final height = find.widgetWithText(TextField, 'Height (cm)');
-      await tester.ensureVisible(height);
+      await openSettingsGroup(tester, SettingsGroup.units);
+      final preset = find.text('Metric');
+      await tester.ensureVisible(preset);
       await tester.pumpAndSettle();
-      // The height sits with the card's other fields, not across it.
-      expect(tester.getSize(height).width, lessThanOrEqualTo(kFormMaxWidth), reason: 'Height (cm)');
+      expect(tester.getSize(preset).width, lessThanOrEqualTo(kFormMaxWidth), reason: 'Metric');
     });
   });
 
