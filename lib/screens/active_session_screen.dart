@@ -212,7 +212,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           // The next rest, for a Complete set the app isn't there for.
           afterComplete: () => restAfterComplete(_c),
           // Android's lock screen between rests, as the iOS card shows it.
-          workout: () => ongoingWorkoutFor(_c, unit: _settings.unit),
+          workout: () => ongoingWorkoutFor(_c, unit: _settings.workoutUnit),
         )
           // A rest the app was closed on, if it was this workout's.
           ..restore(rests.loadSnapshot()));
@@ -632,7 +632,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       decision: timersOn ? _c.previewRest(focus) : null,
       seconds: timersOn ? focus.restSeconds : RestLimits.fallback,
       exercise: focus.exercise.displayName,
-      next: _c.nextUpLabel(_settings.unit),
+      next: _c.nextUpLabel(_settings.workoutUnit),
       completable: _c.nextUpLoggable,
       subject: focus,
     );
@@ -675,7 +675,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       if (!ok || !mounted) return;
       if (await _c.logDrafts() == 0 || !mounted) return;
     }
-    final unit = context.read<SettingsController>().unit;
+    final unit = context.read<SettingsController>().workoutUnit;
     final missed = _c.plannedSetsNotLogged;
     final totals =
         tr('{0}, {1} {2} lifted in total.', [plural(_c.totalSets, 'set'), formatCompact(unit.fromKg(_c.totalVolume)), unit.label]);
@@ -1021,7 +1021,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.watch<ActiveSessionController>();
     final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final settings = context.read<SettingsController>();
     final view = context.select<SettingsController, WorkoutView>((s) => s.workoutView);
     final focus = view == WorkoutView.focus && c.exercises.isNotEmpty;

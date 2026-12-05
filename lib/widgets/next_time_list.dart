@@ -55,7 +55,7 @@ class NextTimeList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final library = context.watch<LibraryStore>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -196,7 +196,7 @@ class TargetsLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final library = context.watch<LibraryStore>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
     final (IconData icon, Color color, String text) = switch (state) {
       TargetsLineState.saving => (Icons.sync_rounded, p.textSecondary, tr('Updating the targets…')),

@@ -27,10 +27,11 @@ void main() {
 
   testWidgets('Settings opens cleanly and the rest-alerts switch saves', (tester) async {
     final app = await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.alerts);
-    // A framework error (e.g. a ListTile painting under a glass fill) would
-    // have failed the test by now.
-    expect(find.byType(SettingsGroupScreen), findsOneWidget);
+    await openSettingsGroup(tester, SettingsGroup.workout);
+    await revealInSettings(tester, find.text('Rest timer & alerts'));
+    await tester.tap(find.text('Rest timer & alerts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rest & alerts'), findsOneWidget);
     expect(app.settings.restAlerts, isTrue);
 
     final alerts = find.widgetWithText(SwitchListTile, 'Alert when rest ends');
@@ -129,7 +130,10 @@ void main() {
 
   testWidgets('the default rest rows set big lifts and other exercises apart', (tester) async {
     final app = await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.alerts);
+    await openSettingsGroup(tester, SettingsGroup.workout);
+    await revealInSettings(tester, find.text('Rest timer & alerts'));
+    await tester.tap(find.text('Rest timer & alerts'));
+    await tester.pumpAndSettle();
     expect(find.text('Log out'), findsNothing, reason: 'there is no account to leave');
 
     // Each opens the rest picker: its stepper, the presets and Done.
@@ -167,23 +171,38 @@ void main() {
     await skipOnboardingFromWelcome(tester);
     for (final (group, rows) in [
       (SettingsGroup.account, ['Your name', 'Sign in or create an account', 'AGAIN Pro']),
-      (SettingsGroup.alerts, ['Other exercises', 'Alert when rest ends', 'Sound', 'Play on silent mode']),
       (SettingsGroup.data, ['Offline backup files (.wtbackup)', 'Erase all data on this phone']),
-      (SettingsGroup.workout, ['Weight units', 'Rate each set', 'Keep screen awake']),
+      (SettingsGroup.workout, ['Gyms & equipment', 'Weight units', 'Rate each set', 'Keep screen awake']),
     ]) {
       await openSettingsGroup(tester, group);
       for (final row in rows) {
         await revealInSettings(tester, find.text(row));
       }
-      if (group == SettingsGroup.alerts) {
-        await revealInSettings(tester, find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change'));
+      if (group == SettingsGroup.workout) {
+        await revealInSettings(tester, find.text('Rest timer & alerts'));
+        await tester.tap(find.text('Rest timer & alerts'));
+        await tester.pumpAndSettle();
+        final restScroll = find.byType(Scrollable).last;
+        for (final row in ['Other exercises', 'Alert when rest ends', 'Sound', 'Play on silent mode']) {
+          await tester.scrollUntilVisible(find.text(row), 200, scrollable: restScroll);
+          await tester.pumpAndSettle();
+        }
+        await tester.scrollUntilVisible(
+          find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change'),
+          -200,
+          scrollable: restScroll,
+        );
+        await tester.pumpAndSettle();
         expect(tester.getSize(find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change')).height,
             greaterThanOrEqualTo(48));
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      } else {
+        await leaveSettings(tester);
       }
-      if (group != SettingsGroup.workout) await leaveSettings(tester);
     }
-    // The page's last row.
-    await revealInSettings(tester, find.text('Keep screen awake'));
+    // Back on Workout, check the page's last row.
+    await revealInSettings(tester, find.text('Strength charts'));
     // A RenderFlex overflow would have failed the test by now.
   });
 

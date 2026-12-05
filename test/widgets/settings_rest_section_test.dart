@@ -1076,11 +1076,14 @@ void main() {
     }
   });
 
-  testWidgets('Settings › Rest & alerts renders the 3 cards (Rest timer, Sounds & alerts, Lock screen) and readiness card',
+  testWidgets('Settings › Workout › Rest & alerts renders the 3 cards (Rest timer, Sounds & alerts, Lock screen) and readiness card',
       (tester) async {
     final app = await pumpApp(tester);
     app.alerts.exactAllowed = false;
-    await openSettingsGroup(tester, SettingsGroup.alerts);
+    await openSettingsGroup(tester, SettingsGroup.workout);
+    await revealInSettings(tester, find.text('Rest timer & alerts'));
+    await tester.tap(find.text('Rest timer & alerts'));
+    await tester.pumpAndSettle();
     expect(find.byType(PermissionReadinessCard), findsOneWidget);
     expect(find.descendant(of: find.byType(SectionLabel), matching: find.text('Rest timer')), findsOneWidget);
     expect(find.descendant(of: find.byType(SectionLabel), matching: find.text('Sounds & alerts')), findsOneWidget);

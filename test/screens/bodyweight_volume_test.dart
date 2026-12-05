@@ -95,7 +95,7 @@ void main() {
   testWidgets("Settings' switch turns the body weight off, and is kept", (tester) async {
     final app = await _pullUps(tester);
     await openSettingsGroup(tester, SettingsGroup.workout);
-    final tile = find.widgetWithText(SwitchListTile, 'Count body weight in volume');
+    final tile = find.widgetWithText(SwitchListTile, 'Body weight in volume');
     await tester.scrollUntilVisible(tile, 300, scrollable: find.byType(Scrollable).first);
     await Scrollable.ensureVisible(tester.element(tile), alignment: 0.5);
     await tester.pumpAndSettle();

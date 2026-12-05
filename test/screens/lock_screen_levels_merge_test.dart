@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
+import 'package:workout_tracker/screens/settings/gym_settings_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
@@ -32,7 +33,6 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart';
-import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/rest_action_bridge.dart' show restActionFallback;
 import 'package:workout_tracker/services/rest_alert_service.dart';
@@ -384,19 +384,20 @@ void main() {
     final semantics = tester.ensureSemantics();
     final app = await pumpApp(tester, size: const Size(360, 640), prefs: {'training.level': 'beginner'});
     await openSettingsGroup(tester, SettingsGroup.workout);
-    await revealInSettings(tester, find.byType(TrainingSettingsEntry));
-    expect(find.text('Level, gyms & equipment'), findsOneWidget);
-    expect(find.textContaining('Beginner'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Weight units')).dy,
-        lessThan(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy),
-        reason: 'Logging first, Training setup below');
-    final entryRect = tester.getRect(find.byType(TrainingSettingsEntry));
+    await revealInSettings(tester, find.byType(GymSettingsEntry));
+    expect(find.text('Gyms & equipment'), findsWidgets);
+    expect(find.textContaining('Full gym'), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(GymSettingsEntry)).dy,
+        lessThan(tester.getTopLeft(find.text('Weight units')).dy),
+        reason: 'Gyms & equipment at top, Weights & progression below');
+    final entryRect = tester.getRect(find.byType(GymSettingsEntry));
     expect(entryRect.left, greaterThanOrEqualTo(0));
     expect(entryRect.right, lessThanOrEqualTo(360));
 
-    // Rest timer, Alert, Sound and Vibrate live together in Rest & alerts.
-    await leaveSettings(tester);
-    await openSettingsGroup(tester, SettingsGroup.alerts);
+    // Rest timer, Alert, Sound and Vibrate live together in Workout › Rest & alerts.
+    await revealInSettings(tester, find.text('Rest timer & alerts'));
+    await tester.tap(find.text('Rest timer & alerts'));
+    await tester.pumpAndSettle();
     final section = find.byType(RestTimerSettings);
     Finder inSection(Finder f) => find.descendant(of: section, matching: f);
     Future<void> fits(List<Finder> rows) async {

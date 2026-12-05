@@ -4,6 +4,17 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart';
 
+/// A Settings page's chrome: the [AppBar] every pushed screen has.
+class SettingsPageScaffold extends StatelessWidget {
+  const SettingsPageScaffold({super.key, required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GlassScaffold(appBar: AppBar(title: Text(title)), body: child);
+}
+
 /// Canonical Settings row used across the Hub and subscreens.
 ///
 /// Follows the Important-Only Subtext Rule: [subtitle] is omitted cleanly when

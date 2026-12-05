@@ -110,7 +110,7 @@ class SetDock extends StatelessWidget {
     final e = c.focusedExercise;
     if (e == null) return const SizedBox.shrink();
     final ex = context.watch<LibraryStore>().find(e.exercise.id) ?? e.exercise;
-    final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final saved = context.select<SettingsController, bool>((s) => s.compactDock);
     final compact = folded || saved;
     // Finding its weight moves on the Easy / Good / Hard picks alone, so

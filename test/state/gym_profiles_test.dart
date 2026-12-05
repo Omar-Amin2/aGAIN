@@ -2,14 +2,21 @@
 // keeps today's with the gym in use and applies the other's. Settings ›
 // Training shows them once Pro is on sale; without Pro, another gym opens to
 // read, and switching to it opens Pro.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/gym_profile.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
+import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart';
 
@@ -64,30 +71,84 @@ void main() {
       expect(training.activeGymId, isNull);
     });
 
-    test('a stored gym this build can\'t read is skipped; an unknown step falls back', () {
+    test('a stored gym this build can\'t read is skipped; an unknown step or unit falls back', () {
       expect(GymProfile.listFrom('nope'), isEmpty);
       final gyms = GymProfile.listFrom(
-          '[{"id":"a","name":"A","dumbbellKg":3},{"id":"","name":"B"},{"id":"c","name":" "}]');
+          '[{"id":"a","name":"A","dumbbellKg":3,"unit":"stone"},{"id":"","name":"B"},{"id":"c","name":" "}]');
       expect(gyms.single.dumbbellKg, 2.5);
-      final g = GymProfile(id: 'x', name: 'X', equipment: EquipmentAccess.none, machineKg: 2.5);
+      expect(gyms.single.unit, isNull);
+      final g = GymProfile(
+        id: 'x',
+        name: 'X',
+        equipment: EquipmentAccess.none,
+        machineKg: 2.5,
+        unit: WeightUnit.lb,
+      );
       expect(GymProfile.fromJson(g.toJson()), g);
+      expect(g.copyWith(unit: null).unit, isNull);
+    });
+
+    test('gym unit override persists per gym and drives SettingsController.workoutUnit', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final t = TrainingProfile(prefs);
+      final s = SettingsController(prefs, training: t);
+      expect(s.unit, WeightUnit.kg);
+      expect(s.workoutUnit, WeightUnit.kg);
+
+      await t.setGymUnit(WeightUnit.lb);
+      expect(s.unit, WeightUnit.kg, reason: 'app-native unit unchanged');
+      expect(s.workoutUnit, WeightUnit.lb);
+
+      final club = await t.addGym('Club', firstName: 'Home');
+      final home = t.gyms.first.id;
+      expect(t.gyms.first.unit, WeightUnit.lb);
+      expect(t.gymUnit, isNull, reason: 'new gym follows app default');
+      expect(s.workoutUnit, WeightUnit.kg);
+
+      await t.switchGym(home);
+      expect(t.gymUnit, WeightUnit.lb);
+      expect(s.workoutUnit, WeightUnit.lb);
+
+      await t.switchGym(club);
+      expect(s.workoutUnit, WeightUnit.kg);
+    });
+
+    test('gyms getter memoizes decoded list and invalidates on direct prefs writes', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final t = TrainingProfile(prefs);
+      final empty1 = t.gyms;
+      final empty2 = t.gyms;
+      expect(identical(empty1, empty2), isTrue);
+
+      await t.addGym('Club', firstName: 'Home');
+      final loaded1 = t.gyms;
+      final loaded2 = t.gyms;
+      expect(identical(loaded1, loaded2), isTrue);
+      expect(() => loaded1.add(const GymProfile(id: 'z', name: 'Z')), throwsUnsupportedError);
+
+      // Direct external write (e.g. restore / fixture) invalidates the cache.
+      await prefs.setString(
+        'training.gyms',
+        GymProfile.encodeList([const GymProfile(id: 'ext', name: 'Garage')]),
+      );
+      expect(t.gyms.map((g) => g.name), ['Garage']);
     });
   });
 
-  Future<void> openTraining(WidgetTester tester) async {
-    tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.trainingSettings);
+  Future<void> openGyms(WidgetTester tester) async {
+    tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.gymSettings);
     await tester.pumpAndSettle();
   }
 
-  testWidgets('before Pro is on sale, Training shows no gyms', (tester) async {
+  testWidgets('before Pro is on sale, Gyms & equipment shows no gyms', (tester) async {
     await pumpApp(tester);
-    await openTraining(tester);
-    expect(find.text('Gyms', skipOffstage: false), findsNothing);
+    await openGyms(tester);
+    expect(find.text('Your gyms', skipOffstage: false), findsNothing);
   });
 
   testWidgets('on sale, a free lifter\'s Add a gym opens Pro', (tester) async {
     await pumpApp(tester, proOnSale: true);
-    await openTraining(tester);
+    await openGyms(tester);
     final add = find.text('Add a gym');
     await tester.scrollUntilVisible(add, 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(add);
@@ -100,7 +161,7 @@ void main() {
     final app = await pumpApp(tester, proOnSale: true);
     app.billing.grantLifetime();
     await app.pro.refresh();
-    await openTraining(tester);
+    await openGyms(tester);
     final add = find.text('Add a gym');
     await tester.scrollUntilVisible(add, 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(add);
@@ -111,18 +172,39 @@ void main() {
     await tester.tap(find.text('Save').last);
     await tester.pumpAndSettle();
     expect(app.training.gyms.map((g) => g.name), ['My gym', 'Club']);
-    expect(find.text("Club's equipment and steps."), findsOneWidget, reason: 'whose the rows below are');
-    await tester.tap(find.text('My gym'));
+    expect(find.text('For: Club'), findsOneWidget, reason: 'whose the setup card is');
+    await tester.tap(find.text('My gym · kg'));
     await tester.pumpAndSettle();
     expect(app.training.activeGymId, app.training.gyms.first.id);
-    expect(find.text("My gym's equipment and steps."), findsOneWidget);
+    expect(find.text('For: My gym'), findsOneWidget);
+  });
+
+  testWidgets('per-gym weight unit updates Weight steps without changing app unit and launches workout in gym unit',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await openGyms(tester);
+    expect(find.text('2.5 kg'), findsWidgets);
+    await tester.tap(find.text('lb'));
+    await tester.pumpAndSettle();
+    expect(app.training.gymUnit, WeightUnit.lb);
+    expect(app.settings.unit, WeightUnit.kg);
+    expect(app.settings.workoutUnit, WeightUnit.lb);
+    expect(find.textContaining('In pounds, dumbbells move 5 lb'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await app.routines.save(testRoutine, testRoutineItems);
+    unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActiveSessionScreen), findsOneWidget);
+    expect(find.text('LB'), findsWidgets);
   });
 
   /// Manage gyms › [gym] › [action], as the lifter taps it.
   Future<void> manage(WidgetTester tester, String gym, String action) async {
-    final chip = find.text('Manage gyms');
-    await tester.scrollUntilVisible(chip, 200, scrollable: find.byType(Scrollable).first);
-    await tester.tap(chip);
+    final btn = find.text('Manage gyms');
+    await tester.scrollUntilVisible(btn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(btn);
     await tester.pumpAndSettle();
     await tester.tap(find.text(gym).last);
     await tester.pumpAndSettle();
@@ -141,7 +223,7 @@ void main() {
     final home = app.training.gyms.first.id;
     await app.training.switchGym(home);
     final before = app.training.gyms;
-    await openTraining(tester);
+    await openGyms(tester);
 
     await manage(tester, 'Hotel', 'Forget Hotel');
     expect(app.training.gyms, isEmpty, reason: 'one gym left is no list');
@@ -167,8 +249,8 @@ void main() {
     await app.training.addGym('Hotel', firstName: 'Home');
     final hotel = app.training.activeGymId;
     expect(app.pro.isPro, isFalse);
-    await openTraining(tester);
-    final home = find.widgetWithText(ChoiceChip, 'Home');
+    await openGyms(tester);
+    final home = find.widgetWithText(ChoiceChip, 'Home · kg');
     await tester.scrollUntilVisible(home, 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(home);
     await tester.pumpAndSettle();
@@ -194,7 +276,7 @@ void main() {
     final app = await pumpApp(tester, proOnSale: true);
     await app.training.addGym('Hotel', firstName: 'Home');
     expect(app.pro.isPro, isFalse);
-    await openTraining(tester);
+    await openGyms(tester);
     await manage(tester, 'Home', 'Forget Home');
     expect(app.training.gyms, isEmpty, reason: 'Hotel, in use, is today\'s equipment again');
     expect(find.text('Deleted "Home".'), findsOneWidget);

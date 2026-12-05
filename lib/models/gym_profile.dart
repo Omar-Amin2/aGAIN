@@ -1,12 +1,13 @@
 import 'dart:convert';
 
 import '../config/training_limits.dart';
+import '../utils/units.dart';
 import 'experience_level.dart';
 
 /// One gym's equipment (Pro's gym profiles, roadmap §5.1): what the lifter
-/// trains with there and the steps its dumbbells and stacks move in. The
-/// free app keeps one gym's equipment in `TrainingProfile`; Pro keeps
-/// several and switches between them in one tap.
+/// trains with there, optional workout weight unit override, and the steps
+/// its dumbbells and stacks move in. The free app keeps one gym's equipment
+/// in `TrainingProfile`; Pro keeps several and switches between them in one tap.
 class GymProfile {
   const GymProfile({
     required this.id,
@@ -14,6 +15,7 @@ class GymProfile {
     this.equipment = EquipmentAccess.gym,
     this.dumbbellKg = StepPrefs.defaultDumbbellKg,
     this.machineKg = StepPrefs.defaultMachineKg,
+    this.unit,
   });
 
   final String id;
@@ -22,19 +24,31 @@ class GymProfile {
   final double dumbbellKg;
   final double machineKg;
 
+  /// Optional gym-specific workout weight unit; null follows the app unit.
+  final WeightUnit? unit;
+
   /// The most gyms one lifter keeps.
   static const max = 10;
 
   /// The longest a gym's name may be.
   static const maxName = 30;
 
-  GymProfile copyWith({String? name, EquipmentAccess? equipment, double? dumbbellKg, double? machineKg}) =>
+  static const _keep = Object();
+
+  GymProfile copyWith({
+    String? name,
+    EquipmentAccess? equipment,
+    double? dumbbellKg,
+    double? machineKg,
+    Object? unit = _keep,
+  }) =>
       GymProfile(
         id: id,
         name: name ?? this.name,
         equipment: equipment ?? this.equipment,
         dumbbellKg: dumbbellKg ?? this.dumbbellKg,
         machineKg: machineKg ?? this.machineKg,
+        unit: identical(unit, _keep) ? this.unit : unit as WeightUnit?,
       );
 
   Map<String, Object?> toJson() => {
@@ -43,6 +57,7 @@ class GymProfile {
         'equipment': equipment.name,
         'dumbbellKg': dumbbellKg,
         'machineKg': machineKg,
+        if (unit != null) 'unit': unit!.name,
       };
 
   /// [json] when it is a gym this build can use, else null. A step this
@@ -53,12 +68,23 @@ class GymProfile {
     if (id is! String || id.isEmpty || name is! String || name.trim().isEmpty) return null;
     double step(Object? v, List<double> options) =>
         v is num && options.contains(v.toDouble()) ? v.toDouble() : options.first;
+    final unitName = json['unit'];
+    WeightUnit? parsedUnit;
+    if (unitName is String) {
+      for (final u in WeightUnit.values) {
+        if (u.name == unitName) {
+          parsedUnit = u;
+          break;
+        }
+      }
+    }
     return GymProfile(
       id: id,
       name: name.trim(),
       equipment: EquipmentAccess.fromName(json['equipment'] as String?) ?? EquipmentAccess.gym,
       dumbbellKg: step(json['dumbbellKg'], StepPrefs.dumbbellOptions),
       machineKg: step(json['machineKg'], StepPrefs.machineOptions),
+      unit: parsedUnit,
     );
   }
 
@@ -83,8 +109,9 @@ class GymProfile {
       other.name == name &&
       other.equipment == equipment &&
       other.dumbbellKg == dumbbellKg &&
-      other.machineKg == machineKg;
+      other.machineKg == machineKg &&
+      other.unit == unit;
 
   @override
-  int get hashCode => Object.hash(id, name, equipment, dumbbellKg, machineKg);
+  int get hashCode => Object.hash(id, name, equipment, dumbbellKg, machineKg, unit);
 }

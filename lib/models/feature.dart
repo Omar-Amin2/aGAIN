@@ -56,19 +56,18 @@ enum Feature {
         setTypePicker => tr('Set types'),
         strengthCharts => tr('Strength charts'),
         formCues => tr('Form tips'),
-        // One name for one action (UX round 2): the chip's own verb, Use
-        // (F234).
-        autoApplyProgression => tr('Use suggestions automatically'),
+        autoApplyProgression => tr('Auto-apply suggestions'),
       };
 
-  /// What it shows, under [title] in Training settings.
-  String get description => switch (this) {
-        restControls => tr('Rest per exercise and per set, and changing a workout\'s rest from its card'),
-        builderAdvanced => tr('Rep ranges, the progression rule and target RPE in the routine builder'),
-        setTypePicker => tr('Tap a set\'s number to mark it warm-up, drop or failure'),
-        strengthCharts => tr('Muscle-group and estimated 1RM charts in Trends'),
-        formCues => tr('A one-line cue and "More tips" on each exercise in a workout'),
-        autoApplyProgression => tr('Workouts start at the suggested weight and reps, with Undo, and finishing updates your routine\'s targets, with Undo.'),
+  /// What it shows, under [title] in Training settings, or null when [title]
+  /// is self-explanatory.
+  String? get description => switch (this) {
+        restControls => tr('Custom rest per exercise and per set'),
+        builderAdvanced => tr('Rep ranges, progression & target RPE'),
+        setTypePicker => tr('Mark warm-up, drop, and failure sets'),
+        strengthCharts => tr('Muscle-group & 1RM charts in Trends'),
+        formCues => null,
+        autoApplyProgression => tr('Apply next weights and update targets'),
       };
 
   /// What a level change shows or hides, in the switch sheet's lists ("You'll
@@ -79,7 +78,7 @@ enum Feature {
         setTypePicker => tr('set types'),
         strengthCharts => tr('strength charts'),
         formCues => tr('form tips'),
-        autoApplyProgression => tr('suggestions used automatically'),
+        autoApplyProgression => tr('auto-applied suggestions'),
       };
 
   /// The feature stored as [value]; null for anything else, such as a flag

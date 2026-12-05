@@ -148,7 +148,7 @@ class _LevelUpCardState extends State<LevelUpCard> {
                   child: Semantics(
                     liveRegion: true,
                     child: Text(
-                      tr('Not now, then. Training settings shows how close you are to {0}.', [r.to.label]),
+                      tr('Not now, then. Turn {0} features on or off any time in Settings › Workout.', [r.to.label]),
                       style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -158,7 +158,7 @@ class _LevelUpCardState extends State<LevelUpCard> {
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: AdaptiveTextButton(
-                label: tr('Open Training settings'),
+                label: tr('Open Workout settings'),
                 onPressed: () => openTrainingSettings(context),
               ),
             ),

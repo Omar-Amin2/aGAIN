@@ -21,6 +21,8 @@ import 'settings/language_appearance_page.dart';
 import 'settings/rest_alerts_settings_page.dart';
 import 'settings/workout_settings_page.dart';
 
+export '../widgets/settings_primitives.dart' show SettingsPageScaffold;
+
 /// Screen 10: Settings hub and group dispatcher.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -34,6 +36,16 @@ class SettingsScreen extends StatelessWidget {
       Navigator.of(context).push(MaterialPageRoute<void>(
         settings: RouteSettings(name: '/settings/${group.name}'),
         builder: (_) => SettingsGroupScreen(group: group),
+      ));
+
+  /// Opens the Rest & alerts page from Settings › Workout.
+  static Future<void> openRestAlerts(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/settings/alerts'),
+        builder: (_) => SettingsPageScaffold(
+          title: tr('Rest & alerts'),
+          child: const RestAlertsSettingsPage(),
+        ),
       ));
 
   @override
@@ -58,11 +70,10 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-/// Settings' groups, in the order the hub lists them (Clean Flat 8).
+/// Settings' groups, in the order the hub lists them.
 enum SettingsGroup {
   account('Account', 'Your name, sign-in and cloud backup', Icons.person_outline_rounded),
-  workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest times', Icons.fitness_center_rounded),
-  alerts('Rest & alerts', 'Rest-over sound, vibration, lock screen', Icons.notifications_none_rounded),
+  workout('Workout', 'Gyms, rating sets, units, rest, builder and schedule', Icons.fitness_center_rounded),
   body('Body', 'Height, body weight, nutrition', Icons.accessibility_new_rounded),
   appearance('Language & appearance', 'Mode, theme, background, language', Icons.palette_outlined),
   data('Backup & data', 'Cloud backup, backup files, export, import, Recently deleted', Icons.folder_outlined),
@@ -81,16 +92,6 @@ enum SettingsGroup {
 String settingsPath(SettingsGroup group, [String? row]) =>
     [tr('Settings'), group.title, if (row != null) tr(row)].join(' › ');
 
-/// A Settings page's chrome: the [AppBar] every pushed screen has.
-class SettingsPageScaffold extends StatelessWidget {
-  const SettingsPageScaffold({super.key, required this.title, required this.child});
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => GlassScaffold(appBar: AppBar(title: Text(title)), body: child);
-}
-
 /// One group's page.
 class SettingsGroupScreen extends StatelessWidget {
   const SettingsGroupScreen({super.key, required this.group});
@@ -102,7 +103,6 @@ class SettingsGroupScreen extends StatelessWidget {
         child: switch (group) {
           SettingsGroup.account => const AccountSettingsPage(),
           SettingsGroup.workout => const WorkoutSettingsPage(),
-          SettingsGroup.alerts => const RestAlertsSettingsPage(),
           SettingsGroup.body => const BodySettingsPage(),
           SettingsGroup.appearance => const LanguageAppearancePage(),
           SettingsGroup.data => const BackupDataSettingsPage(),
@@ -134,7 +134,6 @@ class _HubCard extends StatelessWidget {
         SettingsGroup.account => const _AccountHubCard(),
         SettingsGroup.data => const _DataHubCard(),
         SettingsGroup.workout ||
-        SettingsGroup.alerts ||
         SettingsGroup.body ||
         SettingsGroup.appearance ||
         SettingsGroup.ai ||

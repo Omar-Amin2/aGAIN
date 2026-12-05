@@ -62,7 +62,7 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
 /// Shows [template] ([ProgramPreviewSheet]) in the lifter's unit; true for
 /// "Start plan".
 Future<bool> previewPlan(BuildContext context, ProgramTemplate template) async {
-  final unit = context.read<SettingsController>().unit;
+  final unit = context.read<SettingsController>().workoutUnit;
   final start = await showGlassSheet<bool>(
     context,
     builder: (_) => ProgramPreviewSheet(template: template, unit: unit),
@@ -79,7 +79,7 @@ Future<bool> previewPlan(BuildContext context, ProgramTemplate template) async {
 Future<InstalledProgram?> installPlan(BuildContext context, ProgramTemplate template) async {
   final routines = context.read<RoutineStore>();
   final library = context.read<LibraryStore>();
-  final unit = context.read<SettingsController>().unit;
+  final unit = context.read<SettingsController>().workoutUnit;
   final maxes = await askTrainingMaxes(context, template, unit);
   if (maxes == null || !context.mounted) return null;
   final messenger = ScaffoldMessenger.of(context);
@@ -433,7 +433,7 @@ class ProgramDetailsSheet extends StatelessWidget {
     final p = context.palette;
     final routines = context.watch<RoutineStore>();
     final library = context.watch<LibraryStore>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     // The store's copy: it may have ended since the sheet opened.
     final current = routines.findProgram(program.id) ?? program;
     final template = StarterPrograms.byId(current.templateId);
@@ -484,7 +484,7 @@ class ProgramDetailsSheet extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: AppSpacing.xs),
-            Text(TrainingMaxRaise.progressIn(template.howItProgresses, context.read<SettingsController>().unit),
+            Text(TrainingMaxRaise.progressIn(template.howItProgresses, context.read<SettingsController>().workoutUnit),
                 style: context.secondaryText),
           ],
           const SizedBox(height: AppSpacing.lg),

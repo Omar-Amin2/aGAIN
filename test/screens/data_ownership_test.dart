@@ -798,7 +798,7 @@ void main() {
       await db.update('workout_sessions', {'deleted_at': DateTime.now().millisecondsSinceEpoch});
     });
     await openSettingsGroup(tester, SettingsGroup.workout);
-    await revealInSettings(tester, find.text('Week starts on'));
+    await revealInSettings(tester, find.text('Start of week'));
     await leaveSettings(tester);
     await _openSettings(tester);
     for (final row in ['Export workouts (CSV)', 'Recently deleted', 'Erase all data on this phone']) {

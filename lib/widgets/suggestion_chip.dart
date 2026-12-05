@@ -859,7 +859,7 @@ Future<void> showSuggestionSheet(
                     Navigator.pop(ctx);
                     if (context.mounted) openTrainingSettings(context, focus: Feature.autoApplyProgression);
                   },
-                  child: Text(tr('Use suggestions automatically')),
+                  child: Text(tr('Auto-apply suggestions')),
                 ),
               ],
             ] else if (action == SuggestionAction.undo) ...[

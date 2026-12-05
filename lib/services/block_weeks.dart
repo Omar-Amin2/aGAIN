@@ -122,7 +122,7 @@ VoidCallback linkBlockWeeks({
           sessions: history.sessions,
           proOn: BlockWeeks.proOn(pro),
           installer: installer,
-          unit: settings.unit,
+          unit: settings.workoutUnit,
         );
       } while (again);
     } catch (e) {

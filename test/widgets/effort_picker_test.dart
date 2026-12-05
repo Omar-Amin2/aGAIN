@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/screens/training_settings_screen.dart';
+import 'package:workout_tracker/screens/settings/gym_settings_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -182,8 +182,8 @@ void main() {
     await openSettingsGroup(tester, SettingsGroup.workout);
     expect(app.settings.effortScale, EffortScale.rpe, reason: 'RPE until chosen');
     expect(find.text('Rate each set'), findsOneWidget);
-    await revealInSettings(tester, find.text('Pre-fill sets from'));
-    expect(find.text('Pre-fill sets from'), findsOneWidget);
+    await revealInSettings(tester, find.text('Pre-fill sets'));
+    expect(find.text('Pre-fill sets'), findsOneWidget);
     final rir = find.text('RIR');
     await tester.ensureVisible(rir);
     await tester.pumpAndSettle();
@@ -194,14 +194,15 @@ void main() {
     expect(app.prefs.getString('training.effortScale'), 'rir');
     expect(app.prefs.containsKey('settings.effortScale'), isFalse);
 
+    await revealInSettings(tester, find.text('RIR guide'));
     await tester.tap(find.text('RIR guide'));
     await tester.pumpAndSettle();
     expect(find.text('RIR: how many reps were left?'), findsOneWidget);
     await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
 
-    await revealInSettings(tester, find.byType(TrainingSettingsEntry));
-    await tester.tap(find.byType(TrainingSettingsEntry));
+    await revealInSettings(tester, find.byType(GymSettingsEntry));
+    await tester.tap(find.byType(GymSettingsEntry));
     await tester.pumpAndSettle();
     expect(find.text('Rate each set'), findsNothing);
   });

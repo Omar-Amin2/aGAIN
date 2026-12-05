@@ -78,6 +78,7 @@ class SettingsController extends ChangeNotifier {
     L10n.apply(_language);
     _effortScale = _training.effortScale;
     _effortPicked = _training.effortScalePicked;
+    _gymUnit = _training.gymUnit;
     _platesExpanded = _prefs.getBool(_kPlatesExpanded) ?? false;
     _compactDock = _prefs.getBool(compactDockKey) ?? false;
     _bodyweightInVolume = _prefs.getBool(bodyweightInVolumeKey) ?? true;
@@ -156,6 +157,7 @@ class SettingsController extends ChangeNotifier {
   /// notifies once, and one that moves neither doesn't.
   late EffortScale _effortScale;
   late bool _effortPicked;
+  WeightUnit? _gymUnit;
   late bool _platesExpanded;
   late bool _compactDock;
   late bool _bodyweightInVolume;
@@ -363,15 +365,16 @@ class SettingsController extends ChangeNotifier {
   /// level again.
   Future<void> clearEffortScale() => _training.clearEffortScale();
 
-  /// The profile changed: a pick, a reset or a level change that moves
-  /// [effortScale] (or whether it was picked) tells this controller's
-  /// listeners too.
+  /// The profile changed: a pick, a reset, a level change, or a gym unit change
+  /// notifies this controller's listeners too.
   void _onTrainingChanged() {
     final scale = _training.effortScale;
     final picked = _training.effortScalePicked;
-    if (scale == _effortScale && picked == _effortPicked) return;
+    final gymUnit = _training.gymUnit;
+    if (scale == _effortScale && picked == _effortPicked && gymUnit == _gymUnit) return;
     _effortScale = scale;
     _effortPicked = picked;
+    _gymUnit = gymUnit;
     notifyListeners();
   }
 
@@ -467,6 +470,10 @@ class SettingsController extends ChangeNotifier {
   }
 
   WeightUnit get unit => _unit;
+
+  /// Effective weight unit for workouts, plate math, progression and gym steps:
+  /// the active gym's override when set, otherwise the app-native [unit].
+  WeightUnit get workoutUnit => _gymUnit ?? _unit;
 
   /// Whether a unit was ever chosen on this install (Settings, the plan
   /// page, a restored backup). Until then [unit] is kg and onboarding

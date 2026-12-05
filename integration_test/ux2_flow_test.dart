@@ -502,8 +502,8 @@ Future<void> _pass(String mode) async {
   await _step('$mode: Settings: "Rate each set" only in Training', () async {
     await _openSettings();
     final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
-    await _t.scrollUntilVisible(find.text('Pre-fill sets from'), 200, scrollable: list);
-    await Scrollable.ensureVisible(_t.element(find.text('Pre-fill sets from')), alignment: 0.5);
+    await _t.scrollUntilVisible(find.text('Pre-fill sets'), 200, scrollable: list);
+    await Scrollable.ensureVisible(_t.element(find.text('Pre-fill sets')), alignment: 0.5);
     await _settle();
     expect(find.text('Rate each set', skipOffstage: false), findsNothing);
     await _shot('${mode}_12_settings_preferences');

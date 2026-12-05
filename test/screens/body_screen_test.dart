@@ -866,7 +866,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Not logged yet'), findsOneWidget);
         expect(find.text('Weight (kg)'), findsNothing, reason: 'the old field is gone');
-        expect(find.text('Count body weight in volume'), findsNothing, reason: 'moved to Workout');
+        expect(find.text('Body weight in volume'), findsNothing, reason: 'moved to Workout');
 
         await _tap(tester, find.widgetWithText(OutlinedButton, 'Log'));
         expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Body weight')).selected, isTrue);

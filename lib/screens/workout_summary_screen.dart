@@ -412,7 +412,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     final repo = context.read<SessionRepository>();
     final library = context.read<LibraryStore>();
     final settings =
-        context.read<TrainingProfile>().progressionSettings(context.read<SettingsController>().unit);
+        context.read<TrainingProfile>().progressionSettings(context.read<SettingsController>().workoutUnit);
     final replaces = {
       if (!_changesSaved)
         for (final c in _changes?.changes ?? const <RoutineChange>[])
@@ -563,7 +563,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   /// step above it ([StatsService.nextOneRepMaxTarget]).
   void _nextTarget(Goal reached) {
     final history = context.read<HistoryStore>();
-    final unit = context.read<SettingsController>().unit;
+    final unit = context.read<SettingsController>().workoutUnit;
     final goal = context.read<GoalStore>().goals.where((g) => g.id == reached.id).firstOrNull ?? reached;
     final best = StatsService.goalProgress(
       goal: goal,
@@ -978,7 +978,7 @@ class _Stats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final change = summary.volumeChangePercent;
     final vsLast = change == null
         ? null
@@ -1126,7 +1126,7 @@ class _Records extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final library = context.watch<LibraryStore>();
     // A Beginner's lead with what was on the bar, as the toast did (F262).
     final estimates = context.watch<TrainingProfile>().isOn(Feature.strengthCharts);
@@ -1213,7 +1213,7 @@ class _PlusSets extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final library = context.watch<LibraryStore>();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1262,7 +1262,7 @@ class _GoalReached extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final reached = tr('Goal reached: {0} est. 1RM', [unit.format(goal.targetValue)]);
     final words = Row(
       children: [
@@ -1458,7 +1458,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
 
   /// The ticked changes, worded as the card lists them.
   List<String> get selectedLines {
-    final unit = context.read<SettingsController>().unit;
+    final unit = context.read<SettingsController>().workoutUnit;
     final library = context.read<LibraryStore>();
     String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
     return [
@@ -1650,7 +1650,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final library = context.watch<LibraryStore>();
     String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
     final changes = widget.changes.changes;

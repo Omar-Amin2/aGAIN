@@ -1114,7 +1114,7 @@ class _RestAlertStatusLineState extends State<RestAlertStatusLine> with WidgetsB
       icon: Icons.notifications_none_rounded,
       iconColor: p.accentText,
       text: declined
-          ? tr('Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. After this workout, allow them in Settings › Rest & alerts.')
+          ? tr('Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. After this workout, allow them in Settings › Workout › Rest & alerts.')
           : tr('Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. You\'ll be asked at the start of your next workout.'),
     );
   }

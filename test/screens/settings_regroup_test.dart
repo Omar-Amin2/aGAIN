@@ -32,7 +32,6 @@ void main() {
     const order = [
       'Account',
       'Workout',
-      'Rest & alerts',
       'Body',
       'Language & appearance',
       'Backup & data',
@@ -191,7 +190,7 @@ void main() {
 
     expect(find.text('Rest timer off'), findsNothing);
     expect(find.text('82.5 kg'), findsNothing);
-    for (final title in ['Account', 'Workout', 'Rest & alerts', 'Body']) {
+    for (final title in ['Account', 'Workout', 'Body']) {
       final row = tester.widget<SettingsRow>(
         find.ancestor(of: find.text(title), matching: find.byType(SettingsRow)),
       );

@@ -250,7 +250,7 @@ class LiveWorkout {
     final held = _held;
     if (held == null) return;
     final c = held.controller;
-    held.rest.updateNext(c.nextUpLabel(_settings?.unit ?? WeightUnit.kg), completable: c.nextUpLoggable);
+    held.rest.updateNext(c.nextUpLabel(_settings?.workoutUnit ?? WeightUnit.kg), completable: c.nextUpLoggable);
   }
 
   /// The Rest timer switch when the kept rest last followed it: turned off,
@@ -550,7 +550,7 @@ class LiveWorkout {
     final focus = c.focusedExercise;
     if (focus == null || c.workoutComplete) return false;
     final exercise = c.exerciseOf(focus);
-    final unit = _settings?.unit ?? WeightUnit.kg;
+    final unit = _settings?.workoutUnit ?? WeightUnit.kg;
     final shown = action.target.next;
     if (!replayed && shown != null && shown != c.nextUpLabel(unit)) return false;
     // A set the workout can't log as it shows (a hold planned by time, 0

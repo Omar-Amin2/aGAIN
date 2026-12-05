@@ -200,7 +200,7 @@ Future<_Opened?> _start(
   final previous = _orNothing(repeat == null ? lookup(ids) : _repeating(repo, repeated));
   final records = _noRecords(lookupRecords(ids));
   // Progression's one history read, beside last time's and the records.
-  final progression = training.progressionSettings(settings.unit);
+  final progression = training.progressionSettings(settings.workoutUnit);
   final deloadDays = SessionPlanner.deloadDaysIn(routines);
   final plans = loggedFor != null
       ? Future.value(const <String, ExercisePlan>{})
@@ -228,7 +228,7 @@ Future<_Opened?> _start(
       restFor: training.restFor,
       warmupRestSeconds: training.warmupRestSeconds,
       restSettings: _restSettings(settings, training),
-      unit: settings.unit,
+      unit: settings.workoutUnit,
       prefillFrom: settings.prefillFrom,
       freshDraft: _freshDraft(training),
       plans: await plans,
@@ -384,7 +384,7 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   final records = _noRecords(lookupRecords(ids));
   // The suggestions it started with (finished workouts only), for every
   // routine exercise: one with sets still has sets to do that follow it.
-  final progression = training.progressionSettings(settings.unit);
+  final progression = training.progressionSettings(settings.workoutUnit);
   final deloadDays = SessionPlanner.deloadDaysIn(routines);
   final plans = _plans(repo, items, library, progression, deloadDays);
   // The clock as stored now: History's copy is from when it last loaded,
@@ -410,7 +410,7 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
     restFor: training.restFor,
     warmupRestSeconds: training.warmupRestSeconds,
     restSettings: _restSettings(settings, training),
-    unit: settings.unit,
+    unit: settings.workoutUnit,
     prefillFrom: settings.prefillFrom,
     freshDraft: _freshDraft(training),
     plans: await plans,

@@ -96,7 +96,7 @@ class _WorkoutSettings extends StatelessWidget {
             onChanged: settings.setEffortScale,
           ),
           const SizedBox(height: AppSpacing.lg),
-          heading(tr('Pre-fill sets from'), tr('What the rows you haven\'t logged show.')),
+          heading(tr('Pre-fill sets'), tr('Starting values when opening a routine')),
           GlassSegmented<PrefillFrom>(
             values: PrefillFrom.values,
             selected: settings.prefillFrom,

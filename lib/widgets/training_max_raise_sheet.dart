@@ -54,7 +54,7 @@ Future<void> _raise(BuildContext context, Program program) async {
     sessions: history.sessions,
     setsBySession: history.setsBySession,
     findExercise: library.find,
-    unit: context.read<SettingsController>().unit,
+    unit: context.read<SettingsController>().workoutUnit,
     // The cycle's "+" sets, as cycleDone counts the cycle.
     since: context.read<TrainingProfile>().trainingMaxRaisedAt(program.id) ?? program.startedAt,
   );
@@ -87,7 +87,7 @@ Future<void> _maxesByHand(BuildContext context, Program program, {required bool 
   final template = StarterPrograms.byId(program.templateId);
   final store = context.read<RoutineStore>();
   final training = context.read<TrainingProfile>();
-  final unit = context.read<SettingsController>().unit;
+  final unit = context.read<SettingsController>().workoutUnit;
   // This cycle's maxes, the highest where the days differ.
   final current = <String, double>{};
   for (final r in store.routinesIn(program.id)) {
@@ -160,7 +160,7 @@ class CycleDoneLine extends StatelessWidget {
     );
     if (end?.id != sessionId) return const SizedBox.shrink();
     final p = context.palette;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xl),
       child: GlassPanel(
@@ -257,7 +257,7 @@ class _RaiseSheetState extends State<_RaiseSheet> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final library = context.read<LibraryStore>();
     return SingleChildScrollView(
       child: Column(
@@ -346,7 +346,7 @@ class CycleDoneCard extends StatelessWidget {
     final isPro = context.select<ProController, bool>((p) => p.isPro);
     if (!isPro || !program.isActive || !cycleJustDone(context, program, upNext)) return const SizedBox.shrink();
     final p = context.palette;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(
