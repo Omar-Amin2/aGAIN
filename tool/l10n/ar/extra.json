@@ -505,6 +505,8 @@
   "This week: {0}, goal met": "هذا الأسبوع: {0}، تحقق الهدف",
   "This week: {0}": "هذا الأسبوع: {0}",
   "No workouts logged yet. Finished workouts show up here.": "لا تمارين مسجلة بعد. تظهر هنا التمارين التي تنهيها.",
+  "No workouts logged on this day.": "لا توجد تمارين مسجلة في هذا اليوم.",
+  "No workout logged yet today.": "لم يُسجّل تمرين اليوم بعد.",
   "Hidden. Starter plans stay in Routines › Create.": "أُخفيت البطاقة. الخطط الجاهزة باقية في الروتينات › إنشاء.",
   "Next in {0}": "التالي في {0}",
   "Next in order": "التالي بالترتيب",
@@ -809,6 +811,7 @@
   "Swipe a set right to delete it.": "اسحب المجموعة لليمين لحذفها.",
   "time": "الوقت",
   ", paused": "، متوقف مؤقتًا",
+  "Estimated 1RM": "أقصى تكرار تقديري",
   "Estimated one-rep max for {0} over {1} in {2}: from {3} to {4}": "أقصى تكرار تقديري لـ {0} خلال {1} في {2}: من {3} إلى {4}",
   "{0} not changed: {1}": "لم يتغير {0}: {1}",
   "Goal not changed: {0}": "لم يتغير الهدف: {0}",
@@ -1650,5 +1653,7 @@
   "New: added as your own exercise": "جديد: يُضاف تمرينًا خاصًا بك",
   "Open in the editor": "افتح في المحرر",
   "Continue checking {0}": "تابع مراجعة {0}",
-  "This phone doesn't back up, so your coach can't get it from here. Send it from the phone your account backs up, or turn on live sync on all your phones.": "هذا الهاتف لا يُنسخ احتياطيًا، فلا يصل منه شيء إلى مدرّبك. أرسله من الهاتف الذي ينسخه حسابك احتياطيًا، أو شغّل المزامنة المباشرة على كل هواتفك."
+  "This phone doesn't back up, so your coach can't get it from here. Send it from the phone your account backs up, or turn on live sync on all your phones.": "هذا الهاتف لا يُنسخ احتياطيًا، فلا يصل منه شيء إلى مدرّبك. أرسله من الهاتف الذي ينسخه حسابك احتياطيًا، أو شغّل المزامنة المباشرة على كل هواتفك.",
+  "Tap a point to see its value.": "اضغط على نقطة لرؤية قيمتها.",
+  "Estimated maximum weight you could lift for one repetition.": "أقصى وزن يمكنك رفعه لتكرار واحد (تقديري)."
 }

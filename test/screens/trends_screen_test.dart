@@ -21,6 +21,7 @@ import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/charts.dart';
 import 'package:workout_tracker/widgets/glass.dart';
+import 'package:workout_tracker/widgets/interactive_line_chart.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -57,7 +58,7 @@ const _tenLifts = [
   'seed-bench-press', 'seed-chest-press-machine', 'seed-lat-pulldown', 'seed-seated-cable-row', 'seed-back-squat',
   'seed-leg-press', 'seed-overhead-press', 'seed-bicep-curl', 'seed-tricep-pushdown', 'seed-cable-crunch',
 ];
-Finder get _chart => _panelOf(find.byType(SparkLine));
+Finder get _chart => _panelOf(find.byType(InteractiveLineChart));
 
 void main() {
   setUpAll(loadAppFonts);
@@ -182,7 +183,14 @@ void main() {
 
     // A record row opens its lift's records and history (H18); back here,
     // it is the lift charted, and says so.
-    await tester.tap(find.text('Back Squat').last);
+    final backSquatRecord = find.text('Back Squat').last;
+    await tester.scrollUntilVisible(
+      backSquatRecord,
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(backSquatRecord);
     await tester.pumpAndSettle();
     expect(find.byType(ExerciseDetailScreen), findsOneWidget);
     expect(find.descendant(of: find.byType(AppBar), matching: find.text('Back Squat')), findsOneWidget);
@@ -272,12 +280,12 @@ void main() {
         tester.widget<SegmentedButton<ChartRange>>(find.byType(SegmentedButton<ChartRange>)).selected.single;
     await pick('Back Squat');
     expect(range(), ChartRange.fourMonths, reason: 'done in the last 4 months');
-    final line = tester.widget<SparkLine>(find.byType(SparkLine));
-    expect(line.positions, hasLength(6), reason: 'the 200-day-old squat is out of range');
-    expect(line.positions!.last, closeTo(1, 0.02), reason: 'by date, up to today');
+    final now = DateTime.now();
+    final line = tester.widget<InteractiveLineChart>(find.byType(InteractiveLineChart));
+    expect(line.dates, hasLength(6), reason: 'the 200-day-old squat is out of range');
+    expect(DateUtils.isSameDay(line.rangeEnd, now), isTrue, reason: 'range runs through today');
     expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Back Squat over 6 workouts in the last 4 months')),
         findsOne);
-    final now = DateTime.now();
     expect(find.text(DateFormat.MMMd().format(DateTime(now.year, now.month - 4, now.day))), findsOneWidget,
         reason: "the range's start under the line");
 
@@ -288,7 +296,7 @@ void main() {
     // Kept as the lift changes: Leg Press, 150 days ago, is in the year.
     await pick('Leg Press');
     expect(range(), ChartRange.year);
-    expect(tester.widget<SparkLine>(find.byType(SparkLine)).positions, hasLength(1));
+    expect(tester.widget<InteractiveLineChart>(find.byType(InteractiveLineChart)).dates, hasLength(1));
     await tester.tap(find.text('4M'));
     await tester.pumpAndSettle();
     expect(find.text('No workouts with it in the last 4 months.'), findsOneWidget);
@@ -306,8 +314,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<SegmentedButton<ChartRange>>(find.byType(SegmentedButton<ChartRange>)).selected,
         {ChartRange.all});
-    final positions = tester.widget<SparkLine>(find.byType(SparkLine)).positions!;
-    expect((positions.length, positions.first), (2, 0), reason: 'all time: from the first workout to today');
+    final chart = tester.widget<InteractiveLineChart>(find.byType(InteractiveLineChart));
+    expect(chart.dates, hasLength(2), reason: 'all time keeps both workouts');
+    expect(chart.rangeStart, chart.dates.first, reason: 'all time starts with the first workout');
   });
 
   // logging.md §17.5: the 1RM chip row hides exercises with no e1RM data.

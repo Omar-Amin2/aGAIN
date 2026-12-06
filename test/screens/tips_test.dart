@@ -99,11 +99,9 @@ void main() {
         ProgressSegment.history,
       );
       await tester.pumpAndSettle();
-      expect(
-        find.text('Tap a date to log a workout'),
-        findsOneWidget, reason:
-            'History opens directly on the calendar with its date logging hint',
-      );
+      expect(find.text('Tap a date to log a workout'), findsNothing);
+      expect(find.text('Log a past workout'), findsNothing,
+          reason: 'History is now a read-only workout calendar');
   });
 
   testWidgets('Settings › Tips & gestures lists every tip; Show tips off, then Show tips again', (tester) async {

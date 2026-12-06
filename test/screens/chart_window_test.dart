@@ -15,6 +15,7 @@ import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/widgets/charts.dart';
+import 'package:workout_tracker/widgets/interactive_line_chart.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 
 import '../support/harness.dart';
@@ -56,7 +57,9 @@ Future<void> _openTrendsLifts(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-List<double> _line(WidgetTester tester) => tester.widget<SparkLine>(find.byType(SparkLine).first).values;
+List<double> _line(WidgetTester tester) => find.byType(InteractiveLineChart).evaluate().isNotEmpty
+    ? tester.widget<InteractiveLineChart>(find.byType(InteractiveLineChart).first).values
+    : tester.widget<SparkLine>(find.byType(SparkLine).first).values;
 
 void main() {
   test('the free window is the first range, 4 months', () {

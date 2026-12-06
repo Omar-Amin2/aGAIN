@@ -93,6 +93,8 @@ void main() {
     expect(find.text('Hard sets per muscle'), findsOneWidget);
     await _tab(tester, 'Lifts');
     expect(find.text('Estimated 1RM progression'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Personal records'), 300,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     expect(find.text('Personal records'), findsOneWidget);
     expect(find.text('Best sets'), findsNothing);
   });

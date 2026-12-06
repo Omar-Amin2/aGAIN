@@ -163,7 +163,7 @@ void main() {
   }
 
   testWidgets(
-    'empty History calendar copy and date picker are Arabic and fit RTL at larger text',
+    'empty History calendar stays read-only in Arabic and fits RTL at larger text',
     (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -185,8 +185,9 @@ void main() {
         TextDirection.rtl,
       );
       expect(find.text('لا تمارين بعد'), findsOneWidget);
-      expect(find.text('اضغط على تاريخ لتسجيل تمرين'), findsOneWidget);
-      expect(find.byTooltip('اختر تاريخًا أقدم'), findsOneWidget);
+      expect(find.text('اضغط على تاريخ لتسجيل تمرين'), findsNothing);
+      expect(find.byTooltip('اختر تاريخًا أقدم'), findsNothing);
+      expect(find.text('Log a past workout'), findsNothing);
       expect(
         tester.takeException(),
         isNull,

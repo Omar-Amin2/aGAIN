@@ -25,9 +25,9 @@ import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
-import 'package:workout_tracker/widgets/charts.dart';
 import 'package:workout_tracker/widgets/keyboard_dismiss.dart';
 import 'package:workout_tracker/widgets/measurement_sheet.dart';
+import 'package:workout_tracker/widgets/interactive_line_chart.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/contrast.dart';
@@ -180,11 +180,11 @@ void main() {
       expect((m.kind, m.value), (MeasurementKind.weight, 82.4));
       expect(m.measuredAt.difference(_now).inMinutes, 0, reason: 'now, as it is saved');
       expect(find.text('No measurements yet'), findsNothing);
-      expect(find.text('82.4 kg'), findsNWidgets(2), reason: 'the headline and the row');
+      expect(find.text('82.4 kg'), findsWidgets, reason: 'the headline, row and chart scale');
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('One entry in the last 4 months'), findsOneWidget);
       expect(find.descendant(of: _row(m.id), matching: find.text('Jan 5, 2026')), findsOneWidget);
-      expect(tester.widget<SparkLine>(find.byType(SparkLine)).values, [82.4]);
+      expect(tester.widget<InteractiveLineChart>(find.byType(InteractiveLineChart)).values, [82.4]);
     });
   });
 
@@ -209,7 +209,7 @@ void main() {
       await _enterAndSave(tester, '101');
       expect(find.text('Chest logged'), findsOneWidget);
       expect(app.body.latest(MeasurementKind.chest)!.value, 101);
-      expect(find.text('101 cm'), findsNWidgets(2));
+      expect(find.text('101 cm'), findsWidgets, reason: 'the logged value and chart scale');
 
       // Body fat is a percentage at most 75; the sheet says so.
       await tester.tap(find.byType(FloatingActionButton));
@@ -219,7 +219,7 @@ void main() {
       expect(find.text('Body fat is at most 75%'), findsOneWidget);
       await _enterAndSave(tester, '18.5');
       expect(app.body.latest(MeasurementKind.bodyFat)!.value, 18.5);
-      expect(find.text('18.5%'), findsNWidgets(2));
+      expect(find.text('18.5%'), findsWidgets);
     });
   });
 
@@ -322,7 +322,7 @@ void main() {
       expect(_row(newer.id), findsNothing);
       expect(app.body.find(newer.id), isNull);
       expect(find.text('Body weight entry deleted'), findsOneWidget);
-      expect(find.text('82.4 kg'), findsNWidgets(2), reason: 'the chart follows');
+      expect(find.text('82.4 kg'), findsWidgets, reason: 'the headline, row and chart scale follow');
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(app.body.find(newer.id)!.toMap(), newer.toMap());
@@ -399,10 +399,10 @@ void main() {
       final app = await pumpApp(tester);
       await _seedWeights(app, [(82.4, _now)]);
       await _open(tester);
-      expect(find.text('82.4 kg'), findsNWidgets(2));
+      expect(find.text('82.4 kg'), findsWidgets);
       await app.settings.setUnit(WeightUnit.lb);
       await tester.pumpAndSettle();
-      expect(find.text('181.7 lb'), findsNWidgets(2));
+      expect(find.text('181.7 lb'), findsWidgets);
 
       // Opened and saved as shown, the weight isn't rounded through lb.
       final m = app.body.measurements.single;
@@ -418,11 +418,11 @@ void main() {
       await _enterAndSave(tester, '34');
       final waist = app.body.latest(MeasurementKind.waist)!;
       expect(waist.value, closeTo(34 * 2.54, 1e-9));
-      expect(find.text('34 in'), findsNWidgets(2));
+      expect(find.text('34 in'), findsWidgets);
 
       await app.settings.setUnit(WeightUnit.kg);
       await tester.pumpAndSettle();
-      expect(find.text('86.4 cm'), findsNWidgets(2));
+      expect(find.text('86.4 cm'), findsWidgets);
     });
   });
 
@@ -439,18 +439,17 @@ void main() {
         (81.5, DateTime(2026, 1, 5, 7)),
       ]);
       await _open(tester);
-      List<double> values() => tester.widget<SparkLine>(find.byType(SparkLine)).values;
+      List<double> values() => tester.widget<InteractiveLineChart>(find.byType(InteractiveLineChart)).values;
       expect(values(), [83, 82, 81.5], reason: '4M by default');
       expect(find.text('−1.5 kg since Nov 5, 2025'), findsOneWidget);
       // §16.2's change over 30 days, against the weigh-in of Dec 5.
       expect(find.text('−0.5 kg in 30 days'), findsOneWidget);
-      final positions = tester.widget<SparkLine>(find.byType(SparkLine)).positions!;
-      expect(positions.last, closeTo(1, 0.01), reason: 'this morning is at the right edge');
-      expect(positions[1] - positions[0], closeTo(positions[2] - positions[1], 0.02),
-          reason: 'a month apart each');
+      final dates = tester.widget<InteractiveLineChart>(find.byType(InteractiveLineChart)).dates;
+      expect(dates, [DateTime(2025, 11, 5, 7), DateTime(2025, 12, 5, 7), DateTime(2026, 1, 5, 7)],
+          reason: 'points retain their real chronological dates');
       expect(
           find.bySemanticsLabel(RegExp(r'^Body weight over the last 4 months, 3 entries: from 83 kg '
-              r'on Nov 5, 2025 to 81.5 kg on Jan 5, lowest 81.5 kg, highest 83 kg$')),
+              r'on Nov 5, 2025 to 81.5 kg on Jan 5, lowest 81.5 kg, highest 83 kg\s')),
           findsOneWidget);
 
       await _tap(tester, find.text('1Y'));
@@ -458,7 +457,7 @@ void main() {
       await _tap(tester, find.text('All'));
       expect(values(), [90, 85, 83, 82, 81.5]);
       expect(find.text('−8.5 kg since Jun 1, 2024'), findsOneWidget);
-      expect(find.text('81.5 kg'), findsNWidgets(2));
+      expect(find.text('81.5 kg'), findsWidgets);
     });
     semantics.dispose();
   });
@@ -472,7 +471,7 @@ void main() {
       expect(find.text('No waist entries in the last 4 months.'), findsOneWidget);
       expect(find.text('Latest entry before the last 4 months'), findsOneWidget);
       expect(find.text('88 cm'), findsNWidgets(2));
-      expect(find.byType(SparkLine), findsNothing);
+      expect(find.byType(InteractiveLineChart), findsNothing, reason: 'the selected range has no plotted data');
     });
   });
 
