@@ -178,7 +178,7 @@ void main() {
     });
 
     test('is a top-level entry point, handed to the plugin for background taps', () {
-      final bridge = File('lib/services/rest_action_bridge.dart').readAsStringSync();
+      final bridge = File('lib/services/rest_action_bridge.dart').readAsStringSync().replaceAll('\r\n', '\n');
       expect(bridge, contains("@pragma('vm:entry-point')\nFuture<void> restNotificationBackgroundHandler("));
       final service = File('lib/services/rest_alert_service.dart').readAsStringSync();
       expect(service, contains('onDidReceiveBackgroundNotificationResponse: restNotificationBackgroundHandler'));

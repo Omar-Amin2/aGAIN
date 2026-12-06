@@ -17,7 +17,6 @@ import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/user_profile.dart';
 import 'package:workout_tracker/screens/body_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
-import 'package:workout_tracker/screens/nutrition_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/progress_photos_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';

@@ -44,7 +44,7 @@ void main() {
     expect(p.isRelative(photo.imagePath), isTrue);
     expect(File(p.join(documents.path, photo.imagePath)).readAsStringSync(), 'front camera');
     expect(File(source).existsSync(), isTrue, reason: 'the picker owns its own file');
-    expect(store.fileOf(photo)!.path, p.join(documents.path, photo.imagePath));
+    expect(store.fileOf(photo)!.path, p.normalize(p.join(documents.path, photo.imagePath)));
 
     // The lecture's Hive shape: a plain Map with epoch milliseconds.
     expect(Hive.box<dynamic>(ProgressPhotoStore.boxName).get(photo.id), {

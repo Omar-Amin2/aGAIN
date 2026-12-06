@@ -200,9 +200,17 @@ void main() {
     expect(app.training.level, ExperienceLevel.intermediate);
 
     await openSettingsGroup(tester, SettingsGroup.account);
+    expect(find.text('Sam Lifter'), findsOneWidget);
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Sam Lifter'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back').last);
+    await tester.pumpAndSettle();
     await leaveSettings(tester);
     await openSettingsGroup(tester, SettingsGroup.workout);
+    await revealInSettings(tester, find.text('Rest timer & alerts'));
+    await tester.tap(find.text('Rest timer & alerts'));
+    await tester.pumpAndSettle();
     expect(find.text('2:00'), findsNWidgets(2), reason: 'big lifts and the rest keep 2:00');
     expect(find.text('Log out'), findsNothing);
   });

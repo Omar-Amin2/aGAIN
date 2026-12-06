@@ -21,7 +21,7 @@ void main() {
     final first = await storage.cached('u1', 3);
     final second = await storage.cached('u1', 3);
     expect(first!.readAsBytesSync(), [1, 2, 3]);
-    expect(first.path, endsWith('avatars/u1_3.jpg'));
+    expect(first.path.replaceAll(r'\', '/'), endsWith('avatars/u1_3.jpg'));
     expect(second!.path, first.path);
     expect(storage.downloads, 1);
   });

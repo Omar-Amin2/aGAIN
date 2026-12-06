@@ -60,16 +60,17 @@ class UpsellReach {
     final members = <String, Map<String, String>>{};
     final public = <String, List<String>>{};
     for (final f in folder.listSync(recursive: true).whereType<File>()) {
-      if (!f.path.endsWith('.dart')) continue;
+      final filePath = f.path.replaceAll(r'\', '/');
+      if (!filePath.endsWith('.dart')) continue;
       String? top;
       String? member;
       var isClass = false;
       // A declaration starts at the line's start; a member two spaces in.
-      for (final line in code(f.readAsStringSync()).split('\n')) {
+      for (final line in code(f.readAsStringSync().replaceAll('\r\n', '\n')).split('\n')) {
         final m = line.startsWith(_notCode) ? null : _top.firstMatch(line);
         if (m != null) {
           final name = m[2] ?? m[3]!;
-          top = '${f.path}#$name';
+          top = '$filePath#$name';
           member = null;
           isClass = m[1] != null && m[1] != 'typedef';
           bodies[top] = '';
@@ -143,12 +144,15 @@ class UpsellReach {
   /// Each declaration of the file at [path] (as listed: `lib/…`) that
   /// reaches an upsell, as the names on the way: "WorkoutSummaryScreen →
   /// CycleDoneLine → … → ProScreen".
-  List<String> upsellsIn(String path) => [
-        for (final k in _next.keys)
-          if (k.startsWith('$path#') && !k.substring(path.length).contains('.'))
-            [
-              for (String? at = k; at != null; at = at.startsWith('ROOT ') ? null : _next[at])
-                at.startsWith('ROOT ') ? at.substring(5) : at.substring(at.indexOf('#') + 1),
-            ].join(' → '),
-      ];
+  List<String> upsellsIn(String path) {
+    final normalized = path.replaceAll(r'\', '/');
+    return [
+      for (final k in _next.keys)
+        if (k.startsWith('$normalized#') && !k.substring(normalized.length).contains('.'))
+          [
+            for (String? at = k; at != null; at = at.startsWith('ROOT ') ? null : _next[at])
+              at.startsWith('ROOT ') ? at.substring(5) : at.substring(at.indexOf('#') + 1),
+          ].join(' → '),
+    ];
+  }
 }

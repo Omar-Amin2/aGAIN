@@ -20,7 +20,7 @@ import 'package:workout_tracker/utils/units.dart';
 const _fixtures = 'test/fixtures/import';
 
 ParsedWorkoutCsv _fixture(String name) =>
-    WorkoutCsvParser.parseBytes(File('$_fixtures/$name').readAsBytesSync());
+    WorkoutCsvParser.parse(File('$_fixtures/$name').readAsStringSync().replaceAll('\r\n', '\n'));
 
 void main() {
   group('golden', () {
@@ -38,7 +38,7 @@ void main() {
         if (Platform.environment['UPDATE_GOLDENS'] == '1') {
           golden.writeAsStringSync('$actual\n');
         }
-        expect(actual, golden.readAsStringSync().trimRight());
+        expect(actual, golden.readAsStringSync().replaceAll('\r\n', '\n').trimRight());
       });
     }
   });

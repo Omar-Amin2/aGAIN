@@ -56,6 +56,7 @@ void main() {
     // and a paragraph's.
     final terms = File('docs/legal/terms.md')
         .readAsStringSync()
+        .replaceAll('\r\n', '\n')
         .replaceAll(RegExp(r'\n +'), ' ')
         .replaceAll(RegExp(r'(?<=\S)\n(?=[A-Za-z])'), ' ');
     expect(terms, contains('## ${FreePromise.headline}\n\n${FreePromise.intro}'));

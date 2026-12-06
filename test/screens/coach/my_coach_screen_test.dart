@@ -289,6 +289,8 @@ void main() {
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
     nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsGroupScreen(group: SettingsGroup.account)));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Be a Client'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Be a Client'));
     await tester.pumpAndSettle();
     expect(find.text('Coach'), findsOneWidget);

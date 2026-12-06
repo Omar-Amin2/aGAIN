@@ -23,7 +23,16 @@ void main() {
     docs = Directory.systemTemp.createTempSync('avatar_widget');
     storage = FakeAvatarStorage(docs);
   });
-  tearDown(() => docs.deleteSync(recursive: true));
+  tearDown(() {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    try {
+      if (docs.existsSync()) docs.deleteSync(recursive: true);
+    } on FileSystemException {
+      // On Windows, Image.file's async codec can still hold a temp file open briefly.
+    }
+  });
 
   Widget app(Widget child) => Provider<AvatarStorage>.value(
     value: storage,

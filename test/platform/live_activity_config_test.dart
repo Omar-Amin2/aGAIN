@@ -11,7 +11,7 @@ import 'package:workout_tracker/state/rest_store.dart';
 /// test runs: read from the project's files, so a merge, a `flutter create`
 /// or an Xcode edit that drops a line fails here rather than on a phone.
 void main() {
-  String read(String path) => File(path).readAsStringSync();
+  String read(String path) => File(path).readAsStringSync().replaceAll('\r\n', '\n');
 
   final project = read('ios/Runner.xcodeproj/project.pbxproj');
   final runnerInfo = read('ios/Runner/Info.plist');

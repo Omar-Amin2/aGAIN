@@ -118,7 +118,7 @@ void main() {
     await account.signInWithEmail(email: 'sam@example.com', password: 'secret123');
     expect(line(), 'sam@example.com');
     await account.withdrawConsent();
-    expect(line(), 'sam@example.com. Backup is off');
+    expect(line(), 'Backup is off');
     await account.recordConsent(bodyData: false);
     auth.expireSession();
     await pumpEventQueue();

@@ -530,7 +530,9 @@ void main() {
       Future<Directory> support() async => Directory('/data/user/0/app/files');
       Future<Directory> cache() async => Directory('/var/mobile/app/Library/Caches');
       expect(
-        (await noBackupDirectoryFor(TargetPlatform.android, support: support, cache: cache)).path,
+        (await noBackupDirectoryFor(TargetPlatform.android, support: support, cache: cache))
+            .path
+            .replaceAll(r'\', '/'),
         '/data/user/0/app/no_backup',
       );
       expect(

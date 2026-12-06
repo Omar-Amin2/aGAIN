@@ -55,7 +55,8 @@ void main() {
     }
   });
 
-  testWidgets('Hub never shows display name; Account has name, sign-in, Pro and Backup bridge', (tester) async {
+  testWidgets('Hub never shows display name; Account has name, sign-in, and Pro; Backup & data opens backup',
+      (tester) async {
     final app = await pumpApp(tester);
     await app.settings.setDisplayName('Mona');
     await openSettings(tester);
@@ -70,7 +71,6 @@ void main() {
     expect(find.text('Sign in or create an account'), findsOneWidget);
     expect(find.byKey(SettingsScreen.proKey), findsOneWidget);
     expect(find.text('AGAIN Pro'), findsOneWidget);
-    expect(find.text('Back up & sync'), findsOneWidget);
 
     await tester.tap(find.text('Sign in or create an account'));
     await tester.pumpAndSettle();
@@ -86,9 +86,10 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Back up & sync'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Back up & sync'));
+    await tester.scrollUntilVisible(find.text('Backup & data'), 200);
+    await tester.tap(find.text('Backup & data'));
     await tester.pumpAndSettle();
     expect(find.byType(BackupDataSettingsPage), findsOneWidget);
   });
@@ -123,13 +124,14 @@ void main() {
     await tester.pumpAndSettle();
 
     await openSettingsGroup(tester, SettingsGroup.account);
-    expect(find.text('mona@example.com'), findsOneWidget);
-    expect(find.text('Signed in with email'), findsOneWidget);
+    expect(find.text('mona@example.com'), findsWidgets);
+    expect(find.text('Sign-in details'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
     expect(find.text('Resend email'), findsOneWidget);
     expect(find.text("I've verified"), findsOneWidget);
     expect(find.text('Coaching profile'), findsNothing);
     expect(find.byKey(SettingsScreen.proKey), findsOneWidget);
-    expect(find.text('Back up & sync'), findsOneWidget);
 
     await revealInSettings(tester, find.text('Sign out'));
     expect(find.text('Sign out'), findsOneWidget);
@@ -159,6 +161,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await openSettingsGroup(tester, SettingsGroup.account);
+    await tester.ensureVisible(find.text('Be a Client'));
+    await tester.pumpAndSettle();
     expect(find.text('Be a Client'), findsOneWidget);
     expect(find.text('Be a Coach'), findsOneWidget);
     expect(find.text('Coach'), findsNothing);
@@ -169,6 +173,8 @@ void main() {
     expect(find.text('Coach'), findsOneWidget);
     expect(find.text('Be a Coach'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Be a Coach'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Be a Coach'));
     await tester.pumpAndSettle();
     expect(find.text('Coach'), findsOneWidget);

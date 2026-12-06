@@ -31,7 +31,6 @@ import 'package:workout_tracker/services/level_advisor.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/utils/units.dart';
-import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/exercise_merge_sheet.dart';
@@ -203,27 +202,19 @@ void main() {
     expect(find.text('Delete'), findsNothing);
   });
 
-  // The main audit opens Training with nothing custom, so the count line
-  // reads "Everything follows …" and the reset dialog never opens.
-  testWidgets("Training's custom count and its reset dialog show Arabic, for 2 and for 1", (tester) async {
+  // The main audit opens Workout settings with defaults; here we enable custom
+  // settings and scroll through the unified Workout page in Arabic.
+  testWidgets('Workout settings with custom overrides show Arabic throughout', (tester) async {
     final app = await pumpApp(tester, prefs: _arabic);
     await app.training.setFlag(Feature.formCues, true);
     await app.settings.setEffortScale(EffortScale.rir);
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
     nav.pushNamed(AppRoutes.trainingSettings);
     await tester.pumpAndSettle();
-    final reset = find.widgetWithText(AdaptiveTextButton, tr('Reset to {0} defaults', [ExperienceLevel.intermediate.label]));
-    for (final count in [2, 1]) {
-      if (count == 1) await app.settings.clearEffortScale();
-      await tester.pumpAndSettle();
-      await look(tester, 'Training, $count custom');
-      await tester.ensureVisible(reset);
-      await tester.tap(reset);
-      await tester.pumpAndSettle();
-      await look(tester, 'the reset dialog, $count custom');
-      await tester.tap(find.text(tr('Cancel')));
-      await tester.pumpAndSettle();
-    }
+    await look(tester, 'Workout settings, top');
+    await tester.ensureVisible(find.text(tr('Schedule & trends')));
+    await tester.pumpAndSettle();
+    await look(tester, 'Workout settings, bottom');
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 

@@ -131,8 +131,11 @@ class FakePublicProfiles implements PublicProfiles {
   Future<void> saveRaw(String uid, Map<String, Object?> json) async {
     final unit = json['unit'];
     if (unit != null && unit != 'kg' && unit != 'lb') throw StateError('permission-denied: not a valid profile');
-    // firestore.rules' validProfile: isCoach, when there, is true or false.
+    // firestore.rules' validProfile: isCoach and isClient, when there, are true or false.
     if (json.containsKey('isCoach') && json['isCoach'] is! bool) {
+      throw StateError('permission-denied: not a valid profile');
+    }
+    if (json.containsKey('isClient') && json['isClient'] is! bool) {
       throw StateError('permission-denied: not a valid profile');
     }
     _put(PublicProfile.fromJson(uid, json));

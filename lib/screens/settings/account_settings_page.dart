@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_routes.dart';
+import '../../config/app_info.dart';
 import '../../db/repositories/profile_repository.dart';
 import '../../l10n/l10n.dart';
 import '../../models/user_profile.dart';
@@ -142,7 +143,7 @@ class _ProRow extends StatelessWidget {
       child: SettingsRow(
         rowKey: SettingsScreen.proKey,
         icon: Icons.workspace_premium_outlined,
-        title: isSubscription ? tr('Manage subscription') : tr('AGAIN Pro'),
+        title: isSubscription ? tr('Manage subscription') : tr('{0} Pro', [AppInfo.name]),
         subtitle: subtitle,
         onTap: () => ProGate.open(context, from: UpsellPlace.settings),
       ),

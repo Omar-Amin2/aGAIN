@@ -392,7 +392,8 @@ void main() {
     // (`d['sharedWithLink']`) is not a write.
     final writers = [
       for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
-        if (f.path.endsWith('.dart') && f.readAsStringSync().contains("'sharedWithLink':")) f.path,
+        if (f.path.endsWith('.dart') && f.readAsStringSync().contains("'sharedWithLink':"))
+          f.path.replaceAll(r'\', '/'),
     ];
     expect(writers, ['lib/services/cloud/photo_sharing.dart']);
   });
