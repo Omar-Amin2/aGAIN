@@ -52,8 +52,14 @@ class ExerciseDemo extends StatefulWidget {
     this.instructionsExpanded = false,
     this.showSteps = true,
     this.bare = false,
+    this.startPaused = false,
   });
   final Exercise exercise;
+
+  /// Still on its first frame until tapped, with the play button over it:
+  /// the workout's exercise screen (owner, Dec 2026), where a looping demo
+  /// pulled the eye off the sets.
+  final bool startPaused;
 
   /// The demo alone, filling its box edge to edge with no frame or
   /// rounding: the workout's exercise screen leads with it (workout-ui).
@@ -84,7 +90,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
 
   Timer? _timer;
   int _frame = 0;
-  bool _paused = false;
+  late bool _paused = widget.startPaused;
 
   /// In view ([TickerMode]): the frames loop only then.
   bool _inView = true;
@@ -280,7 +286,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
       key: ValueKey(source),
       image: _demos.imageOf(source)!,
       label: _label,
-      startPaused: reduceMotion,
+      startPaused: reduceMotion || widget.startPaused,
     ),
     DemoVideo(:final source) => _VideoPlayerBox(
       key: ValueKey(source),
@@ -289,7 +295,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
         DemoDownload() => VideoPlayerController.file(_demos.fileOf(source), videoPlayerOptions: _videoOptions),
       },
       label: _label,
-      startPaused: reduceMotion,
+      startPaused: reduceMotion || widget.startPaused,
     ),
   };
 

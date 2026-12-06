@@ -9,6 +9,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
 import '../buttons.dart';
+import '../exercise_reorder.dart';
 import '../exercise_thumb.dart';
 import '../superset_tag.dart';
 import 'exercise_card.dart';
@@ -52,12 +53,7 @@ class WorkoutOverview extends StatelessWidget {
       children: [
         for (var i = 0; i < steps.length; i++) ...[
           if (i > 0) Divider(height: 1, thickness: 1, color: p.glassBorder),
-          _StepRow(
-            key: rowKey(i),
-            step: steps[i],
-            current: i == current,
-            onTap: () => onOpen(i),
-          ),
+          _StepRow(key: rowKey(i), step: steps[i], current: i == current, onTap: () => onOpen(i)),
         ],
         Divider(height: 1, thickness: 1, color: p.glassBorder),
         const SizedBox(height: AppSpacing.xl),
@@ -107,127 +103,137 @@ class _StepRow extends StatelessWidget {
     final subtitle = superset != null
         ? null
         : target == null
-            ? first.exercise.displayMuscle
-            : SessionExerciseCard.targetLine(first, target, exercise, unit);
+        ? first.exercise.displayMuscle
+        : SessionExerciseCard.targetLine(first, target, exercise, unit);
 
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    // Held, a row lifts and drags into a new order (owner, Dec 2026), as a
+    // card's header does in the list view ([ExerciseReorderHost]); a
+    // superset moves by its first member, the others following.
+    final entry = ObjectKey(first);
     return Semantics(
       button: true,
       selected: current,
       label: '$name, ${tr('{0} of {1} logged', [logged, plural(total, 'set')])}',
       excludeSemantics: true,
       onTap: onTap,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: WorkoutOverview.rowHeight,
-            child: LayoutBuilder(builder: (context, constraints) {
-              final pictureWidth = constraints.maxWidth * 0.5;
-              return Stack(
-                children: [
-                  // The exercise's picture at the start, fading into the
-                  // background toward the name.
-                  PositionedDirectional(
-                    start: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: pictureWidth,
-                    child: Opacity(
-                      opacity: done ? 0.35 : 1,
-                      child: ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (r) => LinearGradient(
-                          begin: rtl ? Alignment.centerRight : Alignment.centerLeft,
-                          end: rtl ? Alignment.centerLeft : Alignment.centerRight,
-                          colors: const [Colors.black, Colors.black, Colors.transparent],
-                          stops: const [0, 0.4, 1],
-                        ).createShader(r),
-                        child: ExerciseThumb(
-                          exercise: first.exercise,
-                          size: WorkoutOverview.rowHeight,
-                          width: pictureWidth,
-                          excludeFromSemantics: true,
-                        ),
-                      ),
-                    ),
-                  ),
-                  // The step to do now: a yellow edge and a warm wash.
-                  if (current) ...[
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: rtl ? Alignment.centerLeft : Alignment.centerRight,
-                            end: rtl ? Alignment.centerRight : Alignment.centerLeft,
-                            colors: [p.accent.withValues(alpha: 0.16), p.accent.withValues(alpha: 0)],
-                          ),
-                        ),
-                      ),
-                    ),
-                    PositionedDirectional(
-                      start: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: 4,
-                      child: ColoredBox(color: p.accent),
-                    ),
-                  ],
-                  PositionedDirectional(
-                    start: pictureWidth * 0.8,
-                    end: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    height: 1.15,
-                                    fontWeight: FontWeight.w800,
-                                    color: done ? p.textSecondary : p.textPrimary,
-                                    shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
-                                  ),
-                                ),
-                                if (superset != null) ...[
-                                  const SizedBox(height: AppSpacing.xs),
-                                  SupersetPill(tag: superset),
-                                ] else if (subtitle != null) ...[
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Text(
-                                    subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: p.textSecondary, fontSize: 13.5),
-                                  ),
-                                ],
-                                const SizedBox(height: AppSpacing.sm),
-                                _Progress(logged: logged, total: total, done: done, current: current),
-                              ],
+      customSemanticsActions: ReorderActions.of(context, entry),
+      child: ReorderGrip(
+        entry: entry,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: WorkoutOverview.rowHeight,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final pictureWidth = constraints.maxWidth * 0.5;
+                  return Stack(
+                    children: [
+                      // The exercise's picture at the start, fading into the
+                      // background toward the name.
+                      PositionedDirectional(
+                        start: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: pictureWidth,
+                        child: Opacity(
+                          opacity: done ? 0.35 : 1,
+                          child: ShaderMask(
+                            blendMode: BlendMode.dstIn,
+                            shaderCallback: (r) => LinearGradient(
+                              begin: rtl ? Alignment.centerRight : Alignment.centerLeft,
+                              end: rtl ? Alignment.centerLeft : Alignment.centerRight,
+                              colors: const [Colors.black, Colors.black, Colors.transparent],
+                              stops: const [0, 0.4, 1],
+                            ).createShader(r),
+                            child: ExerciseThumb(
+                              exercise: first.exercise,
+                              size: WorkoutOverview.rowHeight,
+                              width: pictureWidth,
+                              excludeFromSemantics: true,
                             ),
                           ),
-                          if (done && total > 0)
-                            Icon(Icons.check_circle_rounded, color: p.success, size: 26)
-                          else
-                            Icon(Icons.chevron_right_rounded, color: p.textSecondary),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-              );
-            }),
+                      // The step to do now: a yellow edge and a warm wash.
+                      if (current) ...[
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: rtl ? Alignment.centerLeft : Alignment.centerRight,
+                                end: rtl ? Alignment.centerRight : Alignment.centerLeft,
+                                colors: [p.accent.withValues(alpha: 0.16), p.accent.withValues(alpha: 0)],
+                              ),
+                            ),
+                          ),
+                        ),
+                        PositionedDirectional(
+                          start: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: 4,
+                          child: ColoredBox(color: p.accent),
+                        ),
+                      ],
+                      PositionedDirectional(
+                        start: pictureWidth * 0.8,
+                        end: 0,
+                        top: 0,
+                        bottom: 0,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        height: 1.15,
+                                        fontWeight: FontWeight.w800,
+                                        color: done ? p.textSecondary : p.textPrimary,
+                                        shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
+                                      ),
+                                    ),
+                                    if (superset != null) ...[
+                                      const SizedBox(height: AppSpacing.xs),
+                                      SupersetPill(tag: superset),
+                                    ] else if (subtitle != null) ...[
+                                      const SizedBox(height: AppSpacing.xs),
+                                      Text(
+                                        subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: p.textSecondary, fontSize: 13.5),
+                                      ),
+                                    ],
+                                    const SizedBox(height: AppSpacing.sm),
+                                    _Progress(logged: logged, total: total, done: done, current: current),
+                                  ],
+                                ),
+                              ),
+                              if (done && total > 0)
+                                Icon(Icons.check_circle_rounded, color: p.success, size: 26)
+                              else
+                                Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -247,7 +253,11 @@ class _Progress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final on = done ? p.success : current ? p.accent : p.textPrimary;
+    final on = done
+        ? p.success
+        : current
+        ? p.accent
+        : p.textPrimary;
     return Row(
       children: [
         if (total <= 8)

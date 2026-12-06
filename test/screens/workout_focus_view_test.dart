@@ -3,6 +3,7 @@
 // as a row, and a row (or Continue) opens one. The ⋯ menu switches to
 // every card at once. Every other workout test keeps the list view
 // (test/flutter_test_config).
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -116,5 +117,24 @@ void main() {
     await tester.fling(edge, const Offset(300, 0), 1500);
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutOverview), findsOneWidget);
+  });
+
+  testWidgets('a held overview row drags into a new order', (tester) async {
+    final s = await start(tester);
+    await tester.tap(find.byKey(_back));
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(tester.getCenter(find.byKey(WorkoutOverview.rowKey(1))));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect([for (final e in s.controller.exercises) e.exercise.name], ['Barbell Bench Press', 'Back Squat']);
+    expect(find.byType(WorkoutOverview), findsOneWidget, reason: 'it stays on the overview');
   });
 }

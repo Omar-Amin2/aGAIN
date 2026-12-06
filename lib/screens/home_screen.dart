@@ -291,7 +291,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         onPressed: () => showStartWorkoutSheet(context, next: next),
                       ),
                       if (!noData) ...[
-                        const SizedBox(height: AppSpacing.lg),
+                        const SizedBox(height: AppSpacing.xl),
                         HomeStats(
                           streak: streak,
                           workouts: thisWeek.length,
@@ -303,7 +303,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             goal != null ? TrendsSection.goals : TrendsSection.overview,
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.md),
+                        const SizedBox(height: AppSpacing.lg),
                         HomeMuscles(
                           weekStart: weekStart,
                           now: now,
