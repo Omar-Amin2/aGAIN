@@ -102,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       builder: (_) => _ChangeSheet(
         routines: [
-          for (final r in routines.routines)
+          for (final r in routines.ownRoutines)
             if (withExercises.contains(r.id)) r,
         ],
         current: current,

@@ -485,7 +485,15 @@ class _RoutineListState extends State<_RoutineList> {
           // Programs only (owner, 4 Dec): the lifter's routines are filed
           // in programs at each load (RoutineStore.load), folders too, so a
           // folder the lifter kept empty isn't a section any more.
-          final sections = RoutineSection.group(routines, store.programs);
+          // A client's days ("For Mona", made to send) are theirs, not the
+          // coach's own training: not listed here.
+          final sections = [
+            for (final s in RoutineSection.group(routines, store.programs))
+              if (s.program != null
+                  ? !store.isClientProgram(s.program!)
+                  : !store.clientFolders().any((f) => FolderNames.same(f, s.title)))
+                s,
+          ];
           _sections = sections;
           SliverPadding sides(Widget sliver, {double top = 0, double bottom = 0}) => SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, top, side, bottom),

@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:workout_tracker/state/shell_tabs.dart';
+import 'package:workout_tracker/state/app_tab.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/coach_program.dart';
@@ -465,6 +467,21 @@ void main() {
       if (app.sync.status == BackupStatus.needsChoice) {
         await app.sync.resolveOwnerMismatch(eraseThisPhone: true);
       }
+      // Mona already trains her own program, running; her phone's clock is a
+      // year ahead of the server's, so it began "after" the coach's accept.
+      await app.routines.save(Routine(id: 'own', name: 'Own Day', createdAt: DateTime(2026)), [
+        const RoutineExercise(
+          id: 'own-1',
+          routineId: 'own',
+          exerciseId: 'seed-bench-press',
+          targetSets: 3,
+          targetReps: 5,
+          targetWeight: 60,
+          orderInRoutine: 0,
+        ),
+      ]);
+      await app.routines.createProgram('Own Program', ['own'], now: DateTime(2027, 11, 4));
+      await app.sync.syncNow();
       await tester.pumpAndSettle();
       final name = sent.program.name;
       expect(find.text('Karim sent you $name'), findsOneWidget);
@@ -483,6 +500,10 @@ void main() {
       final days = app.routines.routinesIn(program.id);
       expect([for (final d in days) d.name], ['Push', 'Pull', 'Legs']);
       expect({for (final d in days) d.folder}, {'From Coach Karim'});
+      // The Programs page lists it, running.
+      Provider.of<ShellTabs>(tester.element(find.byType(HomeScreen)), listen: false).show(AppTab.routines);
+      await tester.pumpAndSettle();
+      expect(find.text(program.name), findsWidgets, reason: 'the accepted program is on the client\'s Programs page');
 
       // Day 1: a set, finished, synced.
       final at = DateTime(2026, 11, 4, 18);

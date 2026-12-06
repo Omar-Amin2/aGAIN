@@ -142,7 +142,8 @@ void main() {
     }
     expect(find.text('Back Squat'), findsNWidgets(2));
     expect(find.text('Zorblax Sled Shove'), findsNWidgets(2));
-    expect(find.textContaining('Matched'), findsNWidgets(2));
+    // A matched exercise carries no label; only the ones that need a look do.
+    expect(find.textContaining('Matched'), findsNothing);
     expect(find.textContaining('New: added as your own exercise'), findsNWidgets(2));
     // Sets × reps and rest.
     expect(find.textContaining('3 × 5, rest 3:00'), findsOneWidget);
@@ -205,6 +206,12 @@ void main() {
     expect((importing.name, importing.daysPerWeek), ('Strength Block', 3));
     expect(importing.dayIds, ids);
     expect(memory.pendingImport('${r.me}_mona'), isNull);
+    // The folder is the client's: the Programs tab leaves it out.
+    expect(memory.clientFolders, {'For Mona'});
+    final store = r.app.routines;
+    expect(made.every(store.isClientDay), isTrue);
+    expect(store.ownRoutines.map((d) => d.id), isNot(contains(made.first.id)));
+    expect(store.programs.where(store.isClientProgram).map((p) => p.name), ['For Mona']);
   });
 
   testWidgets('nothing is sent', (tester) async {

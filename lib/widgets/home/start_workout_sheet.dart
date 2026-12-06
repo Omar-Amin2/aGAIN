@@ -35,7 +35,7 @@ Future<void> showStartWorkoutSheet(BuildContext context, {required NextWorkout? 
   final routines = context.read<RoutineStore>();
   final history = context.read<HistoryStore>();
   final withExercises = [
-    for (final r in routines.routines)
+    for (final r in routines.ownRoutines)
       if (routines.itemsFor(r.id).isNotEmpty) r,
   ];
   final upNext = next != null && !next.needsExercises ? next.routine : null;

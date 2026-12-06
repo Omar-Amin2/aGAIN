@@ -283,6 +283,18 @@ test('accept makes it the only running program', async () => {
   assert.deepEqual(running.map(([p]) => p), [out.programId]);
 });
 
+test("accept still wins when the client's own program began after the server's clock", async () => {
+  const { store, deps } = setup();
+  store.docs.set('users/client1/programs/mine', { name: 'Mine', startedAt: t0 + 3_600_000, archivedAt: null, updatedAt: 5, deleted: false, deviceId: 'phone' });
+  const out = JSON.parse((await accept(deps, await sendId(deps))).body);
+  const mine = store.docs.get('users/client1/programs/mine')!;
+  const fresh = store.docs.get(`users/client1/programs/${out.programId}`)!;
+  assert.ok((fresh.startedAt as number) > (mine.startedAt as number));
+  assert.equal(fresh.archivedAt, null);
+  // Ended after it began: not read as a program that never ran.
+  assert.ok((mine.archivedAt as number) > (mine.startedAt as number));
+});
+
 test("a new version tombstones the first version's routines and program", async () => {
   const { store, deps } = setup();
   const first = JSON.parse((await accept(deps, await sendId(deps, program({ days: [day('Push A'), day('Pull')] })))).body);

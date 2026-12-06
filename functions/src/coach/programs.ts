@@ -253,6 +253,13 @@ export async function acceptProgram(
 
     const programId = randomUUID();
     const perWeek = send.daysPerWeek;
+    // The new program starts after every program the client has, whatever
+    // their phone's clock said when they began it: the newest start is the one
+    // that runs, and one that ended at or before its start reads as never run.
+    const startedAt = Math.max(
+      now,
+      ...programs.map(([, d]) => (typeof d.startedAt === 'number' ? d.startedAt + 1 : 0)),
+    );
     for (const e of newExercises(days.flatMap((d) => d.items))) {
       put(t, account.path('exercises', e.id), exerciseDoc(e), null, now, coachDevice);
     }
@@ -262,7 +269,7 @@ export async function acceptProgram(
       {
         templateId: typeof perWeek === 'number' ? `custom:${perWeek}` : 'custom',
         name: send.name,
-        startedAt: now,
+        startedAt,
         archivedAt: null,
         coachLinkId: linkId,
         coachProgramId: id,
@@ -294,7 +301,7 @@ export async function acceptProgram(
     for (const [r, d] of oldRoutines) tombstone(t, account.path('routines', r), d, now, coachDevice);
     for (const [p, d] of oldPrograms) tombstone(t, account.path('programs', p), d, now, coachDevice);
     for (const [p, d] of programs) {
-      if (!earlier(d) && d.archivedAt == null) put(t, account.path('programs', p), { archivedAt: now }, d, now, coachDevice);
+      if (!earlier(d) && d.archivedAt == null) put(t, account.path('programs', p), { archivedAt: startedAt }, d, now, coachDevice);
     }
     const result: Accepted = {
       programId,

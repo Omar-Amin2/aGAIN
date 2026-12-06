@@ -13,6 +13,7 @@ import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../services/cloud/backup_phone.dart' show coachDevice, nonPhoneWriters;
 import '../services/cloud/sync_models.dart' show RoutineDeletedElsewhere;
+import '../services/routine_sections.dart' show FolderNames;
 import '../l10n/l10n.dart';
 
 /// The lifter's routines with their items, and the programs whose days some
@@ -348,6 +349,28 @@ class RoutineStore extends ChangeNotifier {
   /// when they reached the account already (`SyncEngine.forgetUnsentDeletes`).
   Future<bool> Function(RemovedRoutines removed)? forgetDeletes;
 
+  /// The folders ("For Mona") a coach makes a client's days in, set in
+  /// `main` from `CoachSendMemory.clientFolders`. Those days are the
+  /// client's, not the coach's own training: the Programs tab, Move to,
+  /// the Start sheet and Change leave them out.
+  Set<String> Function() clientFolders = _noFolders;
+  static Set<String> _noFolders() => const {};
+
+  /// Whether [p] holds a client's days: not yet run, named for a client folder.
+  bool isClientProgram(Program p) =>
+      p.neverRan && clientFolders().any((f) => FolderNames.same(f, p.name));
+
+  /// Whether [r] is a day made for a client.
+  bool isClientDay(Routine r) {
+    final p = findProgram(r.programId);
+    if (p != null) return isClientProgram(p);
+    final folder = r.folder;
+    return folder != null && clientFolders().any((f) => FolderNames.same(f, folder));
+  }
+
+  /// [routines] without the days made for clients.
+  List<Routine> get ownRoutines => [for (final r in routines) if (!isClientDay(r)) r];
+
   /// Renames routine [id] (its ⋯ › Rename); nothing else about it changes.
   /// The list changes at once; if saving fails it is read back and the
   /// error rethrown. A blank name throws an [ArgumentError].
@@ -551,7 +574,7 @@ class RoutineStore extends ChangeNotifier {
     if (!canMove(r)) return const [];
     final from = isOwn(r) ? null : r.programId;
     final withDays = {for (final d in _routines) ?d.programId};
-    bool target(Program p) => p.id != from && withDays.contains(p.id);
+    bool target(Program p) => p.id != from && withDays.contains(p.id) && !isClientProgram(p);
     return [
       for (final p in programs) if (p.isActive && target(p)) p,
       for (final p in programs) if (!p.isActive && target(p)) p,

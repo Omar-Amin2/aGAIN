@@ -981,7 +981,8 @@ Future<AppHarness> pumpApp(
 
   final settings = SettingsController(sharedPrefs, training: training);
   final library = LibraryStore(exerciseRepository?.call(db) ?? ExerciseRepository(db), photos);
-  final routines = RoutineStore(RoutineRepository(db), programs: programRepository?.call(db), prefs: sharedPrefs);
+  final routines = RoutineStore(RoutineRepository(db), programs: programRepository?.call(db), prefs: sharedPrefs)
+    ..clientFolders = () => settings.coachSent.clientFolders;
   final history = HistoryStore(sessionRepo,
       awaitingSet: await settings.rest.workoutsAwaitingSet(), withExercises: settings.sessionLayouts.withExercises());
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
