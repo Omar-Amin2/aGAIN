@@ -80,7 +80,9 @@ void main() {
     routines = RoutineRepository(db);
     programs = ProgramRepository(db);
     sessions = SessionRepository(db);
-    store = RoutineStore(routines);
+    // The repositories' own moves, routines in no program among them: not
+    // filed in programs at each load (file_loose_test.dart has that).
+    store = RoutineStore(routines, fileLoose: false);
     // Push, Pull, Legs in list order (saved last first), Arms in "Summer".
     for (final id in ['arms', 'legs', 'pull', 'push']) {
       await store.save(

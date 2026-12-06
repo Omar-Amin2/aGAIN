@@ -60,6 +60,10 @@ String sessionTitle(BuildContext context, WorkoutSession s) {
   return context.read<RoutineStore>().find(s.routineId)?.name ?? s.name ?? tr('Workout');
 }
 
+/// How many records [session] set: Home's day card shows its medal too.
+int sessionRecordCount(BuildContext context, WorkoutSession session) =>
+    _recordCounts(context.read<HistoryStore>(), context.read<LibraryStore>())[session.id] ?? 0;
+
 /// How many records each finished workout set ([WorkoutSummary.recordCounts]),
 /// kept until the history or the library changes: History builds every
 /// tile at once, and one replay of the history serves them all.

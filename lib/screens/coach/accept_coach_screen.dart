@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../app_routes.dart';
 import '../../l10n/l10n.dart';
 import '../../services/cloud/coach_api.dart';
 import '../../services/cloud/coach_links.dart';
@@ -70,10 +72,35 @@ class _AcceptCoachScreenState extends State<AcceptCoachScreen> {
   Future<void> _accept() async {
     final nav = Navigator.of(context);
     final ask = context.read<PushPermissionAsk?>();
+    final messenger = ScaffoldMessenger.of(context);
+    final name = _preview?.name.trim() ?? '';
     if (!await _controller.accept(widget.code, body: _body) || !mounted) return;
-    nav.pop();
+    // Opened from a link as the only route: Home, not an empty navigator.
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      unawaited(nav.pushReplacementNamed(AppRoutes.home));
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(name.isEmpty ? tr("You're now linked with your coach.") : tr("You're now coached by {0}.", [name])),
+      ));
     // Now the lifter has a coach who will message them; once per install.
     await ask?.askOnce();
+  }
+
+  /// Settings › Account › Coach, where the coach this lifter has can be
+  /// ended: the one underneath, else a new one.
+  void _openCoach() {
+    final nav = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    var found = false;
+    nav.popUntil((r) {
+      if (r.settings.name == AppRoutes.myCoach && r != route) return found = true;
+      return r.isFirst;
+    });
+    if (!found) unawaited(nav.pushNamed(AppRoutes.myCoach));
   }
 
   /// "K7Q2-MPX4" for a code that reads as one; null otherwise.
@@ -101,7 +128,10 @@ class _AcceptCoachScreenState extends State<AcceptCoachScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (preview != null)
+              // Accepting again can't work until the other coach is ended.
+              if (error == CoachApiError.alreadyCoached)
+                PrimaryButton(label: tr('Open Coach settings'), wrap: true, onPressed: busy ? null : _openCoach)
+              else if (preview != null)
                 PrimaryButton(
                   key: AcceptCoachScreen.acceptKey,
                   label: tr('Accept'),

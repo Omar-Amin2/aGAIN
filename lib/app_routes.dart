@@ -182,7 +182,7 @@ abstract final class AppRoutes {
           sendTo: sendTo);
       return sendTo == null
           ? editor(context)
-          : guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, editor);
+          : guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coaching}, editor);
     },
     progressPhotos: (_) => const ProgressPhotosScreen(),
     body: (context) => BodyScreen.fromArguments(_arguments(context)),
@@ -191,13 +191,13 @@ abstract final class AppRoutes {
     workoutSummary: (_) => const WorkoutSummaryScreen(),
     profile: (_) => guarded({RouteNeed.signedIn}, (_) => const ProfileScreen()),
     myCoach: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const MyCoachScreen()),
-    clients: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach}, (_) => const ClientsScreen()),
+    clients: (_) => guarded({RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coaching}, (_) => const ClientsScreen()),
     coachClient: (context) {
       final args = _arguments(context);
       final linkId = args['linkId'] as String? ?? '';
       final tab = args['tab'] as String?;
       return guarded(
-        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
+        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coaching},
         (_) => ClientLinkGate(linkId: linkId, builder: (_, client) => ClientScreen(client: client, tab: tab)),
       );
     },
@@ -206,7 +206,7 @@ abstract final class AppRoutes {
       final linkId = args['linkId'] as String? ?? '';
       final sessionId = args['sessionId'] as String? ?? '';
       return guarded(
-        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
+        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coaching},
         (_) => ClientLinkGate(
           linkId: linkId,
           builder: (_, c) => ClientWorkoutScreen(clientUid: c.link.clientUid, sessionId: sessionId),
@@ -218,7 +218,7 @@ abstract final class AppRoutes {
       final linkId = args['linkId'] as String? ?? '';
       final checkinId = args['checkinId'] as String? ?? '';
       return guarded(
-        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coach},
+        {RouteNeed.signedIn, RouteNeed.backupOn, RouteNeed.coaching},
         (_) => ClientLinkGate(
           linkId: linkId,
           builder: (_, c) => CoachCheckinScreen(client: c, checkinId: checkinId),

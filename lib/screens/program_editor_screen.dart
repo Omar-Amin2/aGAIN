@@ -404,7 +404,12 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     _changed(() => _days.removeAt(at));
     _undo.show(
       ScaffoldMessenger.of(context),
-      tr('Took "{0}" out. It stays in your routines.', [day.name]),
+      // Out of My workouts, where nothing comes after, Save deletes it
+      // (RoutineStore.updateProgram).
+      context.read<RoutineStore>().isMyWorkouts(widget.program)
+          ? tr('Took "{0}" out. Saving deletes it; it stays in Recently deleted for {1} days.',
+              [day.name, RoutineStore.deletedRetention.inDays])
+          : tr('Took "{0}" out. It goes to My workouts.', [day.name]),
       margin: _aboveSave(),
       undo: () async {
         if (!mounted || _days.contains(day.id)) return;
@@ -589,7 +594,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     final store = context.read<RoutineStore>();
     final made = [for (final id in _made) ?store.find(id)];
     // Where the days made here are: a client's in "For Mona".
-    final kept = _sending ? _clientFolder(store) : tr(RoutineSection.mineTitle);
+    final kept = _sending ? _clientFolder(store) : tr('My workouts');
     final discard = await confirmDialog(
       context,
       title: _isEdit ? tr('Discard changes?') : tr('Discard this program?'),
@@ -600,7 +605,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
             ? tr("It hasn't been sent.")
             : tr('It hasn\'t been started.'),
         if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, kept]),
-        if (made.length > 1) tr('The routines you made stay in {0}.', [kept]),
+        if (made.length > 1) tr('The days you made stay in {0}.', [kept]),
       ].join(' '),
       // Not "Discard": in Arabic both it and Cancel are إلغاء, two buttons alike.
       confirmLabel: _isEdit ? tr('Discard changes') : tr('Discard program'),
@@ -712,7 +717,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
               if (_offered case final offered?) _offeredBanner(offered, p),
               if (!_isEdit && !_sending) ...[
                 Text(
-                  tr('Pick the routines you do in turn. Up next on Home goes through them in order, then starts again. Folders just group routines.'),
+                  tr('Pick the days you do in turn. Up next on Home goes through them in order, then starts again.'),
                   style: context.secondaryText,
                 ),
                 Align(
@@ -767,7 +772,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 ),
                 child: Text(
                   days.isEmpty
-                      ? tr('Each day is a routine. Make a new one or add routines you have.')
+                      ? tr('Make a new day, or add days you have.')
                       : tr('Up next goes in this order, then round again.'),
                   style: context.secondaryText,
                 ),
@@ -833,7 +838,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 Text(
                   [
                     tr('Up next follows it.'),
-                    if (ends != null) tr('{0} ends; you keep its routines.', [ends.name]),
+                    if (ends != null) tr('{0} ends; you keep its days.', [ends.name]),
                   ].join(' '),
                   textAlign: TextAlign.center,
                   style: context.secondaryText,
@@ -917,13 +922,13 @@ class _AddDayButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final make = GlassButton(
-      label: tr('New routine'),
+      label: tr('New day'),
       icon: Icons.add_rounded,
       expand: true,
       onPressed: onNew,
     );
     final pick = GlassButton(
-      label: tr('Add routines'),
+      label: tr('Add existing days'),
       icon: Icons.playlist_add_rounded,
       expand: true,
       onPressed: onPick,
@@ -1072,9 +1077,11 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
       return tr('Taken out of {0}', [edited.name]);
     }
     if (store.findProgram(r.programId) case final p? when !store.isOwn(r)) {
+      // The lifter's routines, filed (owner, 4 Dec): no day of a plan.
+      if (p.neverRan) return tr('In {0}', [p.name]);
       return tr('Day {0} of {1}', [(r.programDay ?? 0) + 1, p.name]);
     }
-    return tr('In {0}', [r.folder ?? tr(RoutineSection.mineTitle)]);
+    return tr('In {0}', [r.folder ?? tr('My workouts')]);
   }
 
   @override
@@ -1096,7 +1103,7 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(tr('Add routines'), style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Add existing days'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
             others.isNotEmpty
@@ -1104,8 +1111,8 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
                       ? tr("They're sent as its next days. Yours stay where they are.")
                       : tr('They move into the program, as its next days.')
                 : store.routines.isEmpty
-                ? tr('You have no routines yet. Make a new one instead.')
-                : tr('Every routine you have is a day already. Make a new one instead.'),
+                ? tr('You have no days yet. Make a new one instead.')
+                : tr('All your days are in this program already. Make a new one instead.'),
             style: context.secondaryText,
           ),
           if (others.isNotEmpty)

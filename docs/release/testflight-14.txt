@@ -1,0 +1,6 @@
+AGAIN 1.0.1 (14). Anyone can coach now:
+- Coach someone: Settings › Account › Clients › Invite, and send them the link. They open it in AGAIN and tap Accept.
+- Be coached: open your coach's link and accept. You choose what they see, and can end it any time from Settings › Account › Coach.
+- Once linked, the coach can send a program, ask for a check-in and see the workouts you share.
+- Also in this build: everything from 13 (one exercise at a time, Undo for a set ticked by accident, RPE explained, lighter colors).
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0A0A0B</color>
+    <color name="ic_launcher_background">#16171A</color>
     <!-- The default look's black (AppPalettes.competition.base), behind the
          launch and the app, so no white flashes before the first frame. -->
-    <color name="app_black">#0A0A0B</color>
+    <color name="app_black">#16171A</color>
 </resources>

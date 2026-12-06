@@ -36,47 +36,24 @@ import '../widgets/routine_actions.dart';
 import '../widgets/routine_folder_sheets.dart';
 import '../widgets/routine_share_sheets.dart';
 import '../widgets/sync_widgets.dart';
-import '../widgets/tab_section_sync.dart';
 import '../widgets/tip_card.dart';
 import '../widgets/training_max_raise_sheet.dart';
-import 'exercise_library_view.dart';
 import 'program_editor_screen.dart';
 import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
-/// The Routines tab's two pages.
-enum RoutinesSection {
-  // "routine, program or folder" covers all six rows of Create: a starter
-  // plan is a program, a shared routine or an AI's a routine.
-  routines('Routines', 'Create', 'Create a routine, program or folder'),
-  exercises('Exercises', 'New exercise', 'New exercise');
+enum _Create { program, day, starterPlan, askAi, shared }
 
-  const RoutinesSection(this._label, this._newLabel, this._newTooltip);
-  final String _label;
-  String get label => tr(_label);
-
-  /// The page's "+" (the floating button's label).
-  final String _newLabel;
-
-  String get newLabel => tr(_newLabel);
-
-  /// What it makes, for its tooltip and screen readers.
-  final String _newTooltip;
-
-  String get newTooltip => tr(_newTooltip);
-}
-
-enum _Create { routine, program, starterPlan, askAi, folder, shared }
-
-/// The Routines page's one way to make anything (owner feedback, UX round
+/// The Programs page's one way to make anything (owner feedback, UX round
 /// 2: "the 3 dots and the plus and the new program and new routine yellow
 /// text buttons all do the same thing right? it makes me feel confused"):
 /// the header's "+" on iOS, the floating Create on Android, both opening
-/// this sheet. Each row says what it makes, so a program no longer reads
-/// as a folder: Routine, Program, Starter plan, Plan with AI (owner, 12
-/// Oct; was Ask your AI), Folder and Shared routine.
+/// this sheet. Each row says what it makes: Program first (owner, 5 Dec),
+/// Day (into My workouts), Starter plan, Plan with AI (owner, 12 Oct; was
+/// Ask your AI) and Shared day. No Folder since folders became programs
+/// (owner, 4 Dec).
 Future<void> showCreateMenu(BuildContext context) async {
   final pick = await showAdaptiveChooser<_Create>(
     context,
@@ -84,16 +61,16 @@ Future<void> showCreateMenu(BuildContext context) async {
     sheet: true,
     options: [
       ChooserOption(
-        value: _Create.routine,
-        label: tr('Routine'),
-        detail: tr('Exercises and sets to start any time'),
-        icon: AppIcons.newRoutine,
-      ),
-      ChooserOption(
         value: _Create.program,
         label: tr('Program'),
         detail: tr('Routines that take turns on Home, in order'),
         icon: AppIcons.program,
+      ),
+      ChooserOption(
+        value: _Create.day,
+        label: tr('Day'),
+        detail: tr('Exercises and sets, in My workouts'),
+        icon: AppIcons.newRoutine,
       ),
       ChooserOption(
         value: _Create.starterPlan,
@@ -108,14 +85,8 @@ Future<void> showCreateMenu(BuildContext context) async {
         icon: AppIcons.askAi,
       ),
       ChooserOption(
-        value: _Create.folder,
-        label: tr('Folder'),
-        detail: tr('Only groups routines'),
-        icon: AppIcons.newFolder,
-      ),
-      ChooserOption(
         value: _Create.shared,
-        label: tr('Shared routine'),
+        label: tr('Shared day'),
         detail: tr('One someone sent you'),
         icon: AppIcons.sharedRoutine,
       ),
@@ -123,54 +94,24 @@ Future<void> showCreateMenu(BuildContext context) async {
   );
   if (pick == null || !context.mounted) return;
   switch (pick) {
-    case _Create.routine:
-      await openRoutineBuilder(context);
     case _Create.program:
       await openProgramEditor(context);
+    case _Create.day:
+      await openRoutineBuilder(context);
     case _Create.starterPlan:
       await choosePlan(context);
     case _Create.askAi:
       await showPlanWithAi(context);
-    case _Create.folder:
-      await showNewFolderSheet(context);
     case _Create.shared:
       await showAddSharedRoutine(context);
   }
 }
 
-/// What the Routines tab shares with the shell: the page on show (the
-/// shell's floating button follows it and the drawer sets it) and that
-/// page's "New …" action.
-class RoutinesTabController {
-  final section = ValueNotifier(RoutinesSection.routines);
-
-  /// The Exercises page, whose "New exercise" sheet starts from its search.
-  final library = GlobalKey<ExerciseLibraryViewState>();
-
-  void show(RoutinesSection s) => section.value = s;
-
-  /// "Create" asks what to make ([showCreateMenu]); "New exercise" opens
-  /// the new-exercise sheet.
-  void createNew(BuildContext context) {
-    switch (section.value) {
-      case RoutinesSection.routines:
-        showCreateMenu(context);
-      case RoutinesSection.exercises:
-        library.currentState?.createCustom();
-    }
-  }
-
-  void dispose() => section.dispose();
-}
-
-/// The floating "Create" / "New exercise" button, on the shell while the
-/// Routines tab shows. Android only: iOS has the same action as the one
-/// "+" in the tab's header. Hidden while the keyboard is up, so it can't
-/// cover search results.
+/// The floating "Create" button, on the shell while the Routines tab
+/// shows. Android only: iOS has the same action as the one "+" in the
+/// tab's header. Hidden while the keyboard is up.
 class RoutinesFab extends StatelessWidget {
-  const RoutinesFab({super.key, required this.controller});
-
-  final RoutinesTabController controller;
+  const RoutinesFab({super.key});
 
   /// Whether this platform shows it.
   static bool get shown => !AppPlatform.isIOS;
@@ -181,117 +122,76 @@ class RoutinesFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
-    return ValueListenableBuilder(
-      valueListenable: controller.section,
-      builder: (context, section, _) => FloatingActionButton.extended(
-        onPressed: () => controller.createNew(context),
-        tooltip: section.newTooltip,
-        icon: Icon(AppIcons.add),
-        label: Text(section.newLabel),
-      ),
+    return FloatingActionButton.extended(
+      onPressed: () => showCreateMenu(context),
+      tooltip: tr('Create a program or day'),
+      icon: Icon(AppIcons.add),
+      label: Text(tr('Create')),
     );
   }
 }
 
-/// Screen 4: Routines | Exercises. Routines lists, starts, reorders and
-/// manages the lifter's routines, in Hevy's collapsible sections (H15):
-/// the program running, ended programs, the lifter's folders, then "My
-/// routines". Exercises is the library, which used to hide behind an
-/// unlabelled book icon. Each page has one way to make something (owner
-/// feedback, UX round 2): the header's "+" on iOS, the floating button on
-/// Android; on Routines it is Create ([showCreateMenu]), which holds the
-/// new folder, the starter plans (Hevy's Explore › Programs) and a shared
-/// routine too.
-class RoutinesScreen extends StatefulWidget {
-  const RoutinesScreen({super.key, this.controller});
+/// Screen 4: Programs (owner, 5 Dec: Routines went). It lists, starts,
+/// reorders and manages the lifter's programs and their days, in Hevy's
+/// collapsible sections (H15): the program running, then the others under
+/// "Other programs" (My workouts and the former folders among them). The
+/// exercise library, once this tab's second page, is a tab of its own
+/// (owner, 4 Dec: `ExercisesScreen`). The tab has one way to make something
+/// (owner feedback, UX round 2): the header's "+" on iOS, the floating
+/// button on Android, both Create ([showCreateMenu]), which holds the
+/// starter plans (Hevy's Explore › Programs) and a shared day too.
+class RoutinesScreen extends StatelessWidget {
+  const RoutinesScreen({super.key});
 
-  /// Shared with the shell; the screen makes its own when it has none.
-  final RoutinesTabController? controller;
-
-  /// The Routines page's list (for tests).
+  /// The Routines list (for tests).
   static const listKey = ValueKey('routines-list');
 
-  /// The Programs and Routines headings (for tests).
+  /// The programs group (its empty panel; it has no title of its own: the
+  /// tab says Programs) and the Routines heading over routines in no
+  /// program (for tests).
   static const programsHeadingKey = ValueKey('routines-programs-heading');
   static const routinesHeadingKey = ValueKey('routines-routines-heading');
 
-  @override
-  State<RoutinesScreen> createState() => _RoutinesScreenState();
-}
-
-class _RoutinesScreenState extends State<RoutinesScreen> {
-  RoutinesTabController? _own;
-
-  RoutinesTabController get _controller => widget.controller ?? (_own ??= RoutinesTabController());
-
-  @override
-  void dispose() {
-    _own?.dispose();
-    super.dispose();
-  }
+  /// "Other programs", between the program running and the rest (for
+  /// tests).
+  static const othersHeadingKey = ValueKey('routines-others-heading');
 
   @override
   Widget build(BuildContext context) {
-    final controller = _controller;
-    final count = context.select<RoutineStore, int>((s) => s.routines.length);
+    // How many programs the list shows (those with a day), and days.
+    final (programs, days) = context.select<RoutineStore, (int, int)>(
+        (s) => ({for (final r in s.routines) ?r.programId}.length, s.routines.length));
     final deleted = context.select<RoutineStore, bool>((s) => s.recentlyDeleted.isNotEmpty);
     final listEnd =
         navClearance(context) + (RoutinesFab.shown ? RoutinesFab.clearance : AppSpacing.lg);
-    return DefaultTabController(
-      length: RoutinesSection.values.length,
-      initialIndex: controller.section.value.index,
-      child: TabSectionSync(
-        section: controller.section,
-        values: RoutinesSection.values,
-        child: Column(
-          children: [
-            ValueListenableBuilder(
-              valueListenable: controller.section,
-              builder: (context, section, _) => ScreenHeader(
-                title: tr('Routines'),
-                subtitle: count == 0 ? null : plural(count, 'saved routine'),
-                actions: [
-                  // Routines deleted in the last 30 days (F193), as History
-                  // shows its workouts'.
-                  if (deleted && section == RoutinesSection.routines)
-                    GlassIconButton(
-                      icon: Icons.restore_from_trash_outlined,
-                      tooltip: tr('Recently deleted'),
-                      onPressed: () => openRecentlyDeleted(context),
-                    ),
-                  // The page's one "+" (Android's is the floating button).
-                  if (!RoutinesFab.shown)
-                    GlassIconButton(
-                      icon: AppIcons.add,
-                      tooltip: section.newTooltip,
-                      onPressed: () => controller.createNew(context),
-                    ),
-                ],
+    return Column(
+      children: [
+        ScreenHeader(
+          title: tr('Programs'),
+          // "3 programs · 6 days".
+          subtitle: days == 0
+              ? null
+              : [if (programs > 0) plural(programs, 'program'), plural(days, 'day')].join(' · '),
+          actions: [
+            // Routines deleted in the last 30 days (F193), as History
+            // shows its workouts'.
+            if (deleted)
+              GlassIconButton(
+                icon: Icons.restore_from_trash_outlined,
+                tooltip: tr('Recently deleted'),
+                onPressed: () => openRecentlyDeleted(context),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: TabBar(
-                tabs: [
-                  for (final s in RoutinesSection.values) Tab(text: s.label, height: 48),
-                ],
+            // The tab's one "+" (Android's is the floating button).
+            if (!RoutinesFab.shown)
+              GlassIconButton(
+                icon: AppIcons.add,
+                tooltip: tr('Create a program or day'),
+                onPressed: () => showCreateMenu(context),
               ),
-            ),
-            Expanded(
-              // The tab labels change pages, not a swipe: a swipe on this
-              // page belongs to the card's Delete, and a page swipe that
-              // started on a card deleted the routine instead of paging.
-              child: TabBarView(
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _RoutineList(bottomPadding: listEnd),
-                  ExerciseLibraryView(key: controller.library, bottomPadding: listEnd),
-                ],
-              ),
-            ),
           ],
         ),
-      ),
+        Expanded(child: _RoutineList(bottomPadding: listEnd)),
+      ],
     );
   }
 }
@@ -383,15 +283,20 @@ class _RoutineListState extends State<_RoutineList> {
     super.dispose();
   }
 
-  /// Brings [copy] into view in "My routines", where a program day's copy
-  /// goes (after every program and folder), opened if it was collapsed.
-  /// Cards are built as they scroll in: the section first, then the card.
+  /// Brings [copy] into view in its section (the program of the day it
+  /// copies), opened if it was collapsed. Cards are built as they scroll
+  /// in: the section first, then the card.
   Future<void> _reveal(Routine copy) async {
     final sections = context.read<RoutineSectionsStore>();
+    final programId = context.read<RoutineStore>().find(copy.id)?.programId;
+    final key = programId == null ? RoutineSection.mineKey : RoutineSection.programKey(programId);
+    final byDefault = _sections.where((s) => s.key == key).firstOrNull?.collapsedByDefault ?? false;
     final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250);
-    if (sections.isCollapsed(RoutineSection.mineKey)) await sections.setCollapsed(RoutineSection.mineKey, false);
+    if (sections.isCollapsed(key, byDefault: byDefault)) {
+      await sections.setCollapsed(key, false, byDefault: byDefault);
+    }
     await WidgetsBinding.instance.endOfFrame;
-    final group = _groups[RoutineSection.mineKey]?.currentContext;
+    final group = _groups[key]?.currentContext;
     if (!mounted || group == null || !group.mounted) return;
     await Scrollable.ensureVisible(group, duration: duration);
     await WidgetsBinding.instance.endOfFrame;
@@ -577,16 +482,20 @@ class _RoutineListState extends State<_RoutineList> {
       return ValueListenableBuilder(
         valueListenable: sectionsStore.listenable(),
         builder: (context, _, _) {
-          final kept = sectionsStore.keptFolders;
-          final sections = RoutineSection.group(routines, store.programs,
-              folders: kept, folderOrder: sectionsStore.folderOrder);
+          // Programs only (owner, 4 Dec): the lifter's routines are filed
+          // in programs at each load (RoutineStore.load), folders too, so a
+          // folder the lifter kept empty isn't a section any more.
+          final sections = RoutineSection.group(routines, store.programs);
           _sections = sections;
           SliverPadding sides(Widget sliver, {double top = 0, double bottom = 0}) => SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, top, side, bottom),
                 sliver: sliver,
               );
           final folders = sections.where((s) => s.kind == RoutineSectionKind.folder).length;
-          Widget sectionSliver(RoutineSection section) {
+          // [top]: room above it, between one program and the next (owner,
+          // 5 Dec: more room between programs). Inside the section, so a day
+          // held over it is over this program, as over its header.
+          Widget sectionSliver(RoutineSection section, {double top = 0}) {
             final collapsed =
                 sectionsStore.isCollapsed(section.key, byDefault: section.collapsedByDefault);
             final header = SliverToBoxAdapter(
@@ -656,24 +565,34 @@ class _RoutineListState extends State<_RoutineList> {
               SliverMainAxisGroup(
                 key: _groups.putIfAbsent(section.key, GlobalKey.new),
                 slivers: [
+                  if (top > 0) SliverToBoxAdapter(child: SizedBox(height: top)),
                   header,
                   if (program != null && !collapsed)
                     SliverToBoxAdapter(child: CycleDoneCard(program: program, upNext: offered?.routine)),
                   ?body,
+                  // Its days are managed here (owner, 5 Dec): one more.
+                  if (program != null && !collapsed) SliverToBoxAdapter(child: _AddDayTile(program: program)),
                 ],
               ),
             );
           }
 
-          // Programs and the lifter's routines apart, each under its
-          // heading (owner feedback, UX round 1: a program rotates on Home,
-          // a folder only groups). A group with nothing in it says what
-          // goes there with its one button, and comes after a group with
-          // something (UX round 2), so a lifter who never makes a program
-          // sees their routines first; with neither, Routines leads.
+          // The program running first, then "Other programs" (owner, 5 Dec),
+          // under no heading of their own: the tab says Programs. With none,
+          // the group's panel says what goes there with its buttons. A
+          // routine in no program shows apart, under Routines, only until a
+          // load files it (a filing that failed; RoutineStore.load).
           final programSections = [
             for (final s in sections)
               if (s.kind == RoutineSectionKind.program) s,
+          ];
+          final running = [
+            for (final s in programSections)
+              if (s.program?.isActive ?? false) s,
+          ];
+          final others = [
+            for (final s in programSections)
+              if (!(s.program?.isActive ?? false)) s,
           ];
           final ownSections = [
             for (final s in sections)
@@ -700,7 +619,6 @@ class _RoutineListState extends State<_RoutineList> {
             ];
           }
 
-          final programsFirst = programSections.isNotEmpty;
           final slivers = [
             // What joining an account left here twice, offered for removal
             // until done or kept (sync's DuplicatesPanel).
@@ -716,8 +634,25 @@ class _RoutineListState extends State<_RoutineList> {
                 top: AppSpacing.sm,
                 const SliverToBoxAdapter(child: TipSlot(candidates: [Tip.routineMenu])),
               ),
-            ...group(programs: programsFirst, first: true),
-            ...group(programs: !programsFirst, first: false),
+            sides(
+              top: AppSpacing.sm,
+              SliverToBoxAdapter(
+                child: _GroupHeading(
+                  key: RoutinesScreen.programsHeadingKey,
+                  programs: true,
+                  empty: programSections.isEmpty,
+                  titled: false,
+                ),
+              ),
+            ),
+            for (final (i, s) in running.indexed) sectionSliver(s, top: i == 0 ? 0 : AppSpacing.lg),
+            if (running.isNotEmpty && others.isNotEmpty)
+              sides(
+                top: AppSpacing.lg,
+                const SliverToBoxAdapter(child: _OtherProgramsHeading(key: RoutinesScreen.othersHeadingKey)),
+              ),
+            for (final (i, s) in others.indexed) sectionSliver(s, top: i == 0 ? 0 : AppSpacing.lg),
+            if (ownSections.isNotEmpty) ...group(programs: false, first: false),
           ];
           return Listener(
             onPointerDown: _onDown,
@@ -780,6 +715,31 @@ class _GroupHeading extends StatelessWidget {
             ),
           if (empty) _EmptyGroup(programs: programs),
         ],
+      ),
+    );
+  }
+}
+
+/// "Other programs": between the program running and the rest, so it reads
+/// which one Up next follows (owner, 5 Dec). As [_GroupHeading]'s title.
+class _OtherProgramsHeading extends StatelessWidget {
+  const _OtherProgramsHeading({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Semantics(
+            header: true,
+            child: Text(tr('Other programs'),
+                style: TextStyle(color: p.textSecondary, fontSize: 15, fontWeight: FontWeight.w700)),
+          ),
+        ),
       ),
     );
   }
@@ -968,23 +928,77 @@ class _EmptySectionTile extends StatelessWidget {
   final RoutineSection section;
 
   @override
+  Widget build(BuildContext context) => _DashedAddTile(
+        label: tr('Add a routine'),
+        semanticsLabel: tr('Add a routine to {0}', [section.title]),
+        onTap: () => showAddToFolderSheet(context, section.folder),
+      );
+}
+
+/// A program's "+ Add day", under its last day (owner, 5 Dec): the day
+/// editor on "Day N", its next; the day it saves becomes the program's
+/// last ([addDayTo]).
+class _AddDayTile extends StatelessWidget {
+  const _AddDayTile({required this.program});
+
+  final Program program;
+
+  @override
+  Widget build(BuildContext context) => _DashedAddTile(
+        label: tr('Add day'),
+        semanticsLabel: tr('Add a day to {0}', [program.name]),
+        onTap: () => addDayTo(context, program),
+      );
+}
+
+/// Opens the day editor on a new day named for [program]'s next ("Day 4"),
+/// and makes the day it saves the program's last day (in the running one,
+/// the next in its rotation). Nothing is made if the editor closes without
+/// saving.
+Future<void> addDayTo(BuildContext context, Program program) async {
+  final store = context.read<RoutineStore>();
+  final saves = store.saveCount;
+  final before = {for (final r in store.routines) r.id};
+  final name = RoutineNames.suggest(tr('Day'), [for (final r in store.routinesIn(program.id)) r.name],
+      from: store.routinesIn(program.id).length + 1);
+  await openRoutineBuilder(context, name: name);
+  if (!context.mounted || store.saveCount == saves) return;
+  final made = store.find(store.lastSavedId);
+  if (made == null || before.contains(made.id) || made.programId == program.id) return;
+  try {
+    await store.moveToProgram(made.id, program.id);
+  } catch (e) {
+    // Saved all the same, in My workouts.
+    debugPrint('New day not added to ${program.id}: $e');
+  }
+}
+
+/// Hevy's dashed "+ Add …" tile: [label] centred under a + in a dashed
+/// card, read as [semanticsLabel].
+class _DashedAddTile extends StatelessWidget {
+  const _DashedAddTile({required this.label, required this.semanticsLabel, required this.onTap});
+
+  final String label;
+  final String semanticsLabel;
+  final VoidCallback onTap;
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    void add() => showAddToFolderSheet(context, section.folder);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Semantics(
         button: true,
-        label: tr('Add a routine to {0}', [section.title]),
+        label: semanticsLabel,
         excludeSemantics: true,
-        onTap: add,
+        onTap: onTap,
         child: CustomPaint(
           painter: _DashedBorder(color: p.textTertiary, radius: AppRadii.md),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadii.md),
-              onTap: add,
+              onTap: onTap,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 64),
                 child: Padding(
@@ -995,7 +1009,7 @@ class _EmptySectionTile extends StatelessWidget {
                       Icon(AppIcons.add, color: p.textSecondary),
                       const SizedBox(width: AppSpacing.sm),
                       Flexible(
-                        child: Text(tr('Add a routine'),
+                        child: Text(label,
                             style: TextStyle(
                                 color: p.textSecondary, fontWeight: FontWeight.w600)),
                       ),
@@ -1066,18 +1080,26 @@ class _SectionHeader extends StatelessWidget {
   /// with two or more).
   final int folders;
 
-  String? get _subtitle {
-    if (dropTarget) return tr('Let go to move it here');
+  /// What the section is, how many days it has (owner, 5 Dec: under the
+  /// name, not beside it), then the days a week of the lifter's own:
+  /// "Your plan · Up next follows it · 3 days", "Ended Dec 5 · 3 days".
+  List<String> get _facts {
     final program = section.program;
-    if (program == null) return null;
-    final ended = program.archivedAt;
-    final days = program.daysPerWeek;
+    final ended = program?.archivedAt;
+    final perWeek = program?.daysPerWeek;
     return [
-      ended == null ? tr('Your plan · Up next follows it') : tr('Ended {0}', [DateFormat.MMMd().format(ended)]),
+      if (program != null && ended == null)
+        tr('Your plan · Up next follows it')
+      // The lifter's routines, filed: never started, so never ended.
+      else if (program != null && ended != null && !program.neverRan)
+        tr('Ended {0}', [DateFormat.MMMd().format(ended)]),
+      plural(section.routines.length, 'day'),
       // Kept on one line when the subtitle wraps.
-      if (days != null) tr('{0} a week', [plural(days, 'day')]).replaceAll(' ', '\u00A0'),
-    ].join(' · ');
+      if (perWeek != null) tr('{0} a week', [plural(perWeek, 'day')]).replaceAll(' ', '\u00A0'),
+    ];
   }
+
+  String get _subtitle => dropTarget ? tr('Let go to move it here') : _facts.join(' · ');
 
   @override
   Widget build(BuildContext context) {
@@ -1085,10 +1107,10 @@ class _SectionHeader extends StatelessWidget {
     final store = context.read<RoutineStore>();
     final program = section.program;
     final subtitle = _subtitle;
-    final count = section.routines.length;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      // Less room to its first day (owner, 5 Dec).
+      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
       decoration: BoxDecoration(
         color: dropTarget ? p.glassFillStrong : Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.sm),
@@ -1100,9 +1122,8 @@ class _SectionHeader extends StatelessWidget {
             child: Semantics(
               button: true,
               expanded: !collapsed,
-              label: '${section.title}, ${plural(count, 'routine')}'
-                  '${subtitle == null ? '' : ', $subtitle'}',
-              hint: collapsed ? tr('Shows its routines') : tr('Hides its routines'),
+              label: [section.title, ..._facts, if (dropTarget) subtitle].join(', '),
+              hint: collapsed ? tr('Shows its days') : tr('Hides its days'),
               // The InkWell's own tap goes with its semantics below.
               onTap: onToggle,
               excludeSemantics: true,
@@ -1123,17 +1144,16 @@ class _SectionHeader extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(section.label,
+                              Text(section.title,
                                   style: TextStyle(
                                       color: p.textPrimary,
                                       fontSize: 17,
                                       fontWeight: FontWeight.w700)),
-                              if (subtitle != null)
-                                Text(subtitle,
-                                    style: TextStyle(
-                                        color: dropTarget ? p.accentText : p.textSecondary,
-                                        fontSize: 13,
-                                        fontWeight: dropTarget ? FontWeight.w600 : null)),
+                              Text(subtitle,
+                                  style: TextStyle(
+                                      color: dropTarget ? p.accentText : p.textSecondary,
+                                      fontSize: 13,
+                                      fontWeight: dropTarget ? FontWeight.w600 : null)),
                             ],
                           ),
                         ),
@@ -1270,14 +1290,17 @@ class _ProgramMenu extends StatelessWidget {
                 : Text(tr('Raise training maxes')),
           ),
         PopupMenuItem(value: _SectionAction.rename, child: Text(tr('Rename'))),
-        PopupMenuItem(value: _SectionAction.edit, child: Text(tr('Edit days'))),
+        // Its name, days a week and days (owner, 5 Dec: was Edit days).
+        PopupMenuItem(value: _SectionAction.edit, child: Text(tr('Edit program'))),
         if (program.isActive)
           PopupMenuItem(
             value: _SectionAction.end,
             child: Text(tr('End program'), style: TextStyle(color: p.dangerText)),
           )
         else
-          PopupMenuItem(value: _SectionAction.again, child: Text(tr('Start again'))),
+          PopupMenuItem(
+              value: _SectionAction.again,
+              child: Text(program.neverRan ? tr('Start program') : tr('Start again'))),
         PopupMenuItem(
           value: _SectionAction.delete,
           child: Text(tr('Delete program'), style: TextStyle(color: p.dangerText)),
@@ -1321,25 +1344,27 @@ class _RoutineCard extends StatelessWidget {
   final DateTime? lastDone;
   final bool upNext;
 
-  /// Shows a program day's copy, which goes to "My routines".
+  /// Brings a copy into view: in My workouts for a plan's day.
   final ValueChanged<Routine>? onCopied;
 
   /// Duplicate, almost always the first step of a variant: the snackbar
   /// says where the copy went when that isn't right after this card (a
-  /// program day's goes to "My routines", brought into view), and offers
+  /// plan's day's goes to My workouts, brought into view), and offers
   /// Rename, held while a screen reader is on as an Undo is.
   Future<void> _duplicate(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final reader = MediaQuery.accessibleNavigationOf(context);
     try {
-      final copy = await context.read<RoutineStore>().duplicate(routine);
+      final store = context.read<RoutineStore>();
+      final copy = await store.duplicate(routine);
       if (!context.mounted) return;
-      final moved = routine.programId != null;
+      final into = store.find(copy.id)?.programId;
+      final moved = into != routine.programId;
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text(moved
-              ? tr('Saved "{0}" in {1}.', [copy.name, tr(RoutineSection.mineTitle)])
+              ? tr('Saved "{0}" in {1}.', [copy.name, store.findProgram(into)?.name ?? tr('My workouts')])
               : tr('Saved "{0}".', [copy.name])),
           persist: reader,
           action: SnackBarAction(
@@ -1351,7 +1376,7 @@ class _RoutineCard extends StatelessWidget {
             },
           ),
         ));
-      if (moved) onCopied?.call(copy);
+      onCopied?.call(copy);
     } catch (_) {
       if (context.mounted) showSnack(context, tr('Couldn\'t duplicate "{0}".', [routine.name]));
     }
@@ -1434,7 +1459,7 @@ class _RoutineCard extends StatelessWidget {
                   // exercises instead.
                   if (items > 0)
                     PopupMenuItem(value: _RoutineAction.start, child: Text(tr('Start workout'))),
-                  PopupMenuItem(value: _RoutineAction.edit, child: Text(tr('Edit'))),
+                  PopupMenuItem(value: _RoutineAction.edit, child: Text(tr('Edit day'))),
                   PopupMenuItem(value: _RoutineAction.rename, child: Text(tr('Rename'))),
                   PopupMenuItem(value: _RoutineAction.duplicate, child: Text(tr('Duplicate'))),
                   // A routine with no exercises has nothing to share.
@@ -1442,7 +1467,7 @@ class _RoutineCard extends StatelessWidget {
                     PopupMenuItem(value: _RoutineAction.share, child: Text(tr('Share'))),
                   // To another program or a folder; the one day a running
                   // program has left stays with it.
-                  if (store.canMove(routine))
+                  if (store.moveTargets(routine).isNotEmpty)
                     PopupMenuItem(value: _RoutineAction.move, child: Text(tr('Move to…'))),
                   PopupMenuItem(
                     value: _RoutineAction.delete,

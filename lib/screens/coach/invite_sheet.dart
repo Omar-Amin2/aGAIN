@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -17,6 +16,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
+import 'chart_date.dart';
 
 /// Makes a new invite and shows it: the code to read out, the QR code to
 /// scan, and Share and Copy for sending the link.
@@ -61,8 +61,12 @@ class _InviteSheetState extends State<InviteSheet> {
     if (mounted && invite != null) setState(() => _invite = invite);
   }
 
-  String _message(CoachInvite i) =>
-      tr('Join me on {0}: {1} (code {2})', [AppInfo.name, i.link.toString(), i.code]);
+  /// The link and code, and when the code stops working, so the client
+  /// doesn't find out only on accepting.
+  String _message(CoachInvite i) => tr(
+    'Join me on {0}: {1} (code {2}, expires {3})',
+    [AppInfo.name, i.link.toString(), i.code, shortDate(i.expiresAt)],
+  );
 
   Rect? _origin() {
     final box = _share.currentContext?.findRenderObject() as RenderBox?;
@@ -164,7 +168,7 @@ class _InviteSheetState extends State<InviteSheet> {
       ),
       const SizedBox(height: AppSpacing.xs),
       Text(
-        tr('Expires {0}', [DateFormat.MMMd().format(invite.expiresAt)]),
+        tr('Expires {0}', [shortDate(invite.expiresAt)]),
         textAlign: TextAlign.center,
         style: TextStyle(color: p.textSecondary),
       ),

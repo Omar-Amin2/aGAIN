@@ -66,11 +66,10 @@ enum TrendsSection {
   String get label => tr(_label);
 }
 
-/// Which Trends section shows, held by the shell as Routines' is
-/// ([RoutinesTabController]), so another tab can open Trends on one
-/// (`MainShell.openTrends`: Home's This week), and a window crossing 840 dp,
-/// which swaps the tabs for the dashboard and back, comes back to the tab
-/// it left.
+/// Which Trends section shows, held by the shell, so another tab can open
+/// Trends on one (`MainShell.openTrends`: Home's This week), and a window
+/// crossing 840 dp, which swaps the tabs for the dashboard and back, comes
+/// back to the tab it left.
 class TrendsTabController {
   final section = ValueNotifier(TrendsSection.overview);
 

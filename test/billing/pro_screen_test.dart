@@ -858,7 +858,11 @@ void main() {
           ..pushChange();
         await tester.pumpAndSettle();
         for (final text in [find.textContaining('Payment problem'), find.text('Your plan')]) {
+          // Centred, so no line is cut by the screen's edge, where the
+          // guideline's pixel sampling reads a panel's border as text.
           await tester.ensureVisible(text);
+          await tester.pumpAndSettle();
+          await Scrollable.ensureVisible(tester.element(text), alignment: 0.5);
           await tester.pumpAndSettle();
           expectReadableText(tester, text, palette);
           await expectLater(tester, meetsGuideline(textContrastGuideline), reason: '$text');

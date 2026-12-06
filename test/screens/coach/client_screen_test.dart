@@ -130,7 +130,7 @@ void main() {
       expect(avatar.version, 2);
       expect(_inPage(find.text('WhatsApp')), findsOneWidget);
       for (final tab in ['Workouts', 'Progress', 'Body', 'Plan']) {
-        expect(_inPage(find.widgetWithText(Tab, tab)), findsOneWidget);
+        expect(_inPage(find.byTooltip(tab)), findsOneWidget);
       }
     });
   });
@@ -310,7 +310,7 @@ void main() {
       expect(find.text('Offline: showing what loaded before.'), findsOneWidget);
       expect(find.text('Push day'), findsOneWidget);
       final line = tester.getTopLeft(find.text('Offline: showing what loaded before.')).dy;
-      expect(line, lessThan(tester.getTopLeft(find.widgetWithText(Tab, 'Workouts')).dy));
+      expect(line, lessThan(tester.getTopLeft(find.byTooltip('Workouts')).dy));
       expect(tester.takeException(), isNull);
     });
   });
@@ -334,6 +334,42 @@ void main() {
       expect(find.text('Try again'), findsNothing);
     });
   });
+
+  // 29 Nov: on a phone the five tabs were cut ("Workou…", "Check-…"); 1 Dec:
+  // scrolling them felt crowded and hid one. Now five icons always fit, and
+  // only the selected one shows its name, whole.
+  for (final (language, width, scale) in [
+    ('english', 320.0, 1.0),
+    ('english', 375.0, 1.0),
+    ('arabic', 320.0, 1.0),
+    ('english', 320.0, 2.0),
+    ('english', 1280.0, 1.0),
+  ]) {
+    testWidgets('all five tabs fit, $language at $width wide, text ×$scale; each one opens', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await FakeClock(_now).run(() async {
+        await _rig(tester, size: Size(width, 700), prefs: {SettingsController.languageKey: language});
+        await _open(tester);
+        final names = [tr('Workouts'), tr('Progress'), tr('Body'), tr('Check-ins'), tr('Plan')];
+        for (var i = 0; i < names.length; i++) {
+          final tab = _inPage(find.byTooltip(names[i]));
+          expect(tab, findsOneWidget);
+          final box = tester.getRect(tab);
+          expect(box.left, greaterThanOrEqualTo(0), reason: '${names[i]} is off the left');
+          expect(box.right, lessThanOrEqualTo(width), reason: '${names[i]} is off the right');
+          await tester.tap(tab);
+          await tester.pumpAndSettle();
+          expect(DefaultTabController.of(tester.element(tab)).index, i);
+          // The selected tab shows its name, all of it.
+          final label = _inPage(find.descendant(of: tab, matching: find.text(names[i])));
+          expect(label, findsOneWidget);
+          expect(tester.getRect(label).right, lessThanOrEqualTo(width));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    });
+  }
 
   testWidgets('Arabic at text scale 2.0 on 320×568', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;

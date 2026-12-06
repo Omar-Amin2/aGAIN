@@ -85,7 +85,7 @@ void main() {
       // and Trends still have their own pages.
       for (final (tab, pages) in [
       ('Home', const <String>[]),
-      ('Routines', ['Exercises']),
+      ('Programs', ['Exercises']),
       ('History', const <String>[]),
         ('Trends', ['Lifts', 'Goals']),
         ('Measures', const <String>[]),

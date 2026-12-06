@@ -1,5 +1,6 @@
 // The accept screen (coach-1 T11): what the coach will see, the body switch,
 // and a line for each way an invite can fail.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,7 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/coach_link.dart';
+import 'package:workout_tracker/app.dart' show AppGate;
 import 'package:workout_tracker/screens/coach/accept_coach_screen.dart';
+import 'package:workout_tracker/screens/coach/my_coach_screen.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/push/push_messaging.dart';
@@ -57,6 +60,25 @@ void main() {
     expect(link.active, isTrue);
     expect(link.shareBody, isFalse);
     expect(find.byType(AcceptCoachScreen), findsNothing);
+    expect(find.text("You're now coached by Karim."), findsOneWidget);
+  });
+
+  testWidgets('Accept as the only route lands on Home, not an empty screen', (tester) async {
+    final r = await CoachRig.open(tester);
+    final code = await r.invite();
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    // A link opened the app on the accept screen, nothing under it.
+    unawaited(nav.pushNamedAndRemoveUntil(AppRoutes.acceptCoach, (_) => false, arguments: {'code': code}));
+    await tester.pumpAndSettle();
+    expect(nav.canPop(), isFalse);
+
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+
+    expect(r.links[r.linkId]!.active, isTrue);
+    expect(find.byType(AcceptCoachScreen), findsNothing);
+    expect(find.byType(AppGate), findsOneWidget);
+    expect(find.text("You're now coached by Karim."), findsOneWidget);
   });
 
   testWidgets('Accept with the body switch on turns on body consent', (tester) async {
@@ -144,7 +166,7 @@ void main() {
       await r.api.accept(code, body: false);
       await r.links.endAsClient(r.linkId);
       await _open(tester, code);
-      expect(find.text('This invite was already used.'), findsOneWidget);
+      expect(find.text('This invite was already used. Ask your coach for a new one.'), findsOneWidget);
     });
 
     testWidgets('own code', (tester) async {
@@ -172,6 +194,12 @@ void main() {
       await tester.tap(find.text('Accept'));
       await tester.pumpAndSettle();
       expect(find.text('You already have a coach. End that first in Settings › Account › Coach.'), findsOneWidget);
+      // Accepting again can't work: the way to the other coach instead.
+      expect(find.text('Accept'), findsNothing);
+      await tester.tap(find.text('Open Coach settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AcceptCoachScreen), findsNothing);
+      expect(find.byType(MyCoachScreen), findsOneWidget);
     });
 
     testWidgets('coach full', (tester) async {
@@ -179,7 +207,7 @@ void main() {
       await _open(tester, await r.invite());
       await tester.tap(find.text('Accept'));
       await tester.pumpAndSettle();
-      expect(find.text("Your coach's plan is full."), findsOneWidget);
+      expect(find.text("Your coach's plan is full. Ask them to make room, then ask for a new code."), findsOneWidget);
     });
 
     testWidgets('offline on the preview, then Try again once back', (tester) async {

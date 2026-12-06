@@ -285,7 +285,7 @@ Future<void> main() async {
     proUsable: () => pro.earlyAccessUsable,
     proChanges: pro,
   );
-  // Coach shows for allow-listed accounts while the fleet switch is on.
+  // Coach shows for every account while the fleet switch is on.
   final coachGate = CoachGate(account: account, source: FirebaseCoachAccessSource(cloud));
   final coachEvents = FirestoreCoachEvents(cloud);
   // Photos shared with a coach: shrunk to 1600 px and stripped of their

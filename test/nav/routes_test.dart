@@ -93,7 +93,7 @@ void main() {
       unawaited(navigator(tester)
           .pushNamed(AppRoutes.routineBuilder, arguments: {'routine': testRoutine}));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'Edit routine'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Edit day'), findsOneWidget);
       expect(find.widgetWithText(TextFormField, 'Legs'), findsOneWidget);
       expect(find.text('Back Squat'), findsWidgets);
     });
@@ -102,7 +102,7 @@ void main() {
       await pumpApp(tester);
       unawaited(navigator(tester).pushNamed(AppRoutes.routineBuilder));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'New routine'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'New day'), findsOneWidget);
     });
 
     testWidgets('openRoutineBuilder goes through it, reading the routine with ModalRoute',
@@ -114,7 +114,7 @@ void main() {
       final route = routeOf(tester, find.byType(RoutineBuilderScreen));
       expect(route.settings.name, AppRoutes.routineBuilder);
       expect(route.settings.arguments, {'routine': testRoutine});
-      expect(find.widgetWithText(AppBar, 'Edit routine'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Edit day'), findsOneWidget);
     });
   });
 

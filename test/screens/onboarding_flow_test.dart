@@ -102,7 +102,7 @@ class _Taps {
     if (toBuilder) {
       expect(tester.testTextInput.isVisible, isTrue, reason: "the new routine's name");
       final field = tester.widget<EditableText>(find.descendant(
-          of: find.widgetWithText(TextFormField, 'Routine name'), matching: find.byType(EditableText)));
+          of: find.widgetWithText(TextFormField, 'Day name'), matching: find.byType(EditableText)));
       expect(field.focusNode.hasFocus, isTrue);
     } else {
       expect(tester.testTextInput.isVisible, isFalse, reason: 'no keyboard, ever');
@@ -527,7 +527,7 @@ void main() {
     expect(app.pro.proOffers.shownAt(ProEntry.onboarding), isNotNull);
     expect(app.training.planChosenAt, isNotNull);
     // Back to Home from another tab, and from a screen over the tabs: once only.
-    await tester.tap(find.text('Routines'));
+    await tester.tap(find.text('Programs'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();

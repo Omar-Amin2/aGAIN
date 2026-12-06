@@ -13,6 +13,7 @@ import 'package:workout_tracker/widgets/session/set_keypad.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 void main() {
   // Real glyph widths, for the layout check at the end.
@@ -24,8 +25,7 @@ void main() {
 
   testWidgets('keypad: typing 60 replaces the weight, Hide keeps it', (tester) async {
     final s = await pumpSession(tester); // Back Squat 3 × 5 at 100 kg
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     expect(find.byType(SetKeypad), findsOneWidget);
     expect(find.bySemanticsLabel('Weight (kg)'), findsOneWidget, reason: 'the field being typed into');
 
@@ -47,8 +47,7 @@ void main() {
 
   testWidgets('keypad: the list behind it still scrolls and taps (owner, 12 Oct)', (tester) async {
     final s = await pumpSession(tester);
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     expect(find.byType(SetKeypad), findsOneWidget);
 
     // A tap on another value moves the keypad there; what was typed is kept.
@@ -72,8 +71,7 @@ void main() {
 
   testWidgets('keypad: swiped down, it keeps what was typed (owner, 12 Oct)', (tester) async {
     final s = await pumpSession(tester);
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     await tester.tap(key('9'));
     await tester.tap(key('0'));
     await tester.pump();
@@ -99,8 +97,7 @@ void main() {
       (tester) async {
     final s = await pumpSession(tester);
     final squat = s.controller.exercises.single;
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     await tester.tap(key('Next'));
     await tester.pumpAndSettle();
     await tester.tap(key('8'));
@@ -130,8 +127,7 @@ void main() {
   testWidgets("keypad: the dock's Log logs what was typed, closes the keypad and keeps Undo (F24)", (tester) async {
     final s = await pumpSession(tester); // Back Squat 3 × 5 at 100 kg
     final squat = s.controller.exercises.single;
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     expect(find.byType(DockStepper), findsNothing, reason: 'the dock folds under the keypad');
     expect(find.text('Log set 1'), findsOneWidget, reason: 'Log keeps its place');
     expect(s.app.settings.compactDock, isFalse, reason: 'the fold is not saved');
@@ -182,8 +178,7 @@ void main() {
   testWidgets('keypad: −/+ step from what is typed, and its RPE key rates the current set (F24)', (tester) async {
     final s = await pumpSession(tester);
     final squat = s.controller.exercises.single;
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     await tester.tap(key('6'));
     await tester.tap(key('0'));
     await tester.tap(find.bySemanticsLabel('Plus 2.5 kg'));
@@ -210,8 +205,7 @@ void main() {
     // Resting, as when the next set's weight is changed.
     await tester.tap(find.text('Log set 1'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     expect(tester.takeException(), isNull, reason: 'nothing overflows');
     final keypad = tester.getRect(find.byType(SetKeypad));
     final title = tester.getRect(find.text('Back Squat').first);
@@ -248,8 +242,7 @@ void main() {
       (tester) async {
     final s = await pumpSession(tester);
     final squat = s.controller.exercises.single;
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit8);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit0);
     await tester.pump();
@@ -278,8 +271,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SetKeypad), findsOneWidget);
     expect(s.app.settings.compactDock, isTrue);
-    // ⌃ under the keypad puts it away and opens the dock.
-    await tester.tap(find.bySemanticsLabel(DockFoldButton.openLabel));
+    // The grabber puts the keypad away and opens the dock.
+    await tester.tap(find.bySemanticsLabel(DockGrabber.openLabel));
     await tester.pumpAndSettle();
     expect(find.byType(SetKeypad), findsNothing);
     expect(s.app.settings.compactDock, isFalse);
@@ -291,11 +284,10 @@ void main() {
     final steppers = tester.getRect(find.byType(DockStepper).first).expandToInclude(
         tester.getRect(find.byType(DockStepper).last));
     expect(steppers.width, lessThanOrEqualTo(kDockMaxWidth), reason: 'steppers span $steppers');
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     final keypad = tester.getRect(find.byType(SetKeypad));
     expect(keypad.width, lessThanOrEqualTo(kDockMaxWidth));
-    for (final part in [find.byType(LogSetButton), find.byType(UndoLogButton), find.byType(DockFoldButton)]) {
+    for (final part in [find.byType(LogSetButton), find.byType(UndoLogButton)]) {
       final r = tester.getRect(part);
       expect(r.left >= keypad.left && r.right <= keypad.right, isTrue, reason: '$part at $r, keypad $keypad');
     }
@@ -324,8 +316,7 @@ void main() {
 
   testWidgets('keypad: an untouched weight in lb does not drift', (tester) async {
     final s = await pumpSession(tester, prefs: {'settings.unit': 'lb'});
-    await tester.tap(find.bySemanticsLabel('Weight'));
-    await tester.pumpAndSettle();
+    await openWeightKeypad(tester);
     await tester.tap(find.bySemanticsLabel('Hide keypad'));
     await tester.pumpAndSettle();
     expect(s.controller.exercises.single.draftWeight, 100, reason: 'still exactly 100 kg');
@@ -403,8 +394,8 @@ void main() {
     for (final b in ['Decrease Reps', 'Increase Reps', 'Decrease Weight (kg)', 'Increase Weight (kg)']) {
       expectTarget(b);
     }
-    final startRest = tester.getSize(find.byTooltip('Start rest'));
-    expect(startRest.shortestSide, greaterThanOrEqualTo(48), reason: 'Start rest is $startRest');
+    final menu = tester.getSize(find.byKey(workoutMenuKey));
+    expect(menu.shortestSide, greaterThanOrEqualTo(48), reason: 'the ⋯ is $menu');
     expectTarget('Rest 1:30, change');
     expectTarget('Add set to Back Squat');
     expectTarget('Plates: 20 + 2×25 + 2×15');
@@ -415,7 +406,7 @@ void main() {
     expectTarget('Undo');
 
     // The rest panel's buttons, while resting.
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expectTarget('15 seconds less rest');
     expectTarget('15 seconds more rest');

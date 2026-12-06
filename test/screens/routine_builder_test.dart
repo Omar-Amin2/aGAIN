@@ -110,7 +110,7 @@ void main() {
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Give the routine a name.'), findsOneWidget);
+    expect(find.text('Give the day a name.'), findsOneWidget);
     expect(position.pixels, 0);
     expect(find.text('Name is required').hitTestable(), findsOneWidget);
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
@@ -187,8 +187,8 @@ void main() {
     expect(find.text('Rest 2:00'), findsOneWidget);
     expect(find.text('Rest 1:30'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Full body');
-    await tester.tap(find.text('Save routine'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Full body');
+    await tester.tap(find.text('Save day'));
     await tester.pumpAndSettle();
     expect(find.byType(RoutineBuilderScreen), findsNothing);
     final saved = app.routines.routines.single;
@@ -204,8 +204,8 @@ void main() {
     await _add(tester, ['Back Squat', 'Dumbbell Bicep Curl']);
     expect(find.text('Rest 2:30'), findsNWidgets(2));
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Full body');
-    await tester.tap(find.text('Save routine'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Full body');
+    await tester.tap(find.text('Save day'));
     await tester.pumpAndSettle();
     final saved = app.routines.routines.single;
     expect(app.routines.itemsFor(saved.id).map((i) => i.restSeconds), [150, 150]);
@@ -220,8 +220,8 @@ void main() {
     await _add(tester, ['Back Squat', 'Dumbbell Bicep Curl']);
     expect(find.text('Rest 1:15'), findsNWidgets(2));
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Full body');
-    await tester.tap(find.text('Save routine'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Full body');
+    await tester.tap(find.text('Save day'));
     await tester.pumpAndSettle();
     final saved = app.routines.routines.single;
     expect(app.routines.itemsFor(saved.id).map((i) => i.restSeconds), [75, 75]);

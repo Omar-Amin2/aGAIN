@@ -826,14 +826,16 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         };
     final added = <Routine>[];
     // Last first: each new routine goes to the top, so they end up in the
-    // order they were shared in.
+    // order they were shared in, and are filed so in a program at the load
+    // after the last.
     for (final plan in plans.reversed) {
       try {
         final (routine, items) = await plan.build(create);
-        await routines.addShared(routine, items);
+        await routines.addShared(routine, items, reload: false);
         added.add(routine);
       } catch (e) {
         debugPrint('Add shared routine: $e');
+        await routines.load();
         if (added.isEmpty) {
           if (mounted) {
             setState(() {
@@ -851,6 +853,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         return;
       }
     }
+    await routines.load();
     await _rememberPicks(plans, created, importer);
     if (program != null) {
       // Day 0 first, as shared.

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -14,7 +15,9 @@ import '../../models/experience_level.dart';
 import '../../models/feature.dart';
 import '../../models/routine_exercise.dart';
 import '../../models/set_type.dart';
+import '../../services/demo_service.dart';
 import '../../services/pr_service.dart';
+import '../../services/progression_service.dart' show FirstTimeReason;
 import '../../services/prefill_policy.dart';
 import '../../services/rest_resolver.dart';
 import '../../services/supersets.dart';
@@ -28,6 +31,7 @@ import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../adaptive.dart' show AppIcons;
 import '../barbell.dart';
+import '../buttons.dart';
 import '../common.dart';
 import '../exercise_demo.dart';
 import '../exercise_details_sheet.dart';
@@ -59,8 +63,17 @@ import '../../l10n/l10n.dart';
 /// ([SessionExercise.revision]), through the Selector the list wraps it
 /// in.
 class SessionExerciseCard extends StatelessWidget {
-  const SessionExerciseCard({super.key, required this.item, this.onAddBelow});
+  const SessionExerciseCard({super.key, required this.item, this.onAddBelow, this.hero = false});
   final SessionExercise item;
+
+  /// The exercise screen's form (workout-ui, owner, Dec 2026): its demo
+  /// large at the top, blurring into the set table under it, with the
+  /// name, target and ⋯ over the demo; no card around it. Edge to edge:
+  /// the screen gives it no side padding, and the table keeps its own.
+  final bool hero;
+
+  /// The exercise screen's Add set button.
+  static const addSetKey = ValueKey('exercise-add-set');
 
   /// Picks exercises to go right after this one (the ⋮ menu's "Add
   /// exercise below", H11); null hides it.
@@ -71,9 +84,7 @@ class SessionExerciseCard extends StatelessWidget {
     final keys = item.rowKeys(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
     final focused = identical(c.focusedExercise, item);
     final current = c.currentRowOf(item, exercise: ex);
-    return [
-      for (final k in keys) _row(c, ex, k, unit, isCurrent: focused && k == current),
-    ];
+    return [for (final k in keys) _row(c, ex, k, unit, isCurrent: focused && k == current)];
   }
 
   SetRowData _row(ActiveSessionController c, Exercise ex, SetRowKey k, WeightUnit unit, {required bool isCurrent}) {
@@ -112,10 +123,10 @@ class SessionExerciseCard extends StatelessWidget {
       // set plan's AMRAP set reads "5+" there (P8).
       repsRange: entry == null && slot.type.countsTowardTarget && t != null
           ? (planned != null
-              ? (planned.amrap ? '${planned.reps}+' : null)
-              : t.hasRange
-                  ? t.targetRepsLabel
-                  : null)
+                ? (planned.amrap ? '${planned.reps}+' : null)
+                : t.hasRange
+                ? t.targetRepsLabel
+                : null)
           : null,
       amrapReps: planned != null && planned.amrap ? planned.reps : null,
       weightNote: note?.$1,
@@ -172,17 +183,17 @@ class SessionExerciseCard extends StatelessWidget {
   /// (`pr_service`).
   String _bestFor(BuildContext context, SetRowData row, WeightUnit unit) {
     final reps = row.previous?.actualReps ?? row.values.reps;
-    final best = context.read<ActiveSessionController>().bestSet(
-          item,
-          minReps: reps,
-          side: row.key.side,
-        );
+    final best = context.read<ActiveSessionController>().bestSet(item, minReps: reps, side: row.key.side);
     if (best == null) {
       // Still being read (an exercise just added), or the read failed.
       if (!item.recordsReady) return tr('Best not available yet');
       return tr('No best yet at {0}+ reps', [reps]);
     }
-    return tr('Best: {0} × {1} ({2})', [unit.format(best.weightKg, withUnit: false), best.reps, DateFormat.MMMd().format(best.date)]);
+    return tr('Best: {0} × {1} ({2})', [
+      unit.format(best.weightKg, withUnit: false),
+      best.reps,
+      DateFormat.MMMd().format(best.date),
+    ]);
   }
 
   /// The ⋮ sheet (H10) and what its choice does. With form cues on, it
@@ -210,7 +221,9 @@ class SessionExerciseCard extends StatelessWidget {
           ? ((exercise.unitOverride ?? settingsUnit) == WeightUnit.kg ? WeightUnit.lb : WeightUnit.kg)
           : null,
       // Not for a card that handed its sets on (as Replace), nor a run.
-      unilateral: item.switchedTo != null || exercise.tracking == ExerciseTracking.cardio ? null : exercise.isUnilateral,
+      unilateral: item.switchedTo != null || exercise.tracking == ExerciseTracking.cardio
+          ? null
+          : exercise.isUnilateral,
     );
     if (!context.mounted) return;
     switch (choice) {
@@ -292,7 +305,11 @@ class SessionExerciseCard extends StatelessWidget {
       view,
       preview.inPlace
           ? tr('{0} in place of {1}', [picked.displayName, item.exercise.displayName])
-          : tr('{0} added below {1} with {2}', [picked.displayName, item.exercise.displayName, plural(preview.moving, 'set')]),
+          : tr('{0} added below {1} with {2}', [
+              picked.displayName,
+              item.exercise.displayName,
+              plural(preview.moving, 'set'),
+            ]),
       Directionality.of(context),
     );
   }
@@ -349,7 +366,9 @@ class SessionExerciseCard extends StatelessWidget {
     if (view == null) return;
     SemanticsService.sendAnnouncement(
       view,
-      applied ? tr('{0}: suggestion in use', [item.exercise.displayName]) : tr('{0}: back to last time\'s numbers', [item.exercise.displayName]),
+      applied
+          ? tr('{0}: suggestion in use', [item.exercise.displayName])
+          : tr('{0}: back to last time\'s numbers', [item.exercise.displayName]),
       Directionality.of(context),
     );
   }
@@ -383,11 +402,7 @@ class SessionExerciseCard extends StatelessWidget {
     }
     final weighted = t.targetWeight > PrService.epsilonKg;
     if (!ex.tracking.usesReps || t.targetReps == 0) {
-      return '$sets × ${[
-        if ((t.targetDistanceM ?? 0) > 0) formatDistance(t.targetDistanceM!, unit),
-        if ((t.targetDurationSeconds ?? 0) > 0) formatClock(t.targetDurationSeconds!),
-        if (weighted && ex.tracking.usesWeight) '+${unit.format(t.targetWeight)}',
-      ].join(' · ')}';
+      return '$sets × ${[if ((t.targetDistanceM ?? 0) > 0) formatDistance(t.targetDistanceM!, unit), if ((t.targetDurationSeconds ?? 0) > 0) formatClock(t.targetDurationSeconds!), if (weighted && ex.tracking.usesWeight) '+${unit.format(t.targetWeight)}'].join(' · ')}';
     }
     return switch (ex.tracking) {
       ExerciseTracking.weightReps => '$sets × ${t.targetRepsLabel} · ${unit.format(t.targetWeight)}',
@@ -424,7 +439,11 @@ class SessionExerciseCard extends StatelessWidget {
     // In a superset: its group's rail down the card's edge and its pill
     // under the name (hevy-reference §2.3, H10), the letter on both.
     final superset = c.supersetOf(item);
-    final coach = _coach(context, c, exercise, unit);
+    final suggested = _coach(context, c, exercise, unit);
+    // The exercise screen leaves out "Pick a weight for 8 reps" (owner,
+    // Dec 2026): the demo and the target say it; a real suggestion stays.
+    final firstTimeHint = c.suggestionOf(item, exercise: exercise)?.suggestion.reason is FirstTimeReason;
+    final coach = hero && firstTimeHint ? null : suggested;
     final rest = _RestRow(
       item: item,
       exercise: exercise,
@@ -432,13 +451,108 @@ class SessionExerciseCard extends StatelessWidget {
           // Closed by "Replace exercise": what took over.
           ? tr('Switched to {0}', [library.find(switchedTo)?.displayName ?? tr('another exercise')])
           : t == null
-              ? item.exercise.displayMuscle
-              // A range as the plan page and the builder show it.
-              : targetLine(item, t, exercise, unit),
+          ? item.exercise.displayMuscle
+          // A range as the plan page and the builder show it.
+          : targetLine(item, t, exercise, unit),
       shortSubtitle: switchedTo == null && t != null ? trainingMaxLine(t, unit) : null,
       coach: coach,
       switched: switchedTo != null,
     );
+
+    Widget table({required double headerTop}) => SetTable(
+      // Right under the cue, whose line spacing parts them.
+      headerTopPadding: headerTop,
+      rows: rows,
+      unit: unit,
+      tracking: exercise.tracking,
+      showWeight: showsWeight(item, rows, exercise),
+      // No ⇄ on the KG header (workout-ui): an icon nobody could
+      // read; the card's ⋯ switches the unit by name.
+      liveTime: (row) => c.holds.isRunning(item, row.key) ? HoldClock(item: item) : null,
+      effortScale: scale,
+      onSelect: (row) => c.focusRow(item, row, exercise: exercise),
+      onLog: (row) => logSet(context, item, row: row),
+      onEdit: (row, field) => editRowValue(context, item, row, field),
+      onSetType: (n) => _pickType(context, n),
+      onRecords: (row) => showPrSheet(
+        context,
+        exerciseName: exercise.displayName,
+        setName: capitalized(row.spokenName.split(',').first),
+        hits: c.recordsOf(item, row.entry!.id),
+        unit: unit,
+        estimates: context.featureNow(Feature.strengthCharts),
+        onSetType: context.featureNow(Feature.setTypePicker) ? () => _pickType(context, row.key.setNumber) : null,
+      ),
+      onRemove: (n) => removeSetWithUndo(context, item, n),
+      onUnlog: (row) {
+        final entry = row.entry;
+        if (entry != null) unlogSet(context, item, entry.id);
+      },
+      onCopyPrevious: (row) {
+        final prev = row.previous;
+        if (prev != null) c.copyToRow(item, row.key, prev, exercise: exercise);
+      },
+      bestFor: (row) => _bestFor(context, row, unit),
+    );
+    Widget addSetRow() => _AddSetRow(
+      addSet: _AddSetButton(
+        exercise: item.exercise.displayName,
+        onTap: () => c.addSet(item, exercise: exercise),
+      ),
+      plates: barbell ? plateSummary(c.rowValues(item, current, exercise: exercise).weightKg, unit) : null,
+    );
+
+    if (hero) {
+      final p = context.palette;
+      Widget inset(Widget child) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+        child: child,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Hero(
+            item: item,
+            exercise: exercise,
+            rest: rest,
+            onDetails: () => showExerciseDetails(context, item.exercise),
+            onMenu: () => _openMenu(context, exercise),
+          ),
+          if (exercise.hasNotes)
+            inset(_NoteLine(exercise: exercise, onTap: () => showExerciseNotes(context, exercise))),
+          if (cue != null) inset(_FormCue(cue: cue.$1)),
+          // The sets in a box of their own, rounded and edged (owner, Dec
+          // 2026), so the table reads as one thing under the demo.
+          inset(
+            Container(
+              margin: const EdgeInsets.only(top: AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: p.cardSurface,
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                border: Border.all(color: p.controlBorder, width: 1.2),
+              ),
+              clipBehavior: Clip.antiAlias,
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: table(headerTop: AppSpacing.sm),
+            ),
+          ),
+          // A real button here (owner, Dec 2026); no plates line: the demo
+          // and the weight say what to load.
+          inset(
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: GlassButton(
+                key: SessionExerciseCard.addSetKey,
+                label: tr('Add set'),
+                icon: Icons.add_rounded,
+                expand: true,
+                onPressed: () => c.addSet(item, exercise: exercise),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
     // Solid, not frosted (P2's `GlassPanel(blur: false)`, hevy-reference
     // §7.1): the set table reads on a fixed shade ([AppPalette.cardSurface]),
@@ -467,50 +581,161 @@ class SessionExerciseCard extends StatelessWidget {
             // Not on a card another exercise took over from: it is done.
             if (cue != null) _FormCue(cue: cue.$1),
             if (banner) _FirstTimeBanner(exercise: exercise, onTap: () => showExerciseDetails(context, item.exercise)),
-            SetTable(
-              // Right under the cue, whose line spacing parts them.
-              headerTopPadding: cue != null && !banner ? 0 : SetTable.defaultHeaderTopPadding,
-              rows: rows,
-              unit: unit,
-              tracking: exercise.tracking,
-              showWeight: showsWeight(item, rows, exercise),
-              onUnitTap: exercise.tracking.usesWeight
-                  ? () => toggleExerciseUnit(context, exercise, settingsUnit, offerUndo: true)
-                  : null,
-              liveTime: (row) => c.holds.isRunning(item, row.key) ? HoldClock(item: item) : null,
-              effortScale: scale,
-              onSelect: (row) => c.focusRow(item, row, exercise: exercise),
-              onLog: (row) => logSet(context, item, row: row),
-              onEdit: (row, field) => editRowValue(context, item, row, field),
-              onSetType: (n) => _pickType(context, n),
-              onRecords: (row) => showPrSheet(
-                context,
-                exerciseName: exercise.displayName,
-                setName: capitalized(row.spokenName.split(',').first),
-                hits: c.recordsOf(item, row.entry!.id),
-                unit: unit,
-                estimates: context.featureNow(Feature.strengthCharts),
-                onSetType: context.featureNow(Feature.setTypePicker) ? () => _pickType(context, row.key.setNumber) : null,
-              ),
-              onRemove: (n) => removeSetWithUndo(context, item, n),
-              onCopyPrevious: (row) {
-                final prev = row.previous;
-                if (prev != null) c.copyToRow(item, row.key, prev, exercise: exercise);
-              },
-              bestFor: (row) => _bestFor(context, row, unit),
-            ),
-            _AddSetRow(
-              addSet: _AddSetButton(
-                exercise: item.exercise.displayName,
-                onTap: () => c.addSet(item, exercise: exercise),
-              ),
-              plates: barbell
-                  ? plateSummary(c.rowValues(item, current, exercise: exercise).weightKg, unit)
-                  : null,
-            ),
+            table(headerTop: cue != null && !banner ? 0 : SetTable.defaultHeaderTopPadding),
+            addSetRow(),
             if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise, unit: unit),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The exercise screen's top (workout-ui): the demo, big, playing the
+/// movement; it blurs and darkens toward the bottom, where the name, the
+/// target and the rest sit over it, and runs into the set table under it.
+/// ⋯ and the sets done ("1/3") sit at its top end. With no demo (a custom
+/// exercise, or no [DemoService]), the exercise's picture or pictogram.
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.item,
+    required this.exercise,
+    required this.rest,
+    required this.onDetails,
+    required this.onMenu,
+  });
+
+  final SessionExercise item;
+  final Exercise exercise;
+  final Widget rest;
+  final VoidCallback onDetails;
+  final VoidCallback onMenu;
+
+  static const maxHeight = 380.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = item.target;
+    final demos = Provider.of<DemoService?>(context, listen: false);
+    final width = MediaQuery.sizeOf(context).width;
+    final height = math.min(width * 0.92, maxHeight);
+    final Widget picture = demos != null && hasDemoMedia(context, exercise)
+        ? ExerciseDemo(exercise: exercise, showSteps: false, bare: true)
+        : ExerciseThumb(exercise: exercise, size: height, width: width, excludeFromSemantics: true);
+    // Blurred harder the lower it is, in bands under a fade to the
+    // background, so the set table starts where the picture ends.
+    Widget band(double fraction, double sigma) => Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: height * fraction,
+      child: IgnorePointer(
+        child: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    final name = exercise.displayName;
+    return SizedBox(
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: p.glassFillStrong, child: picture),
+          // Many thin steps rather than three, so no band's edge shows.
+          for (final (f, sigma) in const [
+            (0.56, 0.8),
+            (0.5, 1.6),
+            (0.44, 2.6),
+            (0.38, 3.8),
+            (0.32, 5.2),
+            (0.26, 7.0),
+            (0.2, 9.0),
+            (0.14, 12.0),
+          ])
+            band(f, sigma),
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    p.base.withValues(alpha: 0),
+                    p.base.withValues(alpha: 0),
+                    p.base.withValues(alpha: 0.75),
+                    p.base,
+                  ],
+                  stops: const [0, 0.42, 0.8, 1],
+                ),
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            start: AppSpacing.gutter,
+            end: AppSpacing.gutter,
+            bottom: 0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  button: true,
+                  label: tr('Details for {0}', [name]),
+                  onTap: onDetails,
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    onTap: onDetails,
+                    child: Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                      style: AppType.title(32, color: p.textPrimary),
+                    ),
+                  ),
+                ),
+                rest,
+              ],
+            ),
+          ),
+          PositionedDirectional(
+            top: AppSpacing.sm,
+            end: AppSpacing.sm,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (t != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      color: item.targetMet ? p.success.withValues(alpha: 0.85) : Colors.black.withValues(alpha: 0.55),
+                    ),
+                    child: Text(
+                      '${item.completedSets}/${item.plannedSets ?? t.targetSets}',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.white),
+                    ),
+                  ),
+                const SizedBox(width: AppSpacing.xs),
+                MergeSemantics(
+                  child: Semantics(
+                    customSemanticsActions: ReorderActions.of(context, ObjectKey(item)),
+                    child: GlassIconButton(
+                      icon: AppIcons.more,
+                      tooltip: tr('Options for {0}', [name]),
+                      onPressed: onMenu,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -524,12 +749,7 @@ class SessionExerciseCard extends StatelessWidget {
 /// A long press on it moves the card (Hevy's, [ExerciseReorderHost]); its
 /// ⋮ carries Move up and Move down for a screen reader.
 class _CardHeader extends StatelessWidget {
-  const _CardHeader({
-    required this.item,
-    required this.rest,
-    required this.onDetails,
-    required this.onMenu,
-  });
+  const _CardHeader({required this.item, required this.rest, required this.onDetails, required this.onMenu});
 
   final SessionExercise item;
 
@@ -566,9 +786,14 @@ class _CardHeader extends StatelessWidget {
               color: item.targetMet ? p.success.withValues(alpha: 0.2) : p.glassFill,
               border: Border.all(color: item.targetMet ? p.success : p.glassBorder),
             ),
-            child: Text('${item.completedSets}/${item.plannedSets ?? t.targetSets}',
-                style: TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 13, color: item.targetMet ? p.successText : p.textPrimary)),
+            child: Text(
+              '${item.completedSets}/${item.plannedSets ?? t.targetSets}',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: item.targetMet ? p.successText : p.textPrimary,
+              ),
+            ),
           );
     // One node: the options button, with the card's Move actions.
     final menu = MergeSemantics(
@@ -603,15 +828,14 @@ class _CardHeader extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: ExerciseNameLink(item.exercise,
-                        maxLines: nameLines,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                    child: ExerciseNameLink(
+                      item.exercise,
+                      maxLines: nameLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                    ),
                   ),
-                  if (pill != null && !pillUnderMenu) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    pill,
-                  ],
+                  if (pill != null && !pillUnderMenu) ...[const SizedBox(width: AppSpacing.xs), pill],
                 ],
               ),
               rest,
@@ -620,10 +844,16 @@ class _CardHeader extends StatelessWidget {
         ),
         if (pill != null && pillUnderMenu)
           // ⋮'s 48 dp, so the rest line and its chip keep their width.
-          Column(mainAxisSize: MainAxisSize.min, children: [
-            menu,
-            SizedBox(width: 48, child: FittedBox(fit: BoxFit.scaleDown, child: pill)),
-          ])
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              menu,
+              SizedBox(
+                width: 48,
+                child: FittedBox(fit: BoxFit.scaleDown, child: pill),
+              ),
+            ],
+          )
         else
           menu,
       ],
@@ -650,18 +880,20 @@ class _SupersetLine extends StatelessWidget {
   static const _restRoomWithChip = 190.0;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
-        final room = crowded ? _restRoomWithChip : _restRoom;
-        final full = SupersetPill.widthOf(context, tag);
-        final short = constraints.maxWidth - full - AppSpacing.sm < room;
-        return Row(
-          children: [
-            SupersetPill(tag: tag, short: short),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: child),
-          ],
-        );
-      });
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final room = crowded ? _restRoomWithChip : _restRoom;
+      final full = SupersetPill.widthOf(context, tag);
+      final short = constraints.maxWidth - full - AppSpacing.sm < room;
+      return Row(
+        children: [
+          SupersetPill(tag: tag, short: short),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: child),
+        ],
+      );
+    },
+  );
 }
 
 /// How wide [text] is on one line in [style], at the screen's text scale.
@@ -691,7 +923,9 @@ class _NoteLine extends StatelessWidget {
     final side = exercise.weakerSide;
     final parts = [
       if (exercise.isUnilateral)
-        side == null ? tr('Single side: both sides each set') : tr('Single side: {0} first', [side.label.toLowerCase()]),
+        side == null
+            ? tr('Single side: both sides each set')
+            : tr('Single side: {0} first', [side.label.toLowerCase()]),
       if (notes != null && notes.isNotEmpty) notes.replaceAll(RegExp(r'\s*\n\s*'), ' · '),
     ];
     final text = parts.join(' · ');
@@ -708,8 +942,11 @@ class _NoteLine extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(
             children: [
-              Icon(exercise.isUnilateral ? Icons.swap_horiz_rounded : Icons.sticky_note_2_outlined,
-                  size: 16, color: p.accent),
+              Icon(
+                exercise.isUnilateral ? Icons.swap_horiz_rounded : Icons.sticky_note_2_outlined,
+                size: 16,
+                color: p.accent,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -822,16 +1059,17 @@ class _RestRow extends StatelessWidget {
     // The time alone at large text, so it never cuts off (the ⏳ says
     // what it is).
     final short = MediaQuery.textScalerOf(context).scale(10) > 13;
-    final text = context.select<ActiveSessionController, String>(
-        (c) => label(c, item, exercise, short: short));
-    final shortText = context.select<ActiveSessionController, String>(
-        (c) => label(c, item, exercise, short: true));
+    final text = context.select<ActiveSessionController, String>((c) => label(c, item, exercise, short: short));
+    final shortText = context.select<ActiveSessionController, String>((c) => label(c, item, exercise, short: true));
     final spoken = context.select<ActiveSessionController, String>(
-        (c) => label(c, item, exercise).replaceAll(' · ', ', '));
+      (c) => label(c, item, exercise).replaceAll(' · ', ', '),
+    );
     final textStyle = TextStyle(
       fontWeight: FontWeight.w600,
       fontSize: 13,
-      color: editable ? p.accentText : p.textSecondary,
+      // Neutral (workout-ui): yellow marks where you are, and the rest is
+      // a setting, still a button.
+      color: p.textSecondary,
     );
     final targetStyle = TextStyle(color: p.textSecondary, fontSize: 12.5);
     Widget control(String text) {
@@ -840,9 +1078,11 @@ class _RestRow extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.hourglass_bottom_rounded, size: 15, color: editable ? p.accent : p.textSecondary),
+            Icon(Icons.hourglass_bottom_rounded, size: 15, color: p.textSecondary),
             const SizedBox(width: 4),
-            Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: textStyle)),
+            Flexible(
+              child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: textStyle),
+            ),
           ],
         ),
       );
@@ -868,102 +1108,122 @@ class _RestRow extends StatelessWidget {
             );
     }
 
-    return LayoutBuilder(builder: (context, constraints) {
-      final max = constraints.maxWidth;
-      // As [control] lays it out: a control is at least 48 dp wide, plus
-      // its end padding.
-      double restWidth(String t) {
-        final row = _iconWidth + _textWidth(context, t, textStyle);
-        return editable ? math.max(48, row) + _endPadding : row;
-      }
-      if (switched) {
-        final whole = restWidth(text) + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= max;
-        return Row(
-          children: [
-            control(whole ? text : shortText),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
-          ],
-        );
-      }
-      final coach = this.coach;
-      if (coach != null) {
-        // The first arrangement that fits on the one line: the target
-        // after the chip while there is room (a tablet), then the chip
-        // alone, its words on one line, a suggestion to try as its plan
-        // alone (never split over two lines), other words on two (a
-        // phone), then short; the rest row's time alone before the chip's
-        // words get fewer, and its time without "· next set" before a
-        // suggestion's numbers go (the rest bar names the value as it runs,
-        // and a screen reader still hears the whole row).
-        final timeText = shortText.split(' · ').first;
-        final targetWidth = AppSpacing.sm + _textWidth(context, subtitle, targetStyle);
-        for (final (rest, form, target) in [
-          (text, ChipForm.full, true),
-          (text, ChipForm.plain, true),
-          (text, ChipForm.full, false),
-          (text, ChipForm.plain, false),
-          (shortText, ChipForm.full, false),
-          (shortText, ChipForm.plain, false),
-          (text, ChipForm.compact, false),
-          (shortText, ChipForm.compact, false),
-          (timeText, ChipForm.compact, false),
-          (text, ChipForm.stacked, false),
-          (shortText, ChipForm.stacked, false),
-          (text, ChipForm.short, false),
-          (shortText, ChipForm.short, false),
-          (timeText, ChipForm.short, false),
-        ]) {
-          final chip = coach.width(context, form);
-          if (chip == null) continue;
-          final used = restWidth(rest) + AppSpacing.sm + chip + (target ? targetWidth : 0);
-          if (used > max) continue;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final max = constraints.maxWidth;
+        // As [control] lays it out: a control is at least 48 dp wide, plus
+        // its end padding.
+        double restWidth(String t) {
+          final row = _iconWidth + _textWidth(context, t, textStyle);
+          return editable ? math.max(48, row) + _endPadding : row;
+        }
+
+        if (switched) {
+          final whole = restWidth(text) + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= max;
           return Row(
             children: [
-              control(rest),
+              control(whole ? text : shortText),
               const SizedBox(width: AppSpacing.sm),
-              coach.build(form),
-              if (target) ...[
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
-              ],
+              Expanded(
+                child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle),
+              ),
             ],
           );
         }
-        final alone = [ChipForm.full, ChipForm.plain, ChipForm.compact, ChipForm.stacked]
-                .where((f) => (coach.width(context, f) ?? double.infinity) <= max)
-                .firstOrNull ??
-            ChipForm.short;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        final coach = this.coach;
+        if (coach != null) {
+          // The first arrangement that fits on the one line: the target
+          // after the chip while there is room (a tablet), then the chip
+          // alone, its words on one line, a suggestion to try as its plan
+          // alone (never split over two lines), other words on two (a
+          // phone), then short; the rest row's time alone before the chip's
+          // words get fewer, and its time without "· next set" before a
+          // suggestion's numbers go (the rest bar names the value as it runs,
+          // and a screen reader still hears the whole row).
+          final timeText = shortText.split(' · ').first;
+          final targetWidth = AppSpacing.sm + _textWidth(context, subtitle, targetStyle);
+          for (final (rest, form, target) in [
+            (text, ChipForm.full, true),
+            (text, ChipForm.plain, true),
+            (text, ChipForm.full, false),
+            (text, ChipForm.plain, false),
+            (shortText, ChipForm.full, false),
+            (shortText, ChipForm.plain, false),
+            (text, ChipForm.compact, false),
+            (shortText, ChipForm.compact, false),
+            (timeText, ChipForm.compact, false),
+            (text, ChipForm.stacked, false),
+            (shortText, ChipForm.stacked, false),
+            (text, ChipForm.short, false),
+            (shortText, ChipForm.short, false),
+            (timeText, ChipForm.short, false),
+          ]) {
+            final chip = coach.width(context, form);
+            if (chip == null) continue;
+            final used = restWidth(rest) + AppSpacing.sm + chip + (target ? targetWidth : 0);
+            if (used > max) continue;
+            return Row(
+              children: [
+                control(rest),
+                const SizedBox(width: AppSpacing.sm),
+                coach.build(form),
+                if (target) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle),
+                  ),
+                ],
+              ],
+            );
+          }
+          final alone =
+              [
+                ChipForm.full,
+                ChipForm.plain,
+                ChipForm.compact,
+                ChipForm.stacked,
+              ].where((f) => (coach.width(context, f) ?? double.infinity) <= max).firstOrNull ??
+              ChipForm.short;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [Flexible(child: control(text))]),
+              Row(children: [Flexible(child: coach.build(alone))]),
+            ],
+          );
+        }
+        bool fits(String s) => restWidth(text) + AppSpacing.sm + _textWidth(context, s, targetStyle) <= max;
+        final kept = shortSubtitle;
+        final beside = fits(subtitle)
+            ? subtitle
+            : kept != null && fits(kept)
+            ? kept
+            : null;
+        if (beside == null) {
+          if (kept == null || !isLargeText(context)) return Row(children: [Flexible(child: control(text))]);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [Flexible(child: control(text))]),
+              Text(kept, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle),
+            ],
+          );
+        }
+        return Row(
           children: [
-            Row(children: [Flexible(child: control(text))]),
-            Row(children: [Flexible(child: coach.build(alone))]),
+            // Its own width (bounded, for the text inside), the target after.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: max),
+              child: control(text),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(beside, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle),
+            ),
           ],
         );
-      }
-      bool fits(String s) => restWidth(text) + AppSpacing.sm + _textWidth(context, s, targetStyle) <= max;
-      final kept = shortSubtitle;
-      final beside = fits(subtitle) ? subtitle : kept != null && fits(kept) ? kept : null;
-      if (beside == null) {
-        if (kept == null || !isLargeText(context)) return Row(children: [Flexible(child: control(text))]);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [Flexible(child: control(text))]),
-            Text(kept, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle),
-          ],
-        );
-      }
-      return Row(
-        children: [
-          // Its own width (bounded, for the text inside), the target after.
-          ConstrainedBox(constraints: BoxConstraints(maxWidth: max), child: control(text)),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(beside, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
-        ],
-      );
-    });
+      },
+    );
   }
 }
 
@@ -1012,8 +1272,7 @@ class _FormCue extends StatelessWidget {
   /// header's 48 dp line leaves under its words, even the chip's two lines
   /// of them, less 3 dp to keep the two apart. None at large text.
   static double pullUp(TextScaler scaler) => math
-      .max(0.0,
-          (SuggestionChip.lineHeight - 2 * scaler.scale(_fontSize) * SuggestionChip.stackedLineHeight) / 2 - 3)
+      .max(0.0, (SuggestionChip.lineHeight - 2 * scaler.scale(_fontSize) * SuggestionChip.stackedLineHeight) / 2 - 3)
       .floorToDouble();
 
   @override
@@ -1070,8 +1329,7 @@ class _RenderPullUp extends RenderShiftedBox {
 
   BoxConstraints _childConstraints(BoxConstraints c) => BoxConstraints(minWidth: c.minWidth, maxWidth: c.maxWidth);
 
-  Size _sizeFor(BoxConstraints c, Size child) =>
-      c.constrain(Size(child.width, math.max(0, child.height - _by)));
+  Size _sizeFor(BoxConstraints c, Size child) => c.constrain(Size(child.width, math.max(0, child.height - _by)));
 
   @override
   double computeMinIntrinsicHeight(double width) => math.max(0, super.computeMinIntrinsicHeight(width) - _by);
@@ -1132,10 +1390,12 @@ class _FirstTimeBanner extends StatelessWidget {
                 Icon(Icons.play_circle_outline_rounded, size: 18, color: p.accent),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(tr('First time? See how it\'s done'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    tr('First time? See how it\'s done'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
                 ),
                 Icon(Icons.chevron_right_rounded, size: 20, color: p.textSecondary),
               ],
@@ -1147,7 +1407,7 @@ class _FirstTimeBanner extends StatelessWidget {
   }
 }
 
-/// Hevy's grey "+ Add set" pill, under the table.
+/// "+ Add set" under the table, as a quiet text link.
 class _AddSetButton extends StatelessWidget {
   const _AddSetButton({required this.exercise, required this.onTap});
   final String exercise;
@@ -1171,20 +1431,20 @@ class _AddSetButton extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 36),
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: p.glassFillStrong,
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-              ),
+              // A text link, no fill (workout-ui): Log is the screen's one
+              // solid button, and a pill nearly its size competed with it.
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.add_rounded, size: 18, color: p.textPrimary),
+                  Icon(Icons.add_rounded, size: 18, color: p.textSecondary),
                   const SizedBox(width: 4),
                   Flexible(
-                    child: Text(tr('Add set'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text(
+                      tr('Add set'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w600, color: p.textSecondary),
+                    ),
                   ),
                 ],
               ),
@@ -1215,35 +1475,34 @@ class _AddSetRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final summary = plates;
     if (summary == null) return addSet;
-    return LayoutBuilder(builder: (context, constraints) {
-      const gap = AppSpacing.sm;
-      final half = (constraints.maxWidth - gap) / 2;
-      final painter = TextPainter(
-        // The style the Text gets: the inherited font, then the line's own.
-        text: TextSpan(
-          text: summary,
-          style: DefaultTextStyle.of(context).style.merge(_PlatesToggle.textStyle(context)),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: math.max(half - _platesChrome, 1));
-      final besideFits = painter.computeLineMetrics().length <= 2;
-      painter.dispose();
-      final toggle = _PlatesToggle(summary: summary);
-      if (!besideFits) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [addSet, toggle],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = AppSpacing.sm;
+        final half = (constraints.maxWidth - gap) / 2;
+        final painter = TextPainter(
+          // The style the Text gets: the inherited font, then the line's own.
+          text: TextSpan(
+            text: _PlatesToggle.shown(summary),
+            style: DefaultTextStyle.of(context).style.merge(_PlatesToggle.textStyle(context)),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: math.max(half - _platesChrome, 1));
+        final besideFits = painter.computeLineMetrics().length <= 2;
+        painter.dispose();
+        final toggle = _PlatesToggle(summary: summary);
+        if (!besideFits) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [addSet, toggle]);
+        }
+        return Row(
+          children: [
+            Expanded(child: addSet),
+            const SizedBox(width: gap),
+            Expanded(child: toggle),
+          ],
         );
-      }
-      return Row(
-        children: [
-          Expanded(child: addSet),
-          const SizedBox(width: gap),
-          Expanded(child: toggle),
-        ],
-      );
-    });
+      },
+    );
   }
 }
 
@@ -1253,11 +1512,14 @@ class _PlatesToggle extends StatelessWidget {
   const _PlatesToggle({required this.summary});
   final String summary;
 
+  /// "Plates: 20 + 2×25" (workout-ui): the sum alone didn't say what it was.
+  static String shown(String summary) => tr('Plates: {0}', [summary]);
+
   static TextStyle textStyle(BuildContext context) => TextStyle(
-        color: context.palette.textSecondary,
-        fontSize: 12.5,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      );
+    color: context.palette.textSecondary,
+    fontSize: 12.5,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1279,11 +1541,10 @@ class _PlatesToggle extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(
             children: [
-              Icon(Icons.fitness_center_rounded, size: 16, color: p.accent),
+              Icon(Icons.fitness_center_rounded, size: 16, color: p.textSecondary),
               const SizedBox(width: 6),
-              Expanded(child: Text(summary, style: textStyle(context))),
-              Icon(expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                  size: 20, color: p.textSecondary),
+              Expanded(child: Text(shown(summary), style: textStyle(context))),
+              Icon(expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: p.textSecondary),
             ],
           ),
         ),

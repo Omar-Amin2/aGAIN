@@ -17,6 +17,7 @@ import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 import '../support/history.dart';
 
@@ -90,9 +91,10 @@ RoutineExercise _item(_Case c) => RoutineExercise(
       restSeconds: 60,
     );
 
-String _homeOrTrendsValue(WidgetTester tester) => tester
-    .widget<StatTile>(find.ancestor(of: find.text('kg lifted'), matching: find.byType(StatTile)).first)
-    .value;
+/// Home's week line where Home is showing (workout-ui), else Trends' tile.
+String _homeOrTrendsValue(WidgetTester tester) =>
+    homeWeekLifted(tester) ??
+    tester.widget<StatTile>(find.ancestor(of: find.text('kg lifted'), matching: find.byType(StatTile)).first).value;
 
 void main() {
   for (final c in _cases) {

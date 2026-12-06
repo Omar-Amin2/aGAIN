@@ -211,11 +211,11 @@ test('client backup off → 409 backupOff', async () => {
   assert.equal(requests(store).length, 0);
 });
 
-test('the client calling it → 403 notAllowed; no token → 401', async () => {
+test('the client calling it → refused (not their link); no token → 401', async () => {
   const { deps } = setup();
   const r = await ask(deps, { now: true, parts: ['note'] }, 'client');
   assert.equal(r.status, 403);
-  assert.deepEqual(JSON.parse(r.body), { error: 'notAllowed' });
+  assert.deepEqual(JSON.parse(r.body), { error: 'notLinked' });
   assert.equal((await ask(deps, {}, 'nope')).status, 401);
 });
 

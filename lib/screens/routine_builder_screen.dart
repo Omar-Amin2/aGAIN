@@ -109,7 +109,7 @@ class UnsavedRoutineCard extends StatelessWidget {
   Future<void> _discard(BuildContext context, BuilderDraftStore drafts, BuilderDraft draft) async {
     final messenger = ScaffoldMessenger.of(context);
     await drafts.clear();
-    showUndoSnack(messenger, tr('Unsaved routine discarded.'), undo: () => drafts.save(draft));
+    showUndoSnack(messenger, tr('Unsaved day discarded.'), undo: () => drafts.save(draft));
   }
 
   @override
@@ -135,7 +135,7 @@ class UnsavedRoutineCard extends StatelessWidget {
                   Expanded(
                     child: Semantics(
                       header: true,
-                      child: Text(tr('Unsaved routine'),
+                      child: Text(tr('Unsaved day'),
                           style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17)),
                     ),
                   ),
@@ -312,7 +312,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final name = widget.routine?.name ??
         widget.suggestedName ??
         RoutineNames.suggest(
-            tr('Routine'), [for (final r in context.read<RoutineStore>().routines) r.name]);
+            tr('Day'), [for (final r in context.read<RoutineStore>().routines) r.name]);
     _name = TextEditingController(text: name);
     // A new routine's name is selected, so typing replaces it.
     if (!_isEdit) _name.selection = TextSelection(baseOffset: 0, extentOffset: name.length);
@@ -709,7 +709,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     _undoFor = null;
     _showUndo(ScaffoldMessenger.of(context), message, () {
       if (!listEquals(_drafts, after.order) || !listEquals(_groups, after.groups)) {
-        _notice(tr('The routine has changed since. Use Add to superset instead.'));
+        _notice(tr('The day has changed since. Use Add to superset instead.'));
         return;
       }
       _applyLayout(SupersetLayout([for (final d in before.order) _drafts.indexOf(d)], before.groups));
@@ -839,7 +839,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
     _form.currentState!.validate();
     if (Validators.required(_name.text) != null) {
-      _notice(tr('Give the routine a name.'), problem: true);
+      _notice(tr('Give the day a name.'), problem: true);
       await _reveal(_nameKey, -1);
       return;
     }
@@ -929,7 +929,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       final ok = await confirmDialog(
         context,
         title: tr('Delete {0}?', [(store.find(widget.routine!.id) ?? widget.routine!).name]),
-        message: tr('Your unsaved changes go too. Undo brings back the routine as it was last saved.'),
+        message: tr('Your unsaved changes go too. Undo brings back the day as it was last saved.'),
         confirmLabel: tr('Delete'),
       );
       if (!ok || !mounted) return;
@@ -956,7 +956,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final discard = await confirmDialog(
       context,
       title: tr('Discard changes?'),
-      message: tr('Your edits to this routine haven\'t been saved.'),
+      message: tr('Your edits to this day haven\'t been saved.'),
       // Not "Discard": in Arabic both it and Cancel are إلغاء, two buttons alike.
       confirmLabel: tr('Discard changes'),
     );
@@ -1040,10 +1040,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           onChanged: (_) => _edited(),
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           decoration: InputDecoration(
-            labelText: tr('Routine name'),
+            labelText: tr('Day name'),
             hintText: tr('e.g. Push Day'),
             suffixIcon: IconButton(
-              tooltip: tr('Rename routine'),
+              tooltip: tr('Rename day'),
               icon: const Icon(Icons.edit_outlined),
               onPressed: _editName,
             ),
@@ -1103,7 +1103,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         // Back goes through the PopScope above, which asks before
         // discarding edits.
         appBar: AppBar(
-          title: Text(_isEdit ? tr('Edit routine') : tr('New routine')),
+          title: Text(_isEdit ? tr('Edit day') : tr('New day')),
           actions: [
             // Always in reach, however far down the list is scrolled: the
             // one way to add once the routine has an exercise.
@@ -1134,7 +1134,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                       children: [
                         Icon(AppIcons.delete, size: 20, color: p.dangerText),
                         const SizedBox(width: AppSpacing.md),
-                        Flexible(child: Text(tr('Delete routine'), style: TextStyle(color: p.dangerText))),
+                        Flexible(child: Text(tr('Delete day'), style: TextStyle(color: p.dangerText))),
                       ],
                     ),
                   ),
@@ -1240,7 +1240,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           padding: const EdgeInsets.fromLTRB(
               AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
           child: PrimaryButton(
-            label: _isEdit ? tr('Save changes') : tr('Save routine'),
+            label: _isEdit ? tr('Save changes') : tr('Save day'),
             icon: Icons.check_rounded,
             loading: _saving,
             onPressed: _save,

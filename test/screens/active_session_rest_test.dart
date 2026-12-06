@@ -17,6 +17,7 @@ import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 /// The rest engine wired into the workout screen (roadmap §3.9, §3.13):
 /// one resolver for the chip and the ⏱, the lifecycle through the screen's
@@ -48,7 +49,7 @@ void main() {
 
     // Set 2 is next: its own 2:30.
     expect(find.text('Rest 2:30 · next set'), findsOneWidget, reason: 'the rest row shows the next rest');
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(s.rest.totalSeconds, 150);
@@ -130,7 +131,7 @@ void main() {
     await tester.tap(find.text('Log set 2'));
     await tester.pump();
     expect(s.rest.isActive, isFalse);
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(s.rest.totalSeconds, 90);
     s.rest.skip();

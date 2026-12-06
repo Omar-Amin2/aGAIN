@@ -9,6 +9,7 @@ import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/workout_menu.dart';
 
 /// The rest panel above the set dock (roadmap §3.9, hevy-reference H7): no
 /// panel while idle or with timers off (the header's ⏱ starts a rest), the
@@ -55,7 +56,7 @@ void main() {
     final focus = s.controller.focus!;
     expect(s.controller.previewRest(focus).seconds, 150);
     expect(find.text('Rest 2:30 · next set'), findsOneWidget);
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(running, findsOneWidget);
     expect(s.rest.totalSeconds, 150);
@@ -89,7 +90,8 @@ void main() {
     expect(tester.getSize(edge).height, RestTimerBar.edgeLineHeight);
     final full = tester.getSize(find.descendant(of: edge, matching: find.byType(ColoredBox))).width;
     expect(full, closeTo(glass.width, 1), reason: 'all of it left, at the start');
-    expect(tester.getTopLeft(find.byType(RestTimerBar)).dy, glass.top, reason: 'the panel is under the line');
+    expect(tester.getTopLeft(find.byType(RestTimerBar)).dy, tester.getRect(find.byKey(DockGrabber.handleKey)).bottom,
+        reason: 'the panel is under the line and the grabber');
     expect(tester.widget<Text>(find.text('1:30')).style!.fontSize, 40);
     expect(tester.getSize(find.byType(RestTimerBar)).height, RestTimerBar.minHeight);
     // The same exercise next: its set and load, the name left to the dock.
@@ -134,7 +136,7 @@ void main() {
     expect(find.byType(RestTimerBar), findsNothing, reason: "H7: the header's ⏱ only");
 
     // RestLimits.fallback, not the exercise's 2:30.
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(running, findsOneWidget);
     expect(s.rest.totalSeconds, 90);
@@ -147,7 +149,7 @@ void main() {
     final s = await pumpSession(tester, freeform: true, prefs: {'settings.restTimersEnabled': false});
     expect(s.controller.focusedExercise, isNull);
     s.rest.defaultSeconds = 200;
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(s.rest.totalSeconds, 90, reason: "RestLimits.fallback, not the lifter's rest");
     s.rest.skip();
@@ -160,7 +162,7 @@ void main() {
         items: [testRoutineItems.single.copyWith(restSeconds: 0)],
         prefs: {'training.restCompoundSeconds': 0, 'training.restOtherSeconds': 0});
     expect(s.rest.defaultSeconds, 0);
-    await tester.tap(find.byTooltip('Start rest'));
+    await tapWorkoutMenu(tester, 'Start rest');
     await tester.pump();
     expect(running, findsOneWidget);
     expect(s.rest.totalSeconds, 90, reason: 'RestLimits.fallback');
@@ -374,7 +376,7 @@ void main() {
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
     final generation = s.rest.generation;
-    await tester.tap(find.byTooltip('Change this rest'));
+    await tapWorkoutMenu(tester, 'Change this rest');
     await tester.pumpAndSettle();
     expect(find.text('This rest'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, '3:00'));
@@ -387,7 +389,10 @@ void main() {
     expect(squat.restSeconds, 180, reason: 'kept, as after a ±15');
     s.rest.skip();
     await tester.pump();
-    expect(find.byTooltip('Start rest'), findsOneWidget, reason: 'idle: it starts a rest again');
+    await tester.tap(find.byKey(workoutMenuKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Start rest'), findsOneWidget, reason: 'idle: the menu starts a rest again');
   });
 
   testWidgets('Skip by hand can be undone: the rest comes back to its own end, Keep and all, for 5 s',
@@ -613,7 +618,7 @@ void main() {
     expect(compact, findsOneWidget);
     expect(running, findsNothing);
     expect(find.text('01:30'), findsOneWidget);
-    expect(tester.getSize(compact).height, 48, reason: 'one 48 dp line');
+    expect(tester.getSize(compact).height, lessThan(RestTimerBar.minHeight), reason: 'one line, under the panel');
     expect(tester.getRect(compact).bottom, lessThanOrEqualTo(tester.getTopLeft(find.byType(SetDock)).dy),
         reason: 'above the dock, which stays in use');
     expect(find.byType(LogSetButton).hitTestable(), findsOneWidget);
@@ -633,7 +638,7 @@ void main() {
     expect(workoutDone, findsOneWidget);
   });
 
-  testWidgets('with a text keyboard up, the rest is one line above it: −15 · 02:11 · +15 · Skip',
+  testWidgets('with a text keyboard up, the rest is one line above it: 02:11 and Skip',
       (tester) async {
     final s = await pumpSession(tester, size: small);
     await tester.tap(find.text('Log set 1'));
@@ -647,10 +652,12 @@ void main() {
     expect(running, findsNothing);
     expect(find.text('01:30'), findsOneWidget);
     final line = tester.getRect(compact);
-    expect(line.height, lessThanOrEqualTo(56), reason: 'one 48 dp line');
+    expect(line.height, lessThan(RestTimerBar.minHeight), reason: 'one line');
     expect(line.bottom, lessThanOrEqualTo(small.height - 300), reason: 'above the keys');
     expect(find.byType(LogSetButton).hitTestable(), findsNothing, reason: 'the dock waits behind the keys');
-    await tester.tap(find.bySemanticsLabel('15 seconds more rest'));
+    // No ±15 on the line (workout-ui): the time changes in the rest sheet.
+    expect(find.bySemanticsLabel('15 seconds more rest'), findsNothing);
+    s.rest.adjust(15);
     await tester.pump();
     expect(find.text('01:45'), findsOneWidget);
 

@@ -20,19 +20,16 @@ void main() {
   Future<List<double?>> storedRpes(SessionHarness s) async =>
       [for (final e in await s.app.sessions.getAllSets()) e.rpe];
 
-  testWidgets('the effort row rates the set about to be logged, and the one just logged until its rest ends',
-      (tester) async {
+  testWidgets('the effort row asks once a set is logged, and rates it until its rest ends', (tester) async {
     final s = await pumpSession(tester);
-    // Before Log, like the reps and weight (owner, 12 Oct).
-    expect(find.text('Effort · set 1'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('RPE for set 1: 7'));
-    await tester.pump();
+    // Not before Log (workout-ui): the dock keeps to the values and Log.
+    expect(find.textContaining(RegExp(r'How hard.*RPE')), findsNothing);
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-    expect(await storedRpes(s), [7], reason: 'the pick goes in with the set');
+    expect(await storedRpes(s), [null]);
 
     // Right after Log it still rates the set just done.
-    expect(find.text('Effort · set 1'), findsOneWidget);
+    expect(find.text('How hard was set 1? RPE'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
     await tester.pump();
     expect(await storedRpes(s), [8]);
@@ -44,16 +41,12 @@ void main() {
 
     await tester.tap(find.text('Log set 2'));
     await tester.pump();
-    expect(find.text('Effort · set 2'), findsOneWidget);
+    expect(find.text('How hard was set 2? RPE'), findsOneWidget);
     expect(await storedRpes(s), [8, null], reason: 'the rating stayed on set 1');
 
-    // Tapping the selected chip clears it.
-    await tester.tap(find.bySemanticsLabel('RPE for set 2: 9'));
-    await tester.pump();
-    await tester.tap(find.bySemanticsLabel('RPE for set 2: 9'));
-    await tester.pump();
-    expect(await storedRpes(s), [8, null]);
-
+    // Before a pick the ⓘ is at the slider's end; a pick puts Confirm there.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Confirm'), findsNothing);
     await tester.tap(find.byTooltip('What is RPE?'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Tap a number right after a set to rate it'), findsOneWidget);
@@ -71,54 +64,52 @@ void main() {
         await tester.pump(const Duration(seconds: 30));
         expect(c.undoable, isNull, reason: 'past the 10 s Undo window');
         expect(s.rest.isRunning, isTrue);
-        expect(find.text('Effort · set 1'), findsOneWidget);
+        expect(find.text('How hard was set 1? RPE'), findsOneWidget);
         await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
         await tester.pump();
         expect(await storedRpes(s), [8]);
         expect(c.pendingRating(c.exercises.single, set2), isNull);
 
-        // Once the countdown has run out it is the next set's pick.
+        // Once the countdown has run out the row goes: the next set is
+        // asked after its own log (workout-ui).
         await tester.pump(const Duration(seconds: 61));
         expect(s.rest.isRunning, isFalse);
-        expect(find.text('Effort · set 2'), findsOneWidget);
+        expect(find.textContaining(RegExp(r'How hard.*RPE')), findsNothing);
         s.rest.skip();
       });
     });
 
-    testWidgets("in the rest's overtime it pre-rates the next set, so rate-then-Log still works", (tester) async {
+    testWidgets("in the rest's overtime the row waits for the next set's log", (tester) async {
       await FakeClock().run(() async {
         final s = await pumpSession(tester);
         await tester.tap(find.text('Log set 1'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 91));
         expect(s.rest.isActive, isTrue, reason: 'overtime');
-        await tester.tap(find.bySemanticsLabel('RPE for set 2: 8'));
-        await tester.pump();
+        expect(find.textContaining(RegExp(r'How hard.*RPE')), findsNothing);
         await tester.tap(find.text('Log set 2'));
+        await tester.pump();
+        expect(find.text('How hard was set 2? RPE'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('RPE for set 2: 8'));
         await tester.pump();
         expect(await storedRpes(s), [null, 8]);
         s.rest.skip();
       });
     });
 
-    testWidgets('with no rest running, a tap after the Undo window pre-rates the next set, as before',
-        (tester) async {
+    testWidgets('with no rest running, the row goes with the Undo window', (tester) async {
       await FakeClock().run(() async {
         final s = await pumpSession(tester, prefs: {RestStore.timersEnabledKey: false});
-        final c = s.controller;
         await tester.tap(find.text('Log set 1'));
         await tester.pump();
         expect(s.rest.isActive, isFalse);
+        expect(find.text('How hard was set 1? RPE'), findsOneWidget, reason: 'while Undo is there');
         await tester.pump(const Duration(seconds: 11));
-        expect(find.text('Effort · set 2'), findsOneWidget);
-        await tester.tap(find.bySemanticsLabel('RPE for set 2: 8'));
-        await tester.pump();
-        expect(await storedRpes(s), [null]);
-        expect(c.pendingRating(c.exercises.single, set2)?.rpe, 8);
+        expect(find.textContaining(RegExp(r'How hard.*RPE')), findsNothing);
       });
     });
 
-    testWidgets('another row picked mid-rest takes the rating; a weight stepped for the next set does not',
+    testWidgets('a weight stepped for the next set keeps the rating on the set just done; another row picked ends it',
         (tester) async {
       await FakeClock().run(() async {
         final s = await pumpSession(tester);
@@ -130,18 +121,16 @@ void main() {
         // "Log, + 2.5 kg for the next set, then rate" still rates set 1.
         await tester.tap(find.bySemanticsLabel('Increase Weight (kg)'));
         await tester.pump();
-        expect(find.text('Effort · set 1'), findsOneWidget);
+        expect(find.text('How hard was set 1? RPE'), findsOneWidget);
         await tester.tap(find.bySemanticsLabel('RPE for set 1: 9'));
         await tester.pump();
         expect(await storedRpes(s), [9]);
 
         c.focusRow(e, (setNumber: 3, side: null));
         await tester.pump();
-        expect(find.text('Effort · set 3'), findsOneWidget, reason: 'the lifter moved on');
-        await tester.tap(find.bySemanticsLabel('RPE for set 3: 7'));
-        await tester.pump();
+        expect(find.textContaining(RegExp(r'How hard.*RPE')), findsNothing,
+            reason: 'the lifter moved on: set 3 is asked after its log');
         expect(await storedRpes(s), [9]);
-        expect(c.pendingRating(e, (setNumber: 3, side: null))?.rpe, 7);
         s.rest.skip();
       });
     });
@@ -157,15 +146,13 @@ void main() {
     await tester.tap(find.text('Log set 1, right side'));
     await tester.pump();
     // The left side takes the rating when logged (F242).
-    expect(find.text('Effort · set 1, both sides'), findsOneWidget);
+    expect(find.text('How hard was set 1, both sides? RPE'), findsOneWidget);
     for (final r in ['6', '7', '8', '9', '10']) {
       final size = tester.getSize(find.bySemanticsLabel('RPE for set 1, both sides: $r'));
-      expect(size.height, greaterThanOrEqualTo(48), reason: 'chip $r is $size');
-      expect(size.width, greaterThanOrEqualTo(44), reason: 'chip $r is $size');
+      expect(size.height, greaterThanOrEqualTo(44), reason: '$r is $size');
+      expect(size.width, greaterThanOrEqualTo(44), reason: '$r is $size');
     }
-    expect(tester.getSize(find.bySemanticsLabel('Half a point higher')).width,
-        greaterThanOrEqualTo(44));
-    expect(tester.getSize(find.byTooltip('What is RPE?')).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(find.byTooltip('What is RPE?')).height, greaterThanOrEqualTo(44));
     // A RenderFlex overflow would have failed the test by now.
   });
 

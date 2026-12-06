@@ -144,7 +144,12 @@ class SetTable extends StatelessWidget {
     this.onUnitTap,
     this.liveTime,
     this.onRecords,
+    this.onUnlog,
   });
+
+  /// A done set's ✓, tapped: takes the set back (owner, Dec 2026). Null
+  /// leaves a done ✓ a mark only.
+  final ValueChanged<SetRowData>? onUnlog;
 
   final List<SetRowData> rows;
   final WeightUnit unit;
@@ -236,11 +241,15 @@ class SetTable extends StatelessWidget {
 
   /// The background of a row: green once logged, else the card, with every
   /// other set on [AppPalette.rowAlt] (Hevy's zebra, H5). Solid either way.
-  static Color rowColor(AppPalette p, {required bool logged, required bool striped}) => logged
-      ? Color.alphaBlend(p.success.withValues(alpha: doneTint), p.cardSurface)
-      : striped
+  // A done row keeps its stripe (owner, Dec 2026: no green glow around
+  // done sets); its green ✓ says it is done.
+  static Color rowColor(AppPalette p, {required bool logged, required bool striped}) => striped
           ? p.rowAlt
           : p.cardSurface;
+
+  /// Whether any row has a last time (workout-ui): with none, PREVIOUS
+  /// and its dashes go, rather than a column of "–".
+  bool get hasPrevious => rows.any((r) => r.previous != null);
 
   @override
   Widget build(BuildContext context) {
@@ -257,7 +266,12 @@ class SetTable extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _HeaderRow(columns: columns, topPadding: headerTopPadding, onUnitTap: onUnitTap),
+          _HeaderRow(
+            columns: columns,
+            topPadding: headerTopPadding,
+            onUnitTap: onUnitTap,
+            showPrevious: hasPrevious,
+          ),
           for (var i = 0; i < sets.length; i++)
             _SetGroup(
               key: ObjectKey(sets[i].first.token),
@@ -276,7 +290,8 @@ class SetTable extends StatelessWidget {
 typedef ValueWidths = ({double weight, double reps});
 
 class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({required this.columns, required this.topPadding, this.onUnitTap});
+  const _HeaderRow({required this.columns, required this.topPadding, this.onUnitTap, this.showPrevious = true});
+  final bool showPrevious;
   final List<SetColumn> columns;
   final double topPadding;
   final VoidCallback? onUnitTap;
@@ -284,11 +299,13 @@ class _HeaderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // Bright and heavy enough to find at a glance (owner, Dec 2026: the
+    // grey labels were hard to see).
     final style = TextStyle(
-      color: p.textSecondary,
-      fontSize: 11.5,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.6,
+      color: p.textPrimary.withValues(alpha: 0.85),
+      fontSize: 12.5,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0.9,
     );
     Widget cell(String text, {double? width, bool center = true, VoidCallback? onTap}) {
       // The unit's switch reads as the other labels, with Hevy's ⇄ before
@@ -319,12 +336,12 @@ class _HeaderRow extends StatelessWidget {
         child: Row(
           children: [
             cell(tr('SET'), width: SetTable.setWidth),
-            cell(tr('PREVIOUS'), center: false),
+            cell(showPrevious ? tr('PREVIOUS') : '', center: false),
             for (final c in columns)
               cell(c.header, width: c.width, onTap: c.field == SetField.weight ? onUnitTap : null),
             SizedBox(
               width: SetTable.checkWidth,
-              child: Icon(Icons.check_rounded, size: 16, color: p.textSecondary),
+              child: Icon(Icons.check_rounded, size: 18, color: p.textPrimary.withValues(alpha: 0.85)),
             ),
           ],
         ),
@@ -424,6 +441,7 @@ class _RowLine extends StatelessWidget {
                   tracking: table.tracking,
                   onCopy: !done && row.previous != null ? () => table.onCopyPrevious(row) : null,
                   bestFor: () => table.bestFor(row),
+                  blank: !table.hasPrevious,
                 ),
               ),
               for (final c in columns) SizedBox(width: c.width, child: _valueCell(context, c.field)),
@@ -681,26 +699,34 @@ class _RowLine extends StatelessWidget {
     final p = context.palette;
     final name = capitalized(row.spokenName);
     if (row.isLogged) {
-      // Not a toggle: a logged set is deleted by swiping, never by a tap
-      // that could land twice.
-      return Semantics(
-        container: true,
-        label: tr('{0} done', [name]),
-        excludeSemantics: true,
-        child: SizedBox(
-          height: SetTable.rowHeight,
-          child: Center(
-            child: Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: p.success,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(Icons.check_rounded, size: 20, color: Colors.white),
+      final box = SizedBox(
+        height: SetTable.rowHeight,
+        child: Center(
+          child: Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: p.success,
+              borderRadius: BorderRadius.circular(8),
             ),
+            child: const Icon(Icons.check_rounded, size: 20, color: Colors.white),
           ),
         ),
+      );
+      final unlog = table.onUnlog;
+      // A tap takes it back, with Undo in a snackbar (owner, Dec 2026);
+      // without [SetTable.onUnlog], a mark only.
+      if (unlog == null) {
+        return Semantics(container: true, label: tr('{0} done', [name]), excludeSemantics: true, child: box);
+      }
+      return Semantics(
+        container: true,
+        button: true,
+        label: tr('{0} done', [name]),
+        onTap: () => unlog(row),
+        onTapHint: tr('mark not done'),
+        excludeSemantics: true,
+        child: InkWell(onTap: () => unlog(row), child: box),
       );
     }
     return Semantics(
@@ -719,13 +745,12 @@ class _RowLine extends StatelessWidget {
               height: 30,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: row.isCurrent ? p.selectionEdge : p.controlBorder,
-                  width: row.isCurrent ? 2 : 1.5,
-                ),
+                // The same on every row, the current one too (workout-ui):
+                // the row's bar says where you are, and a yellow ✓ beside
+                // the red Log read as a second way to log.
+                border: Border.all(color: p.controlBorder, width: 1.5),
               ),
-              child: Icon(Icons.check_rounded,
-                  size: 18, color: row.isCurrent ? p.selectionEdge : p.textDisabled),
+              child: Icon(Icons.check_rounded, size: 18, color: p.textDisabled),
             ),
           ),
         ),
@@ -744,8 +769,11 @@ class _PreviousCell extends StatefulWidget {
     required this.tracking,
     required this.onCopy,
     required this.bestFor,
+    this.blank = false,
   });
 
+  /// No row of the table has a last time: no "–" either.
+  final bool blank;
   final SetRowData row;
   final WeightUnit unit;
   final EffortScale scale;
@@ -777,8 +805,9 @@ class _PreviousCellState extends State<_PreviousCell> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final prev = widget.row.previous;
-    final text =
-        prev == null ? '–' : formatPreviousSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking);
+    final text = prev == null
+        ? (widget.blank ? '' : '–')
+        : formatPreviousSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking);
     final name = widget.row.spokenName;
     return Tooltip(
       key: _tooltip,

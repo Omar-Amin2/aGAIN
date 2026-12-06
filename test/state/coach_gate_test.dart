@@ -1,5 +1,5 @@
-// The coach switch (spec §14): Coach shows only for an account on the allow-list
-// while the fleet switch (Remote Config) is on. Off while signed out, while
+// The coach switch (spec §14): Coach shows for every account while the fleet
+// switch (Remote Config) is on; the allow-list is no longer read (20 Nov). Off while signed out, while
 // checking, and on any error.
 import 'dart:async';
 import 'dart:ui' show AppLifecycleState;
@@ -57,6 +57,27 @@ void main() {
     await gate.refresh();
     await tester.pumpAndSettle();
     expect(gate.enabled, isTrue);
+  });
+
+  testWidgets('fleet on, not on the allow-list: coached and coaching (owner, 20 Nov)', (tester) async {
+    final (app, source, gate) = await _app(tester);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    source.fleet = true;
+    await gate.refresh();
+    await tester.pumpAndSettle();
+    expect(gate.enabled, isTrue, reason: 'any account can be coached');
+    expect(gate.canCoach, isTrue, reason: 'and any account can coach');
+  });
+
+  testWidgets('fleet off: neither side, even on the allow-list', (tester) async {
+    final (app, source, gate) = await _app(tester);
+    app.auth.signInAs('mona@example.com');
+    await tester.pumpAndSettle();
+    source.allowed.add(_uid(app));
+    await gate.refresh();
+    await tester.pumpAndSettle();
+    expect(gate.canCoach, isFalse);
   });
 
   testWidgets('turns off on sign-out and back on for an allowed account', (tester) async {

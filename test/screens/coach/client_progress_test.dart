@@ -82,7 +82,10 @@ Future<void> _open(WidgetTester tester, String tab) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Mona'));
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(Tab, tab));
+  // A small phone scrolls the tabs: to it first, as a person would.
+  await tester.ensureVisible(find.byTooltip(tab));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip(tab));
   await tester.pumpAndSettle();
 }
 

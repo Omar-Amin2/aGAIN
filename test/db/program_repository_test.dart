@@ -104,7 +104,11 @@ void main() {
     await programs.enroll(_program('p1', at: future), _days('p1', 1));
     await programs.enroll(_program('p2'), _days('p2', 1));
     final p1 = (await programs.getAll()).firstWhere((p) => p.id == 'p1');
-    expect(p1.archivedAt, future, reason: "the CHECK archived_at >= started_at");
+    // A millisecond after: one that ended at its start never ran
+    // (Program.neverRan).
+    expect(p1.archivedAt, future.add(const Duration(milliseconds: 1)),
+        reason: 'the CHECK archived_at >= started_at');
+    expect(p1.neverRan, isFalse);
   });
 
   test('a failure rolls everything back: the old program still runs, nothing half there',
@@ -256,8 +260,9 @@ void main() {
       final rows = await db.query('routines',
           columns: ['id', 'program_day'], where: 'program_id = ?', whereArgs: ['p1'], orderBy: 'program_day');
       expect(rows.map((r) => r['id']), ['p1-day2', 'p1-day0', 'p1-day1']);
-      expect(store.routines.map((r) => r.id).last, 'mine', reason: 'the own routine stays put');
-      expect(store.find('mine')!.programDay, isNull);
+      expect(store.routines.map((r) => r.id).last, 'mine', reason: "My workouts' day stays put");
+      final mine = store.find('mine')!;
+      expect((mine.programId, mine.programDay), (ProgramRepository.holdingId(null), 0));
     });
 
     test("reorderProgramDays puts days not listed after, and ignores other routines", () async {

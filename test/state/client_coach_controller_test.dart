@@ -314,11 +314,11 @@ void main() {
   testWidgets('messageFor says each error in its own words', (tester) async {
     expect(messageFor(CoachApiError.invalidCode), "That isn't an AGAIN coach code. Check it with your coach.");
     expect(messageFor(CoachApiError.expired), 'This invite has expired. Ask your coach for a new one.');
-    expect(messageFor(CoachApiError.used), 'This invite was already used.');
+    expect(messageFor(CoachApiError.used), 'This invite was already used. Ask your coach for a new one.');
     expect(messageFor(CoachApiError.ownCode), "That's your own invite.");
     expect(messageFor(CoachApiError.alreadyCoached),
         'You already have a coach. End that first in Settings › Account › Coach.');
-    expect(messageFor(CoachApiError.coachFull), "Your coach's plan is full.");
+    expect(messageFor(CoachApiError.coachFull), "Your coach's plan is full. Ask them to make room, then ask for a new code.");
     expect(messageFor(CoachApiError.offline), "You're offline. Connect and try again.");
     for (final e in [
       CoachApiError.notAllowed,

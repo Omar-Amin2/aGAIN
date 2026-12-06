@@ -75,9 +75,7 @@ void main() {
     'Routines shows its tip; History shows the calendar date logging hint', (tester) async {
     final app = await pumpApp(tester, prefs: _on);
     await app.routines.save(testRoutine, testRoutineItems);
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines'),
-        ),
-      );
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
     await tester.pumpAndSettle();
     expect(find.text(Tip.routineMenu.text), findsOneWidget);
     await tester.tap(find.text('Got it'));

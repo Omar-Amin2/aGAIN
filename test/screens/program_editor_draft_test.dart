@@ -26,7 +26,7 @@ Future<AppHarness> _editPpl(WidgetTester tester) async {
   final app = await pumpApp(tester, size: const Size(390, 1100));
   await savePushPullLegs(app);
   await app.routines.createProgram('PPL', ['push', 'pull', 'legs']);
-  await _openTab(tester, 'Routines');
+  await _openTab(tester, 'Programs');
   unawaited(openProgramEditor(tester.element(find.byType(MainShell)), program: app.routines.activeProgram));
   await tester.pumpAndSettle();
   return app;
@@ -134,7 +134,7 @@ void main() {
       openedAs: '',
       savedAt: DateTime(2026, 10, 17, 14, 5),
     ));
-    await _openTab(tester, 'Routines');
+    await _openTab(tester, 'Programs');
     expect(find.text('Upper Lower · 2 days'), findsOneWidget);
     unawaited(openProgramEditor(tester.element(find.byType(MainShell))));
     await tester.pumpAndSettle();

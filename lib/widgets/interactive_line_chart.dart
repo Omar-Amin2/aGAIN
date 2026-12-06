@@ -376,13 +376,22 @@ class _InteractiveLineChartState extends State<InteractiveLineChart> {
                           textDirection: direction,
                           textScaler: MediaQuery.textScalerOf(context),
                         )..layout(maxWidth: maxTooltipWidth - 18);
+                        final singleLineValuePainter = TextPainter(
+                          text: TextSpan(
+                            text: tooltipMetric,
+                            style: valueStyle,
+                          ),
+                          maxLines: 1,
+                          textDirection: direction,
+                          textScaler: MediaQuery.textScalerOf(context),
+                        )..layout();
                         final tooltipWidth = math.min(
                           maxTooltipWidth,
                           math.max(
                                 datePainter.width,
-                                valuePainter.maxIntrinsicWidth,
+                                singleLineValuePainter.width,
                               ) +
-                              18,
+                              28,
                         );
                         // Allow for text-height rounding, card border and
                         // font metrics so the floating card clears the marker.

@@ -106,7 +106,7 @@ void main() {
       await minimise(tester);
       for (final (tab, screen) in [
         ('Home', HomeScreen),
-        ('Routines', RoutinesScreen),
+        ('Programs', RoutinesScreen),
         ('History', HistoryScreen),
         ('Trends', TrendsScreen),
         ('Measures', BodyScreen),
@@ -136,10 +136,8 @@ void main() {
         'right there on Routines, "No sets yet" and the first-time line; it opens the same workout', (tester) async {
       final app = await pumpApp(tester, prefs: {RestStore.permissionAskedKey: true});
       await app.routines.save(testRoutine, testRoutineItems);
-      await openTab(tester, 'Routines');
-      await tester.tap(find.descendant(of: find.byType(RoutinesScreen), matching: find.byTooltip('Start workout'),
-          ),
-        );
+      await openTab(tester, 'Programs');
+      await tester.tap(find.descendant(of: find.byType(RoutinesScreen), matching: find.byTooltip('Start workout')));
       await tester.pumpAndSettle();
       final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
       expect(c.hasEntries, isFalse);
@@ -154,13 +152,11 @@ void main() {
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller, same(c));
     });
 
-    testWidgets('Routines › Exercises has it too; focusing the library search (the keyboard up) hides it until '
+    testWidgets('the Exercises tab has it too; focusing the library search (the keyboard up) hides it until '
         'the keyboard goes', (tester) async {
       await pumpSession(tester);
       await minimise(tester);
-      await openTab(tester, 'Routines');
-      await tester.tap(find.widgetWithText(Tab, 'Exercises'));
-      await tester.pumpAndSettle();
+      await openTab(tester, 'Exercises');
       expect(find.byType(ExerciseLibraryView), findsOneWidget);
       expect(workoutBar.hitTestable(), findsOneWidget);
       final search = find.descendant(of: find.byType(ExerciseLibraryView), matching: find.byType(TextField)).first;
@@ -709,7 +705,7 @@ void main() {
       await logSet(tester);
       s.rest.skip();
       await minimise(tester);
-      await openTab(tester, 'Routines');
+      await openTab(tester, 'Programs');
       final fab = find.byType(FloatingActionButton);
       expect(fab, findsOneWidget);
       expect(tester.getRect(fab).bottom, lessThanOrEqualTo(tester.getRect(workoutBar).top));
@@ -745,7 +741,7 @@ void main() {
       expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isFalse);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      for (final tab in ['Routines', 'History', 'Trends']) {
+      for (final tab in ['Programs', 'History', 'Trends']) {
         await openTab(tester, tab);
         expect(workoutBar, findsOneWidget, reason: tab);
       }

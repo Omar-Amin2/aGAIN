@@ -51,8 +51,13 @@ class ExerciseDemo extends StatefulWidget {
     required this.exercise,
     this.instructionsExpanded = false,
     this.showSteps = true,
+    this.bare = false,
   });
   final Exercise exercise;
+
+  /// The demo alone, filling its box edge to edge with no frame or
+  /// rounding: the workout's exercise screen leads with it (workout-ui).
+  final bool bare;
 
   /// Whether the steps start open (for exercises the lifter is new to).
   final bool instructionsExpanded;
@@ -130,10 +135,10 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
   }
 
   void _retry() => setState(() {
-        _timer?.cancel();
-        _timer = null;
-        _load();
-      });
+    _timer?.cancel();
+    _timer = null;
+    _load();
+  });
 
   @override
   void dispose() {
@@ -163,6 +168,8 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
     final e = widget.exercise;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final hasDemo = _options.isNotEmpty;
+    // Bare: the demo fills the box it is given, nothing under it.
+    if (widget.bare) return hasDemo ? _box(context, reduceMotion) : const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -177,16 +184,34 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
 
   Widget _box(BuildContext context, bool reduceMotion) {
     final p = context.palette;
-    Widget framed(Widget child) => Container(
-          decoration: BoxDecoration(
-            color: p.base,
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            border: Border.all(color: p.glassBorder),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: child,
-        );
+    final bare = widget.bare;
+    Widget framed(Widget child) => bare
+        ? child
+        : Container(
+            decoration: BoxDecoration(
+              color: p.base,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: p.glassBorder),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          );
     Widget sized(DemoMedia media, Widget child) {
+      if (bare) {
+        final credit = media.fromPack ? _demos.pack.credit : null;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            child,
+            if (credit != null)
+              PositionedDirectional(
+                top: AppSpacing.sm,
+                start: AppSpacing.sm,
+                child: Text(credit, style: TextStyle(color: p.textTertiary, fontSize: 11)),
+              ),
+          ],
+        );
+      }
       Widget box = AspectRatio(aspectRatio: _aspectOf(media, reduceMotion), child: framed(child));
       // A square animation or video stays within reach on a wide sheet.
       if (media is! DemoFrames) {
@@ -250,27 +275,23 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
   }
 
   Widget _player(DemoMedia media, bool reduceMotion) => switch (media) {
-        DemoFrames(:final frames) => _framesPlayer(
-            [for (final f in frames) _demos.imageOf(f)!],
-            reduceMotion,
-          ),
-        DemoAnimation(:final source) => _AnimationPlayer(
-            key: ValueKey(source),
-            image: _demos.imageOf(source)!,
-            label: _label,
-            startPaused: reduceMotion,
-          ),
-        DemoVideo(:final source) => _VideoPlayerBox(
-            key: ValueKey(source),
-            controller: () => switch (source) {
-              DemoAsset(:final name) => VideoPlayerController.asset(name, videoPlayerOptions: _videoOptions),
-              DemoDownload() =>
-                VideoPlayerController.file(_demos.fileOf(source), videoPlayerOptions: _videoOptions),
-            },
-            label: _label,
-            startPaused: reduceMotion,
-          ),
-      };
+    DemoFrames(:final frames) => _framesPlayer([for (final f in frames) _demos.imageOf(f)!], reduceMotion),
+    DemoAnimation(:final source) => _AnimationPlayer(
+      key: ValueKey(source),
+      image: _demos.imageOf(source)!,
+      label: _label,
+      startPaused: reduceMotion,
+    ),
+    DemoVideo(:final source) => _VideoPlayerBox(
+      key: ValueKey(source),
+      controller: () => switch (source) {
+        DemoAsset(:final name) => VideoPlayerController.asset(name, videoPlayerOptions: _videoOptions),
+        DemoDownload() => VideoPlayerController.file(_demos.fileOf(source), videoPlayerOptions: _videoOptions),
+      },
+      label: _label,
+      startPaused: reduceMotion,
+    ),
+  };
 
   /// Muted demos never stop the lifter's music.
   static final _videoOptions = VideoPlayerOptions(mixWithOthers: true);
@@ -283,10 +304,11 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
           for (var i = 0; i < frames.length; i++)
             Expanded(
               child: Image(
-                  image: frames[i],
-                  fit: BoxFit.cover,
-                  height: double.infinity,
-                  semanticLabel: _frameLabel(i, frames.length)),
+                image: frames[i],
+                fit: BoxFit.cover,
+                height: double.infinity,
+                semanticLabel: _frameLabel(i, frames.length),
+              ),
             ),
         ],
       );
@@ -306,11 +328,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
       ),
     );
     if (frames.length < 2) return picture;
-    return _Playable(
-      paused: _paused,
-      onToggle: () => setState(() => _paused = !_paused),
-      child: picture,
-    );
+    return _Playable(paused: _paused, onToggle: () => setState(() => _paused = !_paused), child: picture);
   }
 }
 
@@ -324,40 +342,35 @@ class _Playable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: paused ? tr('Play demo') : tr('Pause demo'),
-        child: GestureDetector(
-          onTap: onToggle,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              child,
-              if (paused)
-                Center(
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Icon(Icons.play_arrow_rounded, size: 32, color: PlateColors.white),
-                    ),
-                  ),
+    button: true,
+    label: paused ? tr('Play demo') : tr('Pause demo'),
+    child: GestureDetector(
+      onTap: onToggle,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          if (paused)
+            Center(
+              child: DecoratedBox(
+                decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Icon(Icons.play_arrow_rounded, size: 32, color: PlateColors.white),
                 ),
-            ],
-          ),
-        ),
-      );
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// A GIF or animated WebP, played by `Image` itself; paused, it holds the
 /// frame it is on. With Reduce Motion it waits on its first frame until
 /// played.
 class _AnimationPlayer extends StatefulWidget {
-  const _AnimationPlayer({
-    super.key,
-    required this.image,
-    required this.label,
-    required this.startPaused,
-  });
+  const _AnimationPlayer({super.key, required this.image, required this.label, required this.startPaused});
   final ImageProvider image;
   final String label;
   final bool startPaused;
@@ -394,12 +407,7 @@ class _AnimationPlayerState extends State<_AnimationPlayer> {
 
 /// A looping, muted video ([DemoVideo]), cropped to its box.
 class _VideoPlayerBox extends StatefulWidget {
-  const _VideoPlayerBox({
-    super.key,
-    required this.controller,
-    required this.label,
-    required this.startPaused,
-  });
+  const _VideoPlayerBox({super.key, required this.controller, required this.label, required this.startPaused});
 
   /// Makes the player for the file; called once.
   final VideoPlayerController Function() controller;
@@ -477,8 +485,11 @@ class _VideoPlayerBoxState extends State<_VideoPlayerBox> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Text(tr('This demo couldn\'t play.'),
-              textAlign: TextAlign.center, style: TextStyle(color: p.textSecondary)),
+          child: Text(
+            tr('This demo couldn\'t play.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.textSecondary),
+          ),
         ),
       );
     }
@@ -520,9 +531,9 @@ class _NetworkFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     Widget waiting([double? progress]) => ColoredBox(
-          color: p.glassFill,
-          child: Center(child: CircularProgressIndicator.adaptive(value: progress)),
-        );
+      color: p.glassFill,
+      child: Center(child: CircularProgressIndicator.adaptive(value: progress)),
+    );
     return Image.network(
       url,
       fit: BoxFit.cover,
@@ -605,8 +616,7 @@ class _HowTo extends StatelessWidget {
                       child: Text('${i + 1}', style: AppType.numeral(22, color: p.accentText)),
                     ),
                     Expanded(
-                      child: Text(steps[i],
-                          style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4)),
+                      child: Text(steps[i], style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4)),
                     ),
                   ],
                 ),

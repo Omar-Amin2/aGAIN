@@ -34,8 +34,8 @@ import '../widgets/undo_snack.dart';
 import 'exercise_detail_screen.dart';
 import '../l10n/l10n.dart';
 
-/// The exercise library: the Routines tab's Exercises page, and the body of
-/// [ExerciseLibraryScreen].
+/// The exercise library: the Exercises tab (`ExercisesScreen`), and the body
+/// of [ExerciseLibraryScreen].
 ///
 /// A [SearchBar] (synonyms, stems and the lifter's own history rank the
 /// results: `ExerciseSearch`), Hevy's two filters (muscle and equipment)
@@ -69,6 +69,7 @@ class ExerciseLibraryView extends StatefulWidget {
     this.onToggle,
     this.onCreated,
     this.bottomPadding = AppSpacing.xl,
+    this.scrollController,
   });
 
   final bool pickMode;
@@ -91,6 +92,10 @@ class ExerciseLibraryView extends StatefulWidget {
   /// Space after the last row, e.g. to clear a floating tab bar.
   final double bottomPadding;
 
+  /// The list's controller, when its owner scrolls it (the Exercises tab:
+  /// a re-tap of the tab, iOS's tap on the status bar); else its own.
+  final ScrollController? scrollController;
+
   /// How many recently done exercises lead the browse page.
   static const recentCount = 5;
 
@@ -101,7 +106,8 @@ class ExerciseLibraryView extends StatefulWidget {
 class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     with AutomaticKeepAliveClientMixin {
   final _search = TextEditingController();
-  final _scroll = ScrollController();
+  ScrollController? _ownScroll;
+  ScrollController get _scroll => widget.scrollController ?? (_ownScroll ??= ScrollController());
   String? _muscle;
   String? _equipment;
   bool _favoritesOnly = false;
@@ -123,15 +129,14 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   List<Routine>? _usageRoutines;
   Map<String, ExerciseUsage> _usage = const {};
 
-  // Keeps the search, filters and sort while the Routines tab shows its
-  // other page.
+  // Keeps the search, filters and sort while a page beside it shows.
   @override
   bool get wantKeepAlive => true;
 
   @override
   void dispose() {
     _search.dispose();
-    _scroll.dispose();
+    _ownScroll?.dispose();
     super.dispose();
   }
 
@@ -139,9 +144,6 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   bool get _filtered =>
       _muscle != null || _equipment != null || _favoritesOnly || _customOnly || _hiddenOnly;
   bool get _browsing => _query.isEmpty && !_filtered;
-
-  /// Back to the top of the list: a re-tap of the Routines tab on this page.
-  void scrollToTop() => scrollListToTop(context, _scroll);
 
   /// Changes what is listed, from the top.
   void _update(VoidCallback change) {

@@ -416,8 +416,10 @@ void main() {
       await tester.tap(find.text('Share'));
       await tester.pumpAndSettle();
 
+      // With when the code stops working: the date the sheet shows.
+      final expires = tester.widget<Text>(find.textContaining('Expires ')).data!.substring('Expires '.length);
       expect(r.app.sharer.sharedText, [
-        'Join me on AGAIN: https://againgym.web.app/c/${code.replaceAll('-', '')} (code $code)',
+        'Join me on AGAIN: https://againgym.web.app/c/${code.replaceAll('-', '')} (code $code, expires $expires)',
       ]);
     });
 

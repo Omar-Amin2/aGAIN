@@ -12,11 +12,13 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
 import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/services/routine_sections.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
@@ -27,7 +29,7 @@ import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 Future<void> openRoutinesTab(WidgetTester tester) async {
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs')));
   await tester.pumpAndSettle();
 }
 
@@ -45,8 +47,9 @@ Future<InstalledProgram> install(AppHarness app, ProgramTemplate template) =>
     ProgramInstaller(routines: app.routines, findExercise: app.library.find)
         .install(template, WeightUnit.kg);
 
-/// Push / Pull / Legs of the lifter's own, "Arms" in the folder "Summer",
-/// and Starter Full Body running.
+/// Push / Pull / Legs of the lifter's own (filed in My workouts), "Arms" in
+/// the folder "Summer" (filed in a program of its name), and Starter Full
+/// Body running.
 Future<InstalledProgram> fill(AppHarness app) async {
   await savePushPullLegs(app);
   await app.routines.save(Routine(id: 'arms', name: 'Arms', createdAt: DateTime(2026), folder: 'Summer'), [
@@ -72,19 +75,21 @@ void main() {
   // Real text widths: a card's facts line fits on one line as on a phone.
   setUpAll(loadAppFonts);
 
-  testWidgets('sections: the running program, then folders, then My routines', (tester) async {
+  testWidgets("sections: the running program, then those the lifter's routines are filed in: a folder's, "
+      'then My workouts', (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary);
     await fill(app);
     await openRoutinesTab(tester);
 
-    expect(find.text('Starter Full Body · 2'), findsOneWidget);
-    expect(find.text('Your plan · Up next follows it'), findsOneWidget);
-    expect(top(tester, 'Starter Full Body · 2'), lessThan(top(tester, 'Full Body A')));
+    expect(programHeader('Starter Full Body', 2), findsOneWidget);
+    expect(find.text('Your plan · Up next follows it · 2 days'), findsOneWidget);
+    expect(tester.getTopLeft(programHeader('Starter Full Body', 2)).dy, lessThan(top(tester, 'Full Body A')));
     expect(top(tester, 'Full Body A'), lessThan(top(tester, 'Full Body B')));
-    await tester.scrollUntilVisible(find.text('My routines · 3'), 300, scrollable: list);
-    expect(top(tester, 'Summer · 1'), lessThan(top(tester, 'Arms')));
-    expect(top(tester, 'Arms'), lessThan(top(tester, 'My routines · 3')));
-    expect(top(tester, 'My routines · 3'), lessThan(top(tester, 'Push')));
+    await tester.scrollUntilVisible(programHeader('My workouts', 3), 300, scrollable: list);
+    expect(tester.getTopLeft(programHeader('Summer', 1)).dy, lessThan(top(tester, 'Arms')));
+    expect(top(tester, 'Arms'), lessThan(tester.getTopLeft(programHeader('My workouts', 3)).dy));
+    expect(tester.getTopLeft(programHeader('My workouts', 3)).dy, lessThan(top(tester, 'Push')));
+    expect(find.textContaining('Ended'), findsNothing, reason: 'never started, so never ended');
     // Each section's cards are their own reorderable list.
     expect(find.byType(SliverReorderableList), findsNWidgets(3));
   });
@@ -95,14 +100,15 @@ void main() {
     final app = await pumpApp(tester);
     await savePushPullLegs(app);
     await openRoutinesTab(tester);
-    final header = find.text('My routines · 3');
+    final header = programHeader('My workouts', 3);
     expect(tester.getSemantics(header).flagsCollection.isExpanded, Tristate.isTrue);
+    final key = RoutineSection.programKey(ProgramRepository.holdingId(null));
 
     await tester.tap(header);
     await tester.pumpAndSettle();
     expect(find.text('Push'), findsNothing);
-    expect(app.routineSections.isCollapsed('mine'), isTrue);
-    expect(app.routineSections.toJson(), {'mine': true});
+    expect(app.routineSections.isCollapsed(key), isTrue);
+    expect(app.routineSections.toJson(), {key: true});
     expect(tester.getSemantics(header).flagsCollection.isExpanded, Tristate.isFalse);
 
     // Still collapsed after the tab rebuilds from the store.
@@ -113,7 +119,7 @@ void main() {
     expect(find.text('Push'), findsNothing);
 
     // A screen reader's double tap opens it again.
-    tester.semantics.tap(find.semantics.byLabel(RegExp('^My routines, 3 routines')));
+    tester.semantics.tap(find.semantics.byLabel(RegExp('^My workouts, 3 days')));
     await tester.pumpAndSettle();
     expect(find.text('Push'), findsOneWidget);
     expect(app.routineSections.toJson(), isEmpty, reason: 'open is the default: nothing stored');
@@ -132,7 +138,7 @@ void main() {
     await tester.tap(find.text('End program'));
     await tester.pumpAndSettle();
     expect(find.text('End Starter Full Body?'), findsOneWidget);
-    expect(find.textContaining('Its 2 routines stay in Routines'), findsOneWidget);
+    expect(find.textContaining('Its 2 days stay in Programs'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(app.routines.activeProgram, isNotNull, reason: 'cancelled');
@@ -148,7 +154,14 @@ void main() {
     expect(app.routines.routinesIn(plan.program.id), hasLength(2));
     expect(find.text('Starter Full Body ended.'), findsOneWidget);
     final ended = app.routines.findProgram(plan.program.id)!.archivedAt!;
-    expect(find.text('Ended ${DateFormat.MMMd().format(ended)}'), findsOneWidget);
+    // With Other programs now, below the others (each with its Add day),
+    // at the list's end: the "ended" snackbar goes first, so the header's
+    // ⋯ isn't under it, however long the database took.
+    ScaffoldMessenger.of(tester.element(find.text('Starter Full Body ended.'))).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(programHeader('Starter Full Body'), 200, scrollable: list);
+    await tester.pumpAndSettle();
+    expect(find.text('Ended ${DateFormat.MMMd().format(ended)} · 2 days'), findsOneWidget);
     expect(find.text('Full Body A'), findsNothing, reason: 'an ended plan starts collapsed');
     await tester.tap(find.byTooltip('Starter Full Body options'));
     await tester.pumpAndSettle();
@@ -201,7 +214,7 @@ void main() {
     expect(inSheet('3 × 10'), findsWidgets, reason: 'an accessory without a plan, as before');
   });
 
-  testWidgets("dragging a program's day reorders the rotation; My routines keep theirs",
+  testWidgets("dragging a program's day reorders the rotation; My workouts keeps its order",
       (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary);
     final plan = await fill(app);
@@ -214,13 +227,13 @@ void main() {
         orderBy: 'program_day');
     expect(rows.map((r) => r['name']), ['Full Body B', 'Full Body A']);
     // Dragged past its section's end, it stays in its section.
-    expect(app.routines.find('arms')!.programId, isNull);
+    expect(app.routines.find('arms')!.programId, ProgramRepository.holdingId('Summer'));
     expect(app.routines.routines.map((r) => r.name).take(2), ['Full Body B', 'Full Body A']);
 
     await tester.scrollUntilVisible(find.text('Push'), 300, scrollable: list);
     await tester.pumpAndSettle();
     await drag(tester, 'Push', tester.getSize(card('Push')).height * 2);
-    final mine = [for (final r in app.routines.routines) if (r.programId == null && r.folder == null) r.name];
+    final mine = [for (final r in app.routines.routinesIn(ProgramRepository.holdingId(null))) r.name];
     expect(mine, ['Pull', 'Legs', 'Push']);
     expect(app.routines.routinesIn(plan.program.id).map((r) => r.programDay), [0, 1]);
   });
@@ -262,7 +275,7 @@ void main() {
     expect(top(tester, 'Push Pull Legs'), lessThan(top(tester, 'Upper/Lower')));
     await tester.tap(find.text('Push Pull Legs'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Its routines are added to yours'), findsOneWidget);
+    expect(find.textContaining('Its days are added to Programs'), findsOneWidget);
     await tester.ensureVisible(find.text('Start plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start plan'));
@@ -270,7 +283,7 @@ void main() {
 
     expect(app.routines.activeProgram?.templateId, StarterPrograms.pushPullLegs.id);
     expect(find.byType(RoutinesScreen), findsOneWidget);
-    expect(find.text('Push Pull Legs · 3'), findsOneWidget);
+    expect(programHeader('Push Pull Legs', 3), findsOneWidget);
   });
 
   testWidgets('with a plan running, the preview says it ends; the same plan is already yours',
@@ -296,7 +309,7 @@ void main() {
         scrollable: find.descendant(of: find.byType(ProgramPickerScreen), matching: find.byType(Scrollable)).first);
     await tester.tap(find.text('Dumbbell Basics'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Starter Full Body ends; you keep its routines.'), findsOneWidget);
+    expect(find.textContaining('Starter Full Body ends; you keep its days.'), findsOneWidget);
     await tester.ensureVisible(find.text('Start plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start plan'));
@@ -304,9 +317,10 @@ void main() {
 
     expect(app.routines.activeProgram?.templateId, StarterPrograms.dumbbellBasics.id);
     expect(app.routines.findProgram(first.program.id)!.isActive, isFalse);
-    expect(find.text('Dumbbell Basics · 2'), findsOneWidget);
-    expect(top(tester, 'Dumbbell Basics · 2'), lessThan(top(tester, 'Starter Full Body · 2')),
-        reason: 'the running plan first');
+    expect(programHeader('Dumbbell Basics', 2), findsOneWidget);
+    final titles = [for (final s in RoutineSection.group(app.routines.routines, app.routines.programs)) s.title];
+    expect(titles.first, 'Dumbbell Basics', reason: 'the running plan first');
+    expect(titles, contains('Starter Full Body'));
   });
 
   testWidgets('no routines: the empty state links to the starter plans', (tester) async {
@@ -317,7 +331,7 @@ void main() {
     expect(find.byType(ProgramPickerScreen), findsOneWidget);
   });
 
-  testWidgets('Duplicate keeps a folder routine in its folder', (tester) async {
+  testWidgets("Duplicate keeps a folder's routine in its program, after it", (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary);
     await fill(app);
     await openRoutinesTab(tester);
@@ -327,12 +341,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Duplicate'));
     await tester.pumpAndSettle();
-    expect(app.routines.routines.where((r) => r.folder == 'Summer').map((r) => r.name),
+    expect(app.routines.routinesIn(ProgramRepository.holdingId('Summer')).map((r) => r.name),
         ['Arms', 'Arms (copy)']);
-    await tester.scrollUntilVisible(find.text('Summer · 2'), -200, scrollable: list);
-    expect(find.text('Summer · 2'), findsOneWidget);
+    await tester.scrollUntilVisible(programHeader('Summer', 2), -200, scrollable: list);
+    expect(programHeader('Summer', 2), findsOneWidget);
     expect(top(tester, 'Arms'), lessThan(top(tester, 'Arms (copy)')));
-    expect(top(tester, 'Arms (copy)'), lessThan(top(tester, 'My routines · 3')));
+    expect(top(tester, 'Arms (copy)'), lessThan(tester.getTopLeft(programHeader('My workouts', 3)).dy));
   });
 
   testWidgets('fits a 360 × 640 phone at 200% text, on Android and iOS', (tester) async {

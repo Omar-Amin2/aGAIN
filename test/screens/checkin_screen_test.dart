@@ -350,6 +350,10 @@ void main() {
     expect(find.text("This check-in isn't open any more."), findsOneWidget);
     expect(find.byKey(CheckinScreen.weightKey), findsNothing);
     expect(find.byKey(CheckinScreen.sendKey), findsNothing);
+
+    // Close takes the lifter back out of the dead end.
+    await _tap(tester, find.byKey(CheckinScreen.closeKey));
+    expect(find.byType(CheckinScreen), findsNothing);
   });
 
   group('Arabic', () {

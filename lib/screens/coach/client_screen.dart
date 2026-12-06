@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../app_routes.dart';
@@ -10,11 +9,11 @@ import '../../state/client_data_store.dart';
 import '../../state/coach_streams.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/route_guard.dart';
+import 'chart_date.dart';
 import 'client_body_tab.dart';
 import 'client_checkins_tab.dart';
 import 'client_plan_tab.dart';
@@ -100,18 +99,6 @@ class _ClientScreenState extends State<ClientScreen> {
   Widget build(BuildContext context) {
     if (_feed.state == ClientFeedState.ended) return const ClientLinkEnded();
     final p = context.palette;
-    final tabs = TabBar(
-      // Large text would clip five fixed tabs on a phone.
-      isScrollable: isLargeText(context),
-      tabAlignment: isLargeText(context) ? TabAlignment.start : null,
-      tabs: [
-        Tab(text: tr('Workouts')),
-        Tab(text: tr('Progress')),
-        Tab(text: tr('Body')),
-        Tab(text: tr('Check-ins')),
-        Tab(text: tr('Plan')),
-      ],
-    );
     return DefaultTabController(
       length: 5,
       initialIndex: widget.tab == 'checkins' ? 3 : 0,
@@ -124,12 +111,7 @@ class _ClientScreenState extends State<ClientScreen> {
             if (_feed.state == ClientFeedState.offline)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    AppSpacing.lg,
-                    0,
-                    AppSpacing.lg,
-                    AppSpacing.sm,
-                  ),
+                  padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.sm),
                   child: Row(
                     children: [
                       Icon(Icons.cloud_off_rounded, size: 18, color: p.textSecondary),
@@ -142,15 +124,12 @@ class _ClientScreenState extends State<ClientScreen> {
                       ),
                       // Firestore's listeners don't hear a reconnect when
                       // nothing changed: this reads again now.
-                      TextButton(
-                        onPressed: _retrying ? null : _retry,
-                        child: Text(tr('Try again')),
-                      ),
+                      TextButton(onPressed: _retrying ? null : _retry, child: Text(tr('Try again'))),
                     ],
                   ),
                 ),
               ),
-            SliverPersistentHeader(pinned: true, delegate: _TabsHeader(tabs, p.base)),
+            SliverPersistentHeader(pinned: true, delegate: _TabsHeader(p)),
           ],
           body: TabBarView(
             children: [
@@ -182,11 +161,13 @@ class _ClientScreenState extends State<ClientScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                     Text(
-                      tr('Since {0}', [DateFormat.MMMd().format(c.link.createdAt)]),
-                      style: context.secondaryText,
+                      _name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                     ),
+                    Text(tr('Since {0}', [shortDate(c.link.createdAt)]), style: context.secondaryText),
                   ],
                 ),
               ),
@@ -202,24 +183,125 @@ class _ClientScreenState extends State<ClientScreen> {
   }
 }
 
+/// One of the client's tabs: its icon, and the name the selected one shows.
+typedef ClientTab = ({IconData icon, String label});
+
 /// The tabs, pinned under the header as it scrolls away, on the page's own
 /// colour so the list doesn't show through.
 class _TabsHeader extends SliverPersistentHeaderDelegate {
-  _TabsHeader(this.tabs, this.background);
+  _TabsHeader(this.palette);
 
-  final TabBar tabs;
-  final Color background;
+  final AppPalette palette;
 
-  @override
-  double get minExtent => tabs.preferredSize.height;
+  static const _height = 56.0;
 
   @override
-  double get maxExtent => tabs.preferredSize.height;
+  double get minExtent => _height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      ColoredBox(color: background, child: tabs);
+  double get maxExtent => _height;
 
   @override
-  bool shouldRebuild(_TabsHeader old) => old.tabs != tabs || old.background != background;
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => ColoredBox(
+    color: palette.base,
+    child: ClientTabs(
+      tabs: [
+        (icon: Icons.fitness_center_rounded, label: tr('Workouts')),
+        (icon: Icons.show_chart_rounded, label: tr('Progress')),
+        (icon: Icons.monitor_weight_outlined, label: tr('Body')),
+        (icon: Icons.fact_check_outlined, label: tr('Check-ins')),
+        (icon: Icons.event_note_rounded, label: tr('Plan')),
+      ],
+    ),
+  );
+
+  @override
+  bool shouldRebuild(_TabsHeader old) => old.palette != palette;
+}
+
+/// The client's tabs as a row of icons, the selected one a filled pill with
+/// its name: five always fit, on any phone, in any language or text size,
+/// with no label cut short and none scrolled out of sight (1 Dec: "too
+/// crowded", "something gets cut off"). Each icon names its tab in a tooltip
+/// and to a screen reader. Follows the page's [DefaultTabController].
+class ClientTabs extends StatelessWidget {
+  const ClientTabs({super.key, required this.tabs});
+
+  final List<ClientTab> tabs;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = DefaultTabController.of(context);
+    final p = context.palette;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+        child: Row(
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              if (i == controller.index)
+                Expanded(flex: 5, child: _pill(context, p, tabs[i], selected: true, onTap: null))
+              else
+                Expanded(
+                  flex: 2,
+                  child: _pill(context, p, tabs[i], selected: false, onTap: () => controller.animateTo(i)),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(BuildContext context, AppPalette p, ClientTab tab, {required bool selected, VoidCallback? onTap}) {
+    final color = selected ? p.onPrimary : p.textSecondary;
+    return Tooltip(
+      message: tab.label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: tab.label,
+        button: true,
+        selected: selected,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            height: 44,
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            decoration: BoxDecoration(
+              color: selected ? p.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            // The padding isn't animated: a pill leaving the selection is narrow at once.
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: selected ? 12 : 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(tab.icon, size: 22, color: color),
+                  if (selected) ...[
+                    const SizedBox(width: 6),
+                    // A long name (Arabic, large text) shrinks to fit, whole.
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          tab.label,
+                          maxLines: 1,
+                          style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

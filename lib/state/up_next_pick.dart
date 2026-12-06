@@ -77,25 +77,33 @@ class UpNextPick {
       afterSessionId == history.sessions.firstOrNull?.id;
 }
 
-/// The routine Home's Up next offers: [pick]'s while it [UpNextPick.holds],
-/// else the rotation ([NextWorkout.resolve]). The one answer for Home and
+/// The routine Home's Up next offers (owner, 4 Dec: the program running
+/// alone decides it): [pick]'s while it [UpNextPick.holds], else the
+/// running program's next day ([NextWorkout.programDay]), or its first day
+/// to add exercises to when none has any. With no program running, none:
+/// Home asks the lifter to start one, and never rotates through My
+/// workouts, a former folder or an ended program on its own. Any day still
+/// starts from its card on the Routines tab. The one answer for Home and
 /// the Routines tab's "Up next" mark, so the two never disagree after a
 /// Change. Clearing a pick that no longer holds is the caller's.
 NextWorkout? offeredNext(RoutineStore routines, HistoryStore history, Set<String> withExercises,
     {UpNextPick? pick}) {
+  final program = routines.activeProgram;
+  if (program == null) return null;
+  final lastDone = NextWorkout.lastDoneByRoutine(history.sessions);
   if (pick != null && pick.holds(routines, history, withExercises)) {
     final picked = routines.find(pick.routineId)!;
-    return NextWorkout(
-      routine: picked,
-      lastDone: NextWorkout.lastDoneByRoutine(history.sessions)[picked.id],
-    );
+    return NextWorkout(routine: picked, lastDone: lastDone[picked.id]);
   }
-  return NextWorkout.resolve(
-    routines: routines.routines,
+  final days = routines.routinesIn(program.id);
+  if (days.isEmpty) return null;
+  final day = NextWorkout.programDay(
+    days: days,
     withExercises: withExercises,
     sessions: history.sessions,
-    now: DateTime.now(),
-    activeProgramId: routines.activeProgram?.id,
-    programStartedAt: routines.activeProgram?.startedAt,
+    since: program.startedAt,
   );
+  return day != null
+      ? NextWorkout(routine: day, lastDone: lastDone[day.id])
+      : NextWorkout(routine: days.first, lastDone: lastDone[days.first.id], needsExercises: true);
 }

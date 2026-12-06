@@ -46,7 +46,7 @@ void main() {
     );
     expect(find.bySemanticsLabel('Warm-up 1 done'), findsOneWidget);
     expect(find.bySemanticsLabel('Mark warm-up 2 done'), findsOneWidget);
-    expect(find.text('Effort · warm-up'), findsOneWidget);
+    expect(find.text('How hard was warm-up? RPE'), findsOneWidget);
     expect(find.bySemanticsLabel('RPE for warm-up 1: 8'), findsOneWidget);
 
     await tester.tap(find.text('Log warm-up'));

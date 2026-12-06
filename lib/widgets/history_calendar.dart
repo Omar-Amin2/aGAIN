@@ -3,8 +3,15 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
+import '../models/routine.dart';
 import '../models/workout_session.dart';
+import '../screens/workout_launcher.dart';
+import '../services/next_workout.dart';
+import '../state/history_store.dart';
+import '../state/routine_store.dart';
+import '../state/up_next_pick.dart' show offeredNext;
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -14,6 +21,70 @@ import 'common.dart';
 import 'glass.dart';
 import 'session_tile.dart';
 import '../l10n/l10n.dart';
+
+/// Shared past-workout flows used from Home. Progress History stays read-only
+/// and does not expose either entry point.
+Future<void> pickPastWorkoutDay(BuildContext context) async {
+  final now = clock.now();
+  final yesterday = DateTime(now.year, now.month, now.day - 1);
+  final host = Navigator.of(context).context;
+  final day = await showDatePicker(
+    context: context,
+    initialDate: yesterday,
+    firstDate: DateTime(2000),
+    lastDate: DateUtils.dateOnly(now),
+    currentDate: now,
+    helpText: tr('Log a past workout'),
+  );
+  if (day == null || !host.mounted) return;
+  await startPastWorkout(host, day);
+}
+
+/// Starts the existing past-date workout flow after a date is chosen.
+Future<void> startPastWorkout(BuildContext context, DateTime day) async {
+  final routines = context.read<RoutineStore>();
+  final history = context.read<HistoryStore>();
+  final withExercises = {
+    for (final routine in routines.routines)
+      if (routines.itemsFor(routine.id).isNotEmpty) routine.id,
+  };
+  if (withExercises.isEmpty) return startWorkout(context, loggedFor: day);
+  final next = offeredNext(routines, history, withExercises)?.routine;
+  final lastDone = NextWorkout.lastDoneByRoutine(history.sessions);
+  final listed = <Routine>[
+    if (next != null && withExercises.contains(next.id)) next,
+    for (final routine in routines.routines)
+      if (withExercises.contains(routine.id) && routine.id != next?.id)
+        routine,
+  ];
+  final isToday = DateUtils.isSameDay(day, clock.now());
+  final chosen = await showAdaptiveChooser<String>(
+    context,
+    sheet: true,
+    title: tr('Which workout was it?'),
+    message: isToday ? tr('Earlier today') : DateFormat.MMMMEEEEd().format(day),
+    options: [
+      ChooserOption(
+        value: '',
+        label: tr('Freeform workout'),
+        icon: Icons.bolt_rounded,
+      ),
+      for (final routine in listed)
+        ChooserOption(
+          value: routine.id,
+          label: routine.name,
+          icon: Icons.fitness_center_rounded,
+          detail: [
+            if (routine.id == next?.id) tr('Up next'),
+            lastDoneLabel(lastDone[routine.id]),
+            plural(routines.itemsFor(routine.id).length, 'exercise'),
+          ].join(' · '),
+        ),
+    ],
+  );
+  if (chosen == null || !context.mounted) return;
+  await startWorkout(context, routine: routines.find(chosen), loggedFor: day);
+}
 
 /// History's calendar (Hevy H19): a month grid per month, newest first,
 /// back to the first workout, then the week streak and days since the last

@@ -1,0 +1,12 @@
+<en-US>
+- One exercise at a time: a workout shows just the one you're on. ‹ › moves between them, and the next opens when you finish.
+- Undo a set ticked by accident from the bottom bar.
+- RPE explained: "How hard? RPE", with ⓘ for what 6 to 10 mean.
+- Lighter default colors and tighter spacing.
+</en-US>
+<ar>
+- تمرين واحد في كل مرة: التمرين يعرض التمرين الحالي فقط. ‹ › للتنقل، والتالي يفتح عند الانتهاء.
+- تراجع عن مجموعة سجّلتها بالخطأ من الشريط السفلي.
+- شرح RPE: "ما مدى الصعوبة؟ RPE"، و ⓘ لمعنى 6 إلى 10.
+- ألوان افتراضية أفتح ومسافات أضيق.
+</ar>

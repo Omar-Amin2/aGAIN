@@ -28,10 +28,10 @@ import 'checkin_store.dart';
 String messageFor(CoachApiError e) => switch (e) {
   CoachApiError.invalidCode => tr("That isn't an {0} coach code. Check it with your coach.", [AppInfo.name]),
   CoachApiError.expired => tr('This invite has expired. Ask your coach for a new one.'),
-  CoachApiError.used => tr('This invite was already used.'),
+  CoachApiError.used => tr('This invite was already used. Ask your coach for a new one.'),
   CoachApiError.ownCode => tr("That's your own invite."),
   CoachApiError.alreadyCoached => tr('You already have a coach. End that first in Settings › Account › Coach.'),
-  CoachApiError.coachFull => tr("Your coach's plan is full."),
+  CoachApiError.coachFull => tr("Your coach's plan is full. Ask them to make room, then ask for a new code."),
   CoachApiError.offline => tr("You're offline. Connect and try again."),
   CoachApiError.notAllowed ||
   CoachApiError.notYourLink ||

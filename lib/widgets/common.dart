@@ -25,8 +25,12 @@ class ScreenHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.actions = const [],
+    this.quiet = false,
   });
 
+  /// A smaller title, for a screen whose content should lead (Home,
+  /// workout-ui: the greeting was the largest thing on it, above Start).
+  final bool quiet;
   final String title;
   final String? subtitle;
   final List<Widget> actions;
@@ -35,8 +39,10 @@ class ScreenHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.md,
-          AppSpacing.gutter, AppSpacing.md),
+      // Tight under the status bar and over the first card (tester
+      // feedback, 17 Nov: the Home header had too much space).
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.xs,
+          AppSpacing.gutter, AppSpacing.sm),
       child: Row(
         children: [
           Expanded(
@@ -46,7 +52,7 @@ class ScreenHeader extends StatelessWidget {
                 Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: t.headlineMedium),
+                    style: quiet ? t.titleLarge : t.headlineMedium),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(subtitle!, style: context.secondaryText),
@@ -77,6 +83,9 @@ class SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = Text(text, style: AppType.title(22, color: context.palette.textPrimary));
     return Padding(
+      // A section starts [AppSpacing.xl] under the one before and sits
+      // [AppSpacing.sm] over its content: the space says what belongs
+      // together (docs/plan/design/design-rules.md, Spacing).
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
       child: trailing != null && isLargeText(context)

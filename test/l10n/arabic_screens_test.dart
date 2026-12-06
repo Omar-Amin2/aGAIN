@@ -40,7 +40,7 @@ void main() {
       if (english.isNotEmpty) report[screen] = english;
     }
 
-    for (final name in ['Home', 'Routines', 'History', 'Trends', 'Measures']) {
+    for (final name in ['Home', 'Programs', 'History', 'Trends', 'Measures']) {
       final page = ProgressSegment.values.asNameMap()[name.toLowerCase()];
       if (page != null) {
         await openProgress(tester, page);
@@ -104,7 +104,7 @@ void main() {
     // A workout in progress, from the routine's Start.
     nav.popUntil((r) => r.isFirst);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr('Routines'))));
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr('Programs'))));
     await tester.pumpAndSettle();
     final start = find.descendant(of: find.byType(RoutinesScreen), matching: find.byTooltip(tr('Start workout'))).first;
     await tester.ensureVisible(start);
