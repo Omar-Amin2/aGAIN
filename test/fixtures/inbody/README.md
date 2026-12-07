@@ -30,8 +30,9 @@ out, so the test also checks that the parser doesn't invent it.
 
 ## Photos needed
 
-There are no real photos yet (owner, 18 Oct). Each of these becomes a fixture, and the parser is
-tuned until all of them pass:
+`photos/inbody230_1.json` and `_2` are the first real sheet (an InBody 230, 7 Dec; one photo
+recognised at two sizes). Each of these becomes a fixture too, and the parser is tuned until all
+of them pass:
 
 | # | Sheet | Photo |
 |---|---|---|

@@ -163,9 +163,9 @@ write('inbody770_kg', inbody770(),
 write('inbody270_misread', inbody270(weight='72,6', bfm='152', bmr='16l0', score='78/l00', date=None,
                                      drop=('SMM', 'Skeletal Muscle Mass (kg)')),
       {'model': 'InBody270', 'date': None, 'heightCm': 175,
-       'values': {'weight': 72.6, 'bodyFatMass': 152, 'bodyFat': 20.9, 'bmi': 23.7, 'visceralFat': 6},
+       'values': {'weight': 72.6, 'skeletalMuscle': 32.4, 'bodyFatMass': 152, 'bodyFat': 20.9, 'bmi': 23.7, 'visceralFat': 6},
        'flagged': ['weight', 'bodyFatMass', 'bodyFat']},
-      'A blurred 270: a comma decimal, a dropped decimal point, l for 1, no SMM label and no date.')
+      'A blurred 270: a comma decimal, a dropped decimal point, l for 1, no SMM label (its bar value is still found by its place) and no date.')
 write('not_a_sheet', [
     line('CAIRO GYM', 0.3, 0.05), line('Membership 3 months', 0.1, 0.2),
     line('Total 2500.00 EGP', 0.1, 0.3), line('12/10/2026 18:00', 0.1, 0.4),

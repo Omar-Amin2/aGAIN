@@ -1,11 +1,12 @@
 {
- "note": "A blurred 270: a comma decimal, a dropped decimal point, l for 1, no SMM label and no date.",
+ "note": "A blurred 270: a comma decimal, a dropped decimal point, l for 1, no SMM label (its bar value is still found by its place) and no date.",
  "expect": {
   "model": "InBody270",
   "date": null,
   "heightCm": 175,
   "values": {
    "weight": 72.6,
+   "skeletalMuscle": 32.4,
    "bodyFatMass": 152,
    "bodyFat": 20.9,
    "bmi": 23.7,

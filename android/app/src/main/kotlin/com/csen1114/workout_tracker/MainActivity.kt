@@ -59,8 +59,8 @@ class MainActivity : FlutterActivity() {
   /// the lines of text on a photo (an InBody result sheet), read on the phone
   /// by ML Kit through Play services, nothing sent anywhere (decisions,
   /// 18 Oct). `recognize` takes the image's path and answers a list of
-  /// `{t, l, tp, r, b}`: each line's text and box as fractions of the
-  /// upright image from its top left. Errors: `unreadable` (not an image),
+  /// `{t, l, tp, r, b, s}`: each line's text and box as fractions of the
+  /// upright image from its top left, and its slant. Errors: `unreadable` (not an image),
   /// `unavailable` (Play services' model isn't there yet), `failed`.
   private fun registerTextRecognition(flutterEngine: FlutterEngine) {
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "workout_tracker/text_recognition")
@@ -86,12 +86,18 @@ class MainActivity : FlutterActivity() {
             for (block in text.textBlocks) {
               for (line in block.lines) {
                 val box = line.boundingBox ?: continue
+                // The corners run clockwise from the text's top left; the
+                // top edge gives the baseline's drop per step right.
+                val corners = line.cornerPoints
+                val run = if (corners != null && corners.size == 4) (corners[1].x - corners[0].x) / width else 0.0
+                val slope = if (run > 0) (corners!![1].y - corners[0].y) / height / run else 0.0
                 lines.add(mapOf(
                   "t" to line.text,
                   "l" to box.left / width,
                   "tp" to box.top / height,
                   "r" to box.right / width,
                   "b" to box.bottom / height,
+                  "s" to slope,
                 ))
               }
             }

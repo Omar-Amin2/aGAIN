@@ -5,6 +5,7 @@
 // be read; a value the parser isn't sure of must be missing, never guessed.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
@@ -22,7 +23,39 @@ List<OcrLine> _lines(Map<String, Object?> fixture) =>
     [for (final l in fixture['lines'] as List) OcrLine.fromJson(l as Map<Object?, Object?>)];
 
 void main() {
-  final now = DateTime(2026, 10, 18);
+  // A hand-held photo is rarely level: each line's box shifts with where it
+  // sits across the sheet, and grows by its own rise.
+  group('a tilted photo reads as a level one', () {
+    for (final file in Directory('test/fixtures/inbody/synthetic').listSync().whereType<File>()) {
+      final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+      final level = [for (final l in json['lines'] as List) OcrLine.fromJson(l as Map)];
+      for (final degrees in [-5, -3, -2, -1, 1, 2, 3, 5]) {
+        test('${file.uri.pathSegments.last} at $degrees°', () {
+          // A4 (210×297), turned about its middle, in fractions of the image.
+          final slope = math.tan(degrees * math.pi / 180) * 210 / 297;
+          final tilted = [
+            for (final l in level)
+              () {
+                final shift = slope * ((l.left + l.right) / 2 - 0.5);
+                final rise = slope.abs() * (l.right - l.left);
+                return OcrLine(l.text,
+                    left: l.left,
+                    right: l.right,
+                    top: l.top + shift - rise / 2,
+                    bottom: l.bottom + shift + rise / 2,
+                    slope: slope);
+              }(),
+          ];
+          final want = InBodySheetParser.parse(level, now: DateTime(2027));
+          final got = InBodySheetParser.parse(tilted, now: DateTime(2027));
+          expect(got.values, want.values);
+          expect(got.measuredAt, want.measuredAt);
+        });
+      }
+    }
+  });
+
+  final now = DateTime(2026, 12, 31);
 
   for (final file in _fixtures()) {
     final name = file.uri.pathSegments.last;
