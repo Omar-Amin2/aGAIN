@@ -60,7 +60,7 @@ Future<void> _addRoutine(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('opened with a routine: Add a shared routine shows it, and adds it on Add', (tester) async {
+  testWidgets('opened with a routine: Add a shared day shows it, and adds it on Add', (tester) async {
     final files = FakeOpenedFiles();
     files.initial = files.at('Back Day.wtroutine', _routine.encodeFile());
     final app = await pumpApp(tester, openedFiles: files);

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -537,7 +538,7 @@ void main() {
     final store = s.app.settings.rest;
     lifecycle(tester, leave);
     // As the background isolate keeps it when the app doesn't answer.
-    final tapped = DateTime.now().subtract(const Duration(seconds: 20));
+    final tapped = clock.now().subtract(const Duration(seconds: 20));
     await store.queueAction(RestAction(kind: RestActionKind.complete, target: s.alerts.ongoing!.target!, at: tapped));
     lifecycle(tester, comeBack);
     await tester.pumpAndSettle();

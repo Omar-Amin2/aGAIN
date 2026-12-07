@@ -14,17 +14,24 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/progress_photo.dart';
+import 'package:workout_tracker/screens/account_screen.dart';
+import 'package:workout_tracker/screens/settings/backup_data_settings_page.dart';
+import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/cloud/fake_photo_storage.dart';
 import 'package:workout_tracker/services/cloud/photo_backup.dart';
+import 'package:workout_tracker/state/account_controller.dart';
+import 'package:workout_tracker/state/history_store.dart';
 import 'package:workout_tracker/state/photo_backup_controller.dart';
+import 'package:workout_tracker/state/pro_controller.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
+import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/photo_backup_tile.dart';
 import 'package:workout_tracker/widgets/progress_photo_image.dart';
 
 import '../support/arabic_audit.dart';
-import '../support/harness.dart' show openTestProgressPhotos;
+import '../support/harness.dart' show openTestProgressPhotos, pumpApp;
 import '../support/sync_phone.dart';
 
 class _Pro extends ChangeNotifier {
@@ -174,5 +181,32 @@ void main() {
       expect(tr(line), isNot(line), reason: line);
     }
     await close();
+  });
+
+  testWidgets('tapping when Back up & sync is off opens Backup & data', (tester) async {
+    final app = await pumpApp(tester);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AccountController?>.value(value: app.account),
+          ChangeNotifierProvider<AccountController>.value(value: app.account),
+          Provider<BackupService>.value(value: app.backup),
+          ChangeNotifierProvider<HistoryStore>.value(value: app.history),
+          ChangeNotifierProvider<RoutineStore>.value(value: app.routines),
+          ChangeNotifierProvider<ProController>.value(value: app.pro),
+          ChangeNotifierProvider<PhotoBackupController?>.value(value: app.photoSharing.backup),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(AppPalettes.competition),
+          home: const Scaffold(body: PhotoBackupTile()),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(PhotoBackupTile), findsOneWidget);
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackupDataSettingsPage), findsOneWidget);
+    expect(find.byType(AccountScreen), findsNothing);
   });
 }

@@ -34,7 +34,7 @@ import '../support/navigation.dart';
 PickedDocument _doc(String name, [String? text]) => PickedDocument(
       name: name,
       bytes: text == null
-          ? File('test/fixtures/import/$name').readAsBytesSync()
+          ? Uint8List.fromList(utf8.encode(File('test/fixtures/import/$name').readAsStringSync().replaceAll('\r\n', '\n')))
           : Uint8List.fromList(utf8.encode(text)),
     );
 

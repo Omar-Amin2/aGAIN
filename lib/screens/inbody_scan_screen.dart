@@ -178,7 +178,7 @@ class InBodyScanScreen extends StatefulWidget {
 }
 
 class _InBodyScanScreenState extends State<InBodyScanScreen> {
-  late final WeightUnit _unit = context.read<SettingsController>().unit;
+  late final WeightUnit _unit = context.read<SettingsController>().bodyWeightUnit;
   late final Map<MeasurementKind, TextEditingController> _fields = {
     for (final k in MeasurementKind.scan) k: TextEditingController(text: _initial(k)),
   };

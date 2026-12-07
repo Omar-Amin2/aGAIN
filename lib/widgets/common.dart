@@ -228,7 +228,7 @@ class GlassSegmented<T> extends StatelessWidget {
   });
 
   final List<T> values;
-  final T selected;
+  final T? selected;
   final String Function(T) labelOf;
 
   /// Shorter labels, for when [labelOf]'s don't fit their segments.
@@ -291,8 +291,13 @@ class GlassSegmented<T> extends StatelessWidget {
               ),
             ),
         ],
-        selected: {selected},
-        onSelectionChanged: onChanged == null ? null : (s) => onChanged(s.single),
+        selected: selected == null ? <T>{} : <T>{selected as T},
+        emptySelectionAllowed: selected == null,
+        onSelectionChanged: onChanged == null
+            ? null
+            : (s) {
+                if (s.isNotEmpty) onChanged(s.single);
+              },
         showSelectedIcon: false,
         direction: stacked ? Axis.vertical : Axis.horizontal,
         expandedInsets: EdgeInsets.zero,

@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
 import '../config/pro_features.dart';
-import '../screens/account_screen.dart';
+import '../screens/settings_screen.dart';
 import '../services/cloud/mcp_pairing.dart';
 import '../services/upsell_policy.dart';
 import '../state/account_controller.dart';
@@ -16,6 +16,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'glass.dart';
 import 'pro_gate.dart';
 import '../l10n/l10n.dart';
 
@@ -77,9 +78,10 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
   PairingCode? _code;
   String? _error;
 
-  /// The refusal is about the backup (off on the server, or the sign-in
-  /// expired): Back up & sync is offered under it.
+  /// The refusal is about the backup (off on the server) or sign-in (expired):
+  /// Backup & data or Account is offered under it.
   bool _errorOpensBackup = false;
+  bool _errorOpensAccount = false;
   bool _busy = false;
 
   /// The server said this account needs Pro to connect (this phone thought
@@ -143,6 +145,7 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
       _busy = true;
       _error = null;
       _errorOpensBackup = false;
+      _errorOpensAccount = false;
     });
     try {
       final code = await _pairing.request(await account.idToken());
@@ -178,7 +181,8 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
             McpPairingError.proUnknown => tr('Couldn\'t check your Pro just now. Try again in a minute.'),
             McpPairingError.other => tr('Couldn\'t get a code. Try again.'),
           };
-          _errorOpensBackup = e.error == McpPairingError.backupOff || e.error == McpPairingError.signedOut;
+          _errorOpensBackup = e.error == McpPairingError.backupOff;
+          _errorOpensAccount = e.error == McpPairingError.signedOut;
         });
       }
     } finally {
@@ -263,20 +267,39 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
             PrimaryButton(
               label: status == AccountStatus.needsReauth ? tr('Sign in again') : tr('Turn on backup'),
               icon: Icons.cloud_sync_outlined,
-              onPressed: () => AccountScreen.push(context),
+              onPressed: () => SettingsScreen.openGroup(
+                context,
+                status == AccountStatus.needsReauth ? SettingsGroup.account : SettingsGroup.data,
+              ),
             ),
           ],
-        ] else if (!usable || _proRequired) ...[
+        ] else if (!usable) ...[
           ProLockedPanel(feature: ProFeature.aiConnect, place: widget.place),
-          if (isPro) ...[
-            // Pro here, but the server hasn't seen it yet.
-            const SizedBox(height: AppSpacing.sm),
-            TextButton(
-              onPressed: _busy ? null : _getCode,
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: Text(tr('Try again')),
+        ] else if (_proRequired) ...[
+          // Local Pro is active (or early access), but the server hasn't caught up yet.
+          GlassPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('Checking your Pro status…'),
+                  style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  tr('Your Pro access is still syncing with the server. Try again in a moment.'),
+                  style: TextStyle(color: p.textSecondary, height: 1.35),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                GlassButton(
+                  label: tr('Try again'),
+                  icon: Icons.refresh_rounded,
+                  expand: true,
+                  onPressed: _busy ? null : _getCode,
+                ),
+              ],
             ),
-          ],
+          ),
         ] else ...[
           GlassSegmented<AiApp>(
             values: AiApp.values,
@@ -311,10 +334,29 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
             Text(tr('Works once. A new one shows here when it runs out.'),
                 style: TextStyle(fontSize: 13, color: p.textSecondary)),
           ] else if (_busy)
-            box(const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-              child: Center(child: SizedBox.square(dimension: 24, child: CircularProgressIndicator.adaptive())),
-            )),
+            box(
+              Semantics(
+                liveRegion: true,
+                label: tr('Generating pairing code…'),
+                excludeSemantics: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox.square(dimension: 20, child: CircularProgressIndicator.adaptive()),
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: Text(
+                          tr('Generating pairing code…'),
+                          style: context.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           if (_error != null) ...[
             InlineError(_error!),
             Wrap(spacing: AppSpacing.sm, children: [
@@ -323,9 +365,12 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 child: Text(tr('Try again')),
               ),
-              if (_errorOpensBackup)
+              if (_errorOpensBackup || _errorOpensAccount)
                 TextButton(
-                  onPressed: () => AccountScreen.push(context),
+                  onPressed: () => SettingsScreen.openGroup(
+                    context,
+                    _errorOpensAccount ? SettingsGroup.account : SettingsGroup.data,
+                  ),
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   child: Text(tr('Open Back up & sync')),
                 ),

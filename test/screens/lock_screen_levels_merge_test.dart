@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
+import 'package:workout_tracker/screens/settings/gym_settings_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
@@ -32,7 +33,6 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart';
-import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/rest_action_bridge.dart' show restActionFallback;
 import 'package:workout_tracker/services/rest_alert_service.dart';
@@ -340,7 +340,7 @@ void main() {
 
   test("main's launch order: the port, the database (and its library refresh), the stores, Settings, the "
       "alerts on its sound, the data, then the rest left by an earlier run", () {
-    final main = File('lib/main.dart').readAsStringSync();
+    final main = File('lib/main.dart').readAsStringSync().replaceAll('\r\n', '\n');
     final steps = [
       'RestAlertService()..listenForActions()',
       'await DatabaseHelper.instance',
@@ -377,19 +377,28 @@ void main() {
     expect(main, contains('training: context.read<TrainingProfile>(),\n            alerts: restAlerts'));
   });
 
-  testWidgets("Settings at 200% on a 360 × 640 phone, a Beginner: the Training row, one Default rest, Sound "
+  testWidgets("Settings at 200% on a 360 × 640 phone, a Beginner: Training setup, one Default rest, Sound "
       'and Vibrate, nothing cut off', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final semantics = tester.ensureSemantics();
     final app = await pumpApp(tester, size: const Size(360, 640), prefs: {'training.level': 'beginner'});
     await openSettingsGroup(tester, SettingsGroup.workout);
-    expect(find.bySemanticsLabel(RegExp('^Training, Beginner')), findsOneWidget);
+    await revealInSettings(tester, find.byType(GymSettingsEntry));
+    expect(find.text('Gyms & equipment'), findsWidgets);
+    expect(find.textContaining('Full gym'), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(GymSettingsEntry)).dy,
+        lessThan(tester.getTopLeft(find.text('Weights & progression')).dy),
+        reason: 'Gyms & equipment at top, Weights & progression below');
+    final entryRect = tester.getRect(find.byType(GymSettingsEntry));
+    expect(entryRect.left, greaterThanOrEqualTo(0));
+    expect(entryRect.right, lessThanOrEqualTo(360));
+
+    // Rest timer, Alert, Sound and Vibrate live together in Workout › Rest & alerts.
+    await revealInSettings(tester, find.text('Rest timer & alerts'));
+    await tester.tap(find.text('Rest timer & alerts'));
+    await tester.pumpAndSettle();
     final section = find.byType(RestTimerSettings);
-    // The rest timer is the page's last card, under units, weeks and
-    // pre-fill: built once scrolled near.
-    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy,
-        lessThan(tester.getTopLeft(find.text('Weight units')).dy), reason: 'Training first, the rest timer below');
     Finder inSection(Finder f) => find.descendant(of: section, matching: f);
     Future<void> fits(List<Finder> rows) async {
       for (final f in rows) {
@@ -401,14 +410,10 @@ void main() {
     }
 
     await fits([
-      find.byType(TrainingSettingsEntry),
-      inSection(find.text('Rest timer')),
+      inSection(find.widgetWithText(SwitchListTile, 'Rest timer')),
       find.bySemanticsLabel('Default rest, 1 minute 30 seconds, change'),
     ]);
     expect(inSection(find.text('Big lifts')), findsNothing, reason: 'restControls is off for a Beginner');
-    // The alert, Sound and Vibrate are Sounds & alerts' (22 Oct).
-    await leaveSettings(tester);
-    await openSettingsGroup(tester, SettingsGroup.alerts);
     await fits([
       inSection(find.text('Alert when rest ends')),
       find.bySemanticsLabel("Sound, Phone's default, change"),

@@ -274,7 +274,7 @@ class _SetKeypadState extends State<SetKeypad> {
 
   Exercise get _exercise => _library.find(widget.item.exercise.id) ?? widget.item.exercise;
 
-  WeightUnit get _unit => _exercise.unitOverride ?? _settings.unit;
+  WeightUnit get _unit => _exercise.unitOverride ?? _settings.workoutUnit;
 
   SetEntry? get _entry => widget.item.entryFor(_row);
 

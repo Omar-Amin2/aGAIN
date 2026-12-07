@@ -69,6 +69,18 @@ class NutritionProfile extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Updates sex without clearing or overwriting unrelated target settings.
+  Future<void> setSex(NutritionSex value) async {
+    await _prefs.setString(sexKey, value.name);
+    notifyListeners();
+  }
+
+  /// Updates birth year without clearing or overwriting unrelated target settings.
+  Future<void> setBirthYear(int year) async {
+    await _prefs.setInt(birthYearKey, year);
+    notifyListeners();
+  }
+
   Future<void> markOffered() async {
     await _prefs.setBool(offeredKey, true);
     notifyListeners();

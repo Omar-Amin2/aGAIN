@@ -181,6 +181,15 @@ abstract class AuthService {
   /// Refreshes the user from the server (e.g. after verifying the email).
   Future<AccountUser?> reloadUser();
 
+  /// Sends a confirmation link to [newEmail]; Firebase switches the account
+  /// email once that link is opened. Throws [AuthErrorCode.requiresRecentLogin]
+  /// if the last sign-in is stale.
+  Future<void> verifyBeforeUpdateEmail(String newEmail);
+
+  /// Updates the signed-in password. Throws [AuthErrorCode.requiresRecentLogin]
+  /// if the last sign-in is stale.
+  Future<void> updatePassword(String newPassword);
+
   Future<void> reauthenticateWithPassword(String password);
   Future<void> reauthenticateWithGoogle();
   Future<void> reauthenticateWithApple();

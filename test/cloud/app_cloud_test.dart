@@ -56,15 +56,16 @@ void main() {
     expect(app.cloud.isReady, isFalse, reason: 'widget tests never start Firebase');
   });
 
-  testWidgets("Settings: 'Back up & sync' opens the app's account; Pro isn't on that page",
+  testWidgets("Settings: Backup & data opens the app's account; Pro isn't on that page",
       (tester) async {
     final app = await pumpApp(tester);
     await openSettingsGroup(tester, SettingsGroup.data);
     expect(find.text('Log out'), findsNothing, reason: 'there is no local account');
     expect(find.text('Cloud sync & AI coach — Phase 4'), findsNothing);
-    expect(find.text('Free and optional'), findsOneWidget);
+    expect(find.text('Back up & sync across phones'), findsOneWidget);
+    expect(find.text('Free for 1 phone, optional. Sign in to start.'), findsOneWidget);
 
-    await tester.tap(find.text('Back up & sync'));
+    await tester.tap(find.text('Sign in to back up'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.textContaining('free cloud backup'), findsOneWidget);
@@ -79,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SettingsGroupScreen), findsOneWidget);
 
-    // Pro's way in is its line in Settings' first card (owner, 22 Oct), not here.
+    // Pro's way in is inside Account, not here.
     expect(find.text('Pro'), findsNothing);
     expect(app.billing.purchases, isEmpty);
   });
@@ -92,7 +93,8 @@ void main() {
         reason: 'nothing is said until the lifter asks');
 
     await openSettingsGroup(tester, SettingsGroup.data);
-    await tester.tap(find.text('Back up & sync'));
+    expect(find.text('Cloud backup is unavailable'), findsOneWidget);
+    await tester.tap(find.text('Open account'));
     await tester.pumpAndSettle();
     expect(find.text("Backup isn't available right now"), findsOneWidget);
     await tester.pageBack();
@@ -115,15 +117,17 @@ void main() {
     expect(app.pro.userId, uid);
     expect(app.billing.customerId, uid, reason: "the store's logIn");
 
-    await openSettingsGroup(tester, SettingsGroup.data);
-    // No consent on this phone yet: signed in, but nothing backs up.
-    expect(find.text('mona@example.com. Backup is off'), findsOneWidget);
-    await tester.tap(find.text('Back up & sync'));
-    await tester.pumpAndSettle();
-    expect(find.text('mona@example.com'), findsWidgets, reason: 'the signed-in view');
-    expect(find.text("Backup isn't switched on yet"), findsNothing);
+    await openSettingsGroup(tester, SettingsGroup.account);
+    expect(find.text('mona@example.com'), findsWidgets, reason: 'the Account page shows the signed-in email');
     await tester.pageBack();
     await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Backup & data'), 200);
+    await tester.tap(find.text('Backup & data'));
+    await tester.pumpAndSettle();
+    // No consent on this phone yet: signed in, but nothing backs up.
+    expect(find.text('I agree to back up my workout data'), findsOneWidget);
+    expect(find.text("Backup isn't switched on yet"), findsNothing);
 
     // A sign-in that ends by itself shows in Settings, not only on the account.
     app.auth.expireSession();

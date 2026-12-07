@@ -457,7 +457,11 @@ void main() {
         bytes += file.lengthSync();
       }
       expect(bytes, lessThan(4 * 1024 * 1024), reason: 'about 1.3 MB; keep the app small');
-      final onDisk = Directory('assets/demos').listSync().whereType<File>().map((f) => f.path).toSet();
+      final onDisk = Directory('assets/demos')
+          .listSync()
+          .whereType<File>()
+          .map((f) => f.path.replaceAll(r'\', '/'))
+          .toSet();
       expect(onDisk, assets, reason: 'no frame on disk that nothing lists');
     });
 

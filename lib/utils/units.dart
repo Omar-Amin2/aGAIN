@@ -3,6 +3,16 @@ import '../l10n/l10n.dart';
 
 export '../l10n/l10n.dart' show plural;
 
+enum LengthUnit {
+  cm,
+  inch;
+
+  String get label => this == LengthUnit.cm ? 'cm' : 'in';
+  String get heightLabel => this == LengthUnit.cm ? 'cm' : 'ft · in';
+}
+
+enum UnitPreset { metric, imperial, custom }
+
 enum WeightUnit {
   kg,
   lb;
@@ -88,4 +98,17 @@ String formatDistance(double meters, WeightUnit unit) {
   if (unit == WeightUnit.lb) return '${two(meters / metersPerMile)} mi';
   final m = meters.round();
   return m < 1000 ? '$m m' : '${two(meters / 1000)} km';
+}
+
+/// Height stored in cm formatted for [unit] ("180 cm" or "5 ft 10.9 in").
+String formatHeight(double cm, LengthUnit unit) {
+  if (unit == LengthUnit.cm) return tr('{0} cm', [formatNumber(cm)]);
+  final total = cm / 2.54;
+  var ft = total ~/ 12;
+  var inch = ((total - ft * 12) * 10).round() / 10;
+  if (inch >= 12) {
+    ft += 1;
+    inch = 0;
+  }
+  return tr('{0} ft {1} in', [ft, formatNumber(inch)]);
 }

@@ -184,7 +184,10 @@ void main() {
     final semantics = tester.ensureSemantics();
     await pumpDemo(tester, demos);
     final image = tester.widget<Image>(find.byType(Image));
-    expect(image.image, isA<FileImage>().having((f) => f.file.path, 'file', file.path));
+    expect(
+      image.image,
+      isA<FileImage>().having((f) => f.file.path.replaceAll(r'\', '/'), 'file', file.path.replaceAll(r'\', '/')),
+    );
     expect(image.semanticLabel, 'Squat demo');
     expect(image.fit, BoxFit.cover);
     expect(ticking(tester), isTrue, reason: 'it plays');

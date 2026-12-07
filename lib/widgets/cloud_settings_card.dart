@@ -34,11 +34,11 @@ class CloudSettingsCard extends StatelessWidget {
     final who = account.user?.email ?? account.user?.label ?? tr('Signed in');
     return switch (account.status) {
       AccountStatus.signedIn when sync?.status == BackupStatus.needsChoice =>
-        '$who. ${syncStatusLine(sync!, now: now)}',
+        syncStatusLine(sync!, now: now),
       AccountStatus.signedIn when account.consentOutdated && !account.hasConsent =>
-        tr('{0}. Backup paused: review what it covers', [who]),
-      AccountStatus.signedIn when !account.backupEnabled => tr('{0}. Backup is off', [who]),
-      AccountStatus.signedIn when sync != null => '$who. ${syncStatusLine(sync, now: now)}',
+        tr('Backup paused: review what it covers'),
+      AccountStatus.signedIn when !account.backupEnabled => tr('Backup is off'),
+      AccountStatus.signedIn when sync != null => syncStatusLine(sync, now: now),
       AccountStatus.signedIn => who,
       AccountStatus.needsReauth => tr('Sign in again to resume backup'),
       _ => tr('Free and optional'),

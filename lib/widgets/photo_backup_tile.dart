@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../screens/account_screen.dart';
+import '../screens/settings_screen.dart';
 import '../services/upsell_policy.dart';
 import 'pro_gate.dart';
 import '../services/cloud/photo_backup.dart';
@@ -32,12 +32,16 @@ PhotoBackupController? maybePhotoBackup(BuildContext context, {bool listen = tru
 /// opens Pro; otherwise asks once, naming what goes where. Turning it off
 /// asks too, since the copies in the account are deleted.
 class PhotoBackupTile extends StatelessWidget {
-  const PhotoBackupTile({super.key}) : _panel = false;
+  const PhotoBackupTile({super.key}) : _panel = false, _embedded = false;
 
   /// In a glass panel of its own (Back up & sync).
-  const PhotoBackupTile.panel({super.key}) : _panel = true;
+  const PhotoBackupTile.panel({super.key}) : _panel = true, _embedded = false;
+
+  /// Embedded inside an existing Cloud backup glass panel (Backup & data).
+  const PhotoBackupTile.embedded({super.key}) : _panel = false, _embedded = true;
 
   final bool _panel;
+  final bool _embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -45,15 +49,19 @@ class PhotoBackupTile extends StatelessWidget {
     if (backup == null) return const SizedBox.shrink();
     final p = context.palette;
     final locked = !backup.on && backup.backupOn && !backup.proUsable;
+    final flat = _panel || _embedded;
     final tile = Material(
       type: MaterialType.transparency,
       child: SwitchListTile.adaptive(
-        contentPadding: _panel ? EdgeInsets.zero : const EdgeInsetsDirectional.only(start: AppSpacing.xs),
+        contentPadding: flat ? EdgeInsets.zero : const EdgeInsetsDirectional.only(start: AppSpacing.xs),
         activeTrackColor: p.success,
-        secondary: _panel ? null : Icon(Icons.cloud_upload_outlined, color: p.textSecondary),
+        secondary: flat ? null : Icon(Icons.cloud_upload_outlined, color: p.textSecondary),
         value: backup.on,
         onChanged: (v) => togglePhotoBackup(context, v),
-        title: Text(locked ? tr('{0} · Pro', [tr('Back up progress photos')]) : tr('Back up progress photos')),
+        title: Text(
+          locked ? tr('{0} · Pro', [tr('Back up progress photos')]) : tr('Back up progress photos'),
+          style: _embedded ? const TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5) : null,
+        ),
         subtitle: Text(photoBackupLine(backup), style: TextStyle(color: p.textSecondary, fontSize: 13)),
       ),
     );
@@ -91,7 +99,7 @@ Future<void> togglePhotoBackup(BuildContext context, bool on) async {
   final backup = maybePhotoBackup(context, listen: false);
   if (backup == null) return;
   if (on) {
-    if (!backup.backupOn) return AccountScreen.push(context);
+    if (!backup.backupOn) return SettingsScreen.openGroup(context, SettingsGroup.data);
     if (!backup.proUsable) return ProGate.open(context, from: UpsellPlace.measures);
     final ok = await confirmDialog(
       context,

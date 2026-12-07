@@ -27,6 +27,7 @@ import 'package:workout_tracker/theme/layout.dart';
 import 'package:workout_tracker/utils/csv.dart';
 import 'package:workout_tracker/utils/validators.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/settings_primitives.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/session_tile.dart'
@@ -176,16 +177,19 @@ void main() {
 
     testWidgets('Settings\' name and body profile fields', (tester) async {
       await pumpApp(tester, size: const Size(1024, 768));
-      for (final (group, label) in [(SettingsGroup.account, 'Your name'), (SettingsGroup.body, 'Height (cm)')]) {
-        await openSettingsGroup(tester, group);
-        final field = find.widgetWithText(TextField, label);
-        await tester.ensureVisible(field);
-        await tester.pumpAndSettle();
-        expect(tester.getSize(field).width, lessThanOrEqualTo(kFormMaxWidth), reason: label);
-        if (group == SettingsGroup.account) await leaveSettings(tester);
-      }
-      // The height sits with the card's other fields, not across it.
-      expect(tester.getSize(find.widgetWithText(TextField, 'Height (cm)')).width, lessThanOrEqualTo(kFormMaxWidth));
+      await openSettingsGroup(tester, SettingsGroup.account);
+      await tester.tap(find.byTooltip('Edit'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.widgetWithText(TextField, 'Your name')).width, lessThanOrEqualTo(kFormMaxWidth));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await leaveSettings(tester);
+
+      await openSettingsGroup(tester, SettingsGroup.units);
+      final preset = find.text('Metric');
+      await tester.ensureVisible(preset);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(preset).width, lessThanOrEqualTo(kFormMaxWidth), reason: 'Metric');
     });
   });
 
@@ -340,7 +344,9 @@ void main() {
       });
       expect(app.history.recentlyDeleted, hasLength(1), reason: '29 days: not purged yet');
       await _openSettings(tester);
-      expect(find.text('1 workout · kept for 30 days'), findsOneWidget);
+      await revealInSettings(tester, find.text('Recently deleted'));
+      expect(find.text('Kept for 30 days'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
       await _tapRow(tester, 'Recently deleted');
       expect(find.text('Removed within a day'), findsOneWidget);
       await tester.tap(find.byTooltip('Delete Push for good'));
@@ -801,7 +807,7 @@ void main() {
       await db.update('workout_sessions', {'deleted_at': DateTime.now().millisecondsSinceEpoch});
     });
     await openSettingsGroup(tester, SettingsGroup.workout);
-    await revealInSettings(tester, find.text('Week starts on'));
+    await revealInSettings(tester, find.text('Start of week'));
     await leaveSettings(tester);
     await _openSettings(tester);
     for (final row in ['Export workouts (CSV)', 'Recently deleted', 'Erase all data on this phone']) {
@@ -822,5 +828,67 @@ void main() {
     await _tapRow(tester, 'Erase all data on this phone');
     expect(find.text('Erase all data?'), findsOneWidget);
     // A RenderFlex overflow would have failed the test by now.
+  });
+
+  group('Backup & data layout (1 -> 5)', () {
+    testWidgets('signed out: shows Cloud backup sign-in card, 5 sections in order, and Danger zone',
+        (tester) async {
+      await pumpApp(tester);
+      await _openSettings(tester);
+
+      const sections = ['Cloud backup', 'Offline backup', 'Import & export', 'Recovery', 'Danger zone'];
+      final scrollable = find.descendant(
+        of: find.byType(SettingsGroupScreen),
+        matching: find.byType(Scrollable),
+      ).first;
+      var lastY = double.negativeInfinity;
+      for (final label in sections) {
+        await tester.scrollUntilVisible(find.text(label), 200, scrollable: scrollable);
+        await tester.pumpAndSettle();
+        final y = tester.getTopLeft(find.text(label)).dy + tester.state<ScrollableState>(scrollable).position.pixels;
+        expect(y, greaterThan(lastY), reason: '$label appears after previous section');
+        lastY = y;
+      }
+
+      // Danger zone isolates Erase and hides cloud withdraw while signed out.
+      expect(find.byType(SettingsDangerPanel), findsOneWidget);
+      expect(find.text('Turn off backup and erase the cloud copy'), findsNothing);
+
+      // Scroll back up to Cloud backup sign-in card and tap it -> AccountScreen.
+      await tester.scrollUntilVisible(find.text('Sign in to back up'), -200, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
+      await tester.tap(find.text('Sign in to back up'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountScreen), findsOneWidget);
+    });
+
+    testWidgets('signed in with consent: inline status, toggles above fold, collapsed consent & Danger zone',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await app.account.recordConsent(bodyData: false);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+
+      await _openSettings(tester);
+      expect(find.text('Back up now'), findsOneWidget);
+      expect(find.text('Include body measurements'), findsOneWidget);
+
+      // Legal summary is collapsed by default inside SettingsDisclosurePanel.
+      expect(find.byType(SettingsDisclosurePanel), findsOneWidget);
+      expect(find.text("What's backed up & privacy"), findsOneWidget);
+      expect(find.text('Read the privacy policy'), findsNothing);
+      await _tapRow(tester, "What's backed up & privacy");
+      expect(find.text('Read the privacy policy'), findsOneWidget);
+
+      // Danger zone includes conditional S-94 withdraw row and S-85 erase row.
+      await _tapRow(tester, 'Turn off backup and erase the cloud copy');
+      expect(find.text('Turn off backup?'), findsOneWidget);
+      await tester.tap(find.text('Turn off and erase'));
+      await tester.pumpAndSettle();
+      expect(app.account.hasConsent, isFalse);
+      expect(find.text('Backup is off'), findsOneWidget);
+    });
   });
 }

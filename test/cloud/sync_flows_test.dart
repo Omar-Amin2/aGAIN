@@ -60,12 +60,18 @@ SetEntry _set(String id, String session, {int number = 1}) => SetEntry(
     );
 
 void main() {
-  Future<void> openAccount(WidgetTester tester) async {
-    await openSettingsGroup(tester, SettingsGroup.data);
-    await tester.tap(find.text('Back up & sync'));
+  Future<void> openBackup(WidgetTester tester) =>
+      openSettingsGroup(tester, SettingsGroup.data);
+
+  Future<void> openSignIn(WidgetTester tester) async {
+    await openBackup(tester);
+    await tester.tap(find.text('Sign in to back up'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);
   }
+
+  Future<void> openAccount(WidgetTester tester) =>
+      openSettingsGroup(tester, SettingsGroup.account);
 
   Future<void> tapVisible(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -113,7 +119,7 @@ void main() {
       await other.close();
     }
 
-    await openAccount(tester);
+    await openBackup(tester);
     // The download waits at the first query until released, so the sheet
     // has a moment to show.
     final release = Completer<void>();
@@ -131,7 +137,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('$syncEmail. Backed up · just now'), findsOneWidget, reason: "Settings' row");
+    expect(find.text('Backup & data'), findsOneWidget, reason: 'hub returns with single-line rows');
   });
 
   // Coach-4 final review I1: the form's tick on a new phone, body data at its
@@ -157,13 +163,13 @@ void main() {
 
       // This phone: the form, ticked, body data left off, then Sign in.
       app.auth.addAccount(email: syncEmail, password: syncPassword);
-      await openAccount(tester);
+      await openSignIn(tester);
+      await tapVisible(tester, find.text('I agree to back up my workout data'));
       await tapVisible(tester, find.text('Sign in').first);
       await tester.enterText(find.widgetWithText(TextFormField, 'Email'), syncEmail);
       await tester.enterText(find.widgetWithText(TextFormField, 'Password'), syncPassword);
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('I agree to back up my workout data'));
       await tapVisible(tester, find.byType(PrimaryButton));
       await tester.pumpAndSettle();
       expect(app.account.isSignedIn, isTrue);
@@ -191,7 +197,7 @@ void main() {
     app.auth.addAccount(email: syncEmail, password: syncPassword);
     app.auth.signInAs(syncEmail);
     await tester.pumpAndSettle();
-    await openAccount(tester);
+    await openBackup(tester);
     expect(app.sync.consentCheck, ConsentCheck.failed);
     await tapVisible(tester, find.text('I agree to back up my workout data'));
     expect(app.account.hasConsent, isTrue);
@@ -560,7 +566,7 @@ void main() {
       expect(app.sync.status, BackupStatus.needsChoice);
       expect(app.remote.commits, 0, reason: 'nothing goes into the wrong account');
 
-      await openAccount(tester);
+      await openBackup(tester);
       expect(find.text("This phone has another account's workouts"), findsOneWidget,
           reason: 'the choice opens by itself');
       await tester.tap(find.text('Merge them into $syncEmail'));
@@ -574,7 +580,7 @@ void main() {
       final app = await pumpApp(tester, seed: _seedFinished);
       await app.syncEngine.attach('someone-else');
       await signIn(tester, app);
-      await openAccount(tester);
+      await openBackup(tester);
       await tester.tap(find.text('Erase them from this phone'));
       await tester.pumpAndSettle();
       expect(find.text("Erase this phone's workouts?"), findsOneWidget);
@@ -697,10 +703,20 @@ void main() {
     expect(app.sync.status, BackupStatus.needsSignIn);
     expect(find.byIcon(Icons.cloud_off_rounded), findsNothing, reason: 'not on Home at once');
 
-    // The hub's Account row, without opening the group.
+    // The hub's Account row warns with an icon without adding subtext.
     await openSettings(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(SettingsScreen.accountKey),
+        matching: find.byIcon(Icons.error_outline_rounded),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(SettingsScreen.accountKey));
+    await tester.pumpAndSettle();
     expect(find.text('Sign in again to resume backup'), findsOneWidget);
-    expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await leaveSettings(tester);
 
     await tester.pump(const Duration(hours: 23));
@@ -720,7 +736,7 @@ void main() {
     final app = await pumpApp(tester, seed: _seedFinished);
     await app.syncEngine.attach('someone-else');
     await signIn(tester, app);
-    await openAccount(tester);
+    await openBackup(tester);
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
     await tester.pageBack();
@@ -730,7 +746,13 @@ void main() {
 
     const paused = "Backup paused: choose what happens to this phone's workouts";
     await openSettings(tester);
-    expect(find.text(paused), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(SettingsScreen.accountKey),
+        matching: find.byIcon(Icons.error_outline_rounded),
+      ),
+      findsOneWidget,
+    );
     await leaveSettings(tester);
     await tester.pump(const Duration(hours: 24, minutes: 15));
     await tester.pumpAndSettle();
@@ -745,6 +767,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
     await openSettings(tester);
-    expect(find.text(paused), findsNothing);
+    expect(find.byIcon(Icons.error_outline_rounded), findsNothing);
   });
 }

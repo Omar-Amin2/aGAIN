@@ -303,7 +303,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   void initState() {
     super.initState();
     final training = context.read<TrainingProfile>();
-    _unit = widget.unit ?? context.read<SettingsController>().unit;
+    _unit = widget.unit ?? context.read<SettingsController>().workoutUnit;
     final name = widget.routine?.name ??
         widget.suggestedName ??
         RoutineNames.suggest(

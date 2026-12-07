@@ -540,7 +540,7 @@ class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAl
     final history = context.watch<HistoryStore>();
     final routines = context.watch<RoutineStore>();
     final training = context.watch<TrainingProfile>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final settings = training.progressionSettings(unit);
     // Routines with a workout under way: minimised (kept, as soon as it
     // is), or left open when the app was closed.
@@ -1740,8 +1740,8 @@ class _VolumeSection extends StatelessWidget {
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: AdaptiveTextButton(
-                  label: tr('Count it in Body & health'),
-                  onPressed: () => SettingsScreen.openGroup(context, SettingsGroup.body),
+                  label: tr('Count it in Workout'),
+                  onPressed: () => SettingsScreen.openGroup(context, SettingsGroup.workout),
                 ),
               ),
             ],

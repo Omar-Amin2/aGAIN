@@ -21,28 +21,14 @@ import 'common.dart';
 import 'feature_gate.dart';
 import 'glass.dart';
 import 'rest_plan_strip.dart';
-import 'session/workout_settings_sheet.dart' show compactRestBarDetail, compactRestBarTitle;
+import 'session/workout_settings_sheet.dart' show compactRestBarTitle;
+import 'settings_primitives.dart';
 import '../l10n/l10n.dart';
 
 /// What "Before next exercise" does after an exercise's last set
 /// (`training.restBeforeNextSeconds`): the rest between its sets (no key),
 /// none (0), or a time of its own.
 enum _NextMode { same, off, custom }
-
-/// What the OS lets rest alerts do, as the status line under "Alert when
-/// rest ends" says it.
-enum _AlertStatus {
-  /// The OS can't say (the alert service didn't start): no line.
-  unknown,
-  allowed,
-
-  /// Asked before and refused, or turned off since: only the phone's
-  /// settings can turn them on again (the OS never asks twice).
-  blocked,
-
-  /// Off because nobody asked yet (Android 13+, iOS before the prompt).
-  notAsked,
-}
 
 /// Which of [RestTimerSettings]' rows a page shows (owner, 22 Oct: the
 /// rest-over sound was "buried under workout"): Settings › Workout has the
@@ -259,16 +245,6 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
     );
   }
 
-  /// Blocked only once the OS prompt has been shown: before that (never
-  /// asked, or the workout's card put away with Not now) the phone has
-  /// nothing to turn on, so the line offers the prompt.
-  _AlertStatus _alertStatus(SettingsController settings) {
-    final allowed = _status?.notifications;
-    if (allowed == null) return _AlertStatus.unknown;
-    if (allowed) return _AlertStatus.allowed;
-    return settings.rest.permissionAsked ? _AlertStatus.blocked : _AlertStatus.notAsked;
-  }
-
   void _setNextMode(TrainingProfile training, _NextMode mode) {
     final current = training.restBeforeNextSeconds;
     if (current != null && current > RestLimits.off) _lastCustom = current;
@@ -315,7 +291,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
     final levelRest = training.levelRest;
     final ownRest = compound != levelRest.compound || other != levelRest.other;
     Widget levelDefault(int seconds) => Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
           child: Text(tr('{0} default: {1}', [level.label, restText(seconds)]), style: detail),
         );
     // Not "Reset to {level} defaults": that is Training's, for its switches
@@ -331,195 +307,264 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
     Widget gap([double h = AppSpacing.md]) => SizedBox(height: h);
     final times = widget.rows != RestRows.alerts;
     final alerts = widget.rows != RestRows.times;
+    final showSectionHeaders = widget.rows == RestRows.all;
 
-    return GlassPanel(
+    final readinessItems = <PermissionReadinessItem>[
+      if (alerts && !widget.inWorkout) ...[
+        if (_status?.notifications == false && (alertsOn || (android && settings.restLockScreen)))
+          if (alertsOn && !settings.rest.permissionAsked)
+            PermissionReadinessItem(
+              title: tr('Notifications'),
+              detail: tr('Not asked yet. Allow notifications to hear it with the phone locked.'),
+              actionLabel: tr('Allow'),
+              onAction: _allowNotifications,
+            )
+          else
+            PermissionReadinessItem(
+              title: tr('Notifications'),
+              detail: !alertsOn && android && settings.restLockScreen
+                  ? tr('Notifications are off for this app, so the lock screen shows nothing.')
+                  : tr('Blocked in the phone\'s settings, so rest alerts won\'t show.'),
+              actionLabel: tr('Open settings'),
+              onAction: _openNotificationSettings,
+            ),
+        if (android && alertsOn && exact == false)
+          PermissionReadinessItem(
+            title: tr('Exact timing'),
+            detail: tr('Off: alerts can be minutes late.'),
+            actionLabel: tr('Allow'),
+            onAction: _allowExact,
+          ),
+        if (ios && settings.restLockScreen && _cards == LiveActivityAvailability.off)
+          PermissionReadinessItem(
+            title: tr(liveActivityTitle),
+            detail: tr('Live Activities are off for this app in the phone\'s settings, so the lock screen shows none.'),
+            actionLabel: tr('Open settings'),
+            onAction: _openCardSettings,
+          ),
+      ],
+    ];
+
+    final timesCard = GlassPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (times) ...[
-            // 1. The master switch.
-            _Switch(
-              title: tr('Rest timer'),
-              subtitle: on
-                  ? tr('Starts by itself after each set you log')
-                  : tr('Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as Sounds & alerts says.'),
-              value: on,
-              onChanged: _setTimers,
-            ),
-            gap(AppSpacing.sm),
+          // 1. The master switch.
+          _Switch(
+            title: tr('Rest timer'),
+            subtitle: on
+                ? tr('Starts by itself after each set you log')
+                : tr('Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as Sounds & alerts says.'),
+            value: on,
+            onChanged: _setTimers,
+          ),
+          Divider(color: p.glassBorder, height: AppSpacing.lg),
 
-            // 2. Default rest.
-            if (perKind) ...[
-              Text(tr('Default rest'), style: heading),
-              const SizedBox(height: 2),
-              Text(tr('For new days and freeform workouts.'), style: detail),
-              _RestValueRow(
-                label: tr('Big lifts'),
-                detail: tr('Squats, presses, rows and other compound lifts'),
-                seconds: compound,
-                pickerTitle: tr('Default rest for big lifts'),
-                // A default of Off would leave the header's hourglass with
-                // nothing to start (design/rest.md §7: a plain stepper).
-                allowOff: false,
-                enabled: on,
-                onChanged: (v) => training.setRest(compound: v),
-              ),
-              if (compound != levelRest.compound) levelDefault(levelRest.compound),
-              _RestValueRow(
-                label: tr('Other exercises'),
-                seconds: other,
-                pickerTitle: tr('Default rest for other exercises'),
-                allowOff: false,
-                enabled: on,
-                onChanged: (v) => training.setRest(other: v),
-              ),
-              if (other != levelRest.other) levelDefault(levelRest.other),
-              if (ownRest) useLevelRest,
-            ] else ...[
-              _RestValueRow(
-                label: tr('Default rest'),
-                emphasis: true,
-                detail: tr('For new days and freeform workouts'),
-                seconds: other,
-                pickerTitle: tr('Default rest'),
-                allowOff: false,
-                enabled: on,
-                // One value: big lifts rest the same.
-                onChanged: (v) => training.setRest(compound: v, other: v),
-              ),
-              // Hidden doesn't mean deleted (roadmap §4.1): a big-lift rest
-              // set before (at another level) still applies, so it shows.
-              if (compound != other)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: Text(tr('Big lifts rest {0}. Changing this sets both.', [restText(compound)]), style: detail),
-                ),
-              if (other != levelRest.other) levelDefault(levelRest.other),
-              if (ownRest) useLevelRest,
-            ],
-
-            // 3. Warm-up rest.
-            _RestValueRow(
-              label: tr('Warm-up rest'),
-              emphasis: true,
-              detail: tr('After a warm-up set, and never longer than the rest between sets'),
-              seconds: training.warmupRestSeconds,
-              pickerTitle: tr('Warm-up rest'),
-              enabled: on,
-              onChanged: training.setWarmupRestSeconds,
-            ),
-            gap(),
-
-            // 4. Before next exercise.
-            Text(tr('Before next exercise'), style: heading),
+          // 2. Default rest.
+          if (perKind) ...[
+            Text(tr('Default rest'), style: heading),
             const SizedBox(height: 2),
-            Text(tr('After an exercise\'s last set.'), style: detail),
-            gap(AppSpacing.sm),
-            _NextModePicker(selected: nextMode, onChanged: on ? (m) => _setNextMode(training, m) : null),
-            if (nextMode == _NextMode.custom)
-              _RestValueRow(
-                label: tr('Rest'),
-                seconds: before!,
-                semanticLabel: tr('Rest before the next exercise'),
-                pickerTitle: tr('Rest before the next exercise'),
-                allowOff: false,
-                enabled: on,
-                onChanged: training.setRestBeforeNextSeconds,
+            Text(tr('For new days and freeform workouts.'), style: detail),
+            _RestValueRow(
+              label: tr('Big lifts'),
+              pickerSubtitle: tr('Squats, presses, rows and other compound lifts'),
+              seconds: compound,
+              pickerTitle: tr('Default rest for big lifts'),
+              // A default of Off would leave the header's hourglass with
+              // nothing to start (design/rest.md §7: a plain stepper).
+              allowOff: false,
+              enabled: on,
+              onChanged: (v) => training.setRest(compound: v),
+            ),
+            if (compound != levelRest.compound) levelDefault(levelRest.compound),
+            _RestValueRow(
+              label: tr('Other exercises'),
+              seconds: other,
+              pickerTitle: tr('Default rest for other exercises'),
+              allowOff: false,
+              enabled: on,
+              onChanged: (v) => training.setRest(other: v),
+            ),
+            if (other != levelRest.other) levelDefault(levelRest.other),
+            if (ownRest) useLevelRest,
+          ] else ...[
+            _RestValueRow(
+              label: tr('Default rest'),
+              emphasis: true,
+              detail: tr('For new days and freeform workouts'),
+              seconds: other,
+              pickerTitle: tr('Default rest'),
+              allowOff: false,
+              enabled: on,
+              // One value: big lifts rest the same.
+              onChanged: (v) => training.setRest(compound: v, other: v),
+            ),
+            // Hidden doesn't mean deleted (roadmap §4.1): a big-lift rest
+            // set before (at another level) still applies, so it shows.
+            if (compound != other)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
+                child: Text(tr('Big lifts rest {0}. Changing this sets both.', [restText(compound)]), style: detail),
               ),
-            gap(AppSpacing.sm),
+            if (other != levelRest.other) levelDefault(levelRest.other),
+            if (ownRest) useLevelRest,
           ],
 
-          if (alerts) ...[
-            // 5. The alert, and what the phone allows it. 5–10 stay live with
-            // the timer off: a rest started by hand uses them.
-            _Switch(
-              title: tr(kRestAlertsTitle),
-              subtitle: tr('Even with the phone locked'),
-              value: alertsOn,
-              onChanged: _setAlerts,
-            ),
-            if (alertsOn) widget.inWorkout ? const RestAlertStatusLine() : _alertLine(settings),
+          // 3. Warm-up rest.
+          _RestValueRow(
+            label: tr('Warm-up rest'),
+            emphasis: true,
+            pickerSubtitle: tr('After a warm-up set, and never longer than the rest between sets'),
+            seconds: training.warmupRestSeconds,
+            pickerTitle: tr('Warm-up rest'),
+            enabled: on,
+            onChanged: training.setWarmupRestSeconds,
+          ),
+          gap(),
 
-            // 6. The sound at the end of a rest, and 7. vibration.
-            _SoundRow(
-              sound: settings.restSound,
-              enabled: alertsOn,
-              onTap: () => showRestSoundPicker(context),
+          // 4. Before next exercise.
+          Text(tr('Before next exercise'), style: heading),
+          gap(AppSpacing.sm),
+          _NextModePicker(selected: nextMode, onChanged: on ? (m) => _setNextMode(training, m) : null),
+          if (nextMode == _NextMode.custom)
+            _RestValueRow(
+              label: tr('Rest'),
+              seconds: before!,
+              semanticLabel: tr('Rest before the next exercise'),
+              pickerTitle: tr('Rest before the next exercise'),
+              allowOff: false,
+              enabled: on,
+              onChanged: training.setRestBeforeNextSeconds,
             ),
-            _Switch(
-              title: tr('Vibrate'),
-              subtitle: android
-                  ? tr('When rest is over, in the app and on the lock screen')
-                  : tr('When rest is over in the app. With the phone locked, iOS follows its Sounds & Haptics settings.'),
-              value: settings.restVibrate,
-              onChanged: settings.setRestVibrate,
-            ),
-            _Switch(
-              title: tr('Play on silent mode'),
-              subtitle: android
-                  ? tr('Uses your alarm volume. Music keeps playing.')
-                  : tr('Uses your media volume. Music keeps playing. Not for the phone\'s default sound.'),
-              value: settings.restOnSilent,
-              onChanged: on && alertsOn ? settings.setRestOnSilent : null,
-            ),
-
-            // 8. Exact timing: Android 12+, where the phone has the switch.
-            if (android && exact != null) ...[
-              gap(AppSpacing.sm),
-              _ExactRow(allowed: exact, enabled: alertsOn, busy: _busy, onAllow: _allowExact),
-            ],
-
-            // 9. The lock screen: Android's countdown notification, iOS's
-            // Live Activity.
-            if (android) ...[
-              gap(AppSpacing.sm),
-              _Switch(
-                title: tr('Workout on the lock screen'),
-                subtitle: tr('The next set and your rest or the workout\'s time, with Complete set, +15 and Skip'),
-                value: settings.restLockScreen,
-                onChanged: settings.setRestLockScreen,
-              ),
-              if (settings.restLockScreen && _status?.notifications == false) _lockScreenBlockedLine(),
-            ] else if (ios) ...[
-              gap(AppSpacing.sm),
-              _Switch(
-                title: tr(liveActivityTitle),
-                subtitle: tr(liveActivityDetail),
-                value: settings.restLockScreen,
-                onChanged: settings.setRestLockScreen,
-              ),
-              if (settings.restLockScreen) _cardLine(),
-            ],
-          ],
+          Divider(color: p.glassBorder, height: AppSpacing.lg),
 
           // 10. The workout's rest panel as Hevy's one line (H7).
-          if (times) ...[
-          if (alerts)   gap(AppSpacing.sm),
-            _Switch(
-              title: tr(compactRestBarTitle),
-              subtitle: tr(compactRestBarDetail),
-              value: settings.compactRestBar,
-              onChanged: settings.setCompactRestBar,
-            ),
+          _Switch(
+            title: tr(compactRestBarTitle),
+            value: settings.compactRestBar,
+            onChanged: settings.setCompactRestBar,
+          ),
+        ],
+      ),
+    );
+
+    final alertsCard = GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 5. The alert, and what the phone allows it. 5–10 stay live with
+          // the timer off: a rest started by hand uses them.
+          _Switch(
+            title: tr(kRestAlertsTitle),
+            subtitle: tr('Even with the phone locked'),
+            value: alertsOn,
+            onChanged: _setAlerts,
+          ),
+          if (alertsOn && widget.inWorkout) const RestAlertStatusLine(),
+          Divider(color: p.glassBorder, height: 1),
+
+          // 6. The sound at the end of a rest.
+          _SoundRow(
+            sound: settings.restSound,
+            enabled: alertsOn,
+            onTap: () => showRestSoundPicker(context),
+          ),
+          Divider(color: p.glassBorder, height: 1),
+
+          // 7. Vibration & silent mode.
+          _Switch(
+            title: tr('Vibrate'),
+            subtitle: android
+                ? tr('When rest is over, in the app and on the lock screen')
+                : tr('When rest is over in the app. With the phone locked, iOS follows its Sounds & Haptics settings.'),
+            value: settings.restVibrate,
+            onChanged: settings.setRestVibrate,
+          ),
+          Divider(color: p.glassBorder, height: 1),
+          _Switch(
+            title: tr('Play on silent mode'),
+            subtitle: android
+                ? tr('Uses your alarm volume. Music keeps playing.')
+                : tr('Uses your media volume. Music keeps playing. Not for the phone\'s default sound.'),
+            value: settings.restOnSilent,
+            // S-51: gated strictly on alertsOn so manual rests still work on silent.
+            onChanged: alertsOn ? settings.setRestOnSilent : null,
+          ),
+
+          // 8. Exact timing when opened over a workout (Settings surfaces it in
+          // the unified PermissionReadinessCard at the top).
+          if (widget.inWorkout && android && exact != null) ...[
+            Divider(color: p.glassBorder, height: 1),
+            gap(AppSpacing.sm),
+            _ExactRow(allowed: exact, enabled: alertsOn, busy: _busy, onAllow: _allowExact),
           ],
         ],
       ),
     );
+
+    final lockScreenCard = GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (android) ...[
+            _Switch(
+              title: tr('Workout on the lock screen'),
+              value: settings.restLockScreen,
+              onChanged: settings.setRestLockScreen,
+            ),
+            if (widget.inWorkout && settings.restLockScreen && _status?.notifications == false)
+              _lockScreenBlockedLine(),
+          ] else if (ios) ...[
+            _Switch(
+              title: tr(liveActivityTitle),
+              value: settings.restLockScreen,
+              onChanged: settings.setRestLockScreen,
+            ),
+            if (settings.restLockScreen) _cardLine(),
+          ],
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (readinessItems.isNotEmpty) ...[
+          PermissionReadinessCard(items: readinessItems),
+          if (!showSectionHeaders) gap(AppSpacing.md),
+        ],
+        if (times) ...[
+          if (showSectionHeaders && !widget.inWorkout) SectionLabel(tr('Rest timer')),
+          timesCard,
+        ],
+        if (alerts) ...[
+          if (showSectionHeaders) SectionLabel(tr('Sounds & alerts')),
+          alertsCard,
+          if (android || ios) ...[
+            if (showSectionHeaders || widget.rows == RestRows.alerts) SectionLabel(tr('Lock screen')),
+            lockScreenCard,
+          ],
+        ],
+      ],
+    );
   }
 
   /// The Live Activity row's status line: none while the phone shows them
-  /// (or can't say).
+  /// (or can't say). Outside a workout, `LiveActivityAvailability.off` is
+  /// surfaced in the unified [PermissionReadinessCard] instead.
   Widget _cardLine() {
     final p = context.palette;
     return switch (_cards) {
       LiveActivityAvailability.on || LiveActivityAvailability.unknown => const SizedBox.shrink(),
-      LiveActivityAvailability.off => _StatusLine(
-        icon: Icons.info_outline_rounded,
-        iconColor: p.warningText,
-        text: tr('Live Activities are off for this app in the phone\'s settings, so the lock screen shows none.'),
-        action: tr('Open settings'),
-        onAction: _busy ? null : _openCardSettings,
-      ),
+      LiveActivityAvailability.off => widget.inWorkout
+          ? _StatusLine(
+              icon: Icons.info_outline_rounded,
+              iconColor: p.warningText,
+              text: tr('Live Activities are off for this app in the phone\'s settings, so the lock screen shows none.'),
+              action: tr('Open settings'),
+              onAction: _busy ? null : _openCardSettings,
+            )
+          : const SizedBox.shrink(),
       LiveActivityAvailability.unsupported => _StatusLine(
         icon: Icons.info_outline_rounded,
         iconColor: p.textSecondary,
@@ -539,41 +584,15 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
         action: tr('Open settings'),
         onAction: _busy ? null : _openNotificationSettings,
       );
-
-  Widget _alertLine(SettingsController settings) {
-    final p = context.palette;
-    return switch (_alertStatus(settings)) {
-      _AlertStatus.unknown => const SizedBox.shrink(),
-      _AlertStatus.allowed => _StatusLine(
-        icon: Icons.check_circle_outline_rounded,
-        iconColor: p.successText,
-        text: tr('Notifications are on for this app.'),
-      ),
-      _AlertStatus.blocked => _StatusLine(
-        icon: Icons.notifications_off_outlined,
-        iconColor: p.warningText,
-        text: tr('Blocked in the phone\'s settings, so rest alerts won\'t show.'),
-        action: tr('Open settings'),
-        onAction: _busy ? null : _openNotificationSettings,
-      ),
-      _AlertStatus.notAsked => _StatusLine(
-        icon: Icons.notifications_none_rounded,
-        iconColor: p.accentText,
-        text: tr('Not asked yet. Allow notifications to hear it with the phone locked.'),
-        action: tr('Allow'),
-        onAction: _busy ? null : _allowNotifications,
-      ),
-    };
-  }
 }
 
 /// A switch row as the rest of Settings has them; [onChanged] null greys
 /// it out.
 class _Switch extends StatelessWidget {
-  const _Switch({required this.title, required this.subtitle, required this.value, required this.onChanged});
+  const _Switch({required this.title, this.subtitle, required this.value, required this.onChanged});
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool>? onChanged;
 
@@ -581,13 +600,21 @@ class _Switch extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final enabled = onChanged != null;
+    final sub = subtitle;
     return Material(
       type: MaterialType.transparency,
       child: SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
-        activeTrackColor: p.success,
-        title: Text(title),
-        subtitle: Text(subtitle, style: TextStyle(color: enabled ? p.textSecondary : p.textDisabled, fontSize: 12.5)),
+        title: Text(
+          title,
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: enabled ? p.textPrimary : p.textDisabled,
+          ),
+        ),
+        subtitle: sub == null
+            ? null
+            : Text(sub, style: TextStyle(color: enabled ? p.textSecondary : p.textDisabled, fontSize: 12.5)),
         value: value,
         onChanged: onChanged,
       ),
@@ -605,6 +632,7 @@ class _RestValueRow extends StatelessWidget {
     required this.pickerTitle,
     required this.onChanged,
     this.detail,
+    this.pickerSubtitle,
     this.semanticLabel,
     this.allowOff = true,
     this.enabled = true,
@@ -617,6 +645,7 @@ class _RestValueRow extends StatelessWidget {
   /// of a heading's values ("Big lifts" under "Default rest").
   final bool emphasis;
   final String? detail;
+  final String? pickerSubtitle;
   final int seconds;
   final String pickerTitle;
 
@@ -630,7 +659,7 @@ class _RestValueRow extends StatelessWidget {
     final pick = await showRestPicker(
       context,
       title: pickerTitle,
-      subtitle: detail,
+      subtitle: pickerSubtitle ?? detail,
       seconds: seconds,
       allowOff: allowOff,
     );
@@ -744,16 +773,12 @@ class _SoundRow extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(tr('Sound'), style: TextStyle(color: enabled ? p.textPrimary : p.textDisabled)),
-                        Text(
-                          tr('When rest is over'),
-                          style: TextStyle(color: enabled ? p.textSecondary : p.textDisabled, fontSize: 12.5),
-                        ),
-                      ],
+                    child: Text(
+                      tr('Sound'),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: enabled ? p.textPrimary : p.textDisabled,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -918,7 +943,7 @@ class _StatusLine extends StatelessWidget {
     // Read as one: "Blocked in the phone's settings…, Open settings".
     return MergeSemantics(
       child: Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+        padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -926,7 +951,7 @@ class _StatusLine extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 1),
+                  padding: const EdgeInsetsDirectional.only(top: 1),
                   child: Icon(icon, size: 18, color: iconColor),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -1089,7 +1114,7 @@ class _RestAlertStatusLineState extends State<RestAlertStatusLine> with WidgetsB
       icon: Icons.notifications_none_rounded,
       iconColor: p.accentText,
       text: declined
-          ? tr('Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. After this workout, allow them in Settings › Sounds & alerts.')
+          ? tr('Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. After this workout, allow them in Settings › Workout › Rest & alerts.')
           : tr('Notifications aren\'t allowed yet, so rest alerts won\'t show with the phone locked. You\'ll be asked at the start of your next workout.'),
     );
   }

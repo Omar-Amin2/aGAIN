@@ -275,7 +275,7 @@ Future<void> _pass(String mode) async {
   });
 
   if (_shots) {
-    await _step('$mode: a .wtroutine opened from Files opens Add a shared routine', () async {
+    await _step('$mode: a .wtroutine opened from Files opens Add a shared day', () async {
       final library = _shell.read<LibraryStore>().byId;
       final push = _routines.routines.firstWhere((r) => r.name == 'Push Day');
       final shared = SharedRoutine.of(push, _routines.itemsFor(push.id), library, folder: 'Summer');

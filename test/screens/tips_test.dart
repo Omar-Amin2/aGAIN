@@ -4,7 +4,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/models/feature.dart';
+import 'package:workout_tracker/screens/free_promise_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -167,6 +169,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Off at your level.'), findsNothing);
       expect(find.text('Change in Training settings'), findsNothing);
+    });
+  });
+
+  group('Settings › Help & about', () {
+    testWidgets('lists Guides, Support & legal, What stays free, About version, and quiet footer', (tester) async {
+      await pumpApp(tester);
+      await openSettingsGroup(tester, SettingsGroup.help);
+      expect(find.text('Guides'), findsOneWidget);
+      expect(find.text('Tips & gestures'), findsOneWidget);
+      expect(find.text('RPE guide'), findsOneWidget);
+      expect(find.text('What stays free'), findsOneWidget);
+      expect(find.text('Support & legal'), findsOneWidget);
+      expect(find.text('Privacy policy'), findsOneWidget);
+      expect(find.text('Terms of use'), findsOneWidget);
+      expect(find.text('About & licences'), findsOneWidget);
+      expect(find.text('${AppInfo.name} · Version ${AppInfo.version.split('+').first}'), findsOneWidget);
+
+      await tester.tap(find.text('What stays free'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FreePromiseScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('About & licences'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('About & licences'));
+      await tester.pumpAndSettle();
+      expect(find.text(AppInfo.version), findsOneWidget);
     });
   });
 }

@@ -13,8 +13,9 @@ import 'package:workout_tracker/l10n/l10n.dart';
 /// Every Dart file under lib/ but the catalog itself.
 Iterable<(String, String)> _sources() sync* {
   for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
-    if (!f.path.endsWith('.dart') || f.path.contains('lib/l10n/')) continue;
-    yield (f.path, f.readAsStringSync());
+    final path = f.path.replaceAll(r'\', '/');
+    if (!path.endsWith('.dart') || path.contains('lib/l10n/')) continue;
+    yield (path, f.readAsStringSync());
   }
 }
 

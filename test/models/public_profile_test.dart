@@ -35,6 +35,8 @@ void main() {
       instagram: 'omar.lifts',
       bio: 'Lifts',
       gym: 'Iron',
+      isCoach: true,
+      isClient: true,
     );
     expect(PublicProfile.fromJson('u1', p.toJson()), p);
   });
@@ -69,17 +71,19 @@ void main() {
     expect(fake['u1']!.unit, WeightUnit.lb);
   });
 
-  test('isCoach, as firestore.rules takes it: true or false, nothing else', () async {
+  test('isCoach and isClient, as firestore.rules takes them: true or false, nothing else', () async {
     final fake = FakePublicProfiles();
-    await fake.saveRaw('u1', {'name': 'Mona', 'isCoach': true});
-    await fake.saveRaw('u1', {'name': 'Mona', 'isCoach': false});
+    await fake.saveRaw('u1', {'name': 'Mona', 'isCoach': true, 'isClient': true});
+    await fake.saveRaw('u1', {'name': 'Mona', 'isCoach': false, 'isClient': false});
     await fake.saveRaw('u1', {'name': 'Mona'});
     expect(() => fake.saveRaw('u1', {'name': 'Mona', 'isCoach': 'yes'}), throwsStateError);
     expect(() => fake.saveRaw('u1', {'name': 'Mona', 'isCoach': 1}), throwsStateError);
+    expect(() => fake.saveRaw('u1', {'name': 'Mona', 'isClient': 'yes'}), throwsStateError);
+    expect(() => fake.saveRaw('u1', {'name': 'Mona', 'isClient': 1}), throwsStateError);
     final rules = File('firestore.rules').readAsStringSync();
-    expect(rules, contains("'tz', 'isCoach'])"));
+    expect(rules, contains("'tz', 'isCoach', 'isClient'])"));
     expect(rules, contains("optBool(data, 'isCoach')"));
-    expect(rules, isNot(contains('isClient')), reason: 'a client is known from coachLinks, which only the server writes');
+    expect(rules, contains("optBool(data, 'isClient')"));
   });
 
   test('toJson carries tz, so a profile saved after saveTz still has it', () async {

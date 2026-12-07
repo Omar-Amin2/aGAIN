@@ -53,13 +53,13 @@ void main() {
         reason: "it is the day's one nudge");
   });
 
-  testWidgets('"Choose my level" opens Training settings and answers it', (tester) async {
+  testWidgets('"Customize workout settings" opens Workout settings and answers it', (tester) async {
     final app = await pumpApp(tester, prefs: _pending);
     expect(card, findsOneWidget);
     // Under Up next (workout-ui): scrolled to first.
-    await tester.ensureVisible(find.text('Choose my level'));
+    await tester.ensureVisible(find.text('Customize workout settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Choose my level'));
+    await tester.tap(find.text('Customize workout settings'));
     await tester.pumpAndSettle();
     expect(find.byType(TrainingSettingsScreen), findsOneWidget);
     expect(app.training.legacyIntroPending, isFalse);

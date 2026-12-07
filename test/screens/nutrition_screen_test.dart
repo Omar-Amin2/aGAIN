@@ -15,8 +15,10 @@ import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/nutrition_results_screen.dart';
 import 'package:workout_tracker/screens/nutrition_screen.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/services/nutrition_calculator.dart';
 import 'package:workout_tracker/state/nutrition_profile.dart';
+import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart';
@@ -50,17 +52,50 @@ void main() {
     await _tap(tester, find.byType(NutritionTargetsCard));
     expect(find.byType(NutritionScreen), findsOneWidget);
     expect(find.text('Fill in the questions below to see your daily targets.'), findsOneWidget);
-    expect(find.descendant(of: _field('Height (cm)'), matching: find.text('180')), findsOneWidget);
-    expect(find.descendant(of: _field('Body weight (kg)'), matching: find.text('80')), findsOneWidget);
+    expect(find.text('Height (cm)'), findsNothing, reason: 'no duplicate standalone Height input');
+    expect(find.text('Body weight (kg)'), findsNothing, reason: 'no duplicate standalone Weight input');
+    expect(find.text('Body stats'), findsOneWidget);
+    expect(find.text('80 kg · 180 cm'), findsOneWidget);
 
-    await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
-    await tester.enterText(_field('Birth year'), '${DateTime(2026).year - 30}');
+    // Edit in Account opens Settings › Account so Height, Sex & Birth year live with personal details.
+    await _tap(tester, find.text('Edit in Account'));
+    expect(find.byType(SettingsGroupScreen), findsOneWidget);
+    await _tap(tester, find.text('Male'));
+    await _tap(tester, find.text('Birth year'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Birth year'), '${DateTime(2026).year - 30}');
+    await _tap(tester, find.text('Save'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
+
+    expect(find.byType(NutritionScreen), findsOneWidget);
+    expect(find.text('80 kg · 180 cm · Male · 30 yrs'), findsOneWidget);
     expect(find.text('2,760'), findsOneWidget, reason: 'maintenance, active, the preview');
     expect(find.text('145 g'), findsOneWidget);
 
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Lose fat'));
     expect(find.text('2,210'), findsOneWidget);
+
+    // Scrolling past the top summary pins the 48 px live macro strip.
+    await tester.ensureVisible(find.text('Save targets'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2,210 kcal · 175g P'), findsOneWidget);
+    await Scrollable.ensureVisible(
+      tester.element(find.widgetWithText(ChoiceChip, 'Build muscle')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Build muscle'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save targets'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3,030 kcal · 145g P'), findsOneWidget);
+    await Scrollable.ensureVisible(
+      tester.element(find.widgetWithText(ChoiceChip, 'Lose fat')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Lose fat'));
+    await tester.pumpAndSettle();
 
     // Save shows what was saved, over the form (owner, 18 Oct).
     await _tap(tester, find.text('Save targets'));
@@ -76,8 +111,7 @@ void main() {
     // Edit details: the form again, as it was filled in.
     await _tap(tester, find.text('Edit details'));
     expect(find.byType(NutritionResultsScreen), findsNothing);
-    expect(find.descendant(of: _field('Birth year'), matching: find.text('${DateTime(2026).year - 30}')),
-        findsOneWidget);
+    expect(find.text('80 kg · 180 cm · Male · 30 yrs'), findsOneWidget);
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Build muscle'));
     await _tap(tester, find.text('Save targets'));
     expect(find.text('To build muscle, your target is 10% over that.'), findsOneWidget);
@@ -102,33 +136,40 @@ void main() {
     expect(find.text('2,210'), findsNothing);
   });
 
-  testWidgets('a changed weight is logged as a weigh-in; Turn off clears the answers', (tester) async {
+  testWidgets('Turn off targets is styled in dangerText and clears the answers', (tester) async {
     final app = await pumpApp(tester);
     await ProfileRepository(app.db.db).save(const UserProfile(heightCm: 170));
+    await app.body.add(kind: MeasurementKind.weight, value: 62.5, measuredAt: DateTime(2026, 1, 1));
+    await app.prefs.setString(NutritionProfile.sexKey, NutritionSex.female.name);
+    await app.prefs.setInt(NutritionProfile.birthYearKey, 1990);
+    app.settings.nutrition.reload();
+
     unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
     await tester.pumpAndSettle();
-    await _tap(tester, find.widgetWithText(ChoiceChip, 'Female'));
-    await tester.enterText(_field('Birth year'), '1990');
-    await tester.enterText(_field('Body weight (kg)'), '62.5');
     await _tap(tester, find.text('Save targets'));
     await _tap(tester, find.text('Done'));
-    expect(app.body.latest(MeasurementKind.weight)!.value, 62.5);
     expect(app.settings.nutrition.isSetUp, isTrue);
     ScaffoldMessenger.of(tester.element(find.byType(MainShell))).removeCurrentSnackBar();
 
     unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('Turn off targets'));
+    final turnOffFinder = find.widgetWithText(TextButton, 'Turn off targets');
+    await tester.ensureVisible(turnOffFinder);
+    await tester.pumpAndSettle();
+    final turnOffButton = tester.widget<TextButton>(turnOffFinder);
+    final palette = tester.element(turnOffFinder).palette;
+    expect(turnOffButton.style?.foregroundColor?.resolve({}), palette.dangerText);
+    await _tap(tester, turnOffFinder);
     expect(app.settings.nutrition.isSetUp, isFalse);
   });
 
-  testWidgets('with lb, height is feet and inches; untouched it stays exact, typed it is stored in cm',
+  testWidgets('onboarding with lb: height is feet and inches; untouched it stays exact, typed it is stored in cm',
       (tester) async {
     final app = await pumpApp(tester);
     await app.settings.setUnit(WeightUnit.lb);
     await ProfileRepository(app.db.db).save(const UserProfile(heightCm: 180));
     await app.body.add(kind: MeasurementKind.weight, value: 80, measuredAt: DateTime(2026, 1, 1));
-    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
+    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition, arguments: {'onboarding': true}));
     await tester.pumpAndSettle();
     expect(find.text('Height (cm)'), findsNothing);
     final feet = find.widgetWithText(TextField, 'Height'), inches = find.widgetWithText(TextField, 'Inches');
@@ -136,26 +177,22 @@ void main() {
     expect(find.descendant(of: inches, matching: find.text('10.9')), findsOneWidget);
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
     await tester.enterText(_field('Birth year'), '1990');
-    await _tap(tester, find.text('Save targets'));
-    await _tap(tester, find.text('Done'));
+    await _tap(tester, find.text('Continue'));
     Future<double?> stored() async => (await ProfileRepository(app.db.db).get()).heightCm;
     expect(await stored(), 180, reason: 'not 180.09 through 5 ft 10.9 in');
-    ScaffoldMessenger.of(tester.element(find.byType(MainShell))).removeCurrentSnackBar();
 
-    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
+    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition, arguments: {'onboarding': true}));
     await tester.pumpAndSettle();
     await tester.enterText(feet, '3');
     await tester.enterText(inches, '2');
-    await _tap(tester, find.text('Save targets'));
+    await _tap(tester, find.text('Continue'));
     expect(find.text('From 4 ft 0 in to 8 ft 2 in'), findsOneWidget, reason: 'the limits in the shown unit');
     await tester.enterText(inches, '12');
-    await _tap(tester, find.text('Save targets'));
+    await _tap(tester, find.text('Continue'));
     expect(find.text('Under 12 inches'), findsOneWidget);
     await tester.enterText(feet, '6');
     await tester.enterText(inches, '0');
-    await _tap(tester, find.text('Save targets'));
-    expect(find.text('Protein is 0.8 g for each lb of your body weight.'), findsOneWidget);
-    await _tap(tester, find.text('Done'));
+    await _tap(tester, find.text('Continue'));
     expect(find.byType(NutritionScreen), findsNothing);
     expect(await stored(), closeTo(182.88, 1e-9));
   });
@@ -188,23 +225,34 @@ void main() {
     final app = await pumpApp(tester);
     unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
     await tester.pumpAndSettle();
+    expect(find.text('Log weight'), findsOneWidget);
     await _tap(tester, find.text('Save targets'));
+    expect(find.text('Add your height, sex, and birth year in Account.'), findsNWidgets(2),
+        reason: 'both the snackbar and the banner inline error');
+    expect(app.settings.nutrition.isSetUp, isFalse);
+    ScaffoldMessenger.of(tester.element(find.byType(NutritionScreen))).removeCurrentSnackBar();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition, arguments: {'onboarding': true}));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Continue'));
     expect(find.text('Pick male or female: the estimate differs by it.'), findsOneWidget);
     ScaffoldMessenger.of(tester.element(find.byType(NutritionScreen))).removeCurrentSnackBar();
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
     await tester.enterText(_field('Birth year'), '${DateTime(2026).year - 10}');
-    await _tap(tester, find.text('Save targets'));
+    await _tap(tester, find.text('Continue'));
     expect(find.text('Targets are for 16 and older'), findsOneWidget);
     expect(find.text('Check your birth year.'), findsOneWidget);
     expect(find.byType(NutritionScreen), findsOneWidget);
     expect(app.settings.nutrition.isSetUp, isFalse);
   });
 
-  testWidgets('a failed Save shows every error at once and scrolls to the first', (tester) async {
+  testWidgets('onboarding: a failed Continue shows every error at once and scrolls to the first', (tester) async {
     await pumpApp(tester, size: const Size(360, 640));
-    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
+    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition, arguments: {'onboarding': true}));
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('Save targets'));
+    await _tap(tester, find.text('Continue'));
     expect(find.text('Pick male or female: the estimate differs by it.'), findsOneWidget);
     expect(find.text('Pick one'), findsOneWidget, reason: 'under the chips, which show no error');
     expect(find.text('Enter a year, like 1995'), findsOneWidget, reason: 'the fields too, in the same press');
@@ -213,7 +261,7 @@ void main() {
 
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
     expect(find.text('Pick one'), findsNothing);
-    await _tap(tester, find.text('Save targets'));
+    await _tap(tester, find.text('Continue'));
     expect(find.text('Add your birth year.'), findsOneWidget);
     // Scrolled back up to it, below the app bar and above the fold.
     final field = tester.getRect(_field('Birth year'));
@@ -223,7 +271,7 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.context?.widget, isNot(isA<EditableText>()),
         reason: 'no keyboard over the other errors');
 
-    // Fixed as it is typed, once a Save has failed.
+    // Fixed as it is typed, once a Continue has failed.
     await tester.enterText(_field('Birth year'), '1990');
     await tester.pumpAndSettle();
     expect(find.text('Enter a year, like 1995'), findsNothing);

@@ -70,27 +70,29 @@ enum MeasurementKind {
       value < (this == bmr ? bmrBelow : BodyMeasurement.below) &&
       (this != bodyFat || value <= maxBodyFat);
 
-  /// [value] (stored units) in the unit shown with [unit] (Settings' weight
-  /// unit): pounds and inches when it is lb (logging.md §16.4). Body fat is
-  /// a percentage either way.
-  double toDisplay(double value, WeightUnit unit) => switch (this.unit) {
+  static LengthUnit _length(WeightUnit unit, LengthUnit? length) =>
+      length ?? (unit == WeightUnit.lb ? LengthUnit.inch : LengthUnit.cm);
+
+  /// [value] (stored units) in the unit shown with [unit] / [length].
+  /// Body fat is a percentage either way.
+  double toDisplay(double value, WeightUnit unit, {LengthUnit? length}) => switch (this.unit) {
         MeasurementUnit.kg => unit.fromKg(value),
-        MeasurementUnit.cm => unit == WeightUnit.lb ? value / BodyMeasurement.cmPerInch : value,
+        MeasurementUnit.cm => _length(unit, length) == LengthUnit.inch ? value / BodyMeasurement.cmPerInch : value,
         MeasurementUnit.percent || MeasurementUnit.kcal || MeasurementUnit.none => value,
       };
 
   /// A [shown] value back in stored units: kg, cm or %.
-  double fromDisplay(double shown, WeightUnit unit) => switch (this.unit) {
+  double fromDisplay(double shown, WeightUnit unit, {LengthUnit? length}) => switch (this.unit) {
         MeasurementUnit.kg => unit.toKg(shown),
-        MeasurementUnit.cm => unit == WeightUnit.lb ? shown * BodyMeasurement.cmPerInch : shown,
+        MeasurementUnit.cm => _length(unit, length) == LengthUnit.inch ? shown * BodyMeasurement.cmPerInch : shown,
         MeasurementUnit.percent || MeasurementUnit.kcal || MeasurementUnit.none => shown,
       };
 
   /// "kg" or "lb", "cm" or "in", "%", "kcal"; empty for BMI, the visceral
   /// fat level and the InBody score, which have no unit.
-  String displayUnit(WeightUnit unit) => switch (this.unit) {
+  String displayUnit(WeightUnit unit, {LengthUnit? length}) => switch (this.unit) {
         MeasurementUnit.kg => unit.label,
-        MeasurementUnit.cm => unit == WeightUnit.lb ? 'in' : 'cm',
+        MeasurementUnit.cm => _length(unit, length).label,
         MeasurementUnit.percent => '%',
         MeasurementUnit.kcal => 'kcal',
         MeasurementUnit.none => '',
@@ -98,22 +100,23 @@ enum MeasurementKind {
 
   /// [value] (stored units) as shown, to one decimal: "81.1 kg",
   /// "178.8 lb", "86 cm", "33.9 in", "18.5%", "1650 kcal", "24.1".
-  String format(double value, WeightUnit unit) => _withUnit(formatNumber(toDisplay(value, unit)), unit);
+  String format(double value, WeightUnit unit, {LengthUnit? length}) =>
+      _withUnit(formatNumber(toDisplay(value, unit, length: length)), unit, length: length);
 
   /// A change of [delta] (stored units) as shown, signed: "−0.4 kg",
   /// "+1.2 in", "±0 cm" when it rounds to nothing. With [withUnit] false the
   /// number alone: "−0.4".
-  String formatChange(double delta, WeightUnit unit, {bool withUnit = true}) {
-    final shown = (toDisplay(delta.abs(), unit) * 10).round() / 10;
+  String formatChange(double delta, WeightUnit unit, {LengthUnit? length, bool withUnit = true}) {
+    final shown = (toDisplay(delta.abs(), unit, length: length) * 10).round() / 10;
     final sign = shown == 0 ? '±' : (delta < 0 ? '−' : '+');
     final number = '$sign${formatNumber(shown)}';
-    return withUnit ? _withUnit(number, unit) : number;
+    return withUnit ? _withUnit(number, unit, length: length) : number;
   }
 
-  String _withUnit(String number, WeightUnit unit) => switch (this.unit) {
+  String _withUnit(String number, WeightUnit unit, {LengthUnit? length}) => switch (this.unit) {
         MeasurementUnit.percent => '$number%',
         MeasurementUnit.none => number,
-        _ => '$number ${displayUnit(unit)}',
+        _ => '$number ${displayUnit(unit, length: length)}',
       };
 }
 

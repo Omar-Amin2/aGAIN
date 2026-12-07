@@ -53,7 +53,7 @@ class PhotoWeighInLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = context.watch<BodyStore>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.bodyWeightUnit);
     final weighIn = weighInForPhoto(photo, body);
     if (weighIn == null) return const SizedBox.shrink();
     return Text(tr('Body weight {0}', [weighInText(photo, weighIn, unit)]), style: context.secondaryText);
@@ -95,7 +95,7 @@ class _ProgressPhotoCompareScreenState extends State<ProgressPhotoCompareScreen>
   Widget build(BuildContext context) {
     final store = context.read<ProgressPhotoStore>();
     final body = context.watch<BodyStore>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.bodyWeightUnit);
     return ValueListenableBuilder(
       valueListenable: store.listenable(keys: [widget.firstId, widget.secondId]),
       builder: (context, _, _) {

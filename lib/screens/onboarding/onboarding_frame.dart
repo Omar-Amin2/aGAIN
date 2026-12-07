@@ -92,7 +92,7 @@ Future<void> skipOnboarding(BuildContext context, [Map<String, Object> answers =
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(tr('You\'re on {0}. Change it any time in Settings › Workout › Training.', [level.label])),
+      content: Text(tr('You\'re on {0}. Change features any time in Settings › Workout.', [level.label])),
       action: SnackBarAction(
         label: tr('Change'),
         onPressed: () {

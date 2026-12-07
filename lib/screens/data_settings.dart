@@ -1,20 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
 import '../db/repositories/session_repository.dart';
+import '../l10n/l10n.dart';
 import '../services/backup/backup_service.dart';
-import '../services/routine_share.dart';
 import '../services/data_eraser.dart';
-import 'account_screen.dart';
-import '../state/account_return.dart';
 import '../services/export/csv_export_service.dart';
 import '../services/export/workout_csv.dart';
 import '../services/file_sharer.dart';
 import '../services/health_exporter.dart';
 import '../state/account_controller.dart';
+import '../state/account_return.dart';
 import '../state/body_store.dart';
 import '../state/checkin_store.dart';
 import '../state/goal_store.dart';
@@ -30,16 +30,19 @@ import '../theme/layout.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import '../widgets/buttons.dart';
+import '../widgets/cloud_backup_panel.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/routine_share_sheets.dart';
+import '../widgets/settings_primitives.dart';
+import 'account_screen.dart';
 import 'backup_screen.dart';
 import 'import/workout_import_screen.dart';
 import 'recently_deleted_screen.dart';
-import '../l10n/l10n.dart';
 
-/// Settings › Data: back up and restore, export, import, shared routines,
-/// Recently deleted and "Erase all data on this phone". Never paywalled.
+/// Settings › Backup & data sections 2–5: Offline backup, Import & export,
+/// Recovery (Recently deleted) and Danger zone (conditional cloud withdraw +
+/// Erase all data on this phone). Never paywalled.
 class DataSettingsSection extends StatelessWidget {
   const DataSettingsSection({super.key});
 
@@ -48,95 +51,122 @@ class DataSettingsSection extends StatelessWidget {
     final p = context.palette;
     final deleted = context.select<HistoryStore, int>((h) => h.recentlyDeleted.length);
     final routinesDeleted = context.select<RoutineStore, int>((r) => r.recentlyDeleted.length);
+    final totalDeleted = deleted + routinesDeleted;
     final days = SessionRepository.deletedRetention.inDays;
-    TextStyle sub(Color c) => TextStyle(color: c, fontSize: 12);
+    final account = context.watch<AccountController?>();
+    final canWithdrawCloud =
+        account != null && account.status == AccountStatus.signedIn && account.hasConsent;
+    final rowDivider = Divider(height: 1, indent: 56, endIndent: 16, color: p.glassBorder);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionLabel(tr('Data')),
+        // 2. Offline backup
+        SectionLabel(tr('Offline backup')),
         GlassPanel(
-          padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.cardInset, vertical: AppSpacing.sm),
-          // List tiles paint their ink on the nearest Material, which the
-          // panel's fill would hide.
+          padding: EdgeInsets.zero,
+          child: ValueListenableBuilder<DateTime?>(
+            valueListenable: context.read<BackupService>().lastBackupAt,
+            builder: (context, at, _) => SettingsRow(
+              icon: Icons.inventory_2_outlined,
+              title: tr('Offline backup files (.wtbackup)'),
+              subtitle: at == null ? null : tr('Last file backup: {0}', [DateFormat.yMMMEd().format(at)]),
+              onTap: () => openBackupScreen(context),
+            ),
+          ),
+        ),
+
+        // 3. Import & export
+        SectionLabel(tr('Import & export')),
+        GlassPanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsRow(
+                icon: Icons.file_download_outlined,
+                title: tr(kImportLabel),
+                onTap: () => openWorkoutImport(context),
+              ),
+              rowDivider,
+              SettingsRow(
+                icon: Icons.playlist_add_outlined,
+                title: tr('Add a shared day'),
+                onTap: () => showAddSharedRoutine(context),
+              ),
+              rowDivider,
+              SettingsRow(
+                icon: Icons.file_upload_outlined,
+                title: tr('Export workouts (CSV)'),
+                onTap: () => showExportSheet(context),
+              ),
+              rowDivider,
+              // Its own context: on iPad the share sheet points at the row.
+              Builder(
+                builder: (row) => SettingsRow(
+                  icon: Icons.table_chart_outlined,
+                  title: tr('Export measurements (CSV)'),
+                  onTap: () => exportMeasurements(row),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // 4. Recovery
+        SectionLabel(tr('Recovery')),
+        GlassPanel(
+          padding: EdgeInsets.zero,
+          child: SettingsRow(
+            icon: Icons.restore_from_trash_outlined,
+            title: tr('Recently deleted'),
+            subtitle: tr('Kept for {0} days', [days]),
+            trailing: totalDeleted > 0
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _CountPill(count: totalDeleted),
+                      const SizedBox(width: AppSpacing.xs),
+                      ExcludeSemantics(
+                        child: Icon(Icons.chevron_right_rounded, size: 22, color: p.textSecondary),
+                      ),
+                    ],
+                  )
+                : null,
+            onTap: () => openRecentlyDeleted(context),
+          ),
+        ),
+
+        // 5. Danger zone
+        const SizedBox(height: AppSpacing.xl),
+        SettingsDangerPanel(
+          title: tr('Danger zone'),
           child: Material(
             type: MaterialType.transparency,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ValueListenableBuilder<DateTime?>(
-                  valueListenable: context.read<BackupService>().lastBackupAt,
-                  builder: (context, at, _) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.backup_outlined),
-                    title: Text(tr('Back up and restore')),
-                    subtitle: Text(
-                        lastBackupLabel(at) ?? tr('Everything in one file, for safekeeping or a new phone'),
-                        style: sub(p.textSecondary)),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => openBackupScreen(context),
+                if (canWithdrawCloud) ...[
+                  SettingsRow(
+                    destructive: true,
+                    showChevron: false,
+                    icon: Icons.cloud_off_rounded,
+                    title: tr('Turn off backup and erase the cloud copy'),
+                    subtitle: tr('Keeps data on this phone'),
+                    onTap: account.isBusy ? null : () => withdrawCloudBackup(context),
                   ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.ios_share_rounded),
-                  title: Text(tr('Export workouts (CSV)')),
-                  subtitle: Text(tr('For a spreadsheet, or Strong, Hevy and other apps'),
-                      style: sub(p.textSecondary)),
-                  onTap: () => showExportSheet(context),
-                ),
-                // Its own context: on iPad the share sheet points at the row.
-                Builder(
-                  builder: (row) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.straighten_rounded),
-                    title: Text(tr('Export measurements (CSV)')),
-                    subtitle: Text(tr('Body weight, tape measurements and InBody scans'), style: sub(p.textSecondary)),
-                    onTap: () => exportMeasurements(row),
+                  Divider(
+                    height: 1,
+                    indent: 56,
+                    endIndent: 16,
+                    color: p.danger.withValues(alpha: 0.28),
                   ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.download_rounded),
-                  title: Text(tr(kImportLabel)),
-                  subtitle: Text(tr('Bring your workout history (CSV)'), style: sub(p.textSecondary)),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => openWorkoutImport(context),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.playlist_add_rounded),
-                  title: Text(tr('Add a shared day')),
-                  subtitle: Text(tr('From a message or a {0} file', [SharedRoutine.extension]),
-                      style: sub(p.textSecondary)),
-                  onTap: () => showAddSharedRoutine(context),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.restore_from_trash_outlined),
-                  title: Text(tr('Recently deleted')),
-                  subtitle: Text(
-                    deleted == 0 && routinesDeleted == 0
-                        ? tr('Deleted workouts and days stay here for {0} days', [days])
-                        : tr('{0} · kept for {1} days', [
-                            listAnd([
-                              if (deleted > 0) plural(deleted, 'workout'),
-                              if (routinesDeleted > 0) plural(routinesDeleted, 'day'),
-                            ]),
-                            days,
-                          ]),
-                    style: sub(p.textSecondary),
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => openRecentlyDeleted(context),
-                ),
-                Divider(color: p.glassBorder),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.delete_forever_outlined, color: p.dangerText),
-                  title: Text(tr('Erase all data on this phone'),
-                      style: TextStyle(color: p.dangerText, fontWeight: FontWeight.w600)),
-                  subtitle: Text(tr('Workouts, programs, exercises, photos and settings'),
-                      style: sub(p.textSecondary)),
+                ],
+                SettingsRow(
+                  destructive: true,
+                  showChevron: false,
+                  icon: Icons.delete_forever_outlined,
+                  title: tr('Erase all data on this phone'),
+                  subtitle: tr('Clears workouts, programs, photos & settings'),
                   onTap: () => eraseAllData(context),
                 ),
               ],
@@ -144,6 +174,33 @@ class DataSettingsSection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _CountPill extends StatelessWidget {
+  const _CountPill({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+      decoration: BoxDecoration(
+        color: p.glassFillStrong,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: p.glassBorder),
+      ),
+      child: Text(
+        NumberFormat.decimalPattern().format(count),
+        style: TextStyle(
+          color: p.textPrimary,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }
@@ -400,8 +457,7 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                tr('This deletes every workout, program, custom exercise, goal, photo and setting on this '
-                   'phone, Recently deleted included. It can\'t be undone.'),
+                tr('This deletes every workout, program, custom exercise, goal, photo and setting on this phone, Recently deleted included. It can\'t be undone.'),
               ),
               if (hasAccount) ...[
                 const SizedBox(height: AppSpacing.sm),

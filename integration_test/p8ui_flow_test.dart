@@ -313,7 +313,7 @@ Future<void> _pass(String mode) async {
     await Scrollable.ensureVisible(_t.element(row), alignment: 0.3);
     await _settle();
     expect(find.text('81.1 kg · ${_mmmd(body.latest(MeasurementKind.weight)!.measuredAt)}'), findsOneWidget);
-    expect(find.text('Count body weight in volume'), findsOneWidget);
+    expect(find.text('Body weight in volume'), findsOneWidget);
     expect(_settings.bodyweightInVolume, isTrue);
     await _shot('${mode}_04_settings_body_weight');
     // The row opens Measures.

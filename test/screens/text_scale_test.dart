@@ -21,6 +21,8 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/recently_deleted_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/screens/settings/gym_settings_page.dart';
+import 'package:workout_tracker/screens/settings/rest_alerts_settings_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
@@ -372,8 +374,15 @@ void main() {
       final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
       for (final (name, page) in <(String, Widget)>[
         ('Training', const TrainingSettingsScreen()),
+        ('Gyms & equipment', const GymSettingsScreen()),
+        ('Account', const SettingsGroupScreen(group: SettingsGroup.account)),
         ('Workout', const SettingsGroupScreen(group: SettingsGroup.workout)),
-        ('Appearance', const SettingsGroupScreen(group: SettingsGroup.appearance)),
+        ('Rest & alerts', SettingsPageScaffold(title: 'Rest & alerts', child: const RestAlertsSettingsPage())),
+        ('Units', const SettingsGroupScreen(group: SettingsGroup.units)),
+        ('Language & appearance', const SettingsGroupScreen(group: SettingsGroup.appearance)),
+        ('Backup & data', const SettingsGroupScreen(group: SettingsGroup.data)),
+        ('Connections', const SettingsGroupScreen(group: SettingsGroup.connections)),
+        ('Help & about', const SettingsGroupScreen(group: SettingsGroup.help)),
       ]) {
         unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => page)));
         await look(name);

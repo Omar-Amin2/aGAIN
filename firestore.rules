@@ -270,16 +270,16 @@ service cloud.firestore {
     // reading the account head, which holds consent. The owner and the other
     // side of an active link read it; only the owner writes.
 
-    function optMatch(data, key, pattern) {
-      return !(key in data) || (data[key] is string && data[key].matches(pattern));
-    }
     function optBool(data, key) {
       return !(key in data) || data[key] is bool;
+    }
+    function optMatch(data, key, pattern) {
+      return !(key in data) || (data[key] is string && data[key].matches(pattern));
     }
     // isCoach: the owner turned coaching on (the Clients tab shows). What the
     // app shows only; the functions check a coach's limits themselves.
     function validProfile(data) {
-      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym', 'unit', 'tz', 'isCoach'])
+      return data.keys().hasOnly(['name', 'photoVersion', 'whatsapp', 'phone', 'instagram', 'bio', 'gym', 'unit', 'tz', 'isCoach', 'isClient'])
         && 'name' in data && data.name is string && data.name.size() <= 100
         && optInt(data, 'photoVersion')
         && optMatch(data, 'whatsapp', '^\\+[1-9][0-9]{7,14}$')
@@ -289,7 +289,8 @@ service cloud.firestore {
         && optString(data, 'gym', 60)
         && (!('unit' in data) || data.unit in ['kg', 'lb'])
         && optMatch(data, 'tz', '^[A-Za-z0-9_+\\-/]{1,64}$')
-        && optBool(data, 'isCoach');
+        && optBool(data, 'isCoach')
+        && optBool(data, 'isClient');
     }
 
     match /profiles/{uid} {

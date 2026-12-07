@@ -39,6 +39,8 @@ enum AccountTask {
   passwordReset,
   verification,
   refresh,
+  updateEmail,
+  updatePassword,
   signOut,
   reauthenticate,
   delete,
@@ -48,6 +50,12 @@ enum AccountTask {
 }
 
 enum ReauthMethod { password, google, apple }
+
+enum CredentialUpdateResult {
+  updated,
+  needsReauth,
+  failed,
+}
 
 enum DeleteResult {
   deleted,
@@ -655,6 +663,23 @@ class AccountController extends ChangeNotifier {
 
   Future<bool> reauthenticateWithApple() =>
       _run(AccountTask.reauthenticate, _auth.reauthenticateWithApple);
+
+  Future<CredentialUpdateResult> changeEmail(String newEmail) =>
+      _updateCredential(AccountTask.updateEmail, () => _auth.verifyBeforeUpdateEmail(newEmail));
+
+  Future<CredentialUpdateResult> changePassword(String newPassword) =>
+      _updateCredential(AccountTask.updatePassword, () => _auth.updatePassword(newPassword));
+
+  Future<CredentialUpdateResult> _updateCredential(AccountTask task, Future<void> Function() op) async {
+    if (_user == null || !isSignedIn || _busy != null) return CredentialUpdateResult.failed;
+    if (!_recentlyAuthenticated) return CredentialUpdateResult.needsReauth;
+    if (await _run(task, op)) return CredentialUpdateResult.updated;
+    if (_errorCode == AuthErrorCode.requiresRecentLogin) {
+      clearError();
+      return CredentialUpdateResult.needsReauth;
+    }
+    return CredentialUpdateResult.failed;
+  }
 
   /// Deletes the account (money.md §3.3), in an order that leaves nothing
   /// behind: this phone's sync stops first (so nothing it sends lands after

@@ -121,7 +121,10 @@ void main() {
     expect(find.byType(RestPermissionCard), findsNothing);
     await discardFromList(tester, confirm: false);
 
-    await openSettingsGroup(tester, SettingsGroup.alerts);
+    await openSettingsGroup(tester, SettingsGroup.workout);
+    await revealInSettings(tester, find.text('Rest timer & alerts'));
+    await tester.tap(find.text('Rest timer & alerts'));
+    await tester.pumpAndSettle();
     final alertSwitch = find.descendant(
         of: find.byType(RestTimerSettings),
         matching: find.widgetWithText(SwitchListTile, 'Alert when rest ends'));
@@ -131,7 +134,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.settings.restAlerts, isTrue);
     expect(app.alerts.permissionRequests, 1, reason: 'asked in context, through the same flow');
-    await backOrLeaveSettings(tester);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
 
     unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: app.routines.routines.first));
     await tester.pumpAndSettle();
@@ -236,7 +241,9 @@ void main() {
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(app.training.isOn(Feature.restControls), isTrue);
-      await backOrLeaveSettings(tester);
+      await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
 
       // Back in the builder, its edit kept: P4's rest row on every card.
       expect(find.byType(RoutineBuilderScreen), findsOneWidget);
@@ -325,7 +332,9 @@ void main() {
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(app.training.isOn(Feature.builderAdvanced), isTrue);
-      await backOrLeaveSettings(tester);
+      await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
 
       // Back in the builder, its edit kept: the REPS header chooses a range.
       expect(find.byType(RoutineBuilderScreen), findsOneWidget);
@@ -358,7 +367,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(tile);
       await tester.pumpAndSettle();
-      await backOrLeaveSettings(tester);
+      await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
 
       // Where it started, now with ranges, and the builder's edit kept.
       expect(find.text('Rep range'), findsOneWidget);
@@ -461,11 +472,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<String?> restLineFor(WidgetTester tester, String level) async {
-      unawaited(Navigator.of(tester.element(find.byType(MainShell))).pushNamed(AppRoutes.trainingSettings));
+    Future<void> openRestSettings(WidgetTester tester) async {
+      await openSettingsGroup(tester, SettingsGroup.workout);
+      await revealInSettings(tester, find.text('Rest timer & alerts'));
+      await tester.tap(find.text('Rest timer & alerts'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(
-          of: find.byType(SegmentedButton<ExperienceLevel>), matching: find.text(level)));
+    }
+
+    Future<String?> restLineFor(WidgetTester tester, ExperienceLevel level) async {
+      unawaited(confirmLevelSwitch(tester.element(find.byType(MainShell)), level));
       await tester.pumpAndSettle();
       final line = find.textContaining('Rest for new exercises');
       final text = line.evaluate().isEmpty ? null : tester.widget<Text>(line).data;
@@ -473,7 +488,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      await backOrLeaveSettings(tester);
       return text;
     }
 
@@ -484,31 +498,37 @@ void main() {
 
       // Nothing set: Settings shows Advanced's defaults, and the switch sheet
       // says what a Beginner's would be.
-      await openSettingsGroup(tester, SettingsGroup.workout);
+      await openRestSettings(tester);
       expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
       expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);
-      await backOrLeaveSettings(tester);
-      expect(await restLineFor(tester, 'Beginner'), 'Rest for new exercises: 1:30.');
+      await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
+      expect(await restLineFor(tester, ExperienceLevel.beginner), 'Rest for new exercises: 1:30.');
 
       // Big lifts set in Settings: the sheet keeps it and moves only the other.
-      await openSettingsGroup(tester, SettingsGroup.workout);
+      await openRestSettings(tester);
       await pick(tester, 'Big lifts, 3 minutes, change', '2:00');
       expect(app.prefs.getInt('training.restCompoundSeconds'), 120);
       expect(app.training.ownRest, (compound: 120, other: null));
-      await backOrLeaveSettings(tester);
-      expect(await restLineFor(tester, 'Beginner'),
+      await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
+      expect(await restLineFor(tester, ExperienceLevel.beginner),
           'Rest for new exercises: 2:00 after big lifts, 1:30 after the rest.');
 
       // As a Beginner, Settings' one value is the "other" rest, with the big
       // lifts' own noted; setting it sets both, and then no level moves it.
       await app.training.setLevel(ExperienceLevel.beginner);
-      await openSettingsGroup(tester, SettingsGroup.workout);
+      await openRestSettings(tester);
       expect(valueRow('Default rest, 1 minute 30 seconds, change'), findsOneWidget);
       expect(find.text('Big lifts rest 2:00. Changing this sets both.'), findsOneWidget);
       await pick(tester, 'Default rest, 1 minute 30 seconds, change', '1:00');
       expect((app.training.restCompoundSeconds, app.training.restOtherSeconds), (60, 60));
-      await backOrLeaveSettings(tester);
-      expect(await restLineFor(tester, 'Advanced'), isNull, reason: "the lifter's own rest stays");
+      await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
+      expect(await restLineFor(tester, ExperienceLevel.advanced), isNull, reason: "the lifter's own rest stays");
       semantics.dispose();
     });
   });

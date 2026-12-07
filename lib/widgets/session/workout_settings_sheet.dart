@@ -53,7 +53,7 @@ class _WorkoutSettings extends StatelessWidget {
     final settings = context.watch<SettingsController>();
     final c = context.read<ActiveSessionController>();
     Widget heading(String title, String detail) => Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -67,7 +67,6 @@ class _WorkoutSettings extends StatelessWidget {
           type: MaterialType.transparency,
           child: SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
-            activeTrackColor: p.success,
             title: Text(title),
             subtitle: Text(detail, style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
             value: value,
@@ -97,7 +96,7 @@ class _WorkoutSettings extends StatelessWidget {
             onChanged: settings.setEffortScale,
           ),
           const SizedBox(height: AppSpacing.lg),
-          heading(tr('Pre-fill sets from'), tr('What the rows you haven\'t logged show.')),
+          heading(tr('Pre-fill sets'), tr('Starting values when opening a day')),
           GlassSegmented<PrefillFrom>(
             values: PrefillFrom.values,
             selected: settings.prefillFrom,
@@ -143,11 +142,16 @@ class _RestTimerRow extends StatelessWidget {
         builder: (context) => SettingsPageScaffold(
           title: tr('Rest timer'),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              AppSpacing.xxl,
+            ),
             children: [
               // Changing "Default rest" doesn't change this exercise's.
               Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.md),
                 child: Text(tr('For every workout. This exercise\'s rest is on its card.'),
                     style: context.secondaryText),
               ),

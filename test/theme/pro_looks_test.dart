@@ -13,30 +13,37 @@ import 'package:workout_tracker/theme/backdrop.dart';
 
 import '../support/harness.dart';
 
-/// Settings › Appearance.
+/// Settings › Language & appearance.
 Future<void> _openSettings(WidgetTester tester) async {
   tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.settings);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(SettingsGroup.appearance.title));
+  final row = find.text(SettingsGroup.appearance.title);
+  await tester.scrollUntilVisible(
+    row,
+    200,
+    scrollable: find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(row);
   await tester.pumpAndSettle();
 }
 
 Future<void> _tapLook(WidgetTester tester, String name) async {
   final swatch = find.text(name);
   await tester.scrollUntilVisible(swatch, 200, scrollable: find.byType(Scrollable).first);
+  await tester.ensureVisible(swatch);
   await tester.pumpAndSettle();
   await tester.tap(swatch);
   await tester.pumpAndSettle();
 }
 
-/// Taps the background [name] in the sideways list under "Background".
+/// Taps the background [name] in the 3+2 grid under "Background".
 Future<void> _tapBackdrop(WidgetTester tester, String name) async {
-  await tester.scrollUntilVisible(find.text('Background'), 200, scrollable: find.byType(Scrollable).first);
+  final swatch = find.text(name);
+  await tester.scrollUntilVisible(swatch, 200, scrollable: find.byType(Scrollable).first);
+  await tester.ensureVisible(swatch);
   await tester.pumpAndSettle();
-  final row = find.ancestor(of: find.text('Plate face'), matching: find.byType(ListView)).first;
-  await tester.dragUntilVisible(find.text(name), row, const Offset(-150, 0));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(name));
+  await tester.tap(swatch);
   await tester.pumpAndSettle();
 }
 
@@ -158,5 +165,17 @@ void main() {
     expect(app.settings.palette.id, 'green', reason: 'kept for when Pro comes back');
     expect(_primary(tester), isNot(AppPalettes.greenPlate.primary));
     expect(_primary(tester), anyOf(AppPalettes.competition.primary, AppPalettes.competitionChalk.primary));
+  });
+
+  testWidgets('Language & appearance lays out at 200% text scale without clipping or overflow',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpApp(tester, size: const Size(360, 640), proOnSale: true);
+    await _openSettings(tester);
+    await _tapLook(tester, 'Green plate');
+    await _tapBackdrop(tester, 'Rubber floor');
+    expect(find.text('Trying on Rubber floor'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

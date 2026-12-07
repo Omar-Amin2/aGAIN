@@ -110,7 +110,9 @@ class BodyScreenState extends State<BodyScreen> {
   Widget build(BuildContext context) {
     final body = context.watch<BodyStore>();
     final photos = context.read<ProgressPhotoStore>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final (unit, length) = context.select<SettingsController, (WeightUnit, LengthUnit)>(
+      (s) => (s.bodyWeightUnit, s.tapeUnit),
+    );
     // Selected, so Pro bought from here unlocks the kinds on the way back.
     final locked = !context.select<ProController, bool>((p) => p.earlyAccessUsable);
     final onSale = context.select<ProController, bool>((p) => p.salesOpen);
@@ -147,7 +149,7 @@ class BodyScreenState extends State<BodyScreen> {
             // deleted elsewhere adds or drops its button.
             : ValueListenableBuilder(
                 valueListenable: photos.listenable(),
-                builder: (context, _, _) => _content(context, body, photos, unit, locked: locked, end: end),
+                builder: (context, _, _) => _content(context, body, photos, unit, length, locked: locked, end: end),
               );
     if (widget.inTab) return content;
     return GlassScaffold(
@@ -185,7 +187,9 @@ class BodyScreenState extends State<BodyScreen> {
   /// the InBody card offers them). Marked Pro, but still the chart's: what
   /// was logged stays theirs to see and edit (decisions, 13 Oct).
   Future<void> _pick(BodyStore body, {required bool locked}) async {
-    final unit = context.read<SettingsController>().unit;
+    final settings = context.read<SettingsController>();
+    final unit = settings.bodyWeightUnit;
+    final length = settings.tapeUnit;
     final measured = [
       for (final k in MeasurementKind.values)
         if (body.latest(k) != null) k,
@@ -210,7 +214,7 @@ class BodyScreenState extends State<BodyScreen> {
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(k.format(latest.value, unit), style: TextStyle(color: p.textSecondary)),
+                      Text(k.format(latest.value, unit, length: length), style: TextStyle(color: p.textSecondary)),
                       if (k == _kind) ...[
                         const SizedBox(width: AppSpacing.sm),
                         Icon(Icons.check_rounded, color: p.accentText),
@@ -248,7 +252,7 @@ class BodyScreenState extends State<BodyScreen> {
     if (picked != null && mounted) setState(() => _kind = picked);
   }
 
-  Widget _content(BuildContext context, BodyStore body, ProgressPhotoStore photos, WeightUnit unit,
+  Widget _content(BuildContext context, BodyStore body, ProgressPhotoStore photos, WeightUnit unit, LengthUnit length,
       {required bool locked, required double end}) {
     final history = body.history(_kind);
     // The InBody card above the history: after a long history it was out of
@@ -271,6 +275,7 @@ class BodyScreenState extends State<BodyScreen> {
               kind: _kind,
               history: history,
               unit: unit,
+              length: length,
               // A year or all time only with Pro once it is on sale (FreeCharts).
               range: chartRangeFor(_range,
                   full: context.select<ProController, bool>((p) => p.allTimeCharts)),
@@ -300,6 +305,7 @@ class BodyScreenState extends State<BodyScreen> {
                 measurement: m,
                 change: older == null ? null : m.value - older.value,
                 unit: unit,
+                length: length,
                 photoId: photoOf[m.id],
                 onTap: () => _edit(m),
                 onDelete: () => deleteMeasurementWithUndo(context, m),
@@ -321,6 +327,7 @@ class _ChartCard extends StatelessWidget {
     required this.kind,
     required this.history,
     required this.unit,
+    required this.length,
     required this.range,
     required this.onRange,
     required this.onLog,
@@ -333,6 +340,7 @@ class _ChartCard extends StatelessWidget {
   /// Newest first.
   final List<BodyMeasurement> history;
   final WeightUnit unit;
+  final LengthUnit length;
   final ChartRange range;
   final ValueChanged<ChartRange> onRange;
   final VoidCallback onLog;
@@ -399,7 +407,7 @@ class _ChartCard extends StatelessWidget {
     final recent = kind == MeasurementKind.weight && history.length > 1
         ? RecentChange.of(history, now: now)
         : null;
-    final recentLine = recent == null ? null : recentChangeText(recent, unit);
+    final recentLine = recent == null ? null : recentChangeText(recent, unit, length: length);
     return GlassPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -414,7 +422,7 @@ class _ChartCard extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.end,
               spacing: AppSpacing.sm,
               children: [
-                Text(kind.format(latest.value, unit), style: AppType.numeral(32, color: p.textPrimary)),
+                Text(kind.format(latest.value, unit, length: length), style: AppType.numeral(32, color: p.textPrimary)),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text(
@@ -440,15 +448,15 @@ class _ChartCard extends StatelessWidget {
           else
             InteractiveLineChart(
               dates: [for (final m in shown) m.measuredAt],
-              values: [for (final m in shown) kind.toDisplay(m.value, unit)],
+              values: [for (final m in shown) kind.toDisplay(m.value, unit, length: length)],
               rangeStart: from ?? shown.first.measuredAt,
               rangeEnd: now,
               metric: kind.label,
               formatDate: _short,
               formatTooltipDate: (date) => DateFormat.yMMMd().format(date),
-              formatValue: (value) => kind.format(kind.fromDisplay(value, unit), unit),
+              formatValue: (value) => kind.format(kind.fromDisplay(value, unit, length: length), unit, length: length),
               formatAxisValue: (value, interval) =>
-                  '${formatLineChartNumber(value, interval)}${kind.displayUnit(unit).isEmpty ? '' : ' ${kind.displayUnit(unit)}'}',
+                  '${formatLineChartNumber(value, interval)}${kind.displayUnit(unit, length: length).isEmpty ? '' : ' ${kind.displayUnit(unit, length: length)}'}',
               interactionHint: tr('Tap a point to see its value.'),
               semanticLabel: _spoken(shown),
               emptyText: tr('No {0} entries in {1}.', [name, range.spoken]),
@@ -465,7 +473,7 @@ class _ChartCard extends StatelessWidget {
   String _changeLine(List<BodyMeasurement> shown, DateTime now) {
     if (shown.isEmpty) return tr('Latest entry before {0}', [range.spoken]);
     if (shown.length == 1) return tr('One entry in {0}', [range.spoken]);
-    final change = kind.formatChange(shown.last.value - shown.first.value, unit);
+    final change = kind.formatChange(shown.last.value - shown.first.value, unit, length: length);
     return tr('{0} since {1}', [change, _short(shown.first.measuredAt)]);
   }
 
@@ -478,20 +486,20 @@ class _ChartCard extends StatelessWidget {
     final hi = values.reduce((a, b) => a > b ? a : b);
     final first = shown.first, last = shown.last;
     final count = plural(shown.length, 'entry');
-    return tr('{0} over {1}, {2}: from {3} on {4} to {5} on {6}, lowest {7}, highest {8}', [kind.label, range.spoken, count, kind.format(first.value, unit), _short(first.measuredAt), kind.format(last.value, unit), _short(last.measuredAt), kind.format(lo, unit), kind.format(hi, unit)]);
+    return tr('{0} over {1}, {2}: from {3} on {4} to {5} on {6}, lowest {7}, highest {8}', [kind.label, range.spoken, count, kind.format(first.value, unit, length: length), _short(first.measuredAt), kind.format(last.value, unit, length: length), _short(last.measuredAt), kind.format(lo, unit, length: length), kind.format(hi, unit, length: length)]);
   }
 }
 
 /// [c] in words (logging.md §16.2): "−0.8 kg in 30 days", "−5 kg since
 /// Jan 1, 2025" when the entry compared with isn't about 30 days old,
 /// "Your first weigh-in", or "No weigh-in in the last 30 days".
-String recentChangeText(RecentChange c, WeightUnit unit) {
+String recentChangeText(RecentChange c, WeightUnit unit, {LengthUnit? length}) {
   final kind = c.latest.kind;
   final weight = kind == MeasurementKind.weight;
   final days = c.window.inDays;
   if (c.isFirst) return weight ? tr('Your first weigh-in') : tr('Your first entry');
   if (c.isStale) return weight ? tr('No weigh-in in the last {0} days', [days]) : tr('No entry in the last {0} days', [days]);
-  final change = kind.formatChange(c.delta!, unit);
+  final change = kind.formatChange(c.delta!, unit, length: length);
   return c.spansWindow
       ? tr('{0} in {1} days', [change, days])
       : tr('{0} since {1}', [change, _short(c.before!.measuredAt)]);
@@ -520,6 +528,7 @@ class _HistoryRow extends StatelessWidget {
     required this.measurement,
     required this.change,
     required this.unit,
+    required this.length,
     required this.photoId,
     required this.onTap,
     required this.onDelete,
@@ -530,6 +539,7 @@ class _HistoryRow extends StatelessWidget {
   /// From the entry before it, in stored units; null for the first.
   final double? change;
   final WeightUnit unit;
+  final LengthUnit length;
 
   /// The linked progress photo whose file is there.
   final String? photoId;
@@ -574,7 +584,7 @@ class _HistoryRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(kind.format(m.value, unit), style: AppType.numeral(22, color: p.textPrimary)),
+                    Text(kind.format(m.value, unit, length: length), style: AppType.numeral(22, color: p.textPrimary)),
                     Text(date, style: context.secondaryText),
                     if (note != null)
                       Text(note, style: TextStyle(color: p.textPrimary, fontSize: 14)),
@@ -583,7 +593,7 @@ class _HistoryRow extends StatelessWidget {
               ),
               if (change != null) ...[
                 const SizedBox(width: AppSpacing.sm),
-                Text(kind.formatChange(change, unit), style: context.secondaryText),
+                Text(kind.formatChange(change, unit, length: length), style: context.secondaryText),
               ],
               if (photoId != null)
                 IconButton(

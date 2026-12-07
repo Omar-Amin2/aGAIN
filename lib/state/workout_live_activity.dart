@@ -365,7 +365,7 @@ class WorkoutLiveActivity {
       final settings = _settings;
       _service.show(workoutCardFor(c,
           rest: _rest,
-          unit: settings?.unit ?? WeightUnit.kg,
+          unit: settings?.workoutUnit ?? WeightUnit.kg,
           colors: theme == null ? null : WorkoutCardColors.of(theme),
           // Settings' alert switch, as the app's own alert follows it.
           alertSound: settings == null

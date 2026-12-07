@@ -86,7 +86,7 @@ Future<Uint8List> _backupOfOneThenEmpty(WidgetTester tester, AppHarness app) asy
 Future<void> _openSettings(WidgetTester tester) => openSettingsGroup(tester, SettingsGroup.data);
 
 Future<void> _tapRow(WidgetTester tester, String text) async {
-  await tester.ensureVisible(find.text(text));
+  await revealInSettings(tester, find.text(text));
   await tester.pumpAndSettle();
   await tester.tap(find.text(text));
   await tester.pumpAndSettle();
@@ -104,7 +104,7 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
 
 Future<void> _openBackup(WidgetTester tester) async {
   await _openSettings(tester);
-  await _tapRow(tester, 'Back up and restore');
+  await _tapRow(tester, 'Offline backup files (.wtbackup)');
   expect(find.byType(BackupScreen), findsOneWidget);
   // The safety copy list loads from disk.
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -119,8 +119,9 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester, seed: (db) => _seedWorkout(db, custom: true));
       await _openSettings(tester);
-      expect(find.text('Everything in one file, for safekeeping or a new phone'), findsOneWidget);
-      await _tapRow(tester, 'Back up and restore');
+      expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
+      expect(find.text('Everything in one file, for safekeeping or a new phone'), findsNothing);
+      await _tapRow(tester, 'Offline backup files (.wtbackup)');
       expect(find.text('No backup from this phone yet'), findsOneWidget);
       expect(find.text('1 workout · 1 day'), findsOneWidget);
 
@@ -141,7 +142,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.textContaining('Last backup: '), findsOneWidget, reason: 'the Settings row');
+      expect(find.textContaining('Last file backup: '), findsOneWidget, reason: 'the Settings row');
     });
 
     testWidgets('a backup is checked, summed up, and restored over this phone\'s data',
@@ -208,7 +209,7 @@ void main() {
       expect(copies, hasLength(1), reason: 'what was here before is kept');
 
       // The safety copy is offered next time, and brings Legs back.
-      await _tapRow(tester, 'Back up and restore');
+      await _tapRow(tester, 'Offline backup files (.wtbackup)');
       await _pumpUntil(tester, () => find.textContaining('Before the restore of').evaluate().isNotEmpty);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.textContaining('Before the restore of'));

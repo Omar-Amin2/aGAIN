@@ -557,6 +557,24 @@ void main() {
       expect(_inDetail(find.text('Leg Day')), findsOneWidget);
     });
 
+    testWidgets('Next time calculates and updates in active gym workoutUnit', (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
+      await app.routines.save(legs, [squatItem(rule: ProgressionRule.linear)]);
+      await _log(app, 3, [
+        for (var i = 0; i < 3; i++) (_squat, 5, WeightUnit.lb.toKg(200), SetType.normal),
+      ]);
+      await app.training.setGymUnit(WeightUnit.lb);
+      await _open(tester, app, _squat);
+      await scrollTo(tester, _inDetail(find.text('Next time')));
+      expect(_inDetail(find.textContaining('lb × 5')), findsOneWidget);
+      expect(_inDetail(find.textContaining('kg × 5')), findsNothing);
+
+      await app.training.setGymUnit(null);
+      await tester.pumpAndSettle();
+      expect(_inDetail(find.textContaining('kg × 5')), findsOneWidget);
+      expect(_inDetail(find.textContaining('lb × 5')), findsNothing);
+    });
+
     testWidgets('no routine, a rule of none, or no history: no section', (tester) async {
       final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
       await squatsAt100(app);
@@ -844,13 +862,13 @@ void main() {
       await _open(tester, app, 'pullup', tab: ExerciseDetailTab.howTo);
       await tester.scrollUntilVisible(find.textContaining('isn\'t counted now'), 300,
           scrollable: _list);
-      // One tap to the switch (Settings › Body & health), not a path.
-      final link = find.text('Count it in Body & health');
+      // One tap to the switch (Settings › Workout), not a path.
+      final link = find.text('Count it in Workout');
       await tester.scrollUntilVisible(link, 300, scrollable: _list);
       await tester.tap(link);
       await tester.pumpAndSettle();
       expect(find.byType(SettingsGroupScreen), findsOneWidget);
-      expect(find.text('Count body weight in volume'), findsOneWidget);
+      expect(find.text('Body weight in volume'), findsOneWidget);
     });
   });
 

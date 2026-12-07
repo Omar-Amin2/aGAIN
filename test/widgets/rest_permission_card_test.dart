@@ -97,7 +97,7 @@ void main() {
     expect(find.text(exact), findsNothing, reason: 'no alerts at all: exact timing would change nothing');
     expect(
         find.text("Notifications are off, so rest alerts won't sound, in the app or with the phone locked. "
-            'Settings › Sounds & alerts can turn them on.'),
+            'Settings › Workout › Rest & alerts can turn them on.'),
         findsOneWidget);
     // And the way to turn them back on.
     await tester.tap(find.text('Open settings'));

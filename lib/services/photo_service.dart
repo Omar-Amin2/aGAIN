@@ -153,12 +153,21 @@ class PhotoService {
   void setAside(String relativePath) {
     final f = resolve(relativePath);
     if (f == null) return;
+    final aside = _aside(relativePath)..parent.createSync(recursive: true);
     try {
-      final aside = _aside(relativePath)..parent.createSync(recursive: true);
       f.renameSync(aside.path);
     } on FileSystemException catch (e) {
-      // It stays where it was; [forget] deletes it there.
-      debugPrint('Machine photos: could not set $relativePath aside: $e');
+      // On Windows an open Image.file decoder handle can block renameSync; copy
+      // aside so Undo still works and delete the original best-effort.
+      try {
+        f.copySync(aside.path);
+        try {
+          f.deleteSync();
+        } on FileSystemException catch (_) {}
+      } on FileSystemException catch (_) {
+        // It stays where it was; [forget] deletes it there.
+        debugPrint('Machine photos: could not set $relativePath aside: $e');
+      }
     }
   }
 
@@ -166,7 +175,13 @@ class PhotoService {
   void putBack(String relativePath) {
     final aside = _aside(relativePath);
     final target = File(p.join(_docsDir.path, relativePath));
-    if (!aside.existsSync() || target.existsSync()) return;
+    if (!aside.existsSync()) return;
+    if (target.existsSync()) {
+      try {
+        aside.deleteSync();
+      } on FileSystemException catch (_) {}
+      return;
+    }
     target.parent.createSync(recursive: true);
     aside.renameSync(target.path);
   }

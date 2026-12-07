@@ -4,6 +4,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/backup_screen.dart';
+import 'package:workout_tracker/screens/settings/backup_data_settings_page.dart';
 import 'package:workout_tracker/services/cloud/coach_access.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/coach_gate.dart';
@@ -46,7 +48,7 @@ void main() {
     expect(find.text('Sign in'), findsNothing);
   });
 
-  testWidgets('signed in with backup off shows the backup prompt', (tester) async {
+  testWidgets('signed in with backup off opens Backup & data (not BackupScreen)', (tester) async {
     final app = await _app(tester);
     app.auth.signInAs('mona@example.com');
     await tester.pumpAndSettle();
@@ -55,6 +57,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(_child), findsNothing);
     expect(find.text('Turn on Back up & sync'), findsOneWidget);
+    await tester.tap(find.text('Turn on Back up & sync'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackupDataSettingsPage), findsOneWidget);
+    expect(find.byType(BackupScreen), findsNothing);
   });
 
   testWidgets('coach need with gate off pops', (tester) async {

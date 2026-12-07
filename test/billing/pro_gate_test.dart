@@ -218,8 +218,8 @@ void main() {
       final found = [
         for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
           if (f.path.endsWith('.dart') &&
-              !f.path.endsWith('screens/pro_screen.dart') &&
-              !f.path.endsWith('widgets/pro_gate.dart'))
+              !f.path.replaceAll(r'\', '/').endsWith('screens/pro_screen.dart') &&
+              !f.path.replaceAll(r'\', '/').endsWith('widgets/pro_gate.dart'))
             for (final (i, line) in UpsellReach.code(f.readAsStringSync()).split('\n').indexed)
               if (direct.hasMatch(line)) '${f.path}:${i + 1}: ${line.trim()}',
       ];
@@ -303,7 +303,7 @@ void main() {
         'onboarding or History (roadmap §5.3 item 1)', () {
       final forbidden = RegExp(
         r'(active_session|routine_builder|history|session_tile|onboarding|summary|'
-        r'workout_launcher|welcome|data_settings|backup_screen|recently_deleted|/import/|'
+        r'workout_launcher|welcome|(?:^|/)data_settings\.dart|backup_screen|recently_deleted|/import/|'
         // Comparing photos and showing them stay free; the progress photos
         // screen isn't here (its Add photos opens Pro once Pro is on sale:
         // the photos moved to Pro, owner 12 Oct).
@@ -312,7 +312,7 @@ void main() {
       final files = Directory('lib')
           .listSync(recursive: true)
           .whereType<File>()
-          .where((f) => f.path.endsWith('.dart') && forbidden.hasMatch(f.path))
+          .where((f) => f.path.endsWith('.dart') && forbidden.hasMatch(f.path.replaceAll(r'\', '/')))
           .toList();
       final names = files.map((f) => f.uri.pathSegments.last).toSet();
       expect(

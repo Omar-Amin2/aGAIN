@@ -13,6 +13,7 @@ import '../models/experience_level.dart';
 import '../models/feature.dart';
 import '../models/gym_profile.dart';
 import '../models/muscle.dart';
+import '../utils/units.dart';
 
 /// How the lifter trains: their experience level, the features it shows
 /// ([isOn]), whether they are past Welcome, the rest defaults for new
@@ -54,6 +55,7 @@ class TrainingProfile extends ChangeNotifier {
   static final _kEquipment = _k('equipment');
   static final _kDumbbellStep = _k('dumbbellStepKg');
   static final _kMachineStep = _k('machineStepKg');
+  static final _kGymUnit = _k('gymUnit');
   static final _kSuggestOwnRoutines = _k('suggestOwnRoutines');
   static final _kSuggestOwnRoutinesAsked = _k('suggestOwnRoutinesAsked');
   static final _kSuggestionsUsedRun = _k('suggestionsUsedRun');
@@ -272,6 +274,26 @@ class TrainingProfile extends ChangeNotifier {
   /// [dumbbellStepKg] and [machineStepKg], for `TrainingLimits.stepFor`.
   StepPrefs get steps => StepPrefs(dumbbellKg: dumbbellStepKg, machineKg: machineStepKg);
 
+  /// Optional weight unit override for the active gym; null follows app default.
+  WeightUnit? get gymUnit {
+    final name = _prefs.getString(_kGymUnit);
+    if (name == null) return null;
+    for (final u in WeightUnit.values) {
+      if (u.name == name) return u;
+    }
+    return null;
+  }
+
+  Future<void> setGymUnit(WeightUnit? unit) async {
+    if (unit == gymUnit) return;
+    if (unit == null) {
+      await _prefs.remove(_kGymUnit);
+    } else {
+      await _prefs.setString(_kGymUnit, unit.name);
+    }
+    notifyListeners();
+  }
+
   /// Throws [ArgumentError] for a value not in [StepPrefs.dumbbellOptions].
   Future<void> setDumbbellStepKg(double kg) => _setStep(_kDumbbellStep, kg, StepPrefs.dumbbellOptions);
 
@@ -280,11 +302,24 @@ class TrainingProfile extends ChangeNotifier {
 
   // ---- gym profiles (Pro) -------------------------------------------------------
 
+  String? _gymsRaw;
+  List<GymProfile>? _gymsCache;
+
   /// The lifter's gyms (Pro's gym profiles): empty until a second one is
   /// added, while the one gym is simply this profile's equipment and steps.
   /// The active gym's entry is refreshed from them on every switch, so what
   /// was changed in Settings is what the gym keeps.
-  List<GymProfile> get gyms => GymProfile.listFrom(_prefs.getString(_kGyms));
+  ///
+  /// Memoized against the underlying preference string so external writes
+  /// (migrations, backup restore, tests) invalidate automatically without
+  /// re-decoding JSON on every build.
+  List<GymProfile> get gyms {
+    final raw = _prefs.getString(_kGyms);
+    final cached = _gymsCache;
+    if (cached != null && raw == _gymsRaw) return cached;
+    _gymsRaw = raw;
+    return _gymsCache = List.unmodifiable(GymProfile.listFrom(raw));
+  }
 
   /// The gym in use; null while there is only the one.
   String? get activeGymId {
@@ -292,13 +327,14 @@ class TrainingProfile extends ChangeNotifier {
     return gyms.any((g) => g.id == id) ? id : null;
   }
 
-  /// This profile's equipment and steps, as gym [id] named [name].
+  /// This profile's equipment, steps and unit override, as gym [id] named [name].
   GymProfile _current(String id, String name) => GymProfile(
         id: id,
         name: name,
         equipment: equipment,
         dumbbellKg: dumbbellStepKg,
         machineKg: machineStepKg,
+        unit: gymUnit,
       );
 
   /// Keeps another gym named [name] (Pro), with a gym's defaults, and
@@ -317,7 +353,7 @@ class TrainingProfile extends ChangeNotifier {
     return id;
   }
 
-  /// Makes gym [id] the one in use: today's equipment and steps are kept
+  /// Makes gym [id] the one in use: today's equipment, steps and unit are kept
   /// with the gym in use ([keepFrom], else [activeGymId]), and [id]'s are
   /// applied.
   Future<void> switchGym(String id, {String? keepFrom}) async {
@@ -327,13 +363,25 @@ class TrainingProfile extends ChangeNotifier {
     final from = keepFrom ?? activeGymId ?? list.first.id;
     final kept = [
       for (final g in list)
-        g.id == from ? g.copyWith(equipment: equipment, dumbbellKg: dumbbellStepKg, machineKg: machineStepKg) : g,
+        g.id == from
+            ? g.copyWith(
+                equipment: equipment,
+                dumbbellKg: dumbbellStepKg,
+                machineKg: machineStepKg,
+                unit: gymUnit,
+              )
+            : g,
     ];
     await _prefs.setString(_kGyms, GymProfile.encodeList(kept));
     await _prefs.setString(_kActiveGym, id);
     await _prefs.setString(_kEquipment, target.equipment.name);
     await _prefs.setDouble(_kDumbbellStep, target.dumbbellKg);
     await _prefs.setDouble(_kMachineStep, target.machineKg);
+    if (target.unit == null) {
+      await _prefs.remove(_kGymUnit);
+    } else {
+      await _prefs.setString(_kGymUnit, target.unit!.name);
+    }
     notifyListeners();
   }
 

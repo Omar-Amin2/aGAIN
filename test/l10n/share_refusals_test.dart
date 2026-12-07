@@ -1,5 +1,5 @@
 // Why a shared routine can't be added (RoutineShareException.message) is a
-// const the catalog test can't see as a tr('literal'); Add a shared routine
+// const the catalog test can't see as a tr('literal'); Add a shared day
 // and Ask your AI show it through tr(message). Each refusal has its Arabic.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/l10n/ar_catalog.dart';

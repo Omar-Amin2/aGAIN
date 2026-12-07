@@ -66,3 +66,9 @@ docs/devices/
 
 # Brainstorm mockups
 .superpowers/
+
+#  Agents
+.agents/
+Claude.md
+# Widget Preview related
+.widget_preview/

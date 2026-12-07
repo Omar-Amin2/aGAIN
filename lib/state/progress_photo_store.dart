@@ -101,11 +101,13 @@ class ProgressPhotoStore {
   /// The photo stored under [id], or null.
   ProgressPhoto? find(String id) => ProgressPhoto.fromEntry(id, _box.get(id));
 
+  File _localFile(String relative) => File(p.joinAll([_root.path, ...relative.split(RegExp(r'[/\\]'))]));
+
   /// [photo]'s image, or null when the file is gone (restored from a backup
   /// without it, removed by hand): the photo still lists, and can be
   /// deleted.
   File? fileOf(ProgressPhoto photo) {
-    final file = File(p.join(_root.path, photo.imagePath));
+    final file = _localFile(photo.imagePath);
     return file.existsSync() ? file : null;
   }
 
@@ -130,8 +132,8 @@ class ProgressPhotoStore {
       while (File(p.join(dir.path, '$stamp$ext')).existsSync()) {
         stamp++;
       }
-      final relative = p.join(folder, '$stamp$ext');
-      File(source).copySync(p.join(_root.path, relative));
+      final relative = p.posix.join(folder, '$stamp$ext');
+      File(source).copySync(_localFile(relative).path);
       final photo = ProgressPhoto(
         id: const Uuid().v4(),
         imagePath: relative,
@@ -297,7 +299,7 @@ class ProgressPhotoStore {
     if (photo == null) return null;
     await _box.delete(id);
     hooks?.deleted(id, undoable: true);
-    final file = File(p.join(_root.path, photo.imagePath));
+    final file = _localFile(photo.imagePath);
     try {
       // Not a file another record still shows.
       if (file.existsSync() && !photos.any((other) => other.imagePath == photo.imagePath)) {
@@ -317,7 +319,7 @@ class ProgressPhotoStore {
   /// measurement has at most one photo ([linkMeasurement]).
   Future<void> restore(ProgressPhoto photo) async {
     final aside = _removedFile(photo);
-    final target = File(p.join(_root.path, photo.imagePath));
+    final target = _localFile(photo.imagePath);
     if (aside.existsSync() && !target.existsSync()) {
       target.parent.createSync(recursive: true);
       aside.renameSync(target.path);
@@ -422,7 +424,7 @@ class ProgressPhotoStore {
   }
 
   void _deleteFile(String relative) {
-    final file = File(p.join(_root.path, relative));
+    final file = _localFile(relative);
     try {
       if (file.existsSync()) file.deleteSync();
     } on FileSystemException catch (e) {

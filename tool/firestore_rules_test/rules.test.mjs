@@ -538,6 +538,7 @@ describe('profiles/{uid}', () => {
     await assertSucceeds(setDoc(ref, profile({
       photoVersion: 2, whatsapp: '+201012345678', phone: '+201012345678',
       instagram: 'alice.lifts', bio: 'b'.repeat(140), gym: 'g'.repeat(60),
+      isCoach: true, isClient: true,
     })));
     await assertSucceeds(getDoc(ref));
     await assertSucceeds(deleteDoc(ref));
@@ -550,6 +551,7 @@ describe('profiles/{uid}', () => {
     await assertFails(setDoc(ref, profile({ instagram: 'alice lifts' })));
     await assertFails(setDoc(ref, profile({ gym: 'g'.repeat(61) })));
     await assertFails(setDoc(ref, profile({ name: 'n'.repeat(101) })));
+    await assertFails(setDoc(ref, profile({ isCoach: 'yes' })));
     await assertFails(setDoc(ref, profile({ role: 'coach' })));
     await assertFails(setDoc(ref, { bio: 'hi' }));
   });

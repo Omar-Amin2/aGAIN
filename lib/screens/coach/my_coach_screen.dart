@@ -11,6 +11,7 @@ import '../../state/account_controller.dart';
 import '../../state/client_coach_controller.dart';
 import '../../state/coach_gate.dart';
 import '../../state/coach_streams.dart';
+import '../../state/profile_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
@@ -90,6 +91,38 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
     await _controller.end();
   }
 
+  Future<void> _stopClientRole(MyCoach shown) async {
+    if (shown is HasCoach) {
+      showSnack(context, tr('End coaching first'));
+      return;
+    }
+    final profile = _maybeProfile(context);
+    if (profile == null) return;
+    final ok = await profile.setRoles(isClient: false);
+    if (!mounted) return;
+    if (ok) {
+      await Navigator.of(context).maybePop();
+    } else if (profile.error != null) {
+      showSnack(context, profile.error!);
+    }
+  }
+
+  static ProfileController? _maybeProfile(BuildContext context) {
+    try {
+      return Provider.of<ProfileController>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  static bool _watchesClientRole(BuildContext context) {
+    try {
+      return context.select<ProfileController, bool>((p) => p.profile?.isClient ?? false);
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
   /// Once, when the link ends without End being tapped on this phone (the
   /// coach removed the client): the screen doesn't just turn into "Link with
   /// a coach" with no word why.
@@ -140,7 +173,7 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
               ),
             ],
             MyCoachError() => [_errorPanel(context)],
-            NoCoach() => _unlinked(context),
+            NoCoach() => _unlinked(context, shown),
             HasCoach() => _linked(context, shown),
           },
         );
@@ -162,9 +195,10 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
     ),
   );
 
-  List<Widget> _unlinked(BuildContext context) {
+  List<Widget> _unlinked(BuildContext context, MyCoach shown) {
     final p = context.palette;
     final error = _controller.error;
+    final isClient = _watchesClientRole(context);
     return [
       GlassPanel(
         child: Text(
@@ -177,6 +211,15 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
       PrimaryButton(label: tr('Scan code'), icon: Icons.qr_code_scanner_rounded, onPressed: _scan, wrap: true),
       const SizedBox(height: AppSpacing.sm),
       GlassButton(label: tr('Enter code'), icon: Icons.keyboard_outlined, expand: true, onPressed: _enter),
+      if (isClient) ...[
+        const SizedBox(height: AppSpacing.lg),
+        Center(
+          child: AdaptiveTextButton(
+            label: tr('Stop being a client'),
+            onPressed: () => _stopClientRole(shown),
+          ),
+        ),
+      ],
     ];
   }
 
@@ -187,6 +230,7 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
     final gym = profile?.gym ?? '';
     final bio = profile?.bio ?? '';
     final error = _controller.error;
+    final isClient = _watchesClientRole(context);
     return [
       PushOffLine(
         text: tr("Notifications are off for {0}, so you won't hear when your coach sends you something.", [AppInfo.name]),
@@ -264,6 +308,13 @@ class _MyCoachScreenState extends State<MyCoachScreen> {
           onPressed: _controller.busy ? null : () => _end(has),
         ),
       ),
+      if (isClient)
+        Center(
+          child: AdaptiveTextButton(
+            label: tr('Stop being a client'),
+            onPressed: () => _stopClientRole(has),
+          ),
+        ),
     ];
   }
 }

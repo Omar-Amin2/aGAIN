@@ -147,8 +147,11 @@ class ProfileController extends ChangeNotifier {
       instagram: handle,
       bio: _blankToNull(bio),
       gym: _blankToNull(gym),
-      // The save replaces the document: the unit AccountName mirrors stays.
+      // The save replaces the document: the unit, tz and coaching roles stay.
       unit: settings?.unit ?? _profile?.unit,
+      tz: _profile?.tz,
+      isCoach: _profile?.isCoach ?? false,
+      isClient: _profile?.isClient ?? false,
     );
     return _run(() async {
       await profiles.save(next);
@@ -175,6 +178,20 @@ class ProfileController extends ChangeNotifier {
       await profiles.save(next);
       _profile = next;
     }, tr('Couldn\'t save the photo. Check your connection and try again.'));
+  }
+
+  /// Sets whether this signed-in account is registered as a coach and/or client.
+  Future<bool> setRoles({bool? isCoach, bool? isClient}) async {
+    final uid = _uid;
+    if (uid == null) return _fail(tr('Sign in to save your profile.'));
+    if (!_loaded) return _fail(_stillLoading());
+    final base = _profile ?? PublicProfile(uid: uid, name: _fallbackName(), unit: settings?.unit);
+    final next = base.copyWith(isCoach: isCoach, isClient: isClient);
+    if (next == _profile) return true;
+    return _run(() async {
+      await profiles.save(next);
+      _profile = next;
+    }, tr('Couldn\'t save your profile. Check your connection and try again.'));
   }
 
   /// Takes the photo off the profile, then deletes the files; the profile

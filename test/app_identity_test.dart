@@ -39,7 +39,7 @@ void main() {
   test('the app name is written once, in AppInfo (a rename is one line)', () {
     final found = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
-      if (!f.path.endsWith('.dart') || f.path.endsWith('config/app_info.dart')) continue;
+      if (!f.path.endsWith('.dart') || f.path.replaceAll(r'\', '/').endsWith('config/app_info.dart')) continue;
       // Code only (comments may name the app), with adjacent string
       // literals joined, so a name split across two lines is found too.
       final code = f

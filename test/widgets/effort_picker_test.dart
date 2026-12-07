@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/screens/training_settings_screen.dart';
+import 'package:workout_tracker/screens/settings/gym_settings_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -221,30 +221,14 @@ void main() {
     expect((s.effort, s.rpe), (Effort.good, null), reason: 'the rating replaces the RPE');
   });
 
-  testWidgets('Settings chooses the scale, in one place: Training', (tester) async {
+  testWidgets('Settings chooses the scale, in one place: Workout', (tester) async {
     final app = await pumpApp(tester);
-    // Settings › Workout (owner, 13 Oct: Settings in groups).
+    // Rate each set is elevated directly onto Settings › Workout.
     await openSettingsGroup(tester, SettingsGroup.workout);
     expect(app.settings.effortScale, EffortScale.rpe, reason: 'RPE until chosen');
-    // UX round 2 (one home per action): "Rate each set" is in Training,
-    // with its level default, not in Preferences too, where P3 had it and
-    // P5 had added Training's beside it. Pre-fill stays in Preferences.
-    expect(find.text('Rate each set'), findsNothing);
-    await revealInSettings(tester, find.text('Pre-fill sets from'));
-    expect(find.text('Pre-fill sets from'), findsOneWidget);
-    await revealInSettings(tester, find.byType(TrainingSettingsEntry), delta: -200);
-    // The Training entry says it holds it.
-    final semantics = tester.ensureSemantics();
-    expect(tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Training, '))).hint,
-        contains('how you rate each set'));
-    semantics.dispose();
-    final training = find.text('Training');
-    await tester.ensureVisible(training);
-    await tester.pumpAndSettle();
-    await tester.tap(training);
-    await tester.pumpAndSettle();
     expect(find.text('Rate each set'), findsOneWidget);
-    expect(find.textContaining('Intermediate default: RPE'), findsOneWidget);
+    await revealInSettings(tester, find.text('Pre-fill sets'));
+    expect(find.text('Pre-fill sets'), findsOneWidget);
     final rir = find.text('RIR');
     await tester.ensureVisible(rir);
     await tester.pumpAndSettle();
@@ -254,5 +238,17 @@ void main() {
     // P5 keeps the pick with the level (roadmap §4.2).
     expect(app.prefs.getString('training.effortScale'), 'rir');
     expect(app.prefs.containsKey('settings.effortScale'), isFalse);
+
+    await revealInSettings(tester, find.text('RIR guide'));
+    await tester.tap(find.text('RIR guide'));
+    await tester.pumpAndSettle();
+    expect(find.text('RIR: how many reps were left?'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+
+    await revealInSettings(tester, find.byType(GymSettingsEntry));
+    await tester.tap(find.byType(GymSettingsEntry));
+    await tester.pumpAndSettle();
+    expect(find.text('Rate each set'), findsNothing);
   });
 }

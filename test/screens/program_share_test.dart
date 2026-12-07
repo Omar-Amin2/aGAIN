@@ -1,5 +1,5 @@
 // A program's ⋯ › Share (owner, 13 Oct; free): its days go as one message or a
-// file each, carrying the program they are days of, and Add a shared routine
+// file each, carrying the program they are days of, and Add a shared day
 // can run them as a program of the lifter's own. A Pro starter program goes as
 // a note naming it.
 import 'package:flutter/material.dart';

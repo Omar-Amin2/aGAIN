@@ -8,6 +8,7 @@ import '../models/public_profile.dart';
 import '../services/photo_service.dart';
 import '../state/account_controller.dart';
 import '../state/coach_gate.dart';
+import '../state/coach_streams.dart';
 import '../state/profile_controller.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
@@ -19,6 +20,14 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/profile_avatar.dart';
 import 'progress_photos_screen.dart' show explainPhotoFailure;
+
+T _maybeWatch<T>(BuildContext context, T fallback) {
+  try {
+    return context.watch<T>();
+  } on ProviderNotFoundException {
+    return fallback;
+  }
+}
 
 /// Profile: the photo, name and contact details a linked coach or client
 /// sees (spec §4). Shown for every signed-in account; the bio and gym lines
@@ -47,6 +56,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// started typing.
   PublicProfile? _seeded;
   var _touched = false;
+  var _dirty = false;
 
   @override
   void initState() {
@@ -57,6 +67,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final typed = settings.displayName.trim();
     _name.text = profile.profile?.name ?? (typed.isNotEmpty ? typed : account.user?.displayName ?? '');
     _seed(profile.profile);
+    _dirty = _canSave;
     profile.clearError();
   }
 
@@ -69,6 +80,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _instagram.text = p.instagram == null ? '' : '@${p.instagram}';
     _bio.text = p.bio ?? '';
     _gym.text = p.gym ?? '';
+    _dirty = false;
   }
 
   @override
@@ -79,28 +91,73 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
-  void _edited([String? _]) => _touched = true;
+  void _edited([String? _]) {
+    _touched = true;
+    final next = _canSave;
+    if (next != _dirty) setState(() => _dirty = next);
+  }
+
+  static String _stripAt(String s) {
+    final t = s.trim();
+    return t.startsWith('@') ? t.substring(1) : t;
+  }
+
+  bool get _canSave {
+    final p = _seeded;
+    if (p == null) return _touched || _name.text.trim().isNotEmpty;
+    return _name.text.trim() != p.name ||
+        _whatsapp.text.trim() != (p.whatsapp ?? '') ||
+        _phone.text.trim() != (p.phone ?? '') ||
+        _stripAt(_instagram.text) != (p.instagram ?? '') ||
+        _gym.text.trim() != (p.gym ?? '') ||
+        _bio.text.trim() != (p.bio ?? '');
+  }
+
+  ({bool isCoach, bool isClient}) _roles(BuildContext context, PublicProfile? stored) {
+    final coachEnabled = context.watch<CoachGate>().enabled;
+    if (!coachEnabled) return (isCoach: false, isClient: false);
+    final myCoach = _maybeWatch<MyCoach>(context, const NoCoach());
+    final clients = _maybeWatch<List<ClientSummary>?>(context, null);
+    return effectiveCoachingRoles(profile: stored, myCoach: myCoach, clients: clients);
+  }
 
   Future<void> _save() async {
     if (!(_form.currentState?.validate() ?? false)) return;
     final controller = context.read<ProfileController>();
     final messenger = ScaffoldMessenger.of(context);
-    // Bio and gym are a coach's: hidden unless this account coaches; what is
-    // stored stays.
-    final shown = context.read<CoachGate>().canCoach;
+    final coachEnabled = context.read<CoachGate>().enabled;
     final stored = controller.profile;
+    final myCoach = _readOrNull<MyCoach>(context);
+    final clients = _readOrNull<List<ClientSummary>?>(context);
+    final roles = coachEnabled
+        ? effectiveCoachingRoles(profile: stored, myCoach: myCoach, clients: clients)
+        : (isCoach: false, isClient: false);
+    final showCoaching = roles.isCoach || roles.isClient;
     final ok = await controller.save(
       name: _name.text,
-      whatsapp: _whatsapp.text,
-      phone: _phone.text,
-      instagram: _instagram.text,
-      bio: shown ? _bio.text : stored?.bio,
-      gym: shown ? _gym.text : stored?.gym,
+      whatsapp: showCoaching ? _whatsapp.text : stored?.whatsapp,
+      phone: showCoaching ? _phone.text : stored?.phone,
+      instagram: showCoaching ? _instagram.text : stored?.instagram,
+      bio: roles.isCoach ? _bio.text : stored?.bio,
+      gym: roles.isCoach ? _gym.text : stored?.gym,
     );
     if (ok && mounted) {
+      setState(() {
+        _seeded = controller.profile;
+        _touched = false;
+        _dirty = false;
+      });
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(tr('Profile saved'))));
+    }
+  }
+
+  T? _readOrNull<T>(BuildContext context) {
+    try {
+      return context.read<T>();
+    } on ProviderNotFoundException {
+      return null;
     }
   }
 
@@ -131,13 +188,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final controller = context.watch<ProfileController>();
-    final coach = context.watch<CoachGate>().canCoach;
-    final uid = context.select<AccountController, String>((a) => a.user?.uid ?? '');
+    final uid = context.select<AccountController, String?>((a) => a.user?.uid) ?? '';
+    final roles = _roles(context, controller.profile);
+    final showCoaching = roles.isCoach || roles.isClient;
     // Filled as soon as the stored profile arrives, unless typing began.
     if (!_touched && _seeded == null && controller.profile != null) _seed(controller.profile);
     final busy = controller.busy;
     final hasPhoto = (controller.profile?.photoVersion ?? 0) > 0;
     final error = controller.error;
+    final coachingFields = <Widget>[
+      if (showCoaching) ...[
+        _contact(
+          controller: _whatsapp,
+          label: tr('WhatsApp'),
+          icon: Icons.chat_outlined,
+          hint: '+20 10 1234 5678',
+          type: TextInputType.phone,
+          busy: busy,
+          validator: _phoneError,
+        ),
+        _contact(
+          controller: _phone,
+          label: tr('Phone'),
+          icon: Icons.call_outlined,
+          hint: '+20 10 1234 5678',
+          type: TextInputType.phone,
+          busy: busy,
+          validator: _phoneError,
+        ),
+        _contact(
+          controller: _instagram,
+          label: tr('Instagram'),
+          icon: Icons.alternate_email_rounded,
+          hint: '@handle',
+          type: TextInputType.url,
+          busy: busy,
+          last: !roles.isCoach,
+          validator: (v) {
+            final handle = _stripAt(v ?? '');
+            return handle.isEmpty || ProfileLimits.instagram.hasMatch(handle)
+                ? null
+                : tr('Use letters, numbers, dots and underscores, up to 30.');
+          },
+        ),
+        if (roles.isCoach) ...[
+          TextFormField(
+            controller: _gym,
+            enabled: !busy,
+            textInputAction: TextInputAction.next,
+            inputFormatters: [LengthLimitingTextInputFormatter(ProfileLimits.gym)],
+            onChanged: _edited,
+            decoration: _fieldDecoration(tr('Gym'), Icons.fitness_center_rounded),
+          ),
+          TextFormField(
+            controller: _bio,
+            enabled: !busy,
+            minLines: 2,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: [LengthLimitingTextInputFormatter(ProfileLimits.bio)],
+            onChanged: _edited,
+            decoration: _fieldDecoration(tr('About you'), Icons.notes_rounded, alignLabelWithHint: true),
+          ),
+        ],
+      ],
+    ];
     return GlassScaffold(
       maxWidth: kFormMaxWidth,
       appBar: AppBar(title: Text(tr('Profile'))),
@@ -151,7 +266,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
               InlineError(error, textAlign: TextAlign.center),
               const SizedBox(height: AppSpacing.sm),
             ],
-            PrimaryButton(label: tr('Save'), loading: busy, onPressed: busy || !controller.loaded ? null : _save),
+            if (_dirty || busy)
+              PrimaryButton(
+                label: tr('Save'),
+                loading: busy,
+                onPressed: busy || !controller.loaded ? null : _save,
+              )
+            else
+              GlassButton(
+                label: tr('Save'),
+                expand: true,
+                height: 54,
+                onPressed: !controller.loaded ? null : _save,
+              ),
           ],
         ),
       ),
@@ -182,90 +309,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            SectionLabel(tr('Basic info')),
             GlassPanel(
-              child: Column(
-                children: [
-                  TextFormField(
-                    controller: _name,
-                    enabled: !busy,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.name],
-                    inputFormatters: [LengthLimitingTextInputFormatter(ProfileLimits.name)],
-                    decoration: InputDecoration(labelText: tr('Name'), prefixIcon: const Icon(Icons.person_outline_rounded)),
-                    // Rebuilds the avatar's initial as it is typed.
-                    onChanged: (_) => setState(() => _touched = true),
-                    validator: (v) => (v ?? '').trim().isEmpty ? tr('Enter your name.') : null,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _contact(
-                    controller: _whatsapp,
-                    label: tr('WhatsApp'),
-                    icon: Icons.chat_outlined,
-                    hint: '+20 10 1234 5678',
-                    type: TextInputType.phone,
-                    busy: busy,
-                    validator: _phoneError,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _contact(
-                    controller: _phone,
-                    label: tr('Phone'),
-                    icon: Icons.call_outlined,
-                    hint: '+20 10 1234 5678',
-                    type: TextInputType.phone,
-                    busy: busy,
-                    validator: _phoneError,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _contact(
-                    controller: _instagram,
-                    label: tr('Instagram'),
-                    icon: Icons.alternate_email_rounded,
-                    hint: '@handle',
-                    type: TextInputType.url,
-                    busy: busy,
-                    last: !coach,
-                    validator: (v) {
-                      final handle = (v ?? '').trim().replaceFirst(RegExp(r'^@'), '');
-                      return handle.isEmpty || ProfileLimits.instagram.hasMatch(handle)
-                          ? null
-                          : tr('Use letters, numbers, dots and underscores, up to 30.');
-                    },
-                  ),
-                  if (coach) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    TextFormField(
-                      controller: _gym,
-                      enabled: !busy,
-                      textInputAction: TextInputAction.next,
-                      inputFormatters: [LengthLimitingTextInputFormatter(ProfileLimits.gym)],
-                      onChanged: _edited,
-                      decoration: InputDecoration(labelText: tr('Gym'), prefixIcon: const Icon(Icons.fitness_center_rounded)),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextFormField(
-                      controller: _bio,
-                      enabled: !busy,
-                      minLines: 2,
-                      maxLines: 4,
-                      textCapitalization: TextCapitalization.sentences,
-                      inputFormatters: [LengthLimitingTextInputFormatter(ProfileLimits.bio)],
-                      onChanged: _edited,
-                      decoration: InputDecoration(labelText: tr('About you'), alignLabelWithHint: true),
-                    ),
-                  ],
-                ],
+              padding: EdgeInsets.zero,
+              child: TextFormField(
+                controller: _name,
+                enabled: !busy,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: showCoaching ? TextInputAction.next : TextInputAction.done,
+                autofillHints: const [AutofillHints.name],
+                inputFormatters: [LengthLimitingTextInputFormatter(ProfileLimits.name)],
+                decoration: _fieldDecoration(tr('Name'), Icons.person_outline_rounded),
+                // Rebuilds the avatar's initial as it is typed.
+                onChanged: (_) => setState(() {
+                  _touched = true;
+                  _dirty = _canSave;
+                }),
+                validator: (v) => (v ?? '').trim().isEmpty ? tr('Enter your name.') : null,
               ),
             ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              coach
-                  ? tr('Your coach and your clients see this. Nobody else does.')
-                  : tr('Anyone you link with sees this. Nobody else does.'),
-              style: TextStyle(color: p.textSecondary, fontSize: 13),
-            ),
+            if (showCoaching) ...[
+              SectionLabel(tr('Coaching profile')),
+              GlassPanel(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < coachingFields.length; i++) ...[
+                      if (i > 0) Divider(color: p.glassBorder, height: 1, indent: 56, endIndent: 16),
+                      coachingFields[i],
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                roles.isCoach && roles.isClient
+                    ? tr('Your coach and your clients see this. Nobody else does.')
+                    : roles.isCoach
+                        ? tr('Your clients see this. Nobody else does.')
+                        : tr('Your coach sees this. Nobody else does.'),
+                style: TextStyle(color: p.textSecondary, fontSize: 13),
+              ),
+            ],
           ],
         ),
       ),
@@ -278,6 +364,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? null
         : tr('Enter the number with its country code, like +20 10…');
   }
+
+  /// Borderless input decoration aligned to sit cleanly inside a [GlassPanel].
+  static InputDecoration _fieldDecoration(
+    String label,
+    IconData icon, {
+    String? hint,
+    bool alignLabelWithHint = false,
+  }) =>
+      InputDecoration(
+        labelText: label,
+        hintText: hint,
+        alignLabelWithHint: alignLabelWithHint,
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        errorBorder: InputBorder.none,
+        focusedErrorBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+        prefixIconConstraints: const BoxConstraints(minWidth: 50, minHeight: 48),
+        prefixIcon: Padding(
+          padding: const EdgeInsetsDirectional.only(start: AppSpacing.lg, end: AppSpacing.md),
+          child: Icon(icon, size: 22),
+        ),
+      );
 
   /// A number or a handle: typed left to right in every language, as it is
   /// written, whatever the field's label reads in.
@@ -301,6 +413,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         textInputAction: last ? TextInputAction.done : TextInputAction.next,
         onChanged: _edited,
         validator: validator,
-        decoration: InputDecoration(labelText: label, hintText: hint, prefixIcon: Icon(icon)),
+        decoration: _fieldDecoration(label, icon, hint: hint),
       );
 }

@@ -623,9 +623,9 @@ void main() {
 
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
-      expect(find.text('Not now, then. Training settings shows how close you are to Intermediate.'),
+      expect(find.text('Not now, then. Turn Intermediate features on or off any time in Settings › Workout.'),
           findsOneWidget);
-      expect(find.text('Open Training settings'), findsOneWidget, reason: 'one tap there, not a path');
+      expect(find.text('Open Workout settings'), findsOneWidget, reason: 'one tap there, not a path');
       final snoozed = app.training.levelUpSnoozedUntil!;
       expect(snoozed.difference(DateTime.now()).inDays, inInclusiveRange(27, 28));
       expect(app.training.level, ExperienceLevel.beginner, reason: 'never automatic');

@@ -157,7 +157,7 @@ class LevelPickCard extends StatelessWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: GlassButton(
-                label: tr('Choose my level'),
+                label: tr('Customize workout settings'),
                 icon: Icons.tune_rounded,
                 // Opened first: answering removes this card (and its
                 // context) from Home.

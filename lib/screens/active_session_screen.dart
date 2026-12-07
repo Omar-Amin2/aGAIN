@@ -210,22 +210,22 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     _rest =
         kept ??
         (RestTimerController(
-            sessionId: _c.session.id,
-            // The header's ⏱ with no exercise to go by.
-            defaultSeconds: context.read<TrainingProfile>().restFor(null),
-            alerts: context.read<RestAlerts>(),
-            // Read at each sync, so the switches apply at once.
-            alertsEnabled: () => _settings.restAlerts,
-            lockScreenEnabled: () => _settings.restLockScreen,
-            vibrateEnabled: () => _settings.restVibrate,
-            store: rests,
-            onLateAlert: context.read<RestPermissionFlow?>()?.noteLateAlert,
-            onBlockedAlert: context.read<RestPermissionFlow?>()?.noteBlockedAlert,
-            // The next rest, for a Complete set the app isn't there for.
-            afterComplete: () => restAfterComplete(_c),
-            // Android's lock screen between rests, as the iOS card shows it.
-            workout: () => ongoingWorkoutFor(_c, unit: _settings.unit),
-          )
+          sessionId: _c.session.id,
+          // The header's ⏱ with no exercise to go by.
+          defaultSeconds: context.read<TrainingProfile>().restFor(null),
+          alerts: context.read<RestAlerts>(),
+          // Read at each sync, so the switches apply at once.
+          alertsEnabled: () => _settings.restAlerts,
+          lockScreenEnabled: () => _settings.restLockScreen,
+          vibrateEnabled: () => _settings.restVibrate,
+          store: rests,
+          onLateAlert: context.read<RestPermissionFlow?>()?.noteLateAlert,
+          onBlockedAlert: context.read<RestPermissionFlow?>()?.noteBlockedAlert,
+          // The next rest, for a Complete set the app isn't there for.
+          afterComplete: () => restAfterComplete(_c),
+          // Android's lock screen between rests, as the iOS card shows it.
+          workout: () => ongoingWorkoutFor(_c, unit: _settings.workoutUnit),
+        )
           // A rest the app was closed on, if it was this workout's.
           ..restore(rests.loadSnapshot()));
     // Settings may have moved it while the workout was minimised.
@@ -670,7 +670,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       decision: timersOn ? _c.previewRest(focus) : null,
       seconds: timersOn ? focus.restSeconds : RestLimits.fallback,
       exercise: focus.exercise.displayName,
-      next: _c.nextUpLabel(_settings.unit),
+      next: _c.nextUpLabel(_settings.workoutUnit),
       completable: _c.nextUpLoggable,
       subject: focus,
     );
@@ -751,7 +751,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       if (!ok || !mounted) return;
       if (await _c.logDrafts() == 0 || !mounted) return;
     }
-    final unit = context.read<SettingsController>().unit;
+    final unit = context.read<SettingsController>().workoutUnit;
     final missed = _c.plannedSetsNotLogged;
     final totals = tr('{0}, {1} {2} lifted in total.', [
       plural(_c.totalSets, 'set'),
@@ -1128,7 +1128,7 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ActiveSessionController>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final view = context.select<SettingsController, WorkoutView>((s) => s.workoutView);
     final focus = view == WorkoutView.focus;
     final withAdd = !focus && hasRoomForAdd(context, MediaQuery.sizeOf(context).width);

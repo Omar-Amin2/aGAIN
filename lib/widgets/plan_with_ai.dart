@@ -73,7 +73,7 @@ Future<void> showPlanWithAi(
   if (answer != null && context.mounted) await showAddSharedRoutine(context, text: answer);
 }
 
-/// Settings › Plan with AI: the same as the sheet, on its page.
+/// Settings › Connections › Plan with AI: the same as the sheet, on its page.
 class PlanWithAiSection extends StatelessWidget {
   const PlanWithAiSection({super.key, this.pairing});
   final McpPairing? pairing;

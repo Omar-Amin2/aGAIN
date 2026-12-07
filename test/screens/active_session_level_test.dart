@@ -614,12 +614,12 @@ void main() {
       await pumpSession(tester, size: _wide, items: [_squatLinear], beforeStart: _squatHistory);
       await tester.tap(find.text('Try 105 kg × 5 (+5)'));
       await tester.pumpAndSettle();
-      final link = find.widgetWithText(TextButton, 'Use suggestions automatically');
+      final link = find.widgetWithText(TextButton, 'Auto-apply suggestions');
       expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
       await tester.tap(link);
       await tester.pumpAndSettle();
       expect(find.byType(TrainingSettingsScreen), findsOneWidget, reason: 'over the workout');
-      expect(find.widgetWithText(SwitchListTile, 'Use suggestions automatically'), findsOneWidget);
+      expect(find.widgetWithText(SwitchListTile, 'Auto-apply suggestions'), findsOneWidget);
     });
 
     testWidgets("a Beginner's Why? after Undo has no link: it is on already", (tester) async {
@@ -629,7 +629,7 @@ void main() {
       await tester.tap(find.text('Try 105 kg × 5 (+5)'));
       await tester.pumpAndSettle();
       expect(find.text('Use 105 kg × 5'), findsOneWidget);
-      expect(find.text('Use suggestions automatically'), findsNothing);
+      expect(find.text('Auto-apply suggestions'), findsNothing);
     });
 
     testWidgets('never done: "Pick a weight you could lift for 10–12 reps with about 2 left."', (tester) async {

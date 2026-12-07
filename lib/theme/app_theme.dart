@@ -315,6 +315,14 @@ ThemeData buildAppTheme(
       fillColor: WidgetStateProperty.resolveWith((s) =>
           s.contains(WidgetState.selected) ? p.selectionEdge : p.textSecondary),
     ),
+    switchTheme: SwitchThemeData(
+      trackColor: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected) ? p.success : p.glassFillStrong),
+      thumbColor: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected) ? Colors.white : p.textSecondary),
+      trackOutlineColor: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected) ? Colors.transparent : p.controlBorder),
+    ),
     // Collapsible sections (an exercise's how-to): no rules above and
     // below, which would double the panel's edge.
     expansionTileTheme: ExpansionTileThemeData(

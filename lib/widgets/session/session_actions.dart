@@ -51,7 +51,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
   if (row != null && c.holds.isRunning(item, row)) c.stopHold(item);
   // Null while the previous set is still saving, or for a row already
   // logged: a double tap logs once.
-  final outcome = logWithRest(c, rest, item, row: row, unit: context.read<SettingsController>().unit);
+  final outcome = logWithRest(c, rest, item, row: row, unit: context.read<SettingsController>().workoutUnit);
   if (outcome == null) return;
   final entry = outcome.entry;
   final records = outcome.records;
@@ -103,7 +103,7 @@ void celebrateRecords(BuildContext context, SessionExercise item, SetEntry entry
 
   final fix = check == null ? null : fixing(check);
   fix == null ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
-  final unit = context.read<SettingsController>().unit;
+  final unit = context.read<SettingsController>().workoutUnit;
   // A Beginner's lead with what was on the bar, the estimate last (F262).
   final named = PrService.toName(records, estimates: context.featureNow(Feature.strengthCharts));
   (toaster ?? context.read<PrToaster?>())?.show(context,
@@ -126,7 +126,7 @@ void celebrateRecords(BuildContext context, SessionExercise item, SetEntry entry
 /// lighter pill, which takes no room from the table, and aloud. A miss
 /// reads as one there, not as a set done.
 void _plusSet(BuildContext context, SessionExercise item, SetEntry entry, PlusSetResult plus) {
-  final unit = context.read<SettingsController>().unit;
+  final unit = context.read<SettingsController>().workoutUnit;
   context.read<PrToaster?>()?.show(context,
       exercise: item.exercise,
       records: const [],

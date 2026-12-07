@@ -382,7 +382,7 @@ void main() {
       AppInfo.debugFeedbackUrl = Uri.parse('https://forms.gle/feedback-test');
       await pumpApp(tester);
       await openSettingsGroup(tester, SettingsGroup.help);
-      expect(find.text('What works, what doesn\'t, what\'s missing'), findsOneWidget);
+      expect(find.text('Send feedback'), findsOneWidget);
       await tester.tap(find.text('Send feedback'));
       await tester.pumpAndSettle();
       expect(opened, [Uri.parse('https://forms.gle/feedback-test')]);

@@ -70,9 +70,9 @@ void main() {
     }
   }
 
-  Future<void> openAccount(WidgetTester tester) async {
+  Future<void> openBackupSignIn(WidgetTester tester) async {
     await openSettingsGroup(tester, SettingsGroup.data);
-    await tester.tap(find.text('Back up & sync'));
+    await tester.tap(find.text('Sign in to back up'));
     await tester.pumpAndSettle();
   }
 
@@ -93,7 +93,7 @@ void main() {
       (tester) async {
     final a = await app(tester);
     await otherPhoneBacksUp(tester, a);
-    await openAccount(tester);
+    await openBackupSignIn(tester);
     await signIn(tester, a);
 
     expect(find.text(question), findsOneWidget, reason: 'asked by itself, once');
@@ -114,7 +114,7 @@ void main() {
       (tester) async {
     final a = await app(tester);
     await otherPhoneBacksUp(tester, a);
-    await openAccount(tester);
+    await openBackupSignIn(tester);
     await signIn(tester, a);
     await tester.tap(inSheet(find.text('Not now')));
     await tester.pumpAndSettle();
@@ -127,8 +127,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('$syncEmail. Not backed up: your account backs up Phone B'), findsOneWidget, reason: "Settings' row");
-    await tester.tap(find.text('Back up & sync'));
+    await tester.tap(find.text('Backup & data'));
     await tester.pumpAndSettle();
     expect(find.text(question), findsNothing, reason: 'asked once');
 
@@ -155,10 +154,10 @@ void main() {
   testWidgets("from Welcome's restore (a first-run flow) the question has no Pro line", (tester) async {
     final a = await app(tester);
     await otherPhoneBacksUp(tester, a);
+    await signIn(tester, a);
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
     nav.push(AccountScreen.route(controller: a.account, signIn: true));
     await tester.pumpAndSettle();
-    await signIn(tester, a);
     expect(find.text(question), findsOneWidget);
     expect(find.text(proLine), findsNothing);
     await tester.tap(inSheet(find.text('Not now')));
@@ -171,7 +170,7 @@ void main() {
       (tester) async {
     final a = await app(tester, onSale: false);
     await otherPhoneBacksUp(tester, a);
-    await openAccount(tester);
+    await openBackupSignIn(tester);
     await signIn(tester, a);
     expect(find.text(question), findsNothing);
     expect(a.history.sessions.map((w) => w.name), ['Legs on B']);

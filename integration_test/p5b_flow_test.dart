@@ -447,7 +447,7 @@ void main() {
       await _trainingSettings();
       expect(find.textContaining('Toward Advanced:'), findsOneWidget);
       await _shot('14_i_training_settings_readiness');
-      final sw = find.text('Suggestions on your own days');
+      final sw = find.text('Custom day suggestions');
       await _t.scrollUntilVisible(sw, 250,
           scrollable:
               find.descendant(of: find.byType(TrainingSettingsScreen), matching: find.byType(Scrollable)).first);

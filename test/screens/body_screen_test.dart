@@ -669,7 +669,7 @@ void main() {
       expect(app.body.latest(MeasurementKind.waist)!.value, 86);
     });
 
-    testWidgets("not on an edit, nor on Settings' weigh-in shortcut", (tester) async {
+    testWidgets('not on an edit', (tester) async {
       final app = await pumpApp(tester);
       await _seedWeights(app, [(82, DateTime(2026, 1, 1))]);
       await _open(tester);
@@ -677,12 +677,6 @@ void main() {
       expect(find.text('Save and add another'), findsNothing);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await openSettingsGroup(tester, SettingsGroup.body);
-      await _tap(tester, find.widgetWithText(TextButton, 'Log'));
-      expect(find.byType(MeasurementForm), findsOneWidget);
-      expect(find.text('Save and add another'), findsNothing);
     });
   });
 
@@ -854,107 +848,73 @@ void main() {
     expect(find.byType(ProgressPhotosScreen), findsOneWidget);
   });
 
-  group('Settings', () {
-    testWidgets("the body weight row: 'Body weight 82.4 kg · Jan 5 · Log', Log adds a weigh-in "
-        'and the row opens Measures', (tester) async {
-      await FakeClock().run(() async {
-        final app = await pumpApp(tester);
-        await openSettingsGroup(tester, SettingsGroup.body);
-        final row = find.text('Body weight');
-        await tester.ensureVisible(row);
-        await tester.pumpAndSettle();
-        expect(find.text('Not logged yet'), findsOneWidget);
-        expect(find.text('Weight (kg)'), findsNothing, reason: 'the old field is gone');
-
-        await _tap(tester, find.widgetWithText(TextButton, 'Log'));
-        expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Body weight')).selected, isTrue);
-        await _enterAndSave(tester, '82.4');
-        expect(find.text('Body weight logged'), findsOneWidget);
-        expect(find.text('82.4 kg · Jan 5'), findsOneWidget);
-        expect(app.body.latest(MeasurementKind.weight)!.value, 82.4);
-
-        await _tap(tester, find.text('82.4 kg · Jan 5'));
-        expect(find.byType(BodyScreen), findsOneWidget);
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        expect(find.byType(SettingsGroupScreen), findsOneWidget);
-      });
-    });
-
-    testWidgets("the height saves as the page is left, keeping the profile's old weight and logging no weigh-in",
-        (tester) async {
-      final app = await pumpApp(tester,
-          seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 175, weightKg: 80).toMap()));
-      await openSettingsGroup(tester, SettingsGroup.body);
-      await tester.ensureVisible(find.text('Body weight'));
-      await tester.pumpAndSettle();
-      expect(find.text('80 kg · from your profile'), findsOneWidget);
-      expect(find.text('Save profile'), findsNothing, reason: 'nothing to forget to tap');
-      final height = find.widgetWithText(TextFormField, 'Height (cm)');
-      await tester.enterText(height, '400');
-      await tester.pump();
-      expect(find.text('Too large'), findsOneWidget, reason: 'the error shows in place');
-      await tester.enterText(height, '176');
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      final row = (await app.db.db.query('user_profile')).single;
-      expect((row['height_cm'], row['weight_kg']), (176.0, 80.0));
-      expect(app.body.isEmpty, isTrue);
-    });
-
-    testWidgets('with lb the height is feet and inches: untouched it stays exact, typed it is stored in cm',
+  group('Settings › Units', () {
+    testWidgets('Metric / Imperial / Custom presets and independent body units work in Measures and Account',
         (tester) async {
       final app = await pumpApp(tester,
           seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 180).toMap()));
-      await app.settings.setUnit(WeightUnit.lb);
-      Future<Object?> stored() async => (await app.db.db.query('user_profile')).single['height_cm'];
-      final feet = find.widgetWithText(TextField, 'Height'), inches = find.widgetWithText(TextField, 'Inches');
-      await openSettingsGroup(tester, SettingsGroup.body);
-      await tester.ensureVisible(inches);
-      await tester.pumpAndSettle();
-      expect(find.text('Height (cm)'), findsNothing);
-      expect(find.descendant(of: feet, matching: find.text('5')), findsOneWidget);
-      expect(find.descendant(of: inches, matching: find.text('10.9')), findsOneWidget);
-      await tester.tap(inches);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(await stored(), 180.0, reason: 'not 180.09 through 5 ft 10.9 in');
+      await _seedWeights(app, [(80, _now)]);
+      await app.body.add(kind: MeasurementKind.waist, value: 80, measuredAt: _now);
 
-      await tester.tap(find.text(SettingsGroup.body.title));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(inches);
-      await tester.pumpAndSettle();
-      await tester.enterText(feet, '6');
-      await tester.enterText(inches, '0');
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(await stored(), closeTo(182.88, 1e-9));
-    });
+      await openSettingsGroup(tester, SettingsGroup.units);
+      expect(app.settings.unitPreset, UnitPreset.metric);
+      expect(find.text('Custom · mixed units selected below'), findsNothing);
 
-    testWidgets('a height changed in Nutrition targets shows in Settings on the way back', (tester) async {
-      final app = await pumpApp(tester,
-          seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 175).toMap()));
-      await openSettingsGroup(tester, SettingsGroup.body);
-      await _tap(tester, find.text('Nutrition targets'));
-      final nutritionHeight = find.widgetWithText(TextFormField, 'Height (cm)');
-      await tester.enterText(nutritionHeight, '181');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Birth year'), '1990');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Body weight (kg)'), '80');
-      await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
-      FocusManager.instance.primaryFocus?.unfocus();
-      await _tap(tester, find.text('Save targets'));
-      await _tap(tester, find.text('Done'));
-      expect(find.byType(SettingsGroupScreen), findsOneWidget);
-      final height = find.widgetWithText(TextFormField, 'Height (cm)');
-      expect(find.descendant(of: height, matching: find.text('181')), findsOneWidget);
-      // Left now, it doesn't write the old 175 back.
+      // Changing Workout weights alone leaves Body weight, Height, and Body measurements unchanged.
+      await _tap(tester, find.text('lb').first);
+      expect((app.settings.unit, app.settings.bodyWeightUnit, app.settings.heightUnit, app.settings.tapeUnit),
+          (WeightUnit.lb, WeightUnit.kg, LengthUnit.cm, LengthUnit.cm));
+      expect(app.settings.unitPreset, UnitPreset.custom);
+      expect(find.text('Custom · mixed units selected below'), findsOneWidget);
+
+      // Flipping to Imperial clears overrides and switches all four units.
+      await _tap(tester, find.text('Imperial'));
+      expect(app.settings.unitPreset, UnitPreset.imperial);
+      expect((app.settings.unit, app.settings.bodyWeightUnit, app.settings.heightUnit, app.settings.tapeUnit),
+          (WeightUnit.lb, WeightUnit.lb, LengthUnit.inch, LengthUnit.inch));
+
+      // Overriding Height back to cm moves to Custom (deselecting Metric/Imperial and showing feedback).
+      await _tap(tester, find.text('cm').first);
+      expect(app.settings.unitPreset, UnitPreset.custom);
+      expect(find.text('Custom · mixed units selected below'), findsOneWidget);
+      expect(app.settings.heightUnit, LengthUnit.cm);
+      expect(app.settings.bodyWeightUnit, WeightUnit.lb);
+
+      // Tapping Metric resets everything back immediately.
+      await _tap(tester, find.text('Metric'));
+      expect(app.settings.unitPreset, UnitPreset.metric);
+      expect(find.text('Custom · mixed units selected below'), findsNothing);
+      await _tap(tester, find.text('Imperial'));
+      await _tap(tester, find.text('cm').first);
+      expect(app.settings.unitPreset, UnitPreset.custom);
+
+      // Measures shows body weight in lb and waist in inches.
+      await leaveSettings(tester);
+      await _open(tester);
+      expect(find.text('176.4 lb'), findsWidgets);
+      await _tap(tester, find.bySemanticsLabel(RegExp(r'^Chart: ')));
+      await _tap(tester, find.widgetWithText(ListTile, 'Waist'));
+      expect(find.text('31.5 in'), findsWidgets);
+
+      // Settings › Account shows Height in cm (per override), and Nutrition onboarding respects mixed units.
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect((await app.db.db.query('user_profile')).single['height_cm'], 181.0);
+      await openSettingsGroup(tester, SettingsGroup.account);
+      await _tap(tester, find.text('Height'));
+      expect(find.widgetWithText(TextFormField, 'Height (cm)'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      await leaveSettings(tester);
+
+      unawaited(_nav(tester).pushNamed(AppRoutes.nutrition, arguments: {'onboarding': true}));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextFormField, 'Body weight (lb)'), findsOneWidget);
+      expect(find.widgetWithText(TextFormField, 'Height (cm)'), findsOneWidget);
     });
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-      testWidgets('${platform.name}: 200% text on a 360 × 640 phone, the feet and inches fit', (tester) async {
+      testWidgets('${platform.name}: 200% text on a 360 × 640 phone, feet and inches in Account Height sheet fit',
+          (tester) async {
         AppPlatform.debugIsIOS = platform == TargetPlatform.iOS;
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -962,16 +922,14 @@ void main() {
             size: const Size(360, 640),
             seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 180).toMap()));
         await app.settings.setUnit(WeightUnit.lb);
-        unawaited(_nav(tester).push(
-            MaterialPageRoute<void>(builder: (_) => const SettingsGroupScreen(group: SettingsGroup.body))));
-        await tester.pumpAndSettle();
+        await openSettingsGroup(tester, SettingsGroup.account);
+        await _tap(tester, find.text('Height'));
         for (final label in ['Height', 'Inches']) {
           final field = find.widgetWithText(TextField, label);
           await tester.ensureVisible(field);
           await tester.pumpAndSettle();
           expect(field.hitTestable(), findsOneWidget, reason: label);
         }
-        // A RenderFlex overflow would have failed the test by now.
       });
     }
   });

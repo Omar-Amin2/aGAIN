@@ -42,7 +42,8 @@ import '../../support/harness.dart';
 
 final _library = LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync());
 
-List<int> _fixture(String name) => File('test/fixtures/import/$name').readAsBytesSync();
+List<int> _fixture(String name) =>
+    utf8.encode(File('test/fixtures/import/$name').readAsStringSync().replaceAll('\r\n', '\n'));
 
 void main() {
   late Database db;

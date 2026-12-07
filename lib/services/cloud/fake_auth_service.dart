@@ -80,6 +80,10 @@ class FakeAuthService implements AuthService {
   /// the next sign-in or re-authentication.
   bool deleteNeedsRecentLogin = false;
 
+  /// Email or password update fails with [AuthErrorCode.requiresRecentLogin]
+  /// until the next sign-in or re-authentication.
+  bool updateNeedsRecentLogin = false;
+
   /// Firebase's email enumeration protection (on by default). Off, a reset
   /// for an unknown email fails with "user-not-found", like Firebase.
   bool enumerationProtection = true;
@@ -95,6 +99,7 @@ class FakeAuthService implements AuthService {
   final calls = <String>[];
   final resetEmailsSent = <String>[];
   final verificationEmailsSent = <String>[];
+  final updateEmailRequests = <String>[];
 
   AuthFailure? _failure;
   Completer<void>? _hold;
@@ -235,6 +240,27 @@ class FakeAuthService implements AuthService {
   });
 
   @override
+  Future<void> verifyBeforeUpdateEmail(String newEmail) => _call('verifyBeforeUpdateEmail', () {
+    final account = _requireUser();
+    final trimmed = newEmail.trim();
+    if (!_validEmail(trimmed)) throw const AuthFailure(AuthErrorCode.invalidEmail);
+    if (updateNeedsRecentLogin) throw const AuthFailure(AuthErrorCode.requiresRecentLogin);
+    final existing = accountFor(trimmed);
+    if (existing != null && existing.uid != account.uid) {
+      throw const AuthFailure(AuthErrorCode.emailInUse);
+    }
+    updateEmailRequests.add(trimmed);
+  });
+
+  @override
+  Future<void> updatePassword(String newPassword) => _call('updatePassword', () {
+    final account = _requireUser();
+    if (newPassword.length < 6) throw const AuthFailure(AuthErrorCode.weakPassword);
+    if (updateNeedsRecentLogin) throw const AuthFailure(AuthErrorCode.requiresRecentLogin);
+    account.password = newPassword;
+  });
+
+  @override
   Future<void> reauthenticateWithPassword(String password) =>
       _call('reauthenticateWithPassword', () {
         final account = _requireUser();
@@ -350,6 +376,7 @@ class FakeAuthService implements AuthService {
   void _proved() {
     _lastAuthAt = _now();
     deleteNeedsRecentLogin = false;
+    updateNeedsRecentLogin = false;
   }
 
   void _emit() {

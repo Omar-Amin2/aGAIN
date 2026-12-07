@@ -272,14 +272,17 @@ class ProLockedPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final showBadge = !context.select<ProController?, bool>((p) => p?.isPro ?? false);
     return GlassPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const ProBadge(),
-              const SizedBox(width: AppSpacing.sm),
+              if (showBadge) ...[
+                const ProBadge(),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               Expanded(
                 child: Text(
                   tr(feature.title),

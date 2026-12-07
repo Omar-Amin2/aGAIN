@@ -174,7 +174,7 @@ class _Running extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final rest = context.watch<RestTimerController>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     // Side by side, as the dock below logs it.
     final next = context.select<ActiveSessionController, String?>((c) => c.nextUpLabel(unit, perSide: true));
     // On screen, the exercise's name only when the next set is another

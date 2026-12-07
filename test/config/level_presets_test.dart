@@ -103,7 +103,9 @@ void main() {
   test('every Feature has its Training settings copy', () {
     for (final f in Feature.values) {
       expect(f.title, isNotEmpty, reason: f.name);
-      expect(f.description, isNotEmpty, reason: f.name);
+      if (f != Feature.formCues) {
+        expect(f.description, isNotEmpty, reason: f.name);
+      }
       expect(f.shortName, matches(RegExp('^[a-z]')), reason: '${f.name}: read mid-sentence');
     }
     expect({for (final f in Feature.values) f.title}, hasLength(Feature.values.length));

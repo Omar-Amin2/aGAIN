@@ -200,7 +200,7 @@ class SessionExerciseCard extends StatelessWidget {
   /// opens on "More tips" ([_FormCue]).
   Future<void> _openMenu(BuildContext context, Exercise exercise) async {
     final c = context.read<ActiveSessionController>();
-    final settingsUnit = context.read<SettingsController>().unit;
+    final settingsUnit = context.read<SettingsController>().workoutUnit;
     final tips = context.featureNow(Feature.formCues) && item.switchedTo == null ? _FormCue.tipsFor(exercise) : null;
     final choice = await showExerciseMenu(
       context,
@@ -415,7 +415,7 @@ class SessionExerciseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.read<ActiveSessionController>();
-    final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.workoutUnit);
     final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final cues = context.feature(Feature.formCues);
     // The live exercise, so notes and single-side edits mid-workout show at

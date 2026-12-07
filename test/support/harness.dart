@@ -941,7 +941,14 @@ Future<AppHarness> pumpApp(
   // Its own folder, so erasing photos in one test can't touch another's.
   final documents = Directory.systemTemp.createTempSync('wt_documents');
   addTearDown(() {
-    if (documents.existsSync()) documents.deleteSync(recursive: true);
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    try {
+      if (documents.existsSync()) documents.deleteSync(recursive: true);
+    } on FileSystemException {
+      // On Windows, Image.file's async codec can still hold a temp file open briefly.
+    }
   });
   final photos = PhotoService.forTesting(documents, imagePicker);
   final alerts = FakeRestAlerts();

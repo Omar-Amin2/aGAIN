@@ -131,9 +131,11 @@ Want me to add a third day?''';
     expect(find.text('Add a shared day'), findsNothing);
   });
 
-  testWidgets('Settings has it as its own page, Plan with AI', (tester) async {
+  testWidgets('Settings has it under Connections, Plan with AI', (tester) async {
     await pumpApp(tester);
-    await openSettingsGroup(tester, SettingsGroup.ai);
+    await openSettingsGroup(tester, SettingsGroup.connections);
+    await tester.tap(find.text(kPlanWithAiLabel));
+    await tester.pumpAndSettle();
     expect(find.text('Copy & paste'), findsOneWidget);
     expect(find.text('Paste the answer'), findsOneWidget);
   });

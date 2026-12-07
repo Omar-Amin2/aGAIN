@@ -46,7 +46,7 @@ class InBodyScansCard extends StatelessWidget {
     final p = context.palette;
     final t = Theme.of(context).textTheme;
     final scans = context.select<BodyStore, List<InBodyScan>>((b) => b.scans);
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.bodyWeightUnit);
     final (onSale, usable) = context.select<ProController, (bool, bool)>((p) => (p.salesOpen, inBodyScanUsable(p)));
     final scanButton = onSale
         ? GlassButton(

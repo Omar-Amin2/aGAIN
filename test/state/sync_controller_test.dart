@@ -69,7 +69,7 @@ void main() {
       expect(phone.sync.pending, 0);
       expect(phone.sync.lastSyncedAt, isNotNull);
       expect(syncStatusLine(phone.sync), 'Backed up · just now');
-      expect(CloudSettingsCard.backupSummary(phone.account, phone.sync), '$syncEmail. Backed up · just now');
+      expect(CloudSettingsCard.backupSummary(phone.account, phone.sync), 'Backed up · just now');
       expect(prefs.getInt(SyncController.kLastSyncedAt), isNotNull);
     });
   });
@@ -423,7 +423,7 @@ void main() {
       await settle(tester);
       expect(phone.sync.status, BackupStatus.needsChoice);
       expect(CloudSettingsCard.backupSummary(phone.account, phone.sync),
-          "$syncEmail. Backup paused: choose what happens to this phone's workouts");
+          "Backup paused: choose what happens to this phone's workouts");
       expect(commits(), 0, reason: 'nothing goes into the wrong account');
       await tester.pump(const Duration(minutes: 11));
       await settle(tester);

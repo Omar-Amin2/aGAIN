@@ -28,6 +28,7 @@ import 'screens/program_editor_screen.dart';
 import 'screens/program_picker_screen.dart';
 import 'screens/progress_photos_screen.dart';
 import 'screens/routine_builder_screen.dart';
+import 'screens/settings/gym_settings_page.dart';
 import 'screens/settings_screen.dart';
 import 'screens/tips_screen.dart';
 import 'screens/training_settings_screen.dart';
@@ -90,6 +91,7 @@ abstract final class AppRoutes {
   static const programs = '/programs';
   static const settings = '/settings';
   static const trainingSettings = '/settings/training';
+  static const gymSettings = '/settings/gyms';
   static const tips = '/settings/tips';
   static const library = '/library';
 
@@ -146,6 +148,7 @@ abstract final class AppRoutes {
     settings: (_) => const SettingsScreen(),
     trainingSettings: (context) =>
         TrainingSettingsScreen(focus: focusFrom(_arguments(context)['focus'])),
+    gymSettings: (_) => const GymSettingsScreen(),
     tips: (_) => const TipsScreen(),
     library: (context) {
       final args = _arguments(context);

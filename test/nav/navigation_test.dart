@@ -172,15 +172,15 @@ void main() {
   // the rail, in six groups; Measures and photos are in Trends, Exercises
   // in Routines, the guides and About in Settings › Help & about.
   group('Settings, from the gear', () {
-    testWidgets("Home's gear opens Settings: the lifter's card, then the groups, each its own page", (tester) async {
+    testWidgets("Home's gear opens Settings: the groups, each its own page", (tester) async {
       await pumpApp(tester);
       expect(find.byTooltip('Settings'), findsOneWidget);
       await openSettings(tester);
       for (final g in SettingsGroup.values) {
-        if (g == SettingsGroup.account) continue; // the card opens it
         expect(find.text(g.title, skipOffstage: false), findsOneWidget, reason: g.name);
       }
-      expect(find.text(testLifterName), findsOneWidget, reason: "the card shows the lifter's name");
+      expect(find.text(testLifterName), findsNothing, reason: 'hub keeps rows uniform without the lifter name');
+      await tester.ensureVisible(find.text(SettingsGroup.appearance.title));
       await tester.tap(find.text(SettingsGroup.appearance.title));
       await tester.pumpAndSettle();
       expect(find.text('Theme'), findsOneWidget);
@@ -289,7 +289,7 @@ void main() {
     Finder segment(String label) =>
         find.descendant(of: find.byType(GlassSegmented<ProgressSegment>), matching: find.text(label));
     ProgressSegment shownPage(WidgetTester tester) =>
-        tester.widget<GlassSegmented<ProgressSegment>>(find.byType(GlassSegmented<ProgressSegment>)).selected;
+        tester.widget<GlassSegmented<ProgressSegment>>(find.byType(GlassSegmented<ProgressSegment>)).selected!;
 
     for (final (name, size, nav) in [
       ('the phone bar', phoneSize, GlassNavBar),
