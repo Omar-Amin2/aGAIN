@@ -1662,7 +1662,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       final onAction = updated ? (_undoing ? null : _undo) : _updateLater;
       final undo = Semantics(
         button: true,
-        label: updated ? tr('Undo the routine update') : tr('Update {0}', [_routine.name]),
+        label: updated ? tr('Undo the day update') : tr('Update {0}', [_routine.name]),
         excludeSemantics: true,
         onTap: onAction,
         child: FilledButton.tonal(
@@ -1762,7 +1762,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                       child: Text(
-                        tr('What you changed is ticked. Weights from today\'s sets aren\'t, so a light day doesn\'t change your routine. Tick any you want.'),
+                        tr('What you changed is ticked. Weights from today\'s sets aren\'t, so a light workout '
+                           'doesn\'t change your day. Tick any you want.'),
                         style: TextStyle(color: p.textSecondary, fontSize: 13),
                       ),
                     )
@@ -1770,7 +1771,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                       child: Text(
-                        tr('Weights from today\'s sets aren\'t ticked, so a light day doesn\'t change your routine. Tick any you want.'),
+                        tr('Weights from today\'s sets aren\'t ticked, so a light workout doesn\'t change your day. '
+                           'Tick any you want.'),
                         style: TextStyle(color: p.textSecondary, fontSize: 13),
                       ),
                     ),
@@ -1816,7 +1818,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                           ),
                           Expanded(
                             child: Text(
-                              tr('{0} skipped · stays in the routine', [name(s.exerciseId)]),
+                              tr('{0} skipped · stays in the day', [name(s.exerciseId)]),
                               style: TextStyle(color: p.textSecondary),
                             ),
                           ),
@@ -1857,8 +1859,8 @@ class _RoutineChoice extends StatelessWidget {
           style: summaryActionStyle(p),
           child: Text(label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
         );
-    final update = button(tr('Update routine'), onUpdate);
-    final keep = button(tr('Keep routine as is'), onKeep);
+    final update = button(tr('Update day'), onUpdate);
+    final keep = button(tr('Keep day as is'), onKeep);
     if (isLargeText(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

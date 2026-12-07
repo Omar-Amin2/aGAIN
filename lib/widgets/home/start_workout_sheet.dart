@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/routine.dart';
 import '../../models/workout_session.dart';
-import '../../screens/routine_builder_screen.dart';
+import '../../screens/program_editor_screen.dart';
 import '../../screens/workout_launcher.dart';
 import '../../services/next_workout.dart';
 import '../../services/workout_estimate.dart';
@@ -27,7 +27,7 @@ import '../../l10n/l10n.dart';
 enum _StartChoice { upNext, routine, freeform, repeat, past, plans, create }
 
 /// Home's Start (workout-ui): every way into a workout in one sheet. Up
-/// next first, highlighted (one tap to the usual), then another routine,
+/// next first, highlighted (one tap to the usual), then another day,
 /// freeform, a past workout again, one done without the phone, and the
 /// starter plans. Rows that have nothing behind them (no routines, no
 /// history) are left out. The sheet closes before anything starts.
@@ -64,7 +64,7 @@ Future<void> showStartWorkoutSheet(BuildContext context, {required NextWorkout? 
       final picked = await showAdaptiveChooser<String>(
         context,
         sheet: true,
-        title: tr('Pick a routine'),
+        title: tr('Pick a day'),
         options: [
           for (final r in withExercises)
             ChooserOption(
@@ -108,7 +108,7 @@ Future<void> showStartWorkoutSheet(BuildContext context, {required NextWorkout? 
     case _StartChoice.plans:
       await choosePlan(context);
     case _StartChoice.create:
-      await openRoutineBuilder(context);
+      await openProgramEditor(context);
   }
 }
 
@@ -163,8 +163,8 @@ class _StartSheet extends StatelessWidget {
                 if (otherRoutines > 0)
                   StartOption(
                     icon: Icons.list_alt_rounded,
-                    title: next == null ? tr('Start a routine') : tr('Pick another routine'),
-                    subtitle: plural(otherRoutines + (next == null ? 0 : 1), 'routine'),
+                    title: next == null ? tr('Start a day') : tr('Pick another day'),
+                    subtitle: plural(otherRoutines + (next == null ? 0 : 1), 'day'),
                     onTap: () => pick(_StartChoice.routine),
                   ),
                 StartOption(
@@ -195,7 +195,7 @@ class _StartSheet extends StatelessWidget {
                 if (!anyRoutine)
                   StartOption(
                     icon: Icons.add_rounded,
-                    title: tr(kCreateRoutineLabel),
+                    title: tr(kCreateProgramLabel),
                     subtitle: tr('Save the exercises you do together'),
                     onTap: () => pick(_StartChoice.create),
                   ),

@@ -1,8 +1,8 @@
 // P7 (rest, part 2) walked through the real app on a simulator or phone, in
-// dark and then light mode: the Routines tab's folders (the header's New
-// folder, a refused name, an empty folder's dashed tile, Add routine, a
-// folder's ⋯ with Reorder folders, Rename and Share, a routine's ⋯ › Move to
-// folder, Hevy's long-press drag onto another folder, Delete folder with Undo); files
+// dark and then light mode: the Programs tab, where the demo's folder is a
+// program and its other day is in My workouts (folders became programs,
+// owner 4 Dec): a day's ⋯ › Move to… and Hevy's long-press drag onto
+// another program, with Undo; files
 // opened from another app through the real `workout_tracker/open_file`
 // channel (a `.wtroutine` and a `.wtbackup` the host opens with
 // `xcrun simctl openurl`, the backup waiting while a workout is up); a file
@@ -23,8 +23,8 @@
 // Before each pass it prints "P7B MODE <dark|light>". Without P7B_SHOTS the
 // steps that need the host (the opened files) are skipped.
 //
-// What it changes is put back: the folders it makes are deleted, Leg Day
-// goes back to My routines, the collapse state, the theme and the
+// What it changes is put back: Leg Day goes back to My workouts (the
+// drop's Undo), the collapse state, the theme and the
 // preferences it touches are restored, the workout it starts is discarded,
 // and nothing opened is added or restored.
 //
@@ -51,7 +51,6 @@ import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
-import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/install_marker.dart';
@@ -60,10 +59,8 @@ import 'package:workout_tracker/services/routine_sections.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/state/library_store.dart';
 import 'package:workout_tracker/state/rest_store.dart';
-import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
-import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/help_links.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
@@ -95,6 +92,15 @@ Future<void> _waitFor(Finder f, {Duration timeout = const Duration(seconds: 20)}
   final end = DateTime.now().add(timeout);
   while (f.evaluate().isEmpty) {
     if (DateTime.now().isAfter(end)) fail('Timed out waiting for $f');
+    await _t.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Pumps until [test] holds.
+Future<void> _until(bool Function() test, String what, {Duration timeout = const Duration(seconds: 10)}) async {
+  final end = DateTime.now().add(timeout);
+  while (!test()) {
+    if (DateTime.now().isAfter(end)) fail('Timed out waiting for $what');
     await _t.pump(const Duration(milliseconds: 100));
   }
 }
@@ -165,7 +171,6 @@ Future<void> _platformSends(Map<String, Object?> file) async {
 BuildContext get _shell => _t.element(find.byType(MainShell));
 late SettingsController _settings;
 late RoutineStore _routines;
-late RoutineSectionsStore _sections;
 
 Future<void> _tab(String label) =>
     _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(label)));
@@ -186,17 +191,14 @@ Future<void> _toTop() async {
   }
 }
 
-Future<void> _folderMenu(String folder, String item) async {
-  await _tap(find.byTooltip('$folder options'));
-  await _tapInPlace(find.text(item).last);
-}
-
 Future<void> _routineMenu(String routine, String item) async {
   await _tap(find.descendant(of: _routineCard(routine), matching: find.byTooltip('More')));
   await _tapInPlace(find.text(item).last);
 }
 
-String? _folderOf(String name) => _routines.routines.firstWhere((r) => r.name == name).folder;
+/// The program day [name] is in, by name.
+String? _programOf(String name) =>
+    _routines.findProgram(_routines.routines.firstWhere((r) => r.name == name).programId)?.name;
 
 Future<void> _openDrawer() async {
   final avatar = find.byTooltip('Settings');
@@ -217,125 +219,38 @@ Future<void> _pass(String mode) async {
   debugPrint('P7B MODE $mode');
   await _settings.setThemeMode(mode == 'dark' ? ThemeMode.dark : ThemeMode.light);
   await _settle(const Duration(seconds: 1));
-  const winter = 'Winter';
-  const renamed = 'Winter block';
+  final mine = RoutineSection.mineTitle;
 
-  await _step('$mode: the Routines tab with the demo folder', () async {
-    await _tab('Routines');
+  await _step('$mode: the Programs tab: the demo folder a program, Leg Day in My workouts', () async {
+    await _tab('Programs');
     await _toTop();
-    await _waitFor(find.text('$_upper · 2'));
-    expect(find.text('${RoutineSection.mineTitle} · 1'), findsOneWidget);
-    // UX round 2: the header's folder icon went into the page's Create.
+    await _waitFor(find.text(_upper));
+    expect(_programOf(_legs), mine);
+    expect(_programOf('Push Day'), _upper);
     expect(find.byTooltip('New folder'), findsNothing);
-    await _shot('${mode}_01_routines_folders');
+    await _shot('${mode}_01_programs');
   });
 
-  await _step('$mode: Create › Folder refuses a name in another case, then makes an empty one',
-      () async {
-    final create = find.byType(FloatingActionButton).evaluate().isNotEmpty
-        ? find.byType(FloatingActionButton)
-        : find.byTooltip('Create a routine, program or folder');
-    await _tapInPlace(create);
-    await _tapInPlace(find.descendant(of: find.byWidgetPredicate((w) => w is ChooserSheet), matching: find.text('Folder')));
-    await _waitFor(find.textContaining('Group routines the way you train: a block, a split, a gym.'));
-    final field = find.widgetWithText(TextField, 'Folder name');
-    await _t.enterText(field, _upper.toUpperCase());
-    await _settle();
-    expect(find.text('You already have a folder called "$_upper".'), findsOneWidget);
-    await _shot('${mode}_02_new_folder_refused');
-    await _t.enterText(field, '  $winter ');
-    await _settle();
-    expect(find.text('In $_upper'), findsNWidgets(2));
-    expect(find.text('In ${RoutineSection.mineTitle}'), findsOneWidget);
-    FocusManager.instance.primaryFocus?.unfocus();
-    await _settle();
-    await _shot('${mode}_03_new_folder_named');
-    await _tap(find.text('Make folder'));
-    await _waitFor(find.text('Made the folder "$winter".'));
-    await _waitFor(find.text('$winter · 0'));
-    final tile = find.bySemanticsLabel('Add a routine to $winter');
-    await _t.ensureVisible(tile);
-    await _settle();
-    expect(find.text('Add a routine'), findsOneWidget);
-    await _shot('${mode}_04_empty_folder_tile');
-  });
-
-  await _step('$mode: the dashed tile opens Add a routine; Leg Day moves in', () async {
-    await _tapInPlace(find.bySemanticsLabel('Add a routine to $winter'));
-    await _waitFor(find.text('Add to $winter'));
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(kCreateRoutineLabel)), findsOneWidget);
-    expect(find.text('Or move routines here'), findsOneWidget);
-    await _tapInPlace(find.widgetWithText(CheckboxListTile, _legs));
-    await _shot('${mode}_05_add_to_folder_sheet');
-    await _tap(find.text('Move 1 routine'));
-    await _waitFor(find.text('Moved $_legs to $winter.'));
-    expect(_folderOf(_legs), winter);
-    // Every routine of the lifter's is filed: My routines stays, empty.
-    await _waitFor(find.text('${RoutineSection.mineTitle} · 0'));
-    await _t.ensureVisible(find.bySemanticsLabel('Add a routine to ${RoutineSection.mineTitle}'));
-    await _settle();
-    await _shot('${mode}_06_moved_my_routines_empty');
-  });
-
-  await _step('$mode: a folder\'s ⋯ and Reorder folders', () async {
-    await _toTop();
-    await _tap(find.byTooltip('$_upper options'));
-    for (final item in ['Share', 'Reorder folders', 'Rename', 'Add a routine', 'Delete folder']) {
-      expect(find.text(item), findsWidgets, reason: item);
-    }
-    await _shot('${mode}_07_folder_menu');
-    await _tapInPlace(find.text('Reorder folders').last);
-    await _waitFor(find.text('Sort A–Z'));
-    expect(find.bySemanticsLabel(RegExp('Drag to move $_upper')), findsWidgets);
-    await _shot('${mode}_08_reorder_folders');
-    await _tap(find.text('Done'));
-    await _waitGone(find.text('Sort A–Z'));
-  });
-
-  await _step('$mode: Rename keeps the routines', () async {
-    await _folderMenu(winter, 'Rename');
-    await _waitFor(find.text('Rename folder'));
-    await _t.enterText(find.byType(TextField).last, renamed);
-    FocusManager.instance.primaryFocus?.unfocus();
-    await _settle();
-    await _shot('${mode}_09_rename_folder');
-    await _tap(find.text('Save'));
-    await _waitFor(find.text('$renamed · 1'));
-    expect(_folderOf(_legs), renamed);
-  });
-
-  await _step('$mode: Share a folder', () async {
-    await _toTop();
-    await _folderMenu(_upper, 'Share');
-    await _waitFor(find.text('Share $_upper'));
-    expect(find.text('Share as a message'), findsOneWidget);
-    expect(find.text('As files'), findsOneWidget);
-    await _shot('${mode}_10_folder_share');
-    await _back();
-    await _waitGone(find.text('Share $_upper'));
-  });
-
-  await _step('$mode: a routine\'s ⋯ › Move to folder', () async {
-    await _routineMenu(_legs, 'Move to folder');
+  await _step('$mode: a day\'s ⋯ › Move to… lists programs', () async {
+    await _routineMenu(_legs, 'Move to…');
     await _waitFor(find.text('Move $_legs'));
-    expect(find.text('Now in $renamed.'), findsOneWidget);
-    expect(find.text(RoutineSection.mineTitle), findsWidgets);
+    expect(find.text('Now in $mine.'), findsOneWidget);
     expect(find.text(_upper), findsWidgets);
-    await _shot('${mode}_11_move_to_folder');
+    expect(find.text('New folder'), findsNothing);
+    await _shot('${mode}_02_move_to_program');
     await _back();
     await _waitGone(find.text('Move $_legs'));
   });
 
-  await _step('$mode: long-press drag Leg Day onto the collapsed Upper body', () async {
+  await _step('$mode: long-press drag Leg Day onto the collapsed Upper body, then Undo', () async {
     await _toTop();
-    // Collapsed, Upper body's header sits just above Winter block's card.
-    // Tapped where it is: `ensureVisible` would scroll it to the list's top
-    // edge (UX round 2 put the routines first, so the list scrolls that
-    // far), and a drag onto it there would scroll the list under the finger.
-    await _tapInPlace(find.text('$_upper · 2'));
+    // Collapsed, Upper body's header sits above My workouts' day. Tapped
+    // where it is: `ensureVisible` would scroll it to the list's top edge,
+    // and a drag onto it there would scroll the list under the finger.
+    await _tapInPlace(find.text(_upper));
     await _waitGone(_routineCard('Push Day'));
     final from = _t.getCenter(find.descendant(of: _routineCard(_legs), matching: find.text(_legs)));
-    final to = _t.getCenter(find.text('$_upper · 2'));
+    final to = _t.getCenter(find.text(_upper));
     final gesture = await _t.startGesture(from);
     await _pumpFor(kLongPressTimeout + const Duration(milliseconds: 250));
     for (var i = 1; i <= 20; i++) {
@@ -345,30 +260,18 @@ Future<void> _pass(String mode) async {
     await _pumpFor(const Duration(milliseconds: 500));
     expect(find.text('Let go to move it here'), findsOneWidget);
     expect(find.text('Move to $_upper'), findsOneWidget);
-    await _shot('${mode}_12_drag_over_folder');
+    await _shot('${mode}_03_drag_over_program');
     await gesture.up();
     await _settle(const Duration(seconds: 1));
     await _waitFor(find.text('Moved $_legs to $_upper.'));
-    expect(_folderOf(_legs), _upper);
-    await _waitFor(find.text('$_upper · 3'));
-    await _shot('${mode}_13_dropped_in_folder');
-    // Open again, then Leg Day back to My routines.
-    await _tap(find.text('$_upper · 3'));
+    expect(_programOf(_legs), _upper);
+    await _shot('${mode}_04_dropped_in_program');
+    // Its Undo puts it back in My workouts, which a load had hidden empty.
+    await _tapInPlace(find.text('Undo'));
+    await _until(() => _programOf(_legs) == mine, 'Leg Day back in My workouts');
+    // Open again, as it was.
+    await _tapInPlace(find.text(_upper));
     await _waitFor(_routineCard('Push Day'));
-    await _routineMenu(_legs, 'Move to folder');
-    await _tapInPlace(find.text(RoutineSection.mineTitle).last);
-    await _waitFor(find.text('Moved $_legs to ${RoutineSection.mineTitle}.'));
-    expect(_folderOf(_legs), isNull);
-  });
-
-  await _step('$mode: Delete folder goes at once with Undo (UX round 1), then the empty folder is gone', () async {
-    await _folderMenu(renamed, 'Delete folder');
-    await _waitFor(find.text('Deleted "$renamed".'));
-    expect(find.text('Undo'), findsOneWidget);
-    await _shot('${mode}_14_delete_folder_undo');
-    // The snackbar times out; the folder stays gone.
-    await _waitGone(find.textContaining(renamed));
-    expect(_sections.keptFolders, isNot(contains(renamed)));
   });
 
   if (_shots) {
@@ -380,7 +283,7 @@ Future<void> _pass(String mode) async {
       await _openFromAnotherApp(name, shared.encodeFile());
       // (The sheet is told by its folder switch.)
       await _waitFor(find.text('Put it in Summer'), timeout: const Duration(seconds: 30));
-      expect(find.text('Add a shared routine'), findsWidgets);
+      expect(find.text('Add a shared day'), findsWidgets);
       expect(find.text('Push Day'), findsWidgets);
       await _shot('${mode}_15_opened_routine');
       // A preview: nothing is added until Add.
@@ -573,7 +476,6 @@ void main() {
     await _waitFor(find.byType(MainShell));
     _settings = _shell.read<SettingsController>();
     _routines = _shell.read<RoutineStore>();
-    _sections = _shell.read<RoutineSectionsStore>();
     await _settle();
     try {
       for (final mode in ['dark', 'light']) {

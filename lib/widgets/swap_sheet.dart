@@ -158,7 +158,7 @@ class _SwapSheet extends StatelessWidget {
           if (routineExercise && !inBuilder) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              tr('When you finish, you choose whether the routine keeps the new exercise.'),
+              tr('When you finish, you choose whether the day keeps the new exercise.'),
               style: TextStyle(color: p.textSecondary, fontSize: 13),
             ),
           ],
@@ -196,7 +196,7 @@ class _OptionRow extends StatelessWidget {
             style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
           ),
           subtitle: Text(
-            inWorkout ? (inBuilder ? tr('In this routine') : tr('In this workout')) : '${exercise.displayEquipment} · ${exercise.displayMuscle}',
+            inWorkout ? (inBuilder ? tr('In this day') : tr('In this workout')) : '${exercise.displayEquipment} · ${exercise.displayMuscle}',
             style: TextStyle(color: p.textSecondary, fontSize: 13),
           ),
           trailing: inWorkout ? null : Icon(Icons.chevron_right_rounded, color: p.textSecondary),

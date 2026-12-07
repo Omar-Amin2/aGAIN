@@ -379,7 +379,7 @@ void main() {
       expect(inCard(bench, 'Progression for $bench: Auto, change'), findsOneWidget);
       await tapInCard(tester, bench, 'Progression for $bench: Auto, change');
       expect(find.text('Progression'), findsOneWidget);
-      expect(find.text("Your level's choice: no suggestions on routines you make."), findsOneWidget,
+      expect(find.text("Your level's choice: no suggestions on days you make."), findsOneWidget,
           reason: 'an Intermediate who has not turned suggestions on');
       for (final rule in ['Linear', 'Rep range', 'RPE', 'Off']) {
         expect(find.text(rule), findsOneWidget, reason: rule);

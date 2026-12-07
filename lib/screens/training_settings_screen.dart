@@ -96,7 +96,7 @@ Future<bool> confirmLevelSwitch(BuildContext context, ExperienceLevel to) async 
   try {
     await installer.install(program, settings.unit);
     if (!context.mounted) return true;
-    showSnack(context, tr('You\'re on {0} now, with {1} in your routines.', [to.label, program.name]));
+    showSnack(context, tr('You\'re on {0} now, with {1} in Programs.', [to.label, program.name]));
   } catch (e) {
     debugPrint('${program.id} not started: $e');
     // Training can't offer it again: the level is already this one, so the
@@ -105,7 +105,8 @@ Future<bool> confirmLevelSwitch(BuildContext context, ExperienceLevel to) async 
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(tr('You\'re on {0} now. {1} couldn\'t be set up. Or add it from Routines › Create › Starter plan.',
+        content: Text(tr('You\'re on {0} now. {1} couldn\'t be set up. Or add it from Programs › Create › Starter '
+                         'plan.',
             [to.label, program.name])),
         duration: const Duration(seconds: 10),
         persist: reader,
@@ -260,7 +261,7 @@ class LevelChange {
   /// "New routine exercises start at 3 × 5–8 @ RPE 8 for big lifts and
   /// 3 × 8–12 for the rest."
   String? get newItemLine =>
-      newItemTargets == null ? null : tr('New routine exercises start at {0}.', [newItemTargets]);
+      newItemTargets == null ? null : tr('New exercises in a day start at {0}.', [newItemTargets]);
 
   /// "Rest for new exercises: 3:00 after big lifts, 2:00 after the rest."
   String? get restLine => switch (restTo) {
@@ -280,9 +281,9 @@ class LevelChange {
 
   /// "Your 2 custom settings stay; routines and history don't change."
   String get keptLine => switch (customCount) {
-        0 => tr('Routines and history don\'t change.'),
-        1 => tr('Your 1 custom setting stays; routines and history don\'t change.'),
-        final n => tr('Your {0} custom settings stay; routines and history don\'t change.', [n]),
+        0 => tr('Programs and history don\'t change.'),
+        1 => tr('Your 1 custom setting stays; programs and history don\'t change.'),
+        final n => tr('Your {0} custom settings stay; programs and history don\'t change.', [n]),
       };
 }
 
@@ -368,8 +369,8 @@ class _TrainingBodyState extends State<_TrainingBody> {
       // Whole sentences for 1 and n, as [LevelChange.keptLine]: a count
       // phrase passed in as {0} stays English in Arabic.
       message: count == 1
-          ? tr('Your 1 custom setting goes back to what {0} shows. Routines and history don\'t change.', [level.label])
-          : tr('Your {0} custom settings go back to what {1} shows. Routines and history don\'t change.', [count, level.label]),
+          ? tr('Your 1 custom setting goes back to what {0} shows. Programs and history don\'t change.', [level.label])
+          : tr('Your {0} custom settings go back to what {1} shows. Programs and history don\'t change.', [count, level.label]),
       confirmLabel: tr('Reset'),
       destructive: false,
     );
@@ -693,10 +694,11 @@ class _HowYouTrain extends StatelessWidget {
                 activeTrackColor: p.success,
                 // The size of this panel's other headings, not a list
                 // tile's title.
-                title: Text(tr('Suggestions on your own routines'),
+                title: Text(tr('Suggestions on your own days'),
                     style: DefaultTextStyle.of(context).style.merge(heading)),
                 subtitle: Text(
-                  tr('The next weight for each lift of routines you build or import, from your last workouts. Programs always suggest.'),
+                  tr('The next weight for each lift of days you build or import, from your last workouts. '
+                     'Programs always suggest.'),
                   style: caption,
                 ),
                 value: training.suggestOwnRoutines ?? false,
@@ -866,7 +868,7 @@ class _LevelSwitchSheetState extends State<LevelSwitchSheet> {
             title: Text(tr('Also start {0}', [program.name]),
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(
-              tr('Its {0} are added; yours stay.', [plural(program.days.length, 'routine')]),
+              tr('Its {0} are added; yours stay.', [plural(program.days.length, 'day')]),
               style: context.secondaryText,
             ),
           ),

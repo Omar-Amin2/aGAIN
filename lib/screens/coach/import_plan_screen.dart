@@ -253,7 +253,7 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
       if (mounted) {
         setState(() {
           _opening = false;
-          _error = tr("Couldn't add the routines. Try again.");
+          _error = tr('Couldn\'t add the days. Try again.');
         });
       }
     }

@@ -152,7 +152,7 @@ class HomeWeekStrip extends StatelessWidget {
   }
 }
 
-/// The card under the week: what [day] holds. Today, the routine to do
+/// The card under the week: what [day] holds. Today, the day to do
 /// ([next], with "Change" when there are others), or what was done once
 /// trained; a past day, the workouts done then, or a rest day with "Log a
 /// workout" for one done without the phone.
@@ -173,7 +173,7 @@ class HomeDayCard extends StatelessWidget {
   final List<WorkoutSession> sessions;
   final NextWorkout? next;
 
-  /// "Change" for today's routine; null leaves it out.
+  /// "Change" for today's day; null leaves it out.
   final VoidCallback? onChange;
 
   @override
@@ -217,7 +217,7 @@ class HomeDayCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(tr('Nothing planned'), style: AppType.title(30, color: p.textPrimary)),
           const SizedBox(height: AppSpacing.xs),
-          Text(tr('Start any workout below, or save a routine.'), style: context.secondaryText),
+          Text(tr('Start any workout below, or make a program.'), style: context.secondaryText),
         ],
       );
     } else {
@@ -260,8 +260,8 @@ class HomeDayCard extends StatelessWidget {
   }
 }
 
-/// Today's routine: its program day, its name large, one line of facts.
-/// A tap opens the routine; the Start button under the card starts.
+/// Today's day: its place in the program, its name large, one line of facts.
+/// A tap opens the day; the Start button under the card starts.
 class _Planned extends StatelessWidget {
   const _Planned({required this.next, required this.heading, this.onChange});
   final NextWorkout next;
@@ -301,7 +301,7 @@ class _Planned extends StatelessWidget {
         CycleDoneHint(routine: routine),
         Semantics(
           button: true,
-          hint: tr('Opens the routine'),
+          hint: tr('Opens the day'),
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadii.sm),
             onTap: () => openRoutineBuilder(context, routine: routine),
@@ -312,7 +312,7 @@ class _Planned extends StatelessWidget {
                 children: [
                   if (program != null && index >= 0)
                     Text(
-                      tr('{0} · routine {1} of {2}', [program.name, index + 1, days.length]),
+                      tr('{0} · day {1} of {2}', [program.name, index + 1, days.length]),
                       style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   Row(

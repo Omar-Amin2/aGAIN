@@ -81,7 +81,8 @@ class _MergeTargetSheetState extends State<_MergeTargetSheet> {
           children: [
             Text(tr('Merge {0} into…', [from.displayName]), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(tr('Pick the exercise to keep. It takes this one\'s history, routines and goals, and {0} is deleted.', [from.displayName]), style: context.secondaryText),
+            Text(tr('Pick the exercise to keep. It takes this one\'s history, programs and goals, and {0} is '
+                    'deleted.', [from.displayName]), style: context.secondaryText),
             const SizedBox(height: AppSpacing.md),
             // The field above the closest names, which give way to its
             // results: with the keyboard up, results under five tiles were

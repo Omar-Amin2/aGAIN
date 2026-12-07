@@ -197,7 +197,7 @@ class _LevelUpCardState extends State<LevelUpCard> {
           Text(levelUpEvidence(r, nameOf: widget.nameOf), style: TextStyle(color: p.textSecondary)),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            tr('{0} Your routines and history don\'t change.', [adds]),
+            tr('{0} Your programs and history don\'t change.', [adds]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.sm),

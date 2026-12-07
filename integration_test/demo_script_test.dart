@@ -19,6 +19,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/main.dart' as app;
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
@@ -102,6 +103,14 @@ bool get _expanded => _shell.windowSize == WindowSize.expanded;
 /// The tab [label] in the bar or the rail.
 /// A tab by its label. History, Trends and Measures are the Progress tab's
 /// pages (owner, 17 Oct): Progress, then the page's segment.
+/// The exercise library, from the Programs header's Exercises (owner,
+/// 5 Dec: no longer a tab), a page over the tabs.
+Future<void> _exercises() async {
+  await _tab('Programs');
+  await _tap(find.byKey(RoutinesScreen.exercisesKey));
+  await _waitFor(find.byType(ExerciseLibraryScreen));
+}
+
 Future<void> _tab(String label) async {
   final page = ProgressSegment.values.any((s) => s.label == label);
   await _tap(find.descendant(
@@ -233,8 +242,9 @@ void main() {
       expect(find.byType(RoutineBuilderScreen), findsNothing);
     });
 
-    await _step('Exercises tab: SearchBar, Browse by muscle (GridView.count, Image.asset)', () async {
-      await _tab('Exercises');
+    await _step('Exercises (Programs › its header): SearchBar, Browse by muscle (GridView.count, Image.asset)',
+        () async {
+      await _exercises();
       expect(find.byType(SearchBar), findsOneWidget);
       await _t.scrollUntilVisible(find.byType(MuscleGrid), 200,
           scrollable: find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first);
@@ -288,6 +298,7 @@ void main() {
       await _tap(find.text('Relevance'));
       await _t.enterText(find.descendant(of: find.byType(SearchBar), matching: find.byType(TextField)), '');
       await _settle();
+      await _back();
     });
 
     await _step('Start workout: PrimaryButton (ElevatedButton)${_ios ? ', CupertinoPageRoute' : ''}', () async {

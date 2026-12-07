@@ -392,7 +392,7 @@ class SharedRoutine {
     return [for (final at in starts) decode(text.substring(at))];
   }
 
-  static const _tooMany = RoutineShareException('This message holds more routines than can be '
+  static const _tooMany = RoutineShareException('This message holds more days than can be '
       'added at once. Ask for fewer.');
 
   /// The JSON, gzipped, as unpadded base64url.
@@ -417,7 +417,7 @@ class SharedRoutine {
         final padded = payload.padRight((payload.length + 3) ~/ 4 * 4, '=');
         json = jsonDecode(utf8.decode(gzip.decode(base64Url.decode(padded))));
       } on Object {
-        throw const RoutineShareException('The shared routine is cut short or changed. '
+        throw const RoutineShareException('The shared day is cut short or changed. '
             'Ask for it again, or copy the whole message.');
       }
     } else {
@@ -435,8 +435,8 @@ class SharedRoutine {
     final values = _jsonValues(text);
     if (values.isEmpty) {
       throw text.startsWith('{') || text.startsWith('[')
-          ? const RoutineShareException('This file isn\'t a shared routine.')
-          : const RoutineShareException('No shared routine here. Paste the whole message, '
+          ? const RoutineShareException('This file isn\'t a shared day.')
+          : const RoutineShareException('No shared day here. Paste the whole message, '
               'or choose the .wtroutine file.', noRoutine: true);
     }
     final routines = <Map<String, Object?>>[];
@@ -463,7 +463,7 @@ class SharedRoutine {
     for (final v in values) {
       collect(v, const {});
     }
-    if (routines.isEmpty) throw const RoutineShareException('This isn\'t a shared routine.');
+    if (routines.isEmpty) throw const RoutineShareException('This isn\'t a shared day.');
     if (routines.length > maxRoutines) throw _tooMany;
     return [for (final r in routines) fromJson(r)];
   }
@@ -533,20 +533,20 @@ class SharedRoutine {
   static SharedRoutine fromJson(Object? json) {
     if (json is! Map<String, Object?> ||
         !(json['format'] == format || (json['format'] == null && json['exercises'] is List))) {
-      throw const RoutineShareException('This isn\'t a shared routine.');
+      throw const RoutineShareException('This isn\'t a shared day.');
     }
     final v = json['version'] ?? version;
-    if (v is! int || v < 1) throw const RoutineShareException('This shared routine is damaged.');
+    if (v is! int || v < 1) throw const RoutineShareException('This shared day is damaged.');
     if (v > version) {
       throw const RoutineShareException(
-          'This routine was shared from a newer version of {0}. Update the app, '
+          'This day was shared from a newer version of {0}. Update the app, '
           'then add it.',
           tooNew: true);
     }
     final name = _text(json['name']);
     final list = json['exercises'];
     if (name == null || list is! List || list.isEmpty || list.length > maxExercises) {
-      throw const RoutineShareException('This shared routine is damaged.');
+      throw const RoutineShareException('This shared day is damaged.');
     }
     final weights = json['weights'] == true;
     final folder = json['folder'];
@@ -589,7 +589,7 @@ class SharedRoutine {
   /// file edited by hand can't put a row the database refuses.
   static SharedExercise _exercise(Object? e, bool weights) {
     if (e is! Map<String, Object?>) {
-      throw const RoutineShareException('This shared routine is damaged.');
+      throw const RoutineShareException('This shared day is damaged.');
     }
     final name = _text(e['name']);
     final sets = _int(e['sets']);
@@ -608,7 +608,7 @@ class SharedRoutine {
         range?.$1 ??
         (e['reps'] == null && (duration != null || distance != null) ? 0 : null);
     if (name == null || sets == null || reps == null) {
-      throw const RoutineShareException('This shared routine is damaged.');
+      throw const RoutineShareException('This shared day is damaged.');
     }
     // 0 reps only for a timed or distance target (the item's metric CHECK).
     final r = reps <= 0 && (duration != null || distance != null)
@@ -619,7 +619,7 @@ class SharedRoutine {
     // reps would plan a 45 s plank as 1 rep.
     if (r == 0 && !TimedSets.enabled) {
       throw const RoutineShareException(
-          'This routine has timed or distance targets, which this version of {0} '
+          'This day has timed or distance targets, which this version of {0} '
           "can't plan yet. Update the app, then add it.",
           tooNew: true);
     }

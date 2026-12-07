@@ -369,7 +369,9 @@ Future<void> _confirmUndo(BuildContext context, String batchId, String source) a
   final ok = await confirmDialog(
     context,
     title: tr('Undo this import?'),
-    message: tr('This removes the workouts it added from {0}, the sets it added to workouts imported before, and the exercises and routines it created that nothing else uses. Workouts you logged here stay.', [source]),
+    message: tr('This removes the workouts it added from {0}, the sets it added to workouts imported '
+                'before, and the exercises and days it created that nothing else uses. Workouts you logged '
+                'here stay.', [source]),
     confirmLabel: tr('Undo import'),
   );
   if (!ok) return;
@@ -657,12 +659,12 @@ class _RoutinesPanel extends StatelessWidget {
     final routines = c.preview?.routines ?? const <RoutineSuggestion>[];
     final names = [
       for (final r in routines)
-        r.existingRoutineId == null ? r.title : tr('{0} (your routine)', [r.title]),
+        r.existingRoutineId == null ? r.title : tr('{0} (your day)', [r.title]),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionLabel(tr('Routines')),
+        SectionLabel(tr('Days')),
         GlassPanel(
           padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.cardInset, vertical: AppSpacing.xs),
@@ -672,7 +674,7 @@ class _RoutinesPanel extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               value: c.createRoutines,
               onChanged: c.setCreateRoutines,
-              title: Text(tr('Create routines from your frequent workouts')),
+              title: Text(tr('Create days from your frequent workouts')),
               subtitle: Text(
                 tr('{0}. Each is built from the latest workout with that title, and those workouts are filed under it.', [names.join(listComma)]),
                 style: _secondary(context, 12.5),
@@ -804,7 +806,7 @@ class _DoneView extends StatelessWidget {
     final lines = <String>[
       if (r.sets > 0) plural(r.sets, 'set'),
       if (r.exercisesCreated > 0) tr('{0} created', [plural(r.exercisesCreated, 'exercise')]),
-      if (r.routinesCreated > 0) tr('{0} created', [plural(r.routinesCreated, 'routine')]),
+      if (r.routinesCreated > 0) tr('{0} created', [plural(r.routinesCreated, 'day')]),
     ];
     // Not left out: written into the notes, which History shows.
     final keptInNotes = r.setsKeptInNotes == 0
@@ -852,7 +854,7 @@ class _DoneView extends StatelessWidget {
                     style: _secondary(context)),
               ],
               if (r.routinesLinked > 0 && !c.undone)
-                Text(tr('Workouts filed under {0} you already had.', [plural(r.routinesLinked, 'routine')]),
+                Text(tr('Workouts filed under {0} you already had.', [plural(r.routinesLinked, 'day')]),
                     style: _secondary(context, 13)),
               if (added != null && !c.undone) ...[
                 const SizedBox(height: AppSpacing.xs),

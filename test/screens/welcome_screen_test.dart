@@ -144,7 +144,7 @@ void main() {
       expect(size.width >= 48 && size.height >= 48, isTrue, reason: '$d is $size');
     }
     expect(find.text('days a week'), findsNothing);
-    expect(find.text('3 days is a great start. Your plan rotates its routines across them.'), findsOneWidget);
+    expect(find.text('3 days is a great start. Your plan rotates its workouts across them.'), findsOneWidget);
     await tester.tap(find.text('5'));
     await tester.pumpAndSettle();
     expect(find.text(kBeginnerRotationNote), findsOneWidget);

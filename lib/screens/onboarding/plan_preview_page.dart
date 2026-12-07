@@ -34,7 +34,7 @@ import '../backup_screen.dart' show kRestorePrompt, openRestoreChoice;
 import '../import/workout_import_screen.dart' show kImportLabel, openWorkoutImport;
 import '../nutrition_screen.dart' show openNutrition;
 import '../program_picker_screen.dart';
-import '../routine_builder_screen.dart';
+import '../program_editor_screen.dart';
 import '../workout_launcher.dart';
 import 'onboarding_frame.dart';
 import '../../l10n/l10n.dart';
@@ -388,7 +388,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
             program != null
                 ? tr('Your plan is ready')
                 : next != null
-                ? tr('Your routines')
+                ? tr('Your days')
                 : tr('Your log, your way'),
             style: AppType.title(28, color: p.textPrimary),
           ),
@@ -398,8 +398,9 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
           program != null
               ? _summary(program, days)
               : next != null
-              ? tr('Up next follows your own routines. Start the next one now, or at the gym.')
-              : tr('You run your own program. Log a workout now, build your routine, or pick one of ours to follow.'),
+              ? tr('Your days are in My workouts. Start one now, or at the gym.')
+              : tr('You run your own program. Log a workout now, build your program, or pick one of ours to '
+                   'follow.'),
           style: context.secondaryText,
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -482,7 +483,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     final minutes = first == null ? 0 : (first.estimate.inSeconds / 300).round() * 5;
     return [
       tr(program.name),
-      if (_asked) tr('{0} days a week', [_days]) else plural(days.length, 'routine'),
+      if (_asked) tr('{0} days a week', [_days]) else plural(days.length, 'day'),
       if (minutes > 0) tr('about {0} min', [minutes]),
     ].join(' · ');
   }
@@ -522,7 +523,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
           AdaptiveTextButton(label: tr('Other plans'), onPressed: _busy ? null : _pickProgram),
           if (ownRoutines)
             AdaptiveTextButton(
-              label: tr('Back to my routines'),
+              label: tr('Back to my workouts'),
               onPressed: _busy ? null : () => setState(() => _program = null),
             ),
           AdaptiveTextButton(
@@ -573,10 +574,10 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     ),
     const SizedBox(height: AppSpacing.md),
     GlassButton(
-      label: tr(kCreateRoutineLabel),
+      label: tr(kCreateProgramLabel),
       icon: Icons.edit_note_rounded,
       expand: true,
-      onPressed: _busy ? null : () => _ownWay((nav) => unawaited(openRoutineBuilder(nav))),
+      onPressed: _busy ? null : () => _ownWay((nav) => unawaited(openProgramEditor(nav))),
     ),
     const SizedBox(height: AppSpacing.md),
     GlassButton(

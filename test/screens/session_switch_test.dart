@@ -95,7 +95,7 @@ void main() {
     }
     expect(find.text('Hack Squat'), findsNothing, reason: 'a machine: not with dumbbells');
     expect(find.text('Back Squat'), findsNothing);
-    expect(find.text('When you finish, you choose whether the routine keeps the new exercise.'), findsOneWidget);
+    expect(find.text('When you finish, you choose whether the day keeps the new exercise.'), findsOneWidget);
 
     await tester.tap(find.text('Goblet Squat'));
     await tester.pumpAndSettle();

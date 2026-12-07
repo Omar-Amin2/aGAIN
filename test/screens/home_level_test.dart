@@ -1,5 +1,5 @@
 // Home by level and by program (roadmap §4.9): the running program's days
-// rotate in Up next ("Starter Full Body · routine 1 of 2", "5 exercises ·
+// rotate in Up next ("Starter Full Body · day 1 of 2", "5 exercises ·
 // about 25 min"); a Beginner gets this week against the weekly goal and a
 // starter-plan card; every level the Change sheet and one Start that asks
 // how (workout-ui). No "Rest day is a good idea".
@@ -56,7 +56,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(upNext('Full Body A'), findsOneWidget);
-      expect(find.text('Starter Full Body · routine 1 of 2'), findsOneWidget);
+      expect(find.text('Starter Full Body · day 1 of 2'), findsOneWidget);
       // 13 sets of 40 s and their rest (90 s, the crunch's 60 s): 26 min.
       expect(find.text('5 exercises · about 25 min'), findsOneWidget);
 
@@ -65,7 +65,7 @@ void main() {
       await logFinished(app, app.routines.find('push'), ago: const Duration(days: 1));
       await tester.pumpAndSettle();
       expect(upNext('Full Body B'), findsOneWidget);
-      expect(find.text('Starter Full Body · routine 2 of 2'), findsOneWidget);
+      expect(find.text('Starter Full Body · day 2 of 2'), findsOneWidget);
 
       await logFinished(app, plan.days[1], ago: thisWeeksAgo(app, const Duration(hours: 2)));
       await tester.pumpAndSettle();
@@ -133,7 +133,7 @@ void main() {
       expect(find.text('week streak'), findsNothing, reason: 'no numbers before there are any');
       await openStartSheet(tester);
       expect([for (final r in tester.widgetList<StartOption>(find.byType(StartOption))) r.title],
-          ['Freeform workout', 'Log a past workout', 'Starter plans', 'Create a routine']);
+          ['Freeform workout', 'Log a past workout', 'Starter plans', 'Create a program']);
       await tester.tap(find.widgetWithText(StartOption, 'Starter plans'));
       await tester.pumpAndSettle();
       expect(find.byType(ProgramPickerScreen), findsOneWidget);
@@ -255,7 +255,7 @@ void main() {
       // Freeform and a routine of their own, behind Start.
       await openStartSheet(tester);
       expect(find.widgetWithText(StartOption, 'Freeform workout'), findsOneWidget);
-      expect(find.widgetWithText(StartOption, 'Create a routine'), findsOneWidget);
+      expect(find.widgetWithText(StartOption, 'Create a program'), findsOneWidget);
     });
 
     testWidgets('the compact plan card hides for good with its ×, with Undo (F22)', (tester) async {
@@ -267,7 +267,7 @@ void main() {
       await tester.tap(hide);
       await tester.pumpAndSettle();
       expect(find.text('Start with a plan'), findsNothing);
-      expect(find.text('Hidden. Starter plans stay in Routines › Create.'), findsOneWidget);
+      expect(find.text('Hidden. Starter plans stay in Programs › Create.'), findsOneWidget);
       expect(app.prefs.getBool(PlanCardStore.key), isTrue);
 
       await tester.tap(find.text('Undo'));

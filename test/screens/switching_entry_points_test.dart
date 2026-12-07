@@ -118,7 +118,7 @@ void main() {
       await _tap(tester, find.text('4'));
       await _tap(tester, find.text('Full gym'));
       expect(find.byType(PlanPreviewPage), findsOneWidget);
-      expect(find.text('Your routines'), findsOneWidget);
+      expect(find.text('Your days'), findsOneWidget);
       expect(find.text('Upper/Lower'), findsNothing, reason: 'the plan waits behind Browse starter plans');
       expect(find.text(kGoHomeLabel), findsOneWidget);
       await _tap(tester, find.text('Start Push Day now'));
@@ -144,7 +144,7 @@ void main() {
       await _tap(tester, find.text('Browse starter plans'));
       await _tap(tester, find.text('Starter Full Body'));
       expect(find.text('Start Full Body A now'), findsOneWidget);
-      await _tap(tester, find.text('Back to my routines'));
+      await _tap(tester, find.text('Back to my workouts'));
       expect(find.text('Start Push Day now'), findsOneWidget);
       await _tap(tester, find.text(kGoHomeLabel));
       expect(find.byType(MainShell), findsOneWidget);
@@ -160,7 +160,7 @@ void main() {
       await _tap(tester, find.text(kImportLabel));
       await _importPicked(tester);
       expect(find.byType(PlanPreviewPage), findsOneWidget);
-      expect(find.text('Your routines'), findsOneWidget);
+      expect(find.text('Your days'), findsOneWidget);
       expect(find.text('Start Push Day now'), findsOneWidget);
       expect(find.text('Start freeform workout'), findsOneWidget, reason: 'still there, as a link');
       await _tap(tester, find.text('Start Push Day now'));
@@ -245,7 +245,7 @@ void main() {
       await _tap(tester, find.text('Get started'));
       await _tap(tester, find.text("I'm experienced"));
       expect(find.byType(PlanPreviewPage), findsOneWidget);
-      for (final offer in ['Start freeform workout', 'Create a routine', 'Browse starter plans', kImportLabel]) {
+      for (final offer in ['Start freeform workout', 'Create a program', 'Browse starter plans', kImportLabel]) {
         expect(find.text(offer), findsOneWidget, reason: offer);
       }
 

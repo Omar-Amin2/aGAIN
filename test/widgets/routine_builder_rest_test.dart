@@ -194,7 +194,7 @@ void main() {
     expect(saved['set_rest_seconds'], isNull, reason: 'past the last set: dropped on save');
   });
 
-  testWidgets('saving a 90/120/180 routine unchanged keeps every value', (tester) async {
+  testWidgets('saving a 90/120/180 day unchanged keeps every value', (tester) async {
     final app = await open(tester, [
       item('seed-bench-press', sets: 4, overrides: [null, 150, 180], next: 0),
       item('seed-overhead-press', order: 1, rest: 120, next: 240),
@@ -309,7 +309,7 @@ void main() {
     expect(find.text('After each set. 1 exercise keeps its own rest.'), findsOneWidget);
 
     for (var i = 0; i < 2; i++) {
-      await tester.tap(find.byTooltip('Longer rest for this routine'));
+      await tester.tap(find.byTooltip('Longer rest for this day'));
       await tester.pump();
     }
     expect(find.text('2:30'), findsOneWidget);

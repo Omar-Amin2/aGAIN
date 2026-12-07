@@ -270,9 +270,9 @@ void main() {
   test('usage reads as a sentence', () {
     expect(CustomExerciseMenu.describeUsage(const ExerciseReferences(workouts: 3)), '3 workouts');
     expect(CustomExerciseMenu.describeUsage(const ExerciseReferences(workouts: 1, routines: 2)),
-        '1 workout and 2 routines');
+        '1 workout and 2 days');
     expect(
         CustomExerciseMenu.describeUsage(const ExerciseReferences(workouts: 2, routines: 1, goals: 1)),
-        '2 workouts, 1 routine and 1 goal');
+        '2 workouts, 1 day and 1 goal');
   });
 }

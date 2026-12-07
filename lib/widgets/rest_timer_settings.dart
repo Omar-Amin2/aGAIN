@@ -352,7 +352,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
             if (perKind) ...[
               Text(tr('Default rest'), style: heading),
               const SizedBox(height: 2),
-              Text(tr('For new routines and freeform workouts.'), style: detail),
+              Text(tr('For new days and freeform workouts.'), style: detail),
               _RestValueRow(
                 label: tr('Big lifts'),
                 detail: tr('Squats, presses, rows and other compound lifts'),
@@ -379,7 +379,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
               _RestValueRow(
                 label: tr('Default rest'),
                 emphasis: true,
-                detail: tr('For new routines and freeform workouts'),
+                detail: tr('For new days and freeform workouts'),
                 seconds: other,
                 pickerTitle: tr('Default rest'),
                 allowOff: false,

@@ -103,7 +103,7 @@ class _ProgressionSheet extends StatelessWidget {
       builder: (context, _) {
         final auto = autoRuleOf(draft, exercise, training);
         final autoDetail = auto == ProgressionRule.none
-            ? tr('Your level\'s choice: no suggestions on routines you make.')
+            ? tr('Your level\'s choice: no suggestions on days you make.')
             : tr('Your level\'s choice: {0}. {1}', [progressionRuleName(auto), progressionRuleDetail(auto)]);
         Widget option(ProgressionRule? rule, String detail) => _RuleOption(
               title: progressionRuleName(rule),

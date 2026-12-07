@@ -32,7 +32,7 @@ Future<void> renameRoutine(BuildContext context, Routine routine) async {
     initial: routine.name,
     problem: RoutineNames.problem,
     save: (name) => store.rename(routine.id, name),
-    failed: tr('Couldn\'t rename the routine. Try again.'),
+    failed: tr('Couldn\'t rename the day. Try again.'),
   );
   if (name != null) _say(messenger, tr('Renamed "{0}" to "{1}".', [routine.name, name]));
 }

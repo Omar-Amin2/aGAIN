@@ -44,7 +44,7 @@ import '../l10n/l10n.dart';
 /// Screen 3: what to do today (Hevy's Workout tab, without the feed). Up
 /// next (the running program's next day, or one the lifter picks with
 /// "Change"; with no program running, a prompt to start one, owner 4 Dec),
-/// a freeform start, this week, and recent activity. The routine list itself is the Routines tab. A workout under
+/// a freeform start, this week, and recent activity. The day list itself is the Programs tab. A workout under
 /// way is the workout bar's, above the tab bar on every tab (UX round 2),
 /// not a banner here.
 ///
@@ -55,7 +55,7 @@ import '../l10n/l10n.dart';
 /// level has the Change sheet (owner, 13 Oct: Beginners had none, so it
 /// seemed to disappear). Each action is
 /// named as everywhere else (owner feedback, UX round 2): "Start freeform
-/// workout", "Create a routine", "Browse starter plans".
+/// workout", "Create a program", "Browse starter plans".
 class HomeScreen extends StatefulWidget {
   /// Home's Start workout, which opens [showStartWorkoutSheet].
   static const startKey = ValueKey('home-start-workout');
@@ -137,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
     showUndoSnack(
       messenger,
-      tr('Hidden. Starter plans stay in Routines › Create.'),
+      tr('Hidden. Starter plans stay in Programs › Create.'),
       undo: () async {
         await store.show();
         if (mounted) setState(() {});
@@ -252,7 +252,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: AppSpacing.md),
                       if (noData && beginner)
                         const _StarterPlanCard(prominent: true)
-                      // Routines, but no program running: Up next is the
+                      // Days, but no program running: Up next is the
                       // running program's alone (offeredNext), so today asks
                       // for one; any day starts from the Programs tab.
                       else if (selected == today &&
@@ -452,7 +452,7 @@ class _ChangeSheet extends StatelessWidget {
       children: [
         Text(tr('Up next'), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: AppSpacing.xs),
-        Text(tr('Choose the routine to start from Home.'), style: context.secondaryText),
+        Text(tr('Choose the day to start from Home.'), style: context.secondaryText),
         const SizedBox(height: AppSpacing.sm),
         Flexible(
           // Rows paint their ink on this, above the sheet's glass.

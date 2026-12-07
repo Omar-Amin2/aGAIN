@@ -93,7 +93,7 @@ void main() {
     expect(find.text('Replace Barbell Bench Press'), findsOneWidget);
     expect(find.text('Its sets, rest and targets carry over to the new exercise.'), findsOneWidget);
     expect(find.textContaining('When you finish'), findsNothing, reason: 'no finish asks in the builder');
-    expect(find.text('In this routine'), findsOneWidget, reason: 'the machine press, greyed');
+    expect(find.text('In this day'), findsOneWidget, reason: 'the machine press, greyed');
     await _pick(tester, 'Dumbbell Bench Press');
     expect(find.text('Dumbbell Bench Press in place of Barbell Bench Press'), findsOneWidget);
     expect(builderCard('Barbell Bench Press'), findsNothing);

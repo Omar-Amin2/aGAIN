@@ -122,7 +122,7 @@ void main() {
       expect(find.text('Everything in one file, for safekeeping or a new phone'), findsOneWidget);
       await _tapRow(tester, 'Back up and restore');
       expect(find.text('No backup from this phone yet'), findsOneWidget);
-      expect(find.text('1 workout · 1 routine'), findsOneWidget);
+      expect(find.text('1 workout · 1 day'), findsOneWidget);
 
       await tester.tap(find.text('Back up to a file'));
       await _pumpUntil(tester, () => app.sharer.shared.isNotEmpty);
@@ -130,7 +130,7 @@ void main() {
       final (path, bytes, mime) = app.sharer.shared.single;
       expect(p.basename(path), matches(RegExp(r'^workout_tracker_\d{4}-\d\d-\d\d\.wtbackup$')));
       expect(mime, BackupFormat.mimeType);
-      expect(find.text('Backed up 1 workout and 1 routine.'), findsOneWidget);
+      expect(find.text('Backed up 1 workout and 1 day.'), findsOneWidget);
       expect(find.textContaining('Last backup: '), findsOneWidget);
 
       // The file reads back with everything in it.
@@ -227,7 +227,7 @@ void main() {
       await _openBackup(tester);
       expect(find.textContaining('favourites, machine photos and progress photos'), findsOneWidget);
       // Body photos go in the file: the lifter sees so before sharing it.
-      expect(find.text('1 workout · 1 routine · 1 progress photo'), findsOneWidget);
+      expect(find.text('1 workout · 1 day · 1 progress photo'), findsOneWidget);
     });
 
     for (final palette in [...AppPalettes.all, ...AppPalettes.chalk]) {
@@ -243,7 +243,7 @@ void main() {
         for (final text in [
           find.text('Back up'),
           find.textContaining('One file with everything'),
-          find.text('1 workout · 1 routine'),
+          find.text('1 workout · 1 day'),
           find.text('No backup from this phone yet'),
           find.text('Restore'),
           find.textContaining('Replaces what'),
@@ -338,7 +338,7 @@ void main() {
       await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Added 1 workout and 0 routines from the backup'), findsOneWidget);
+      expect(find.textContaining('Added 1 workout and 0 days from the backup'), findsOneWidget);
       expect(app.history.sessions.map((s) => s.id).toSet(), {'s', 'later'});
       expect(app.routines.routines.map((r) => r.name).toSet(), {'Push', 'Legs'});
       expect((await tester.runAsync(app.backup.safetyCopies))!, hasLength(1));
@@ -785,21 +785,21 @@ void main() {
       ]).encodeText(app.settings.unit);
 
       await _openSettings(tester);
-      await _tapRow(tester, 'Add a shared routine');
-      expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Add routine')).onPressed,
+      await _tapRow(tester, 'Add a shared day');
+      expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Add day')).onPressed,
           isNull);
-      await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
+      await tester.enterText(find.widgetWithText(TextField, 'Shared day'), message);
       await tester.pumpAndSettle();
       expect(find.text('Back Day'), findsOneWidget);
       expect(find.text('2 exercises · 1 new exercise to add'), findsOneWidget);
       expect(find.textContaining('On this phone · 3 × 10'), findsOneWidget);
       expect(find.textContaining('New exercise · 3 × 8–12'), findsOneWidget);
-      await tester.ensureVisible(find.text('Add routine'));
+      await tester.ensureVisible(find.text('Add day'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add routine'));
+      await tester.tap(find.text('Add day'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Added Back Day to your routines.'), findsOneWidget);
+      expect(find.text('Added Back Day to My workouts.'), findsOneWidget);
       final routine = app.routines.routines.single;
       final items = app.routines.itemsFor(routine.id);
       expect(items.first.exerciseId, 'seed-lat-pulldown');
@@ -821,8 +821,8 @@ void main() {
       final customs = app.library.all.where((e) => e.isCustom).length;
 
       await _openSettings(tester);
-      await _tapRow(tester, 'Add a shared routine');
-      await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
+      await _tapRow(tester, 'Add a shared day');
+      await tester.enterText(find.widgetWithText(TextField, 'Shared day'), message);
       await tester.pumpAndSettle();
       expect(find.text('New exercises'), findsOneWidget);
       expect(find.text('Closest: Dumbbell Bicep Curl'), findsOneWidget, reason: 'one row for both routines');
@@ -832,7 +832,7 @@ void main() {
       await tester.tap(find.text('Dumbbell Bicep Curl').last);
       await tester.pumpAndSettle();
       expect(find.text('Instead of Curl'), findsOneWidget);
-      await _tapRow(tester, 'Add 2 routines');
+      await _tapRow(tester, 'Add 2 days');
 
       expect(app.library.all.where((e) => e.isCustom), hasLength(customs));
       expect([for (final r in app.routines.routines) ...app.routines.itemsFor(r.id).map((i) => i.exerciseId)],
@@ -852,8 +852,8 @@ void main() {
               i.exerciseId,
           ];
       Future<void> paste(String name) async {
-        await _tapRow(tester, 'Add a shared routine');
-        await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message(name));
+        await _tapRow(tester, 'Add a shared day');
+        await tester.enterText(find.widgetWithText(TextField, 'Shared day'), message(name));
         await tester.pumpAndSettle();
       }
 
@@ -862,7 +862,7 @@ void main() {
       await _tapRow(tester, 'Curl');
       await tester.tap(find.text('Dumbbell Bicep Curl').last);
       await tester.pumpAndSettle();
-      await _tapRow(tester, 'Add routine');
+      await _tapRow(tester, 'Add day');
       expect(await app.db.db.query('exercise_aliases'), [
         {'source': 'routine_share', 'external_name': 'Curl', 'exercise_id': 'seed-bicep-curl'},
       ]);
@@ -870,7 +870,7 @@ void main() {
       await paste('Arms B');
       expect(find.textContaining('Instead of Curl'), findsOneWidget, reason: 'the pick again, unasked');
       expect(find.text('Dumbbell Bicep Curl'), findsOneWidget);
-      await _tapRow(tester, 'Add routine');
+      await _tapRow(tester, 'Add day');
       expect(exercisesOf('Arms B'), ['seed-bicep-curl']);
       expect(app.library.all.where((e) => e.isCustom), hasLength(customs));
 
@@ -879,7 +879,7 @@ void main() {
       await _tapRow(tester, 'Dumbbell Bicep Curl');
       await tester.tap(find.text('Keep as a new exercise'));
       await tester.pumpAndSettle();
-      await _tapRow(tester, 'Add routine');
+      await _tapRow(tester, 'Add day');
       final made = app.library.all.singleWhere((e) => e.isCustom && e.name == 'Curl');
       expect(exercisesOf('Arms C'), [made.id]);
       expect((await app.db.db.query('exercise_aliases')).single['exercise_id'], made.id);
@@ -894,23 +894,23 @@ void main() {
       app.picker.next = PickedDocument(
           name: 'Back Day.wtroutine', bytes: Uint8List.fromList(shared.encodeFile()));
       await _openSettings(tester);
-      await _tapRow(tester, 'Add a shared routine');
+      await _tapRow(tester, 'Add a shared day');
       await _tapRow(tester, 'Choose a file');
       expect(app.picker.picks, 1);
       expect(find.text('Back Day'), findsOneWidget);
-      await tester.ensureVisible(find.text('Add routine'));
+      await tester.ensureVisible(find.text('Add day'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add routine'));
+      await tester.tap(find.text('Add day'));
       await tester.pumpAndSettle();
-      expect(find.text('Added Back Day to your routines.'), findsOneWidget);
+      expect(find.text('Added Back Day to My workouts.'), findsOneWidget);
       expect(app.routines.itemsFor(app.routines.routines.single.id).single.exerciseId,
           'seed-lat-pulldown');
 
       // A file that isn't text, or isn't a routine, says so.
       app.picker.next = PickedDocument(name: 'photo.jpg', bytes: Uint8List.fromList([0xff, 0xd8, 0xff]));
-      await _tapRow(tester, 'Add a shared routine');
+      await _tapRow(tester, 'Add a shared day');
       await _tapRow(tester, 'Choose a file');
-      expect(find.text('This file isn\'t a shared routine.'), findsOneWidget);
+      expect(find.text('This file isn\'t a shared day.'), findsOneWidget);
     });
 
     testWidgets('a routine shared nowhere (sheet closed) doesn\'t say Shared', (tester) async {
@@ -930,10 +930,10 @@ void main() {
     testWidgets('pasting something else says why', (tester) async {
       await pumpApp(tester);
       await _openSettings(tester);
-      await _tapRow(tester, 'Add a shared routine');
-      await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), 'see you at the gym');
+      await _tapRow(tester, 'Add a shared day');
+      await tester.enterText(find.widgetWithText(TextField, 'Shared day'), 'see you at the gym');
       await tester.pumpAndSettle();
-      expect(find.textContaining('No shared routine here.'), findsOneWidget);
+      expect(find.textContaining('No shared day here.'), findsOneWidget);
     });
   });
 
@@ -1036,7 +1036,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(ExerciseThumb).first);
       await tester.pumpAndSettle();
-      expect(find.textContaining('outside the routine editor'), findsOneWidget);
+      expect(find.textContaining('outside the day editor'), findsOneWidget);
       await tester.tap(find.byTooltip('More for Meadows Row'));
       await tester.pumpAndSettle();
       expect(find.text('Edit…'), findsOneWidget);
