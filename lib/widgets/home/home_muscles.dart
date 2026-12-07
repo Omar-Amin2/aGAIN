@@ -9,7 +9,6 @@ import '../../state/library_store.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
-import '../glass.dart';
 import '../muscle_map.dart';
 import '../../l10n/l10n.dart';
 
@@ -85,14 +84,15 @@ class HomeMuscles extends StatelessWidget {
         if (n > 0 && b != MuscleBucket.other) (b, n),
     ]..sort((a, b) => b.$2.compareTo(a.$2));
     final shown = rows.take(maxRows).toList();
-    final due = [
-      for (final b in _big)
-        if (last[b] != null && today.difference(last[b]!).inDays >= dueAfterDays) b,
-    ]..sort((a, b) {
-        // Longest ago first; a tie keeps [_big]'s order (sort isn't stable).
-        final c = last[a]!.compareTo(last[b]!);
-        return c != 0 ? c : _big.indexOf(a).compareTo(_big.indexOf(b));
-      });
+    final due =
+        [
+          for (final b in _big)
+            if (last[b] != null && today.difference(last[b]!).inDays >= dueAfterDays) b,
+        ]..sort((a, b) {
+          // Longest ago first; a tie keeps [_big]'s order (sort isn't stable).
+          final c = last[a]!.compareTo(last[b]!);
+          return c != 0 ? c : _big.indexOf(a).compareTo(_big.indexOf(b));
+        });
 
     final band = StatsService.hardSetBand;
     // A bar is full at the band's low end: ten hard sets is a good week.
@@ -117,71 +117,79 @@ class HomeMuscles extends StatelessWidget {
       hint: tr('Opens Trends'),
       onTap: onOpen,
       excludeSemantics: true,
-      child: GlassPanel(
-        padding: const EdgeInsets.all(AppSpacing.cardInset),
+      // A section of the page under its heading, not a card (owner, Dec
+      // 2026); the whole of it still opens Trends.
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.md),
         onTap: onOpen,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    tr('Muscles this week'),
-                    style: TextStyle(color: p.textPrimary, fontSize: 18, fontWeight: FontWeight.w800),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset, vertical: AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('Muscles this week'),
+                      style: TextStyle(color: p.textPrimary, fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
                   ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: p.textTertiary),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 104,
-                  child: MuscleMap(
-                    shades: shadesForSets(sets, fullFrom: band.low),
-                    semanticLabel: '',
-                    height: 100,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.lg),
-                Expanded(
-                  child: shown.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.sm),
-                          child: Text(
-                            tr('No hard sets this week yet.'),
-                            style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.3),
-                          ),
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (b, n) in shown) _Bar(label: _label(b), value: n, of: full),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-            if (dueLine != null) ...[
+                  Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                ],
+              ),
               const SizedBox(height: AppSpacing.md),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.schedule_rounded, size: 18, color: p.accentLarge),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      dueLine,
-                      style: TextStyle(color: p.textSecondary, fontSize: 14, fontWeight: FontWeight.w600, height: 1.3),
+                  SizedBox(
+                    width: 104,
+                    child: MuscleMap(
+                      shades: shadesForSets(sets, fullFrom: band.low),
+                      semanticLabel: '',
+                      height: 100,
                     ),
+                  ),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(
+                    child: shown.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: Text(
+                              tr('No hard sets this week yet.'),
+                              style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.3),
+                            ),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [for (final (b, n) in shown) _Bar(label: _label(b), value: n, of: full)],
+                          ),
                   ),
                 ],
               ),
+              if (dueLine != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.schedule_rounded, size: 18, color: p.accentLarge),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        dueLine,
+                        style: TextStyle(
+                          color: p.textSecondary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -191,10 +199,10 @@ class HomeMuscles extends StatelessWidget {
 /// [b]'s name on Home: an exercise without muscle data counts toward its
 /// group, named plainly here ("Legs"); Trends keeps "(unspecified)".
 String _label(MuscleBucket b) => switch (b) {
-      MuscleBucket.legsUnspecified => tr(MuscleGroups.legs),
-      MuscleBucket.armsUnspecified => tr(MuscleGroups.arms),
-      _ => b.label,
-    };
+  MuscleBucket.legsUnspecified => tr(MuscleGroups.legs),
+  MuscleBucket.armsUnspecified => tr(MuscleGroups.arms),
+  _ => b.label,
+};
 
 /// A muscle's row: its name and hard sets over a thick bar, full at [of].
 class _Bar extends StatelessWidget {

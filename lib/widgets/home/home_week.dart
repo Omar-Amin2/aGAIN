@@ -75,11 +75,7 @@ class HomeWeekStrip extends StatelessWidget {
               return Semantics(
                 button: !future,
                 selected: picked,
-                label: [
-                  if (isToday) tr('Today'),
-                  spoken,
-                  if (done) tr('trained'),
-                ].join(', '),
+                label: [if (isToday) tr('Today'), spoken, if (done) tr('trained')].join(', '),
                 onTap: future ? null : () => onSelect(d),
                 excludeSemantics: true,
                 child: GestureDetector(
@@ -125,10 +121,7 @@ class HomeWeekStrip extends StatelessWidget {
                         ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${d.day}',
-                            style: AppType.numeral(17, color: number),
-                          ),
+                          child: Text('${d.day}', style: AppType.numeral(17, color: number)),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -201,14 +194,21 @@ class HomeDayCard extends StatelessWidget {
               Expanded(child: label(heading)),
               Icon(Icons.check_circle_rounded, size: 18, color: p.successText),
               const SizedBox(width: 4),
-              Text(tr('Done'), style: TextStyle(color: p.successText, fontWeight: FontWeight.w800, fontSize: 13)),
+              Text(
+                tr('Done'),
+                style: TextStyle(color: p.successText, fontWeight: FontWeight.w800, fontSize: 13),
+              ),
             ],
           ),
           for (final s in sessions) _DoneWorkout(session: s),
         ],
       );
     } else if (isToday && next != null) {
-      body = _Planned(next: next!, heading: label(tr('Today'), color: p.accentText), onChange: onChange);
+      body = _Planned(
+        next: next!,
+        heading: label(tr('Today'), color: p.accentText),
+        onChange: onChange,
+      );
     } else if (isToday) {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -238,6 +238,8 @@ class HomeDayCard extends StatelessWidget {
       );
     }
     final keyed = KeyedSubtree(key: ValueKey(day), child: body);
+    // The day is Home's one card (owner, Dec 2026); the numbers and the
+    // muscles under it sit on the page.
     return GlassPanel(
       padding: const EdgeInsets.all(AppSpacing.cardInset),
       // With reduced motion the day simply changes.
@@ -249,10 +251,8 @@ class HomeDayCard extends StatelessWidget {
               alignment: Alignment.topCenter,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.topLeft,
-                  children: [...previous, ?current],
-                ),
+                layoutBuilder: (current, previous) =>
+                    Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
                 child: keyed,
               ),
             ),
@@ -292,7 +292,10 @@ class _Planned extends StatelessWidget {
             Expanded(child: heading),
             if (onChange != null)
               TextButton(
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
                 onPressed: onChange,
                 child: Text(tr('Change')),
               ),
@@ -443,35 +446,53 @@ class HomeStats extends StatelessWidget {
       child: _StatTile(value: value, caption: caption, spoken: spoken, hint: hint, icon: icon, met: met, onTap: onOpen),
     );
     final week = goal == null ? '$workouts' : '$workouts/$goal';
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          tile(
-            '$streak',
-            streak == 1 ? tr('week streak') : tr('weeks streak'),
-            tr('Week streak: {0}', [streak]),
-            icon: Icons.local_fire_department_rounded,
+    final p = context.palette;
+    final rule = Divider(height: 1, thickness: 1, color: p.glassBorder);
+    final split = VerticalDivider(
+      width: 1,
+      thickness: 1,
+      indent: AppSpacing.md,
+      endIndent: AppSpacing.md,
+      color: p.glassBorder,
+    );
+    // One band of numbers between hairlines, not three tiles (owner, Dec
+    // 2026), as a training log's summary line reads.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        rule,
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tile(
+                '$streak',
+                streak == 1 ? tr('week streak') : tr('weeks streak'),
+                tr('Week streak: {0}', [streak]),
+                icon: Icons.local_fire_department_rounded,
+              ),
+              split,
+              tile(
+                week,
+                tr('this week'),
+                goal == null
+                    ? tr('This week: {0}', [plural(workouts, 'workout')])
+                    : tr(workouts >= goal! ? 'This week: {0}, goal met' : 'This week: {0}', [
+                        tr('{0} of {1}', [workouts, plural(goal!, 'workout')]),
+                      ]),
+                met: goal != null && workouts >= goal!,
+              ),
+              split,
+              tile(
+                formatCompact(unit.fromKg(volume)),
+                tr('{0} lifted', [unit.label]),
+                tr('Lifted this week: {0} {1}', [formatCompact(unit.fromKg(volume)), unit.label]),
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          tile(
-            week,
-            tr('this week'),
-            goal == null
-                ? tr('This week: {0}', [plural(workouts, 'workout')])
-                : tr(workouts >= goal! ? 'This week: {0}, goal met' : 'This week: {0}', [
-                    tr('{0} of {1}', [workouts, plural(goal!, 'workout')]),
-                  ]),
-            met: goal != null && workouts >= goal!,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          tile(
-            formatCompact(unit.fromKg(volume)),
-            tr('{0} lifted', [unit.label]),
-            tr('Lifted this week: {0} {1}', [formatCompact(unit.fromKg(volume)), unit.label]),
-          ),
-        ],
-      ),
+        ),
+        rule,
+      ],
     );
   }
 }
@@ -504,36 +525,39 @@ class _StatTile extends StatelessWidget {
       hint: hint,
       onTap: onTap,
       excludeSemantics: true,
-      child: GlassPanel(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
+      child: InkWell(
         onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Row(
-              children: [
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(value, maxLines: 1, style: AppType.numeral(30, color: met ? p.successText : p.textPrimary)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset, vertical: AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        style: AppType.numeral(30, color: met ? p.successText : p.textPrimary),
+                      ),
+                    ),
                   ),
-                ),
-                if (icon != null) ...[
-                  const SizedBox(width: 2),
-                  Icon(icon, size: 20, color: p.accentLarge),
+                  if (icon != null) ...[const SizedBox(width: 2), Icon(icon, size: 20, color: p.accentLarge)],
                 ],
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              caption,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: p.textSecondary, fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.2),
-            ),
-          ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                caption,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: p.textSecondary, fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.2),
+              ),
+            ],
+          ),
         ),
       ),
     );

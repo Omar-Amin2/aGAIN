@@ -611,17 +611,26 @@ class _Hero extends StatelessWidget {
   final VoidCallback onDetails;
   final VoidCallback onMenu;
 
-  static const maxHeight = 380.0;
+  static const maxHeight = 300.0;
+  static const minHeight = 200.0;
+
+  /// Short enough that the hero, three or four sets and Add set fit above
+  /// the dock on a phone without scrolling (owner, Dec 2026); the screen
+  /// still scrolls for more sets, a small phone or large text.
+  static double heightFor(Size screen) =>
+      math.min(screen.width * 0.75, screen.height * 0.3).clamp(minHeight, maxHeight);
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final t = item.target;
     final demos = Provider.of<DemoService?>(context, listen: false);
-    final width = MediaQuery.sizeOf(context).width;
-    final height = math.min(width * 0.92, maxHeight);
+    final screen = MediaQuery.sizeOf(context);
+    final width = screen.width;
+    final height = heightFor(screen);
+    // Still until tapped, then it plays the movement (owner, Dec 2026).
     final Widget picture = demos != null && hasDemoMedia(context, exercise)
-        ? ExerciseDemo(exercise: exercise, showSteps: false, bare: true)
+        ? ExerciseDemo(exercise: exercise, showSteps: false, bare: true, startPaused: true)
         : ExerciseThumb(exercise: exercise, size: height, width: width, excludeFromSemantics: true);
     // Blurred harder the lower it is, in bands under a fade to the
     // background, so the set table starts where the picture ends.
