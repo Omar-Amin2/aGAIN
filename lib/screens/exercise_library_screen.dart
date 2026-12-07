@@ -11,6 +11,12 @@ import '../widgets/glass.dart';
 import 'exercise_library_view.dart';
 import '../l10n/l10n.dart';
 
+/// Opens the exercise library to browse (the Programs header's Exercises,
+/// owner, 5 Dec: the library is no longer a tab): a tap opens an
+/// exercise's details, its "+" makes a new one.
+Future<void> openExerciseLibrary(BuildContext context) =>
+    Navigator.of(context).pushNamed<void>(AppRoutes.library);
+
 /// Opens the library to pick exercises (the named route [AppRoutes.library]
 /// in pick mode) and completes with the ones picked, or null if the lifter
 /// backed out. [alreadyAdded] are shown but can't be picked ("Replace
@@ -53,8 +59,8 @@ Future<List<Exercise>?> pickExercises(
 /// Screen 6: the exercise library as its own page.
 ///
 /// In [pickMode] the user multi-selects exercises and the screen pops with
-/// a `List<Exercise>`; otherwise tapping an exercise opens its details. The
-/// Routines tab shows the same [ExerciseLibraryView] as its Exercises page.
+/// a `List<Exercise>`; otherwise tapping an exercise opens its details:
+/// the library to browse, from the Programs header ([openExerciseLibrary]).
 class ExerciseLibraryScreen extends StatefulWidget {
   const ExerciseLibraryScreen({
     super.key,
@@ -224,6 +230,9 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       ),
       body: ExerciseLibraryView(
         key: _view,
+        // Browsing, the route's own: iOS's tap on the status bar scrolls
+        // the library to its top, as it did on the Exercises tab (F18).
+        scrollController: widget.pickMode ? null : PrimaryScrollController.maybeOf(context),
         pickMode: widget.pickMode,
         alreadyAdded: widget.alreadyAdded,
         added: widget.added,

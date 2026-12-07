@@ -216,7 +216,7 @@ Future<void> main() async {
   }
 
   final library = LibraryStore(exerciseRepo, photos);
-  final routines = RoutineStore(routineRepo, prefs: prefs);
+  final routines = RoutineStore(routineRepo, prefs: prefs)..clientFolders = () => settings.coachSent.clientFolders;
   // Read again: a phone restored from another one forgot that phone's taps
   // (InstallMarker), and its workout kept above is pruned next launch.
   final history = HistoryStore(sessionRepo,

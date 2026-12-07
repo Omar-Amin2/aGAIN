@@ -1,7 +1,10 @@
-// The lifter's folders (hevy-reference H15, §3.1; P7): New folder, Rename,
-// Add routine, Delete and Move to… (a folder, or another program), on
-// `routines.folder`, `program_id`/`program_day` and the sections box. Every change is read back from a fresh store, so it is in
-// the database, not only in memory.
+// The folders days still name (hevy-reference H15; a shared message's, a
+// coach's client's) and Move to… another program, on `routines.folder`,
+// `program_id`/`program_day` and the sections box. The Programs tab has no
+// folders of its own since they became programs (owner, 4 Dec): a load
+// files them, so these stores don't (`fileLoose: false`). Every change is
+// read back from a fresh store, so it is in the database, not only in
+// memory.
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +16,6 @@ import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/services/program_installer.dart';
-import 'package:workout_tracker/services/routine_sections.dart';
 import 'package:workout_tracker/state/routine_folders.dart';
 import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
@@ -56,10 +58,12 @@ void main() {
     return [for (final x in fresh.routines) (x.id, x.folder)];
   }
 
+  /// Each folder with how many routines are in it, A–Z, then "My
+  /// routines" (those in none), as the folders tab listed them.
   List<String> labels() => [
-        for (final s in RoutineSection.group(store.routines, store.programs,
-            folders: sections.keptFolders))
-          s.label,
+        for (final f in folders.names) '$f · ${store.routinesInFolder(f).length}',
+        if (folders.names.isNotEmpty || store.routinesInFolder(null).isNotEmpty)
+          'My routines · ${store.routinesInFolder(null).length}',
       ];
 
   setUp(() async {
@@ -96,7 +100,7 @@ void main() {
 
   test('a name the rules refuse makes nothing', () async {
     expect(() => folders.create('summer', const ['c']), throwsArgumentError);
-    expect(() => folders.create('My Routines', const []), throwsArgumentError);
+    expect(() => folders.create('My Workouts', const []), throwsArgumentError);
     expect(() => folders.create('  ', const []), throwsArgumentError);
     expect(sections.length, 0);
     expect((await saved()).where((x) => x.$2 == null), hasLength(3));
@@ -115,15 +119,17 @@ void main() {
     expect(store.routines.map((x) => x.id), ['e', 'b', 'd', 'c', 'a'], reason: 'the store agrees');
   });
 
-  test("Move to folder's Undo puts each routine back in its folder at its place; one made since stays first",
+  test("putBack puts each routine back in its folder at its place; one made since stays first",
       () async {
     final before = await saved();
-    final moved = await folders.moveForUndo(['a', 'd'], 'Winter');
+    final moved = folders.snapshot(['a', 'd']);
+    await folders.move(['a', 'd'], 'Winter');
     expect([for (final (id, f) in await saved()) if (f == 'Winter') id], ['a', 'd']);
     await folders.putBack(moved);
     expect(await saved(), before, reason: 'its folder and its place');
 
-    final again = await folders.moveForUndo(['c'], 'Summer');
+    final again = folders.snapshot(['c']);
+    await folders.move(['c'], 'Summer');
     await store.save(r('f'), [item('f')]);
     await folders.putBack(again);
     expect(await saved(), [('f', null), ...before], reason: 'a routine made since stays first');
@@ -167,75 +173,6 @@ void main() {
     expect(sections.keptFolders, {'Legs', 'Summer'});
   });
 
-  test('Rename moves its routines, its collapse state and its keeping', () async {
-    await sections.setCollapsed(RoutineSection.folderKey('Summer'), true);
-    expect(await folders.rename('Summer', 'Winter'), 'Winter');
-    expect(await saved(), [('a', 'Winter'), ('b', 'Winter'), ('c', null), ('d', null), ('e', null)],
-        reason: 'the order stays');
-    expect(sections.isCollapsed(RoutineSection.folderKey('Winter')), isTrue);
-    expect(sections.isCollapsed(RoutineSection.folderKey('Summer')), isFalse);
-
-    expect(sections.keptFolders, {'Winter'}, reason: 'a folder renamed here is kept from then on');
-    await folders.create('Empty', const []);
-    await folders.rename('Empty', 'Still empty');
-    expect(sections.keptFolders, {'Winter', 'Still empty'});
-    expect(() => folders.rename('Winter', 'still EMPTY'), throwsArgumentError);
-    // Only its case: allowed.
-    expect(await folders.rename('Winter', 'WINTER'), 'WINTER');
-    expect((await saved()).first, ('a', 'WINTER'));
-  });
-
-  test('Delete sends its routines to My routines and forgets the folder', () async {
-    await sections.setCollapsed(RoutineSection.folderKey('Summer'), true);
-    await folders.create('Arms', const []);
-    expect(await folders.delete('Summer'), 2);
-    expect(await saved(), [('c', null), ('d', null), ('e', null), ('a', null), ('b', null)]);
-    expect(sections.toJson(), {'keptFolder:Arms': true}, reason: 'its collapse state went too');
-    expect(await folders.delete('Arms'), 0);
-    expect(sections.length, 0);
-    expect(labels(), ['My routines · 5']);
-  });
-
-  group('Delete with Undo (UX round 1)', () {
-    test('Undo files its routines back at their places, its place, collapse state and keeping as they were',
-        () async {
-      await folders.create('Arms', const []);
-      await folders.create('Winter', ['d']);
-      await folders.reorder(['Winter', 'Summer', 'Arms']);
-      await sections.setCollapsed(RoutineSection.folderKey('Summer'), true);
-      final before = await saved();
-      final box = sections.toJson();
-
-      final removed = await folders.deleteForUndo('Summer');
-      expect(removed.routineIds, ['a', 'b']);
-      expect(await saved(), [('c', null), ('d', 'Winter'), ('e', null), ('a', null), ('b', null)]);
-      expect(folders.names, ['Winter', 'Arms']);
-
-      await folders.restore(removed);
-      expect(await saved(), before, reason: 'every routine in it again, at its place');
-      expect(folders.names, ['Winter', 'Summer', 'Arms'], reason: 'its place among the folders');
-      expect(sections.toJson(), box, reason: 'collapsed, kept and ordered as before');
-      await folders.restore(removed);
-      expect(await saved(), before, reason: 'a second Undo changes nothing');
-    });
-
-    test('an empty folder comes back kept; a routine deleted since stays deleted, one made since stays first',
-        () async {
-      await folders.create('Arms', const []);
-      final empty = await folders.deleteForUndo('Arms');
-      expect(folders.names, ['Summer']);
-      await folders.restore(empty);
-      expect(folders.names, ['Arms', 'Summer']);
-      expect(sections.keptFolders, contains('Arms'));
-
-      final summer = await folders.deleteForUndo('Summer');
-      await store.delete('b');
-      await store.save(r('f'), [item('f')]);
-      await folders.restore(summer);
-      expect(await saved(), [('f', null), ('a', 'Summer'), ('c', null), ('d', null), ('e', null)]);
-    });
-  });
-
   group('Move to… between programs (owner request, 1.0.1)', () {
     /// Program [id]'s days as a fresh store reads them: (id, day).
     Future<List<(String, int?)>> daysOf(String programId) async {
@@ -249,7 +186,8 @@ void main() {
       final program = await store.createProgram('Split', ['c', 'd', 'e']);
       expect(store.isOwn(store.find('d')!), isFalse);
       final before = await daysOf(program.id);
-      final moved = await folders.moveForUndo(['d'], 'Summer');
+      final moved = folders.snapshot(['d']);
+      await folders.move(['d'], 'Summer');
       final d = store.find('d')!;
       expect([d.programId, d.programDay, d.folder], [null, null, 'Summer']);
       expect(await daysOf(program.id), [('c', 0), ('e', 1)], reason: '"Day 2 of" is E now');
@@ -279,7 +217,7 @@ void main() {
       expect(moved, isNotNull);
       expect(await daysOf(program.id), [('c', 0), ('d', 1), ('a', 2)]);
       expect(store.find('a')!.folder, 'Summer', reason: 'its folder waits for it, as Edit days keeps it');
-      expect(labels().first, 'Split · 3');
+      expect(store.routinesIn(program.id), hasLength(3));
 
       await folders.putBack(moved!);
       expect(await daysOf(program.id), [('c', 0), ('d', 1)]);
@@ -352,29 +290,6 @@ void main() {
     await expectLater(failing.moveToFolder(['c'], 'Summer'), throwsStateError);
     expect(failing.find('c')!.folder, isNull, reason: 'read back as saved');
     expect((await saved())[2], ('c', null));
-  });
-
-  test("Reorder folders: the lifter's order, kept through a rename and a delete", () async {
-    await folders.create('Winter', ['c']);
-    await folders.create('Arms', const []);
-    expect(folders.names, ['Arms', 'Summer', 'Winter'], reason: 'A–Z until reordered');
-    await folders.reorder(['Winter', 'Arms', 'Summer']);
-    expect(folders.names, ['Winter', 'Arms', 'Summer']);
-    expect(
-        RoutineSection.group(store.routines, store.programs,
-                folders: sections.keptFolders, folderOrder: sections.folderOrder)
-            .map((s) => s.title),
-        ['Winter', 'Arms', 'Summer', 'My routines']);
-    await folders.rename('Arms', 'Biceps');
-    expect(folders.names, ['Winter', 'Biceps', 'Summer']);
-    await folders.delete('Winter');
-    expect(folders.names, ['Biceps', 'Summer']);
-    expect(sections.folderOrder, ['Biceps', 'Summer']);
-    // A folder made since goes after the ordered ones.
-    await folders.create('Abs', const []);
-    expect(folders.names, ['Biceps', 'Summer', 'Abs']);
-    await folders.reorder(const []);
-    expect(folders.names, ['Abs', 'Biceps', 'Summer']);
   });
 
   test("what save saves is counted as the lifter's; a shared routine added isn't", () async {

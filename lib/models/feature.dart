@@ -64,11 +64,12 @@ enum Feature {
   /// What it shows, under [title] in Training settings.
   String get description => switch (this) {
         restControls => tr('Rest per exercise and per set, and changing a workout\'s rest from its card'),
-        builderAdvanced => tr('Rep ranges, the progression rule and target RPE in the routine builder'),
+        builderAdvanced => tr('Rep ranges, the progression rule and target RPE in the day editor'),
         setTypePicker => tr('Tap a set\'s number to mark it warm-up, drop or failure'),
         strengthCharts => tr('Muscle-group and estimated 1RM charts in Trends'),
         formCues => tr('A one-line cue and "More tips" on each exercise in a workout'),
-        autoApplyProgression => tr('Workouts start at the suggested weight and reps, with Undo, and finishing updates your routine\'s targets, with Undo.'),
+        autoApplyProgression => tr('Workouts start at the suggested weight and reps, with Undo, and finishing updates your '
+                                   'day\'s targets, with Undo.'),
       };
 
   /// What a level change shows or hides, in the switch sheet's lists ("You'll

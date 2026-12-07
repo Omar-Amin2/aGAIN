@@ -3,7 +3,7 @@
 // leaves and moves do to the cards (members always next to each other), the
 // sets that follow a card's group, a resume that rebuilds the groups, the
 // finish's numbering, the change set's superset change, and Repeat and
-// "Save as routine" keeping them.
+// "Save as a day" keeping them.
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

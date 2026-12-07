@@ -26,7 +26,7 @@ import '../l10n/l10n.dart';
 /// pointing at nothing (logging.md §13.2).
 enum ExerciseHolder {
   workout('after your workout'),
-  routineBuilder('from the exercise library, outside the routine editor'),
+  routineBuilder('from the exercise library, outside the day editor'),
 
   /// History's workout, adding an exercise forgotten (F51).
   history('from the exercise library');
@@ -77,7 +77,7 @@ class CustomExerciseMenu extends StatefulWidget {
   static String describeUsage(ExerciseReferences usage) {
     final parts = [
       if (usage.workouts > 0) plural(usage.workouts, 'workout'),
-      if (usage.routines > 0) plural(usage.routines, 'routine'),
+      if (usage.routines > 0) plural(usage.routines, 'day'),
       if (usage.goals > 0) plural(usage.goals, 'goal'),
     ];
     return listAnd(parts);
@@ -315,7 +315,8 @@ class CustomExerciseNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final lines = [
       if (exercise.isArchived)
-        tr('Hidden: it isn\'t in the library or the exercise picker, but your history and routines still show it.'),
+        tr('Hidden: it isn\'t in the library or the exercise picker, but your history and programs '
+           'still show it.'),
       if (holder != null) tr('Merge or delete it {0}.', [holder!.whenFree]),
     ];
     if (lines.isEmpty) return const SizedBox.shrink();
@@ -510,7 +511,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
           children: [
             Text(tr('Edit exercise'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(tr('Your workouts, routines and goals with it keep it.'),
+            Text(tr('Your workouts, programs and goals with it keep it.'),
                 style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
             TextFormField(

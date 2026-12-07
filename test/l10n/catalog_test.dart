@@ -103,7 +103,7 @@ void main() {
   test('tr() fills its slots, in English and in Arabic', () {
     expect(tr('Rest {0} left', ['1:30']), 'Rest 1:30 left');
     L10n.apply(AppLanguage.arabic);
-    expect(tr('Added {0} to your routines.', ['Push']), 'أُضيف Push إلى روتيناتك.');
+    expect(tr('Added {0} to My workouts.', ['Push']), 'أُضيف Push إلى تدريباتي.');
     expect(tr('Not in the catalog yet'), 'Not in the catalog yet', reason: 'English, never a key');
   });
 

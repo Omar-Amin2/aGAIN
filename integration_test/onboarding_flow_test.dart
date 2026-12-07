@@ -27,6 +27,8 @@ import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/main.dart' as app;
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/feature.dart';
+import 'package:workout_tracker/screens/exercise_library_screen.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -138,6 +140,14 @@ void _noPricing(String page) {
   ];
   final hits = texts.where(_pricing.hasMatch).toList();
   expect(hits, isEmpty, reason: 'no pricing text on $page');
+}
+
+/// The exercise library, from the Programs header's Exercises (owner,
+/// 5 Dec: no longer a tab), a page over the tabs.
+Future<void> _exercises() async {
+  await _tab('Programs');
+  await _tap(find.byKey(RoutinesScreen.exercisesKey));
+  await _waitFor(find.byType(ExerciseLibraryScreen));
 }
 
 Future<void> _tab(String label) =>
@@ -308,13 +318,14 @@ void main() {
     });
 
     await _step("Library: a Beginner's chip, on by itself", () async {
-      await _tab('Exercises');
+      await _exercises();
       final chip = find.widgetWithText(FilterChip, 'Beginner-friendly');
       expect(chip, findsOneWidget);
       expect(tester.widget<FilterChip>(chip).selected, isTrue);
       expect(find.textContaining('beginner-friendly · '), findsOneWidget);
       expect(find.textContaining('Show all'), findsWidgets);
       await _shot('09_library_beginner_chip');
+      await _back();
     });
 
     await _step('Settings › Training (Beginner), and the diff sheet to Intermediate, cancelled',
@@ -331,7 +342,7 @@ void main() {
       expect(find.text("You'll see: rep ranges, RPE, rest per exercise, set types, strength charts."),
           findsOneWidget);
       expect(find.text('Hidden, not deleted: form tips, automatic weight increases.'), findsOneWidget);
-      expect(find.text("Routines and history don't change."), findsOneWidget);
+      expect(find.text("Programs and history don't change."), findsOneWidget);
       await _shot('12_level_switch_sheet_b_to_i');
       await _tap(find.text('Cancel'));
       expect(find.text('Switch to Intermediate?'), findsNothing);
@@ -407,7 +418,7 @@ void main() {
 
       await _tap(_segment('Beginner'));
       await _waitFor(find.text('Switch to Beginner?'));
-      expect(find.text("Your 1 custom setting stays; routines and history don't change."), findsOneWidget);
+      expect(find.text("Your 1 custom setting stays; programs and history don't change."), findsOneWidget);
       await _shot('15_level_switch_sheet_a_to_b');
       await _tap(find.text('Switch to Beginner'));
       await _waitFor(find.text("You're on Beginner now."));

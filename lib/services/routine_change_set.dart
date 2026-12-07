@@ -1041,7 +1041,7 @@ class RoutineChangeSet {
 
   /// What [save] says when the rest times ticked had no item left to go
   /// to: the routine was edited or deleted since the workout started.
-  static const restNotSaved = 'Routine changed; rest times not saved.';
+  static const restNotSaved = 'Day changed; rest times not saved.';
 
   /// Saves the [selected] changes to the routine in one transaction, each
   /// item by its id. Returns [restNotSaved] when rest changes were ticked

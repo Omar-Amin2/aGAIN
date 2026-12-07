@@ -191,7 +191,7 @@ void main() {
     testWidgets('Intermediate and Advanced set big lifts and other exercises apart, with presets', (tester) async {
       final app = await pumpApp(tester, prefs: {'training.level': 'advanced'});
       await openRestSettings(tester);
-      expect(find.text('For new routines and freeform workouts.'), findsOneWidget);
+      expect(find.text('For new days and freeform workouts.'), findsOneWidget);
       // Advanced: 3:00 and 2:00 until set.
       expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
       expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);

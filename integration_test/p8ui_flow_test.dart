@@ -38,6 +38,8 @@ import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/main.dart' as app;
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/progress_photo.dart';
+import 'package:workout_tracker/screens/exercise_library_screen.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/body_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
@@ -137,6 +139,14 @@ late SettingsController _settings;
 
 /// A tab by its label. History, Trends and Measures are the Progress tab's
 /// pages (owner, 17 Oct): Progress, then the page's segment.
+/// The exercise library, from the Programs header's Exercises (owner,
+/// 5 Dec: no longer a tab), a page over the tabs.
+Future<void> _exercises() async {
+  await _tab('Programs');
+  await _tap(find.byKey(RoutinesScreen.exercisesKey));
+  await _waitFor(find.byType(ExerciseLibraryScreen));
+}
+
 Future<void> _tab(String label) async {
   final page = ProgressSegment.values.any((s) => s.label == label);
   await _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(page ? 'Progress' : label)));
@@ -343,7 +353,7 @@ Future<void> _pass(String mode) async {
 
   await _step('$mode: Barbell Bench Press\'s detail from the library: Summary, records, History, How to',
       () async {
-    await _tab('Exercises');
+    await _exercises();
     await _t.enterText(find.byType(TextField).first, 'barbell bench press');
     await _settle();
     FocusManager.instance.primaryFocus?.unfocus();
@@ -393,9 +403,9 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_15b_detail_how_to_notes');
     await _back();
     await _waitGone(detail);
-    await _t.enterText(find.byType(TextField).first, '');
-    FocusManager.instance.primaryFocus?.unfocus();
-    await _settle();
+    // Back on Programs, out of the library.
+    await _back();
+    await _waitGone(find.byType(ExerciseLibraryScreen));
   });
 
   await _step('$mode: the bodyweight Pull-ups\' Summary (the named route)', () async {

@@ -182,7 +182,7 @@ void main() {
     final sheet = find.byType(ProgramDetailsSheet);
     expect(sheet, findsOneWidget);
     Finder inSheet(Finder f) => find.descendant(of: sheet, matching: f);
-    expect(inSheet(find.text('Running since ${DateFormat.yMMMd().format(plan.program.startedAt)} · 2 routines')),
+    expect(inSheet(find.text('Running since ${DateFormat.yMMMd().format(plan.program.startedAt)} · 2 days')),
         findsOneWidget);
     expect(inSheet(find.text('1. Full Body A')), findsOneWidget);
     expect(inSheet(find.text('Leg Press')), findsOneWidget);

@@ -560,7 +560,7 @@ class _LoggingCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(tr('Pre-fill sets from'), style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 2),
-          Text(tr('What a routine\'s sets start at: your last workout, or its targets.'),
+          Text(tr('What a day\'s sets start at: your last workout, or its targets.'),
               style: const TextStyle(fontSize: 13)),
           const SizedBox(height: AppSpacing.sm),
           GlassSegmented<PrefillFrom>(

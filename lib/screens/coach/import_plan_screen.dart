@@ -217,6 +217,7 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
         await routines.load();
       }
       final ids = [for (final r in added.reversed) r.id];
+      await _memory.keepClientFolder(folder);
       await folders.move(ids, folder);
       final name = clipProgramName(plan.name);
       await memory.keepImport(_linkId, name: name, daysPerWeek: plan.daysPerWeek, dayIds: ids);
@@ -252,7 +253,7 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
       if (mounted) {
         setState(() {
           _opening = false;
-          _error = tr("Couldn't add the routines. Try again.");
+          _error = tr('Couldn\'t add the days. Try again.');
         });
       }
     }
@@ -387,14 +388,13 @@ class _ImportPlanScreenState extends State<ImportPlanScreen> {
               for (final e in day.exercises) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(e.exercise?.displayName ?? e.create.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(
-                  e.exercise != null
-                      ? tr('Matched')
-                      : e.closest != null
-                      ? tr('Check: closest is {0}', [e.closest!.displayName])
-                      : tr('New: added as your own exercise'),
-                  style: TextStyle(color: e.exercise != null ? p.accentText : p.textSecondary, fontSize: 13),
-                ),
+                if (e.exercise == null)
+                  Text(
+                    e.closest != null
+                        ? tr('Check: closest is {0}', [e.closest!.displayName])
+                        : tr('New: added as your own exercise'),
+                    style: TextStyle(color: p.textSecondary, fontSize: 13),
+                  ),
                 Text(e.shared.describe(widget.target.unit), style: TextStyle(color: p.textSecondary)),
               ],
             ],

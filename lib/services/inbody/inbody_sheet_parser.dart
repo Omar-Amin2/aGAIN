@@ -5,24 +5,31 @@ import '../../models/body_measurement.dart';
 /// One line of text recognised on a photo (`SheetTextReader`): its text and
 /// where it sits, as fractions of the image (0 to 1, from the top left).
 class OcrLine {
-  const OcrLine(this.text, {required this.left, required this.top, required this.right, required this.bottom});
+  const OcrLine(this.text,
+      {required this.left, required this.top, required this.right, required this.bottom, this.slope = 0});
 
-  /// A line from a fixture or the channel: `{t, l, tp, r, b}`.
+  /// A line from a fixture or the channel: `{t, l, tp, r, b, s}` (`s` may be
+  /// missing: level).
   factory OcrLine.fromJson(Map<Object?, Object?> json) => OcrLine(
         json['t'] as String,
         left: (json['l'] as num).toDouble(),
         top: (json['tp'] as num).toDouble(),
         right: (json['r'] as num).toDouble(),
         bottom: (json['b'] as num).toDouble(),
+        slope: (json['s'] as num?)?.toDouble() ?? 0,
       );
 
   final String text;
   final double left, top, right, bottom;
 
+  /// How far the text's baseline drops per step to the right, in the same
+  /// fractions as the box: 0 for a level line, negative when it climbs.
+  final double slope;
+
   double get height => bottom - top;
   double get middle => (top + bottom) / 2;
 
-  Map<String, Object?> toJson() => {'t': text, 'l': left, 'tp': top, 'r': right, 'b': bottom};
+  Map<String, Object?> toJson() => {'t': text, 'l': left, 'tp': top, 'r': right, 'b': bottom, if (slope != 0) 's': slope};
 
   @override
   String toString() => 'OcrLine("$text" @ ${left.toStringAsFixed(2)},${top.toStringAsFixed(2)})';
@@ -69,8 +76,8 @@ class InBodyReading {
 }
 
 /// Reads an InBody result sheet's main table from the lines text
-/// recognition found on its photo (decisions, 18 Oct): the 270, 570 and 770
-/// sheets, which print each value beside its English label.
+/// recognition found on its photo (decisions, 18 Oct): the 230, 270, 570
+/// and 770 sheets, which print each value beside its English label.
 ///
 /// For each kind it finds the label's line, then the number after the label
 /// on that line or, failing that, the nearest number to its right on the
@@ -120,7 +127,7 @@ abstract final class InBodySheetParser {
   /// Reads [lines] (in any order). [now] bounds the test date, which can't
   /// be in the future.
   static InBodyReading parse(List<OcrLine> lines, {DateTime? now}) {
-    final sorted = [...lines]..sort((a, b) {
+    final sorted = _levelled(lines)..sort((a, b) {
         final byRow = a.top.compareTo(b.top);
         return byRow != 0 ? byRow : a.left.compareTo(b.left);
       });
@@ -128,8 +135,9 @@ abstract final class InBodySheetParser {
     final lower = all.toLowerCase();
     final inPounds = RegExp(r'\(\s*lbs?\s*\)|\blbs\b').hasMatch(lower) && !RegExp(r'\(\s*kg\s*\)').hasMatch(lower);
     final values = <MeasurementKind, double>{};
+    final ticks = _scaleTicks(sorted);
     for (final MapEntry(key: kind, value: label) in _labels.entries) {
-      final raw = _find(kind, label, sorted);
+      final raw = _find(kind, label, sorted, ticks);
       if (raw == null) continue;
       final stored = inPounds && kind.unit == MeasurementUnit.kg ? raw * _kgPerLb : raw;
       final (lo, hi) = saneRanges[kind]!;
@@ -137,6 +145,21 @@ abstract final class InBodySheetParser {
       values[kind] = _round(kind, stored);
     }
     final height = _height(sorted);
+    // The bar charts' labels are small white print on brown, which text
+    // recognition often misses: their values are then found another way.
+    if (!values.containsKey(MeasurementKind.skeletalMuscle)) {
+      final smm = _muscleBetweenBars(sorted, ticks);
+      final kg = smm == null ? null : (inPounds ? smm * _kgPerLb : smm);
+      final weight = values[MeasurementKind.weight];
+      final (lo, hi) = saneRanges[MeasurementKind.skeletalMuscle]!;
+      if (kg != null && weight != null && kg >= lo && kg <= hi && kg < weight) {
+        values[MeasurementKind.skeletalMuscle] = _round(MeasurementKind.skeletalMuscle, kg);
+      }
+    }
+    if (!values.containsKey(MeasurementKind.bmi)) {
+      final bmi = _bmiThatFits(sorted, values[MeasurementKind.weight], height);
+      if (bmi != null) values[MeasurementKind.bmi] = bmi;
+    }
     return InBodyReading(
       values: values,
       flagged: _disagreeing(values, height),
@@ -149,6 +172,30 @@ abstract final class InBodySheetParser {
 
   static const _kgPerLb = 0.45359237;
 
+  /// [lines] as a level photo would have given them. Rows are matched by
+  /// height on the page, and two degrees of tilt moves a value at the far
+  /// side of the sheet onto the next row. The tilt is the middle slope of
+  /// the long lines (a short one's is too rough, and a few are plain wrong).
+  static List<OcrLine> _levelled(List<OcrLine> lines) {
+    final slopes = [
+      for (final l in lines)
+        if (l.right - l.left >= 0.08) l.slope,
+    ]..sort();
+    if (slopes.isEmpty) return [...lines];
+    final tilt = slopes[slopes.length ~/ 2];
+    if (tilt == 0) return [...lines];
+    return [
+      for (final l in lines)
+        () {
+          final shift = tilt * ((l.left + l.right) / 2 - 0.5);
+          // A tilted line's upright box is taller than its text.
+          final grown = math.min(tilt.abs() * (l.right - l.left), l.height * 0.8);
+          return OcrLine(l.text,
+              left: l.left, right: l.right, top: l.top - shift + grown / 2, bottom: l.bottom - shift - grown / 2);
+        }(),
+    ];
+  }
+
   /// One decimal; BMR, the visceral level and the score whole.
   static double _round(MeasurementKind kind, double v) => switch (kind) {
         MeasurementKind.bmr || MeasurementKind.visceralFat || MeasurementKind.inBodyScore => v.roundToDouble(),
@@ -157,7 +204,80 @@ abstract final class InBodySheetParser {
 
   static String _clean(String text) => text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
 
-  static double? _find(MeasurementKind kind, RegExp label, List<OcrLine> lines) {
+  /// A line that is numbers and nothing else, as a bar's scale prints them.
+  static final _numbersOnly = RegExp(r'^[\d.,\s%]*\d[\d.,\s%]*$');
+
+  /// The lines that are a bar's scale: three or more numbers level with each
+  /// other, each often recognised as a line of its own. Tighter than
+  /// [_sameRow]: the bar's value sits only just below its scale.
+  static Set<OcrLine> _scaleTicks(List<OcrLine> lines) {
+    final numeric = [
+      for (final l in lines)
+        if (_numbersOnly.hasMatch(l.text.trim())) l,
+    ];
+    final out = <OcrLine>{};
+    for (final a in numeric) {
+      var count = 0;
+      for (final b in numeric) {
+        if ((a.middle - b.middle).abs() <= math.max(a.height, b.height) * 0.35) {
+          count += _number.allMatches(b.text).length;
+        }
+      }
+      if (count >= 3) out.add(a);
+    }
+    return out;
+  }
+
+  /// A line that is one number to one decimal, a bar's value.
+  static double? _barValue(OcrLine l) {
+    final m = RegExp(r'^[^\da-z]{0,2}(\d{1,3}[.,]\d)$').firstMatch(_clean(l.text));
+    return m == null ? null : double.parse(m[1]!.replaceAll(',', '.'));
+  }
+
+  /// Skeletal muscle by its place: Muscle-Fat Analysis is three bars, Weight,
+  /// SMM, Body Fat Mass, so its value is the one midway between the first and
+  /// last labels. Null unless exactly one number is there.
+  static double? _muscleBetweenBars(List<OcrLine> lines, Set<OcrLine> ticks) {
+    final heading = lines.indexWhere((l) => RegExp(r'muscle\s?-?\s?fat').hasMatch(_clean(l.text)));
+    if (heading < 0) return null;
+    OcrLine? labelled(RegExp r) {
+      for (final l in lines.skip(heading + 1)) {
+        if (r.hasMatch(_clean(l.text))) return l;
+      }
+      return null;
+    }
+
+    final weight = labelled(RegExp(r'^weight\b'));
+    final fat = labelled(RegExp(r'^body\s?fat\s?mas'));
+    if (weight == null || fat == null) return null;
+    final gap = fat.middle - weight.middle;
+    // Three bars close together; farther apart is some other pair of labels.
+    if (gap <= 0 || gap > 0.1) return null;
+    final midway = weight.middle + gap / 2;
+    final found = [
+      for (final l in lines)
+        if (!ticks.contains(l) && (l.middle - midway).abs() <= gap * 0.25) ?_barValue(l),
+    ];
+    return found.length == 1 ? found.single : null;
+  }
+
+  /// A number under Obesity Analysis that is the BMI of [weight] (kg) at
+  /// [heightCm]: printed on the sheet, and checked by the arithmetic.
+  static double? _bmiThatFits(List<OcrLine> lines, double? weight, double? heightCm) {
+    if (weight == null || heightCm == null) return null;
+    final heading = lines.indexWhere((l) => _clean(l.text).contains('obesity analysis'));
+    if (heading < 0) return null;
+    final m = heightCm / 100;
+    final expected = weight / (m * m);
+    for (final l in lines.skip(heading + 1)) {
+      if (l.top > lines[heading].top + 0.1) break;
+      final v = _barValue(l);
+      if (v != null && (v - expected).abs() <= 0.15) return v;
+    }
+    return null;
+  }
+
+  static double? _find(MeasurementKind kind, RegExp label, List<OcrLine> lines, Set<OcrLine> ticks) {
     // The visceral fat level is printed "Level 6" on some sheets, and the
     // score "78/100 Points": both say which number is the value.
     if (kind == MeasurementKind.visceralFat) {
@@ -182,7 +302,7 @@ abstract final class InBodySheetParser {
       // Else the row's nearest number to the right of the label.
       final row = [
         for (final o in lines)
-          if (!identical(o, l) && o.left >= l.left + 0.01 && _sameRow(l, o)) o,
+          if (!identical(o, l) && !ticks.contains(o) && o.left >= l.left + 0.01 && _sameRow(l, o)) o,
       ]..sort((a, b) => a.left.compareTo(b.left));
       for (final o in row) {
         final t = _clean(o.text);
@@ -219,6 +339,14 @@ abstract final class InBodySheetParser {
       final m = RegExp(r'(\d{3}(?:[.,]\d)?)\s*cm').firstMatch(t) ?? RegExp(r'(\d{3}(?:[.,]\d)?)').firstMatch(t);
       if (m != null) {
         final v = double.parse(m[1]!.replaceAll(',', '.'));
+        if (v >= 100 && v <= 230) return v;
+      }
+      // Printed under its label ("Height" over "172cm").
+      for (final o in lines) {
+        if (o.top <= l.top || o.top - l.top > l.height * 3 || (o.left - l.left).abs() > 0.05) continue;
+        final under = RegExp(r'^(\d{3}(?:[.,]\d)?)\s*cm').firstMatch(_clean(o.text));
+        if (under == null) continue;
+        final v = double.parse(under[1]!.replaceAll(',', '.'));
         if (v >= 100 && v <= 230) return v;
       }
       // "5ft. 10.0in."

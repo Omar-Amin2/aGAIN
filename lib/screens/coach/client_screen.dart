@@ -208,7 +208,7 @@ class _TabsHeader extends SliverPersistentHeaderDelegate {
       tabs: [
         (icon: Icons.fitness_center_rounded, label: tr('Workouts')),
         (icon: Icons.show_chart_rounded, label: tr('Progress')),
-        (icon: Icons.monitor_weight_outlined, label: tr('Body')),
+        (icon: Icons.accessibility_new_rounded, label: tr('Body')),
         (icon: Icons.fact_check_outlined, label: tr('Check-ins')),
         (icon: Icons.event_note_rounded, label: tr('Plan')),
       ],

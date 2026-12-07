@@ -1,5 +1,5 @@
 // "Ask your AI" (owner, 12 Oct): the prompt a chat AI is given, and its
-// answer read back by Add a shared routine, however the AI wraps it.
+// answer read back by Add a shared day, however the AI wraps it.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -107,11 +107,11 @@ Paste this into the app and let me know how the first week goes. Want a deload w
     Matcher refused(String message) =>
         throwsA(isA<RoutineShareException>().having((e) => e.message, 'message', contains(message)));
     expect(() => SharedRoutine.decodeAll('I need to know your goal first. How many days a week?'),
-        refused('No shared routine here'));
-    expect(() => SharedRoutine.decodeAll('Here: ```json\n{"name": "Push"}\n```'), refused("isn't a shared routine"),
+        refused('No shared day here'));
+    expect(() => SharedRoutine.decodeAll('Here: ```json\n{"name": "Push"}\n```'), refused("isn't a shared day"),
         reason: 'no exercises');
     expect(() => SharedRoutine.decodeAll('{"format": "hevy", "name": "Push", "exercises": [{"name": "Squat", "sets": 3, "reps": 5}]}'),
-        refused("isn't a shared routine"));
+        refused("isn't a shared day"));
     expect(() => SharedRoutine.decodeAll('{"name": "Push", "exercises": [{"name": "Squat", "sets": 3, "reps": "lots"}]}'),
         refused('damaged'));
   });

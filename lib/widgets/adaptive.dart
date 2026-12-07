@@ -30,6 +30,9 @@ abstract final class AppIcons {
   static IconData get trendsSelected =>
       _ios ? CupertinoIcons.chart_bar_alt_fill : Icons.insights_rounded;
 
+  static IconData get clients => _ios ? CupertinoIcons.person_2 : Icons.people_outline_rounded;
+  static IconData get clientsSelected => _ios ? CupertinoIcons.person_2_fill : Icons.people_rounded;
+
   // Navigation and actions.
   static IconData get back => Icons.adaptive.arrow_back_rounded;
   static IconData get more => Icons.adaptive.more_rounded;

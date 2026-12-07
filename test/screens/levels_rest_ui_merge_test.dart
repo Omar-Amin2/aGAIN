@@ -272,7 +272,7 @@ void main() {
         }
       }
 
-      await step('Longer rest for this routine', 1);
+      await step('Longer rest for this day', 1);
       expect(find.text('1:45'), findsOneWidget);
       expect(
           find.descendant(
@@ -280,13 +280,13 @@ void main() {
           findsOneWidget,
           reason: 'it keeps its 1:00');
       // Down through the crunch's own 1:00 and past it: still its own.
-      await step('Shorter rest for this routine', 3);
+      await step('Shorter rest for this day', 3);
       expect(find.text('1:00'), findsOneWidget);
       expect(find.text('Custom rest on this exercise'), findsOneWidget,
           reason: 'its own even while the times match');
-      await step('Shorter rest for this routine', 1);
+      await step('Shorter rest for this day', 1);
       expect(find.text('0:45'), findsOneWidget);
-      await step('Longer rest for this routine', 3);
+      await step('Longer rest for this day', 3);
       expect(find.text('1:30'), findsOneWidget);
 
       await saveBuilder(tester, 'Save changes');
@@ -294,7 +294,7 @@ void main() {
 
       // Saved at another time: every exercise on the routine's moves.
       await openBuilder(tester, app.routines.find(day.id)!);
-      await step('Longer rest for this routine', 2);
+      await step('Longer rest for this day', 2);
       await saveBuilder(tester, 'Save changes');
       expect(await rests(), {
         for (final e in before.entries) e.key: e.key == 'seed-cable-crunch' ? 60 : 120,

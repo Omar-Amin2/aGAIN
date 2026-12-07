@@ -1,11 +1,27 @@
 // Getting around the app as a lifter would, for tests that need Settings.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
 
 import 'harness.dart';
+
+/// Opens the exercise library the way the app does (owner, 5 Dec: no
+/// longer a tab): the Programs tab, then its header's Exercises.
+Future<void> openExercises(WidgetTester tester) async {
+  final bar = find.descendant(of: find.byType(GlassNavBar), matching: find.text('Programs'));
+  await tester.tap(bar.evaluate().isNotEmpty
+      ? bar
+      : find.descendant(of: find.byType(GlassNavRail), matching: find.text('Programs')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(RoutinesScreen.exercisesKey));
+  await tester.pumpAndSettle();
+  expect(find.byType(ExerciseLibraryScreen), findsOneWidget);
+}
 
 /// Opens Settings the way the app does: the gear on Home (or the rail).
 Future<void> openSettings(WidgetTester tester) async {

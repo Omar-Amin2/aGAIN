@@ -152,26 +152,16 @@ void main() {
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller, same(c));
     });
 
-    testWidgets('the Exercises tab has it too; focusing the library search (the keyboard up) hides it until '
-        'the keyboard goes', (tester) async {
+    testWidgets('the exercise library, a page over the tabs (Programs › Exercises), covers it; back on '
+        'Programs it is there again', (tester) async {
       await pumpSession(tester);
       await minimise(tester);
-      await openTab(tester, 'Exercises');
+      await openExercises(tester);
       expect(find.byType(ExerciseLibraryView), findsOneWidget);
-      expect(workoutBar.hitTestable(), findsOneWidget);
-      final search = find.descendant(of: find.byType(ExerciseLibraryView), matching: find.byType(TextField)).first;
-      await tester.tap(search);
-      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
-      addTearDown(tester.view.resetViewInsets);
+      expect(workoutBar, findsNothing, reason: 'the page is over the tabs, as Settings is');
+      await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(workoutBar, findsNothing);
-      await tester.enterText(search, 'squat');
-      await tester.pumpAndSettle();
-      expect(search.hitTestable(), findsOneWidget, reason: 'the search stays in view');
-      expect(workoutBar, findsNothing);
-      tester.view.resetViewInsets();
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
+      expect(find.byType(RoutinesScreen), findsOneWidget);
       expect(workoutBar.hitTestable(), findsOneWidget);
     });
 

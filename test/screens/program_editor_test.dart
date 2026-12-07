@@ -16,7 +16,6 @@ import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
-import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
@@ -151,7 +150,7 @@ void main() {
     // clock moving between two logs (the merge's review).
     await openTab(tester, 'Home');
     expect(await homeUpNext(tester), 'Legs B');
-    expect(find.text('PPL · routine 1 of 3'), findsOneWidget);
+    expect(find.text('PPL · day 1 of 3'), findsOneWidget);
     await logFinished(app, days[0], ago: -const Duration(minutes: 1));
     await tester.pumpAndSettle();
     expect(await homeUpNext(tester), 'Push');
@@ -188,7 +187,7 @@ void main() {
 
     await openTab(tester, 'Home');
     expect(await homeUpNext(tester), 'Pull', reason: 'day 1, though Pull was done yesterday');
-    expect(find.text('PPL · routine 1 of 3'), findsOneWidget);
+    expect(find.text('PPL · day 1 of 3'), findsOneWidget);
 
     // A workout of a day after the start moves it on.
     await logFinished(app, app.routines.find('pull'), ago: Duration.zero);
@@ -344,9 +343,8 @@ void main() {
     await openTab(tester, 'Programs');
     expect(find.descendant(of: find.byType(ScreenHeader), matching: find.text('Programs')), findsOneWidget,
         reason: 'the page says Programs; no heading under it (owner, 5 Dec)');
-    expect(find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false), findsNothing);
     expect(find.text(emptyRoutinesLine), findsNothing);
-    expect(find.widgetWithText(OutlinedButton, kCreateRoutineLabel), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Create a routine'), findsNothing);
   });
 
   testWidgets('Delete program keeps its routines by default, with Undo; or deletes them too, '

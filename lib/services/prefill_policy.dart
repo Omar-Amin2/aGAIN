@@ -23,7 +23,7 @@ enum PrefillFrom {
 /// [from] as Settings names it.
 String prefillFromLabel(PrefillFrom from) => switch (from) {
       PrefillFrom.lastTime => tr('Last time'),
-      PrefillFrom.routineTarget => tr('Routine targets'),
+      PrefillFrom.routineTarget => tr('Day targets'),
     };
 
 /// Which rule of [PrefillPolicy.seedFor] produced a draft.

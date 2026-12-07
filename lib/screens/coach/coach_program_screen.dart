@@ -115,7 +115,7 @@ class _CoachProgramScreenState extends State<CoachProgramScreen> {
         switch (names.length) {
           0 => program.name,
           1 => names.single,
-          final n => plural(n, 'routine'),
+          final n => plural(n, 'day'),
         },
       ]);
     }

@@ -174,7 +174,7 @@ void main() {
       SharedRoutine read(Object? folder) =>
           SharedRoutine.fromJson({...json, 'folder': folder});
       expect(read('  Leg   days ').folder, 'Leg days');
-      expect(read('My routines').folder, isNull);
+      expect(read('My workouts').folder, isNull);
       expect(read('x' * 41).folder, isNull);
       expect(read('   ').folder, isNull);
       expect(read(42).folder, isNull);

@@ -146,7 +146,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(settings);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Routine targets'));
+      await tester.tap(find.text('Day targets'));
       await tester.pumpAndSettle();
       expect(s.app.settings.prefillFrom, PrefillFrom.routineTarget);
       expect(s.controller.prefillFrom, PrefillFrom.routineTarget, reason: 'this workout at once');
@@ -547,7 +547,7 @@ void main() {
         .push(MaterialPageRoute<void>(builder: (_) => const SettingsGroupScreen(group: SettingsGroup.workout)))
         .ignore();
     await tester.pumpAndSettle();
-    final row = find.text('Routine targets');
+    final row = find.text('Day targets');
     await tester.scrollUntilVisible(row, 300,
         scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     await tester.ensureVisible(row);

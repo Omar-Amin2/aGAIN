@@ -339,7 +339,7 @@ Future<void> _pass(String mode) async {
     await _waitFor(find.byType(SettingsScreen));
     final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
     await _scrollTo(find.text('Rest timer').first, list);
-    expect(find.text('For new routines and freeform workouts.'), findsOneWidget);
+    expect(find.text('For new days and freeform workouts.'), findsOneWidget);
     expect(find.text('Big lifts'), findsOneWidget, reason: 'Intermediate: two default rests');
     await _shot('${mode}_11_settings_rest_timer');
     await _scrollTo(find.text('Before next exercise'), list);

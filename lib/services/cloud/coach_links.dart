@@ -664,10 +664,18 @@ class FakeCoachApi implements CoachApi {
       }
       dayItems.add(items);
     }
+    // After every program the client has, whatever their clock said (as the
+    // server's accept): the newest start runs.
+    var startedAt = nowMs;
+    for (final d in r.docs(uid, 'programs').values) {
+      if (d['deleted'] != true && d['startedAt'] is int && (d['startedAt'] as int) >= startedAt) {
+        startedAt = (d['startedAt'] as int) + 1;
+      }
+    }
     put('programs', programId, {
       'templateId': send.program.daysPerWeek == null ? 'custom' : 'custom:${send.program.daysPerWeek}',
       'name': send.program.name,
-      'startedAt': nowMs,
+      'startedAt': startedAt,
       'archivedAt': null,
       'coachLinkId': link.id,
       'coachProgramId': send.id,
@@ -686,7 +694,7 @@ class FakeCoachApi implements CoachApi {
       });
     }
     final oldRoutines = replaceEarlierCoachVersions(r, uid,
-        linkId: link.id, generation: generation, newProgramId: programId, nowMs: nowMs);
+        linkId: link.id, generation: generation, newProgramId: programId, nowMs: nowMs, endAt: startedAt);
     final oldNames = {for (final d in oldRoutines.values) (d['name'] as String).toLowerCase()};
     return AcceptedProgram(
       programId: programId,
@@ -761,6 +769,7 @@ Map<String, Map<String, Object?>> replaceEarlierCoachVersions(
   required Set<String> generation,
   required String newProgramId,
   required int nowMs,
+  int? endAt,
 }) {
   bool earlier(Map<String, Object?> d) =>
       d['deleted'] != true && d['coachLinkId'] == linkId && generation.contains(d['coachProgramId']);
@@ -773,7 +782,7 @@ Map<String, Map<String, Object?>> replaceEarlierCoachVersions(
   oldPrograms.forEach((id, d) => tombstone('programs', id, d));
   for (final MapEntry(key: id, value: d) in programs.entries) {
     if (id != newProgramId && !oldPrograms.containsKey(id) && d['deleted'] != true && d['archivedAt'] == null) {
-      seedCoachDoc(remote, uid, 'programs', id, {'archivedAt': nowMs}, nowMs: nowMs, before: d);
+      seedCoachDoc(remote, uid, 'programs', id, {'archivedAt': endAt ?? nowMs}, nowMs: nowMs, before: d);
     }
   }
   remote.seedHead(uid, {...?remote.headData(uid), 'lastWriteAt': remote.nowMicros, 'lastWriteDevice': coachDevice});

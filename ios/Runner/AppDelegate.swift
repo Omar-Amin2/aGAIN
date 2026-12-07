@@ -622,33 +622,62 @@ final class TextRecognitionChannel {
       answer(FlutterError(code: "unreadable", message: "Not an image", details: path))
       return
     }
+    let orientation = Self.orientation(image.imageOrientation)
+    var lines: [[String: Any]]
+    do {
+      lines = try Self.lines(cg, orientation, CGRect(x: 0, y: 0, width: 1, height: 1))
+    } catch {
+      answer(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
+      return
+    }
+    // Small print (a lone digit, a bar chart's labels) is often missed on the
+    // whole sheet and found on part of it: the top and bottom 60 % are read
+    // again, and only what lies where nothing was found yet is added.
+    for part in [CGRect(x: 0, y: 0.4, width: 1, height: 0.6), CGRect(x: 0, y: 0, width: 1, height: 0.6)] {
+      for line in (try? Self.lines(cg, orientation, part)) ?? [] where !lines.contains(where: { Self.overlap($0, line) }) {
+        lines.append(line)
+      }
+    }
+    answer(lines)
+  }
+
+  /// The text in [region] of the image (fractions, from the bottom left), with
+  /// each line's box as fractions of the whole image from the top left.
+  private static func lines(
+    _ cg: CGImage, _ orientation: CGImagePropertyOrientation, _ region: CGRect
+  ) throws -> [[String: Any]] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     // The sheet's labels are English; numbers must not be "corrected".
     request.recognitionLanguages = ["en-US"]
     request.usesLanguageCorrection = false
-    let handler = VNImageRequestHandler(
-      cgImage: cg, orientation: Self.orientation(image.imageOrientation), options: [:])
-    do {
-      try handler.perform([request])
-    } catch {
-      answer(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
-      return
-    }
-    var lines: [[String: Any]] = []
-    for observation in request.results ?? [] {
-      guard let text = observation.topCandidates(1).first?.string else { continue }
-      // Vision's box is normalised with its origin at the bottom left.
+    request.regionOfInterest = region
+    try VNImageRequestHandler(cgImage: cg, orientation: orientation, options: [:]).perform([request])
+    return (request.results ?? []).compactMap { observation in
+      guard let text = observation.topCandidates(1).first?.string else { return nil }
+      // Vision's box is normalised to the region, its origin at the bottom left.
       let box = observation.boundingBox
-      lines.append([
+      return [
         "t": text,
-        "l": Double(box.minX),
-        "tp": Double(1 - box.maxY),
-        "r": Double(box.maxX),
-        "b": Double(1 - box.minY),
-      ])
+        "l": Double(region.minX + box.minX * region.width),
+        "tp": Double(1 - (region.minY + box.maxY * region.height)),
+        "r": Double(region.minX + box.maxX * region.width),
+        "b": Double(1 - (region.minY + box.minY * region.height)),
+        // The baseline's drop per step right, from the top left.
+        "s": slope(observation) * Double(region.height / region.width),
+      ]
     }
-    answer(lines)
+  }
+
+  private static func overlap(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+    func v(_ line: [String: Any], _ key: String) -> Double { line[key] as? Double ?? 0 }
+    return min(v(a, "r"), v(b, "r")) > max(v(a, "l"), v(b, "l"))
+      && min(v(a, "b"), v(b, "b")) > max(v(a, "tp"), v(b, "tp"))
+  }
+
+  private static func slope(_ o: VNRecognizedTextObservation) -> Double {
+    let run = Double(o.bottomRight.x - o.bottomLeft.x)
+    return run > 0 ? Double(o.bottomLeft.y - o.bottomRight.y) / run : 0
   }
 
   private static func orientation(_ o: UIImage.Orientation) -> CGImagePropertyOrientation {

@@ -37,7 +37,7 @@ enum AiApp {
 
 /// What the lifter can ask once connected, to copy into the AI app: a
 /// first message that works as it is ({0} is the app's name).
-const kAiFirstAsk = 'Plan me a 3-day full-body routine in {0}.';
+const kAiFirstAsk = 'Plan me a 3-day full-body program in {0}.';
 
 /// Plan with AI's "Connect an app" ([McpConnect]): the server's address to
 /// add as a connector in the AI app, and the pairing code its sign-in page
@@ -248,7 +248,9 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
       children: [
         const Align(alignment: AlignmentDirectional.centerStart, child: EarlyAccessBadge()),
         const SizedBox(height: AppSpacing.sm),
-        Text(tr('Claude, ChatGPT and other AI apps that take connectors see your routines and recent workouts, make or change routines and file them into programs right in the app. They delete a routine only once you say yes.'),
+        Text(tr('Claude, ChatGPT and other AI apps that take connectors see your programs and recent '
+                'workouts, make or change days and file them into programs right in the app. They delete a '
+                'day only once you say yes.'),
             style: context.secondaryText),
         const SizedBox(height: AppSpacing.lg),
         if (!ready) ...[
@@ -331,7 +333,7 @@ class _ConnectAiPanelState extends State<ConnectAiPanel> {
           ],
           const SizedBox(height: AppSpacing.md),
           step(4, tr('Then ask it for a plan, for example:'),
-              note: tr('Your routines show up here on their own within seconds.')),
+              note: tr('Your days show up in Programs on their own within seconds.')),
           box(Row(children: [
             Expanded(child: Text(tr(kAiFirstAsk, [AppInfo.name]), style: const TextStyle(fontStyle: FontStyle.italic))),
             _copyButton('ask', tr('Copy the request'), tr(kAiFirstAsk, [AppInfo.name]), tr('Request copied.')),

@@ -131,7 +131,7 @@ void main() {
     final program = await app.routines.createProgram('Split', [pull.id, push.id, legs.id]);
     await tester.pumpAndSettle();
     expect(upNext('Pull'), findsOneWidget, reason: 'day 1, not the pick from before it');
-    expect(find.text('Split · routine 1 of 3'), findsOneWidget);
+    expect(find.text('Split · day 1 of 3'), findsOneWidget);
 
     // Ended: no program runs, so neither that pick nor a rotation of the
     // ended program's days (owner, 4 Dec).
@@ -165,7 +165,7 @@ void main() {
     expect(find.text('Start one of your programs and Up next shows its next day. Any day starts from Programs.'),
         findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Change'), findsNothing, reason: 'nothing to change');
-    expect(find.text('No routines yet'), findsNothing, reason: 'there are routines');
+    expect(find.text('No programs yet'), findsNothing, reason: 'there are routines');
 
     // Its button: the programs, on the Routines tab.
     await tester.tap(find.text('Choose a program'));
@@ -200,7 +200,7 @@ void main() {
     expect(find.text('Change'), findsNothing);
   });
 
-  testWidgets('Start asks how: Up next first and highlighted, then another routine, freeform and the rest',
+  testWidgets('Start asks how: Up next first and highlighted, then another day, freeform and the rest',
       (tester) async {
     final app = await pumpApp(tester);
     final [push, pull, _] = await ppl(app);
@@ -213,7 +213,7 @@ void main() {
     final rows = tester.widgetList<StartOption>(find.byType(StartOption)).toList();
     expect([for (final r in rows) r.title], [
       'Legs',
-      'Pick another routine',
+      'Pick another day',
       'Freeform workout',
       'Repeat a past workout',
       'Log a past workout',
@@ -228,11 +228,11 @@ void main() {
     expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.isFreeform, isTrue);
   });
 
-  testWidgets('Start › Pick another routine starts the one picked', (tester) async {
+  testWidgets('Start › Pick another day starts the one picked', (tester) async {
     final app = await pumpApp(tester);
     await ppl(app);
     await tester.pumpAndSettle();
-    await startFromSheet(tester, 'Pick another routine');
+    await startFromSheet(tester, 'Pick another day');
     await tester.tap(find.text('Pull'));
     await tester.pumpAndSettle();
     expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId, 'pull');

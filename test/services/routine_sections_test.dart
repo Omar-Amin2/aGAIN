@@ -1,6 +1,7 @@
-// The Routines tab's sections (hevy-reference H15): a section per program
-// (running first), then per folder (A–Z, kept empty ones too), then "My
-// routines"; folder names; the box's kept folders.
+// The Programs tab's sections (hevy-reference H15): a section per program
+// (running first), then "My workouts" for days in no program yet (a filing
+// that failed; folders became programs, owner 4 Dec); folder names (a
+// coach's client's, a shared message's); the box's kept folders.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -21,7 +22,7 @@ final ended = Program(id: 'old', templateId: 'ppl', name: 'Push Pull Legs',
     startedAt: DateTime(2026, 1), archivedAt: DateTime(2026, 2));
 
 void main() {
-  test('programs first (running, then ended), then folders, then My routines', () {
+  test('programs first (running, then ended), then the days in no program, whatever their folder', () {
     final sections = RoutineSection.group([
       r('old-0', program: 'old', day: 0),
       r('a', program: 'run', day: 0),
@@ -36,21 +37,17 @@ void main() {
     expect([for (final s in sections) s.label], [
       'Starter Full Body · 2',
       'Push Pull Legs · 1',
-      'Arms · 2',
-      'Summer · 1',
-      'My routines · 2',
+      'My workouts · 5',
     ]);
     expect([for (final s in sections) s.kind], [
       RoutineSectionKind.program,
       RoutineSectionKind.program,
-      RoutineSectionKind.folder,
-      RoutineSectionKind.folder,
       RoutineSectionKind.mine,
     ]);
     expect(sections.first.routines.map((x) => x.id), ['a', 'b']);
     expect(sections.first.program, running);
-    expect(sections[2].routines.map((x) => x.id), ['arms', 'arms-2'], reason: 'list order');
-    expect(sections.last.routines.map((x) => x.id), ['mine-1', 'mine-2']);
+    expect(sections.last.routines.map((x) => x.id), ['mine-1', 'arms', 'summer', 'mine-2', 'arms-2'],
+        reason: 'list order');
   });
 
   test("a program's days go by program_day", () {
@@ -64,10 +61,10 @@ void main() {
       r('a', program: 'run', day: 0, folder: 'Arms'),
       r('orphan', program: 'gone', day: 0),
     ], [running]);
-    expect([for (final s in sections) s.label], ['Starter Full Body · 1', 'My routines · 1']);
+    expect([for (final s in sections) s.label], ['Starter Full Body · 1', 'My workouts · 1']);
   });
 
-  test('no My routines section without routines of its own; nothing for nothing', () {
+  test('no My workouts section without routines of its own; nothing for nothing', () {
     expect(RoutineSection.group([r('a', program: 'run', day: 0)], [running]).map((s) => s.title),
         ['Starter Full Body']);
     expect(RoutineSection.group(const [], [running]), isEmpty);
@@ -77,8 +74,8 @@ void main() {
     final sections = RoutineSection.group(
         [r('a', program: 'run', day: 0), r('x', program: 'old', day: 0), r('f', folder: 'Arms'), r('m')],
         [running, ended]);
-    expect([for (final s in sections) s.key], ['program:run', 'program:old', 'folder:Arms', 'mine']);
-    expect([for (final s in sections) s.collapsedByDefault], [false, true, false, false]);
+    expect([for (final s in sections) s.key], ['program:run', 'program:old', 'mine']);
+    expect([for (final s in sections) s.collapsedByDefault], [false, true, false]);
     final long = 'x' * 300;
     expect(RoutineSection.folderKey(long), RoutineSection.folderKey(long));
     expect(RoutineSection.folderKey(long).length, lessThan(255));
@@ -135,49 +132,15 @@ void main() {
     });
   });
 
-  group('folders (P7)', () {
-    test('A–Z whatever the list order, case not counting', () {
-      final sections = RoutineSection.group([
-        r('s', folder: 'Summer'),
-        r('m'),
-        r('b', folder: 'arms'),
-        r('a', folder: 'Back'),
-        r('p', program: 'run', day: 0, folder: 'Aardvark'),
-      ], [running]);
-      expect([for (final s in sections) s.label],
-          ['Starter Full Body · 1', 'arms · 1', 'Back · 1', 'Summer · 1', 'My routines · 1'],
-          reason: "a program day's folder makes no folder");
-    });
-
-    test('a kept folder with no routines is a section of its own, empty', () {
-      final sections = RoutineSection.group([r('a', folder: 'Legs'), r('m')], const [],
-          folders: {'Arms', 'Legs'});
-      expect([for (final s in sections) s.label], ['Arms · 0', 'Legs · 1', 'My routines · 1']);
-      expect(sections.first.isEmpty, isTrue);
-      expect(sections.first.kind, RoutineSectionKind.folder);
-      // Only empty folders, no routines: still shown, with My routines to
-      // drag one back to.
-      expect([for (final s in RoutineSection.group(const [], const [], folders: {'Arms'})) s.label],
-          ['Arms · 0', 'My routines · 0']);
-      expect(RoutineSection.keysFor(const [], const [], folders: {'Arms'}), {'folder:Arms', 'mine'});
-    });
-
-    test('My routines stays while there is a folder, empty once all are filed', () {
-      final filed = RoutineSection.group([r('a', folder: 'Summer'), r('b', folder: 'Summer')], const []);
-      expect([for (final s in filed) s.label], ['Summer · 2', 'My routines · 0']);
-      expect(filed.last.isEmpty, isTrue);
-      expect(filed.last.takesRoutines, isTrue);
-      // No folder and none of the lifter's own: no My routines, as before.
-      expect(RoutineSection.group([r('p', program: 'run', day: 0)], [running]).map((s) => s.kind),
-          [RoutineSectionKind.program]);
-    });
-
-    test('what a section takes: folders and My routines, never a program', () {
-      final sections =
-          RoutineSection.group([r('a', program: 'run', day: 0), r('f', folder: 'Arms'), r('m')], [running]);
-      expect([for (final s in sections) s.takesRoutines], [false, true, true]);
-      expect([for (final s in sections) s.folder], [null, 'Arms', null]);
-    });
+  test("a folder makes no section of its own: a load files it in a program of its name", () {
+    final sections = RoutineSection.group([
+      r('s', folder: 'Summer'),
+      r('m'),
+      r('b', folder: 'arms'),
+      r('p', program: 'run', day: 0, folder: 'Aardvark'),
+    ], [running]);
+    expect([for (final s in sections) s.label], ['Starter Full Body · 1', 'My workouts · 3']);
+    expect(RoutineSection.keysFor([r('s', folder: 'Summer')], const []), {'mine'});
   });
 
   group('folder names', () {
@@ -185,10 +148,10 @@ void main() {
       expect(FolderNames.clean('  Push   day \t A '), 'Push day A');
     });
 
-    test('a name is needed, "My routines" is taken, and so is a folder in any case', () {
+    test('a name is needed, "My workouts" is taken, and so is a folder in any case', () {
       const folders = ['Summer', 'Upper body'];
       expect(FolderNames.problem('   ', folders), 'Give the folder a name.');
-      expect(FolderNames.problem('my Routines', folders), contains('holds the routines in no folder'));
+      expect(FolderNames.problem('my Workouts', folders), '"My workouts" already holds your days. Pick another name.');
       expect(FolderNames.problem('summer', folders), 'You already have a folder called "Summer".');
       expect(FolderNames.problem(' upper  BODY ', folders), contains('"Upper body"'));
       expect(FolderNames.problem('Winter', folders), isNull);
@@ -297,12 +260,12 @@ void main() {
       expect(store.folderOrder, ['Beach', 'Arms'], reason: 'not in it, nothing changes');
     });
 
-    test('prune keeps the places of folders there are, kept or filed', () async {
+    test('prune keeps the places of kept folders; a filed one goes to a program at load', () async {
       final store = await open();
       await store.keepFolder('Empty');
       await store.setFolderOrder(['Gone', 'Summer', 'Empty']);
       await store.prune(RoutineSection.keysFor([r('a', folder: 'Summer')], const []));
-      expect(store.folderOrder, ['Summer', 'Empty']);
+      expect(store.folderOrder, ['Empty']);
     });
 
     test("a merged backup's order never mixes into this phone's", () async {
@@ -319,14 +282,11 @@ void main() {
       expect(fresh.folderOrder, ['A', 'B']);
     });
 
-    test('the sections follow it; folders it lacks go after them, A–Z', () {
-      final routines = [r('a', folder: 'Arms'), r('b', folder: 'Back'), r('c', folder: 'Core'), r('m')];
-      List<String> labels(List<String> order) => [
-            for (final s in RoutineSection.group(routines, const [], folderOrder: order)) s.title,
-          ];
-      expect(labels(const []), ['Arms', 'Back', 'Core', 'My routines']);
-      expect(labels(['Core', 'Arms']), ['Core', 'Arms', 'Back', 'My routines']);
-      expect(labels(['Gone', 'Back']), ['Back', 'Arms', 'Core', 'My routines']);
+    test('folders follow it; those it lacks go after them, A–Z', () {
+      const names = ['Arms', 'Back', 'Core'];
+      expect(FolderNames.ordered(names, const []), ['Arms', 'Back', 'Core']);
+      expect(FolderNames.ordered(names, ['Core', 'Arms']), ['Core', 'Arms', 'Back']);
+      expect(FolderNames.ordered(names, ['Gone', 'Back']), ['Back', 'Arms', 'Core']);
       expect(FolderNames.ordered(['b', 'A', 'c'], ['c']), ['c', 'A', 'b']);
     });
   });

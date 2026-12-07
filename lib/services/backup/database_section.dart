@@ -153,7 +153,7 @@ class DatabaseBackupSection implements BackupSection {
   @override
   String get id => 'database';
   @override
-  String get label => 'Workouts and routines';
+  String get label => 'Workouts and programs';
   @override
   int get version => 1;
   @override

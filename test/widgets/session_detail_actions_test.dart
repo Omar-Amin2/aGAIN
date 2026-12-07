@@ -90,11 +90,11 @@ void main() {
     final past = await pastWorkout(app);
     await openDetail(tester, past);
 
-    await tester.ensureVisible(find.text('Save as routine'));
-    await tester.tap(find.text('Save as routine'));
+    await tester.ensureVisible(find.text('Save as a day'));
+    await tester.tap(find.text('Save as a day'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Workout Sep 28'), findsOneWidget);
-    await tester.tap(find.text('Save routine'));
+    await tester.tap(find.text('Save day'));
     await tester.pumpAndSettle();
 
     final routine = app.routines.routines.single;
@@ -104,15 +104,15 @@ void main() {
       [('seed-back-squat', 2, 2, 5, 110.0), ('seed-bicep-curl', 2, 0, 12, 15.0)],
     );
     expect(app.history.sessions.single.routineId, routine.id);
-    expect(find.text('Saved as routine “Workout Sep 28”'), findsOneWidget);
+    expect(find.text('Saved “Workout Sep 28” in My workouts'), findsOneWidget);
     expect(find.byType(TextField), findsNothing, reason: 'the sheet closed');
     // Said in the workout's sheet, in view (a snackbar would be under it),
     // and not offered again from it.
     expect(
-        find.descendant(of: find.byType(BottomSheet), matching: find.text('Saved as routine “Workout Sep 28”'))
+        find.descendant(of: find.byType(BottomSheet), matching: find.text('Saved “Workout Sep 28” in My workouts'))
             .hitTestable(),
         findsOneWidget);
-    expect(find.text('Save as routine'), findsNothing);
+    expect(find.text('Save as a day'), findsNothing);
     expect(find.text('Repeat workout'), findsOneWidget);
   });
 
@@ -167,7 +167,7 @@ void main() {
     await app.history.load();
     await openDetail(tester, app.history.inProgress.single);
     expect(find.text('Repeat workout'), findsNothing);
-    expect(find.text('Save as routine'), findsNothing);
+    expect(find.text('Save as a day'), findsNothing);
   });
 
   // The workout's table numbers normal sets among themselves (W W 1 2) and

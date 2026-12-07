@@ -288,7 +288,7 @@ class _BackupScreenState extends State<BackupScreen> {
       // A closed sheet saved nothing: no date, no "Backed up".
       if (outcome == ShareOutcome.dismissed) return;
       await _service.markBackedUp(backup);
-      final what = listAnd([plural(backup.count('workouts'), 'workout'), plural(backup.count('routines'), 'routine')]);
+      final what = listAnd([plural(backup.count('workouts'), 'workout'), plural(backup.count('routines'), 'day')]);
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
@@ -372,7 +372,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _showRestoreError(
           switch (kind) {
             OpenedFileKind.workoutCsv => tr('This is a workout export, not a backup.'),
-            OpenedFileKind.routine => tr('This is a shared routine, not a backup.'),
+            OpenedFileKind.routine => tr('This is a shared day, not a backup.'),
             _ => e.message,
           },
           stage: _Stage.overview,
@@ -400,10 +400,12 @@ class _BackupScreenState extends State<BackupScreen> {
           ? tr('Add the backup to this phone?')
           : tr('Replace this phone\'s data?'),
       message: mode == RestoreMode.merge
-          ? tr('The backup\'s workouts, routines, exercises, goals and measurements that this phone doesn\'t have are added; what\'s here stays as it is. A safety copy is saved first.')
+          ? tr('The backup\'s workouts, programs, exercises, goals and measurements that this phone '
+               'doesn\'t have are added; what\'s here stays as it is. A safety copy is saved first.')
           : [
               ?lost,
-              tr('Workouts, routines, exercises, goals, measurements, settings and photos on this phone are replaced by the backup\'s. A safety copy of what\'s here now is saved first.'),
+              tr('Workouts, programs, exercises, goals, measurements, settings and photos on this phone are '
+                 'replaced by the backup\'s. A safety copy of what\'s here now is saved first.'),
             ].join('\n\n'),
       confirmLabel: mode.label,
       destructive: mode == RestoreMode.replace,
@@ -445,7 +447,8 @@ class _BackupScreenState extends State<BackupScreen> {
         safety = await _service.restore(preview);
       }
     } on RestoreIncompleteException catch (e) {
-      incomplete = tr('Your workouts and routines were restored, but not everything else ({0}). Restore the backup again to finish.', [e.failedSteps.map(tr).join(listComma)]);
+      incomplete = tr('Your workouts and programs were restored, but not everything else ({0}). Restore the '
+                      'backup again to finish.', [e.failedSteps.map(tr).join(listComma)]);
     } catch (e) {
       debugPrint('Restore failed: $e');
       if (mounted) {
@@ -494,7 +497,7 @@ class _BackupScreenState extends State<BackupScreen> {
         ? tr('Restored the backup from {0}.', [when])
         : merged.count('workouts') + merged.count('routines') == 0
             ? tr('Nothing to add: this phone already had everything in the backup from {0}.', [when])
-            : tr('Added {0} and {1} from the backup of {2}.', [plural(merged.count('workouts'), 'workout'), plural(merged.count('routines'), 'routine'), when]);
+            : tr('Added {0} and {1} from the backup of {2}.', [plural(merged.count('workouts'), 'workout'), plural(merged.count('routines'), 'day'), when]);
     // Go back, not Undo: it opens the safety copy's preview and asks, where
     // the app's Undo (showUndoSnack) puts things back at once. Only when the
     // phone had something to go back to.
@@ -595,7 +598,9 @@ class _BackupScreenState extends State<BackupScreen> {
           Text(tr('Back up'), style: AppType.title(22, color: p.textPrimary)),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            tr('One file with everything on this phone: workouts (Recently deleted too), routines, exercises, goals, settings, favourites, machine photos and progress photos. Save it to Drive or Files, or send it to yourself, then restore it here or on a new phone.'),
+            tr('One file with everything on this phone: workouts (Recently deleted too), programs, '
+               'exercises, goals, settings, favourites, machine photos and progress photos. Save it to '
+               'Drive or Files, or send it to yourself, then restore it here or on a new phone.'),
           ),
           const SizedBox(height: AppSpacing.md),
           if (empty)
@@ -764,7 +769,7 @@ class _Counts extends StatelessWidget {
     Widget line(int photoCount) => Text(
           [
             plural(workouts, 'workout'),
-            plural(routines, 'routine'),
+            plural(routines, 'day'),
             if (photoCount > 0) plural(photoCount, 'progress photo'),
           ].join(' · '),
           style: const TextStyle(fontWeight: FontWeight.w600),
@@ -905,12 +910,16 @@ class _PreviewView extends StatelessWidget {
         else if (mode == RestoreMode.replace)
           _Note(
             icon: Icons.swap_horiz_rounded,
-            text: tr('Replace: this phone\'s workouts, routines, exercises, goals, measurements, settings and photos become the backup\'s. A safety copy of what\'s here now is saved first, so you can go back.'),
+            text: tr('Replace: this phone\'s workouts, programs, exercises, goals, measurements, settings and '
+                     'photos become the backup\'s. A safety copy of what\'s here now is saved first, so you can '
+                     'go back.'),
           )
         else
           _Note(
             icon: Icons.merge_rounded,
-            text: tr('Merge: the backup\'s workouts, routines, exercises, goals, measurements and photos that this phone doesn\'t have are added. Everything here stays as it is, your settings included. A safety copy is saved first.'),
+            text: tr('Merge: the backup\'s workouts, programs, exercises, goals, measurements and photos that '
+                     'this phone doesn\'t have are added. Everything here stays as it is, your settings '
+                     'included. A safety copy is saved first.'),
           ),
         if (preview.replacesWorkoutInProgress && mode == RestoreMode.replace)
           _Note(
@@ -945,7 +954,7 @@ String? replaceLossNote(BackupPreview preview, {required bool backsUp}) {
   if (workouts + routines == 0) return null;
   final what = listAnd([
     if (workouts > 0) plural(workouts, 'workout'),
-    if (routines > 0) plural(routines, 'routine'),
+    if (routines > 0) plural(routines, 'day'),
   ]);
   return [
     workouts + routines == 1

@@ -1,14 +1,13 @@
 // UX round 2 (the owner's feedback, 11 Oct) walked through the real app on a
 // simulator or phone, in dark and then light mode. Chunk ux2-a, one home per
-// action: the Routines page's one "+" and its Create sheet (Routine,
-// Program, Starter plan, Folder, Shared routine, each opening its screen or
-// sheet); its empty groups' buttons only while a group is empty (a starter
-// plan started from the empty Programs takes its panel away, deleting it
-// brings it back); the routine builder's one Add; Home's "Start freeform
+// action: the Programs page's one "+" and its Create sheet (Program, Day,
+// Starter plan, Plan with AI, Shared day, each opening its screen or
+// sheet); a starter plan started from Create leads the page, and deleting
+// it with its days takes it away; the day editor's one Add; Home's "Start freeform
 // workout"; Settings' "Rate each set" only in Training; the workout's one Add
 // (the header's "+"). Chunk ux2-b, the workout-in-progress bar: a workout
-// started from Routines and minimised with nothing logged is kept, and the
-// bar shows on Routines (both pages), Home, History and Trends, not over
+// started from Programs and minimised with nothing logged is kept, and the
+// bar shows on Programs, Home, History and Trends, not over
 // Settings; tapping it resumes the same workout; the rest counting down on
 // it; its Discard asks in a sheet with an X, then goes with Undo; Finish
 // takes the bar away; a freeform workout minimised and discarded from the
@@ -24,7 +23,7 @@
 // "UX2 MODE <dark|light>".
 //
 // What it changes is put back: the starter plan it starts is deleted with
-// its routines, the workout it finishes is deleted for good, the workouts it
+// its days, the workout it finishes is deleted for good, the workouts it
 // discards are gone, and the theme and the preferences it touches are
 // restored.
 //
@@ -71,9 +70,7 @@ import 'package:workout_tracker/widgets/workout_bar.dart';
 
 const _shots = bool.fromEnvironment('UX2_SHOTS');
 const _push = 'Push Day';
-const _createTooltip = 'Create a routine, program or folder';
-const _programsLine = 'None yet. A program is routines that take turns on Home, in order.';
-const _routinesLine = 'None yet. A routine is one workout you can start any time.';
+const _createTooltip = 'Create a program or day';
 
 late WidgetTester _t;
 late Directory _acks;
@@ -176,6 +173,14 @@ late HistoryStore _history;
 
 /// A tab by its label. History, Trends and Measures are the Progress tab's
 /// pages (owner, 17 Oct): Progress, then the page's segment.
+/// The exercise library, from the Programs header's Exercises (owner,
+/// 5 Dec: no longer a tab), a page over the tabs.
+Future<void> _exercises() async {
+  await _tab('Programs');
+  await _tap(find.byKey(RoutinesScreen.exercisesKey));
+  await _waitFor(find.byType(ExerciseLibraryScreen));
+}
+
 Future<void> _tab(String label) async {
   final page = ProgressSegment.values.any((s) => s.label == label);
   await _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(page ? 'Progress' : label)));
@@ -294,8 +299,8 @@ Future<void> _pass(String mode) async {
 
   // ---------------------------------------------------------------- ux2-a
 
-  await _step('$mode: Routines: one "+", nothing else in the page that makes things', () async {
-    await _tab('Routines');
+  await _step('$mode: Programs: one "+", nothing else in the page that makes things', () async {
+    await _tab('Programs');
     await _toTop();
     expect(find.byTooltip(_createTooltip), findsOneWidget, reason: 'the header\'s one "+" (iOS)');
     // What chunk ux2-a removed: the header's ⋯ and folder icon, the
@@ -303,9 +308,10 @@ Future<void> _pass(String mode) async {
     expect(find.byTooltip('Routines menu'), findsNothing);
     expect(find.byTooltip('New folder'), findsNothing);
     expect(find.text('New program'), findsNothing);
-    expect(find.text('New routine'), findsNothing);
-    expect(find.text('Add a shared routine', skipOffstage: false), findsNothing);
-    // Each item's own ⋯ stays.
+    expect(find.text('New day'), findsNothing);
+    expect(find.text('Add a shared day', skipOffstage: false), findsNothing);
+    // Each item's own ⋯ stays; the demo's folder is a program now (owner,
+    // 4 Dec), with a program's ⋯.
     expect(find.descendant(of: _routineCard(_push), matching: find.byTooltip('More')), findsOneWidget);
     expect(find.byTooltip('${DemoSeeder.upperFolder} options'), findsOneWidget);
     await _shot('${mode}_01_routines_top');
@@ -315,11 +321,11 @@ Future<void> _pass(String mode) async {
     await _tapInPlace(_createButton);
     await _waitFor(_createSheet);
     const rows = {
-      'Routine': 'One workout you can start any time',
-      'Program': 'Routines that take turns on Home, in order',
+      'Program': 'Days that take turns on Home, in order',
+      'Day': 'Exercises and sets, in My workouts',
       'Starter plan': 'A ready-made program to begin with',
-      'Folder': 'Only groups routines',
-      'Shared routine': 'One someone sent you',
+      'Plan with AI': 'Claude, ChatGPT or another AI plans your programs',
+      'Shared day': 'One someone sent you',
     };
     for (final MapEntry(key: row, value: line) in rows.entries) {
       expect(find.descendant(of: _createSheet, matching: find.text(row)), findsOneWidget, reason: row);
@@ -333,14 +339,14 @@ Future<void> _pass(String mode) async {
     await _waitGone(_createSheet);
   });
 
-  await _step('$mode: Create › Routine: a new routine, its one Add under the name', () async {
-    await _create('Routine');
+  await _step('$mode: Create › Day: a new day, its one Add under the name', () async {
+    await _create('Day');
     await _waitFor(find.byType(RoutineBuilderScreen));
     await _settle();
-    expect(find.text('New routine'), findsOneWidget, reason: 'the builder\'s title');
+    expect(find.text('New day'), findsOneWidget, reason: 'the builder\'s title');
     expect(find.byKey(RoutineBuilderScreen.addEmptyKey), findsOneWidget);
     expect(find.byKey(RoutineBuilderScreen.addKey), findsOneWidget);
-    await _shot('${mode}_03_create_routine_builder');
+    await _shot('${mode}_03_create_day_builder');
     await _back();
     await _waitGone(find.byType(RoutineBuilderScreen));
   });
@@ -368,47 +374,29 @@ Future<void> _pass(String mode) async {
     await _waitGone(find.byType(ProgramPickerScreen));
   });
 
-  await _step('$mode: Create › Folder: New folder\'s sheet, closed by its X', () async {
-    await _create('Folder');
-    await _waitFor(find.text('New folder'));
+  await _step('$mode: Create › Shared day: its sheet, closed by its X', () async {
+    await _create('Shared day');
+    await _waitFor(find.text('Add a shared day'));
     expect(_close, findsOneWidget);
-    await _shot('${mode}_06_create_folder_sheet');
+    await _shot('${mode}_07_create_shared_day_sheet');
     await _tapInPlace(_close);
-    await _waitGone(find.text('New folder'));
+    await _waitGone(find.text('Add a shared day'));
   });
 
-  await _step('$mode: Create › Shared routine: its sheet, closed by its X', () async {
-    await _create('Shared routine');
-    await _waitFor(find.text('Add a shared routine'));
-    expect(_close, findsOneWidget);
-    await _shot('${mode}_07_create_shared_routine_sheet');
-    await _tapInPlace(_close);
-    await _waitGone(find.text('Add a shared routine'));
-  });
-
-  await _step('$mode: empty groups: Programs\' panel (no program), none for Routines', () async {
+  await _step('$mode: the demo\'s days are in programs: no empty panel', () async {
     await _toTop();
-    expect(_routines.programs, isEmpty);
-    // The demo's routines: no empty Routines panel.
-    expect(find.text(_routinesLine, skipOffstage: false), findsNothing);
-    expect(find.text(kCreateRoutineLabel, skipOffstage: false), findsNothing);
-    // Routines lead; Programs, empty, after them.
-    final routinesTop = _top(find.byKey(RoutinesScreen.routinesHeadingKey));
-    final programsHeading = find.byKey(RoutinesScreen.programsHeadingKey, skipOffstage: false);
-    if (programsHeading.evaluate().isNotEmpty) {
-      expect(_top(programsHeading), greaterThan(routinesTop), reason: 'Programs after the routines');
-    }
-    await _t.scrollUntilVisible(find.text(_programsLine), 200, scrollable: _routinesList);
-    await Scrollable.ensureVisible(_t.element(find.text(_programsLine)), alignment: 0.4);
-    await _settle();
-    expect(find.text(kCreateProgramLabel), findsOneWidget);
-    expect(find.text(kBrowseStarterPlansLabel), findsOneWidget);
-    await _shot('${mode}_08_programs_empty_panel');
+    // Its folders and its other days became programs (owner, 4 Dec), none
+    // running: the page has programs, so not its empty panel.
+    expect(_routines.programs, isNotEmpty);
+    expect(_routines.activeProgram, isNull);
+    expect(find.text(kCreateProgramLabel, skipOffstage: false), findsNothing);
+    expect(find.text(kBrowseStarterPlansLabel, skipOffstage: false), findsNothing);
+    await _shot('${mode}_08_programs_none_running');
   });
 
   late String planName;
-  await _step('$mode: a starter plan from the panel: Programs leads, its panel gone', () async {
-    await _tap(find.text(kBrowseStarterPlansLabel));
+  await _step('$mode: a starter plan from Create: it leads the page', () async {
+    await _create('Starter plan');
     await _waitFor(find.byType(ProgramPickerScreen));
     await _settle();
     final picker =
@@ -426,34 +414,29 @@ Future<void> _pass(String mode) async {
     planName = _routines.activeProgram!.name;
     await _settle(const Duration(seconds: 1));
     await _toTop();
-    expect(find.text(_programsLine, skipOffstage: false), findsNothing);
-    expect(find.text(kCreateProgramLabel, skipOffstage: false), findsNothing);
-    expect(find.text(kBrowseStarterPlansLabel, skipOffstage: false), findsNothing);
-    // A running program leads.
-    final programsTop = _top(find.byKey(RoutinesScreen.programsHeadingKey));
-    final routinesHeading = find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false);
-    if (routinesHeading.evaluate().isNotEmpty) {
-      expect(programsTop, lessThan(_top(routinesHeading)), reason: 'a running program leads');
+    // The running program first, then "Other programs" (owner, 5 Dec).
+    final header = find.descendant(of: _routinesList, matching: find.text(planName));
+    expect(header, findsOneWidget);
+    final others = find.byKey(RoutinesScreen.othersHeadingKey, skipOffstage: false);
+    if (others.evaluate().isNotEmpty) {
+      expect(_top(header), lessThan(_top(others)), reason: 'a running program leads');
     }
-    expect(find.text('$planName · ${_routines.routinesIn(_routines.activeProgram!.id).length}'),
-        findsOneWidget);
-    await _shot('${mode}_09_program_started_no_panel');
+    await _shot('${mode}_09_program_started');
   });
 
-  await _step('$mode: the plan deleted with its routines: the panel is back', () async {
+  await _step('$mode: the plan deleted with its days: none runs again', () async {
     await _tap(find.byTooltip('$planName options'));
     await _tapInPlace(find.text('Delete program').last);
     final sheet = find.byType(DeleteProgramSheet);
     await _waitFor(sheet);
-    await _tapInPlace(find.descendant(of: sheet, matching: find.text('Delete its routines too')));
+    await _tapInPlace(find.descendant(of: sheet, matching: find.text('Delete its days too')));
     await _tapInPlace(find.descendant(of: sheet, matching: find.text('Delete program')));
     await _waitGone(sheet);
     await _waitGone(find.text('Undo'), timeout: const Duration(seconds: 15));
     await _settle();
-    expect(_routines.programs, isEmpty);
-    await _toTop();
-    await _t.scrollUntilVisible(find.text(_programsLine), 200, scrollable: _routinesList);
-    expect(find.text(kCreateProgramLabel), findsOneWidget);
+    expect(_routines.programs.where((p) => p.name == planName), isEmpty);
+    expect(_routines.activeProgram, isNull);
+    expect(find.byKey(RoutinesScreen.othersHeadingKey, skipOffstage: false), findsNothing);
     await _toTop();
   });
 
@@ -461,7 +444,7 @@ Future<void> _pass(String mode) async {
     await _tap(find.descendant(of: _routineCard(_push), matching: find.text(_push)));
     await _waitFor(find.byType(RoutineBuilderScreen));
     await _settle();
-    expect(find.text('Edit routine'), findsOneWidget);
+    expect(find.text('Edit day'), findsOneWidget);
     expect(find.byKey(RoutineBuilderScreen.addKey), findsOneWidget);
     expect(find.byKey(RoutineBuilderScreen.addEmptyKey, skipOffstage: false), findsNothing);
     // Nothing beside "Exercises (n)"; under the last card, "Add exercises"
@@ -527,8 +510,8 @@ Future<void> _pass(String mode) async {
   // ---------------------------------------------------------------- ux2-b
 
   late String pushId;
-  await _step('$mode: a workout from Routines: the header\'s "+" and the list end\'s Add', () async {
-    await _tab('Routines');
+  await _step('$mode: a workout from Programs: the header\'s "+" and the list end\'s Add', () async {
+    await _tab('Programs');
     await _toTop();
     await _tap(find.descendant(of: _routineCard(_push), matching: find.text('Start workout')));
     await _waitFor(find.byType(ActiveSessionScreen));
@@ -548,7 +531,7 @@ Future<void> _pass(String mode) async {
     await _settle();
   });
 
-  await _step('$mode: the chevron with nothing logged keeps it: the bar on Routines', () async {
+  await _step('$mode: the chevron with nothing logged keeps it: the bar on Programs', () async {
     final firstEver = !_settings.nudges.workoutBarHintShown;
     await _minimise();
     expect(find.byType(RoutinesScreen), findsOneWidget);
@@ -566,14 +549,17 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_15_bar_routines_empty_kept');
   });
 
-  await _step('$mode: the bar on every tab (Exercises, Home, History, Trends)', () async {
-    await _tab('Exercises');
-    expect(_bar, findsOneWidget, reason: 'Exercises');
-    // Chunk ux2-a: the page's one "+" (New exercise); the ⋯ that showed
-    // here too is gone.
+  await _step('$mode: the bar on every tab (Home, History, Trends); the library covers it', () async {
+    // The library, Programs' header's Exercises (owner, 5 Dec): a page
+    // over the tabs, so no bar; its one "+" is New exercise.
+    await _exercises();
+    expect(_bar, findsNothing, reason: 'Exercises is a page over the tabs');
     expect(find.byTooltip('Routines menu'), findsNothing);
     expect(find.byTooltip('New exercise'), findsOneWidget);
-    await _shot('${mode}_16_bar_exercises');
+    await _shot('${mode}_16_exercises_over_the_bar');
+    await _back();
+    await _waitGone(find.byType(ExerciseLibraryScreen));
+    expect(_bar, findsOneWidget, reason: 'back on Programs');
     await _tab('Home');
     expect(_bar, findsOneWidget, reason: 'Home');
     await _shot('${mode}_17_bar_home');
@@ -671,7 +657,7 @@ Future<void> _pass(String mode) async {
     await _settle();
     expect(_bar, findsNothing);
     expect(_live.kept, isNull);
-    for (final tab in ['Home', 'Routines', 'History', 'Trends']) {
+    for (final tab in ['Home', 'Programs', 'History', 'Trends']) {
       await _tab(tab);
       expect(_bar, findsNothing, reason: tab);
     }

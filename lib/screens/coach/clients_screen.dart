@@ -15,6 +15,7 @@ import '../../widgets/client_week_line.dart';
 import '../../widgets/common.dart';
 import '../../widgets/contact_buttons.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/glass_nav_bar.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/push_off_line.dart';
 import 'chart_date.dart';
@@ -22,9 +23,13 @@ import 'client_screen.dart';
 import 'invite_sheet.dart';
 
 /// Settings › Account › Clients, the coach's side: who they coach, a way to
-/// reach each, Remove, and Invite. A row opens the client's page.
+/// reach each, Remove, and Invite. A row opens the client's page. Also the
+/// shell's 4th tab ([tab]) while the coach has a client.
 class ClientsScreen extends StatefulWidget {
-  const ClientsScreen({super.key});
+  const ClientsScreen({super.key, this.tab = false});
+
+  /// Shown as a shell tab: a tab's header, and room under the tab bar.
+  final bool tab;
 
   /// Wide enough for a row's buttons, narrow enough to read on a tablet.
   static const maxWidth = 720.0;
@@ -98,20 +103,13 @@ class _ClientsScreenState extends State<ClientsScreen> {
       for (final c in all ?? const <ClientSummary>[])
         if (!_hidden.contains(c.link.id)) c,
     ];
-    return GlassScaffold(
-      maxWidth: ClientsScreen.maxWidth,
-      appBar: AppBar(
-        title: Text(tr('Clients')),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.person_add_alt_1_rounded),
-            tooltip: tr('Invite a client'),
-            onPressed: () => showInviteSheet(context),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
+    final list = ListView(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          widget.tab ? navClearance(context) + AppSpacing.lg : AppSpacing.xl,
+        ),
         children: [
           PushOffLine(
             text: tr("Notifications are off for {0}, so you won't hear when a client accepts or finishes a workout.", [AppInfo.name]),
@@ -135,7 +133,43 @@ class _ClientsScreenState extends State<ClientsScreen> {
             ),
           ],
         ],
+      );
+    final invite = tr('Invite a client');
+    if (widget.tab) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: ClientsScreen.maxWidth),
+          child: Column(
+            children: [
+              ScreenHeader(
+                title: tr('Clients'),
+                actions: [
+                  GlassIconButton(
+                    icon: Icons.person_add_alt_1_rounded,
+                    tooltip: invite,
+                    onPressed: () => showInviteSheet(context),
+                  ),
+                ],
+              ),
+              Expanded(child: list),
+            ],
+          ),
+        ),
+      );
+    }
+    return GlassScaffold(
+      maxWidth: ClientsScreen.maxWidth,
+      appBar: AppBar(
+        title: Text(tr('Clients')),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+            tooltip: invite,
+            onPressed: () => showInviteSheet(context),
+          ),
+        ],
       ),
+      body: list,
     );
   }
 

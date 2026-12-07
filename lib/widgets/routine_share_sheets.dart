@@ -40,23 +40,10 @@ Future<void> shareRoutine(BuildContext context, Routine routine) {
       builder: (_) => pro == null ? _ShareRoutineSheet(routine: routine) : _ShareProProgramSheet(name: pro));
 }
 
-/// A folder's ⋯ › Share (Hevy's folder Share): its routines as one message
-/// or as one file each, without the lifter's weights unless they include
-/// them. Each carries the folder's name, so they can be added into a folder
-/// of that name. Days of a Pro program filed there ([proProgramOf]) stay
-/// out, said under the list; a folder of one Pro program's days and nothing
-/// else sends the program's note, as the program's Share does.
-Future<void> shareFolder(BuildContext context, String folder) {
-  final store = context.read<RoutineStore>();
-  final pro = _onlyProProgram(store, store.routinesInFolder(folder));
-  return showGlassSheet<void>(context,
-      builder: (_) => pro != null ? _ShareProProgramSheet(name: pro) : _ShareFolderSheet(folder: folder));
-}
-
 /// The Pro program every routine of [routines] with exercises is a day of
 /// ([proProgramOf]), or null: with any of the lifter's own, or days of two
-/// Pro programs, the folder's sheet goes instead, naming each program whose
-/// days stay out.
+/// Pro programs, the program's sheet goes instead, naming each program
+/// whose days stay out.
 String? _onlyProProgram(RoutineStore store, Iterable<Routine> routines) {
   final programs = {
     for (final r in routines)
@@ -81,7 +68,7 @@ bool _isProProgram(String templateId) =>
     EarlyAccess.advancedPrograms.contains(templateId) || ProPrograms.ids.contains(templateId);
 
 /// A program's ⋯ › Share (owner, 13 Oct; free): its days as one message or
-/// one file each, as a folder's go, each carrying the program it is a day
+/// one file each, each carrying the program it is a day
 /// of, so whoever adds them can run it as a program of their own. A Pro
 /// starter program ([EarlyAccess.advancedPrograms], [ProPrograms]) goes as a note naming
 /// it instead: the other person starts it from the app, so Pro's programs
@@ -94,7 +81,7 @@ Future<void> shareProgram(BuildContext context, Program program) {
   final pro = _isProProgram(program.templateId) ? program.name : _onlyProProgram(store, store.routinesIn(program.id));
   return showGlassSheet<void>(context,
       builder: (_) =>
-          pro != null ? _ShareProProgramSheet(name: pro) : _ShareFolderSheet(folder: program.name, program: program));
+          pro != null ? _ShareProProgramSheet(name: pro) : _ShareProgramSheet(program: program));
 }
 
 /// "Add a shared routine" (Settings › Data, and the Routines tab's Create ›
@@ -145,7 +132,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
       if (mounted && outcome != ShareOutcome.dismissed) _done = done;
     } catch (e) {
       debugPrint('Routine share: $e');
-      if (mounted) _error = tr('Couldn\'t share the routine. Try again.');
+      if (mounted) _error = tr('Couldn\'t share the day. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -194,7 +181,8 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
             Text(tr('Share {0}', [widget.routine.name]), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              tr('Send it as a message or a file. The person who gets it adds it in {0} from Settings › Backup & data › Add a shared routine.', [AppInfo.name]),
+              tr('Send it as a message or a file. The person who gets it adds it in {0} from '
+                 'Settings › Backup & data › Add a shared day.', [AppInfo.name]),
               style: context.secondaryText,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -262,83 +250,66 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
   }
 }
 
-class _ShareFolderSheet extends StatefulWidget {
-  const _ShareFolderSheet({required this.folder, this.program});
+class _ShareProgramSheet extends StatefulWidget {
+  const _ShareProgramSheet({required this.program});
 
-  /// The folder's name, or the [program]'s.
-  final String folder;
-
-  /// The program whose days go, when sharing one.
-  final Program? program;
+  /// The program whose days go.
+  final Program program;
 
   @override
-  State<_ShareFolderSheet> createState() => _ShareFolderSheetState();
+  State<_ShareProgramSheet> createState() => _ShareProgramSheetState();
 }
 
-class _ShareFolderSheetState extends State<_ShareFolderSheet> {
+class _ShareProgramSheetState extends State<_ShareProgramSheet> {
+  String get _name => widget.program.name;
+
   bool _weights = false;
   bool _busy = false;
   String? _error;
   String? _done;
   final _button = GlobalKey();
 
-  /// The folder's routines as they go out; one with no exercises has
-  /// nothing to share.
+  /// The program's days as they go out; one with no exercises has nothing
+  /// to share.
   List<(Routine, SharedRoutine)> _all() {
     final store = context.read<RoutineStore>();
     final library = context.read<LibraryStore>().byId;
-    if (widget.program case final program?) {
-      // A Pro program's days stay out ([_proDays]).
-      final days = [
-        for (final r in store.routinesIn(program.id))
-          if (store.itemsFor(r.id).isEmpty || proProgramOf(store, r) == null) r,
-      ];
-      final withExercises = [
-        for (final r in days)
-          if (store.itemsFor(r.id).isNotEmpty) r,
-      ];
-      return [
-        for (final r in days)
-          (
-            r,
-            SharedRoutine.of(r, store.itemsFor(r.id), library,
-                includeWeights: _weights,
-                // Days numbered among those that go, so they stay 0, 1, 2….
-                program: SharedProgramDay(
-                    name: program.name,
-                    day: math.max(0, withExercises.indexOf(r)),
-                    daysPerWeek: program.daysPerWeek)),
-          ),
-      ];
-    }
+    final program = widget.program;
+    // A Pro program's days stay out ([_proDays]).
+    final days = [
+      for (final r in store.routinesIn(program.id))
+        if (store.itemsFor(r.id).isEmpty || proProgramOf(store, r) == null) r,
+    ];
+    final withExercises = [
+      for (final r in days)
+        if (store.itemsFor(r.id).isNotEmpty) r,
+    ];
     return [
-      for (final r in store.routinesInFolder(widget.folder))
-        if (store.itemsFor(r.id).isEmpty || proProgramOf(store, r) == null)
-          (
-            r,
-            SharedRoutine.of(r, store.itemsFor(r.id), library,
-                includeWeights: _weights, folder: widget.folder),
-          ),
+      for (final r in days)
+        (
+          r,
+          SharedRoutine.of(r, store.itemsFor(r.id), library,
+              includeWeights: _weights,
+              // Days numbered among those that go, so they stay 0, 1, 2….
+              program: SharedProgramDay(
+                  name: program.name,
+                  day: math.max(0, withExercises.indexOf(r)),
+                  daysPerWeek: program.daysPerWeek)),
+        ),
     ];
   }
 
-  /// A folder's or program's days of Pro programs, which stay out
-  /// ([shareFolder], [shareProgram]): their names by program.
+  /// The program's days of Pro programs, which stay out ([shareProgram]):
+  /// their names by program.
   Map<String, List<String>> _proDays() {
     final store = context.read<RoutineStore>();
     final out = <String, List<String>>{};
-    final routines = switch (widget.program) {
-      null => store.routinesInFolder(widget.folder),
-      final p => store.routinesIn(p.id),
-    };
-    for (final r in routines) {
+    for (final r in store.routinesIn(widget.program.id)) {
       if (store.itemsFor(r.id).isEmpty) continue;
       if (proProgramOf(store, r) case final program?) (out[program] ??= []).add(r.name);
     }
     return out;
   }
-
-  bool get _isProgram => widget.program != null;
 
   List<SharedRoutine> _shared() => [
         for (final (_, shared) in _all())
@@ -360,28 +331,20 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
       final outcome = await action();
       if (mounted && outcome != ShareOutcome.dismissed) _done = done;
     } catch (e) {
-      debugPrint('Folder share: $e');
-      if (mounted) {
-        _error = _isProgram
-            ? tr('Couldn\'t share the program. Try again.')
-            : tr('Couldn\'t share the folder. Try again.');
-      }
+      debugPrint('Program share: $e');
+      if (mounted) _error = tr('Couldn\'t share the program. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  String _text() => _isProgram
-      ? SharedRoutine.encodeProgramText(
-          widget.folder, _shared(), context.read<SettingsController>().unit)
-      : SharedRoutine.encodeFolderText(
-          widget.folder, _shared(), context.read<SettingsController>().unit);
+  String _text() => SharedRoutine.encodeProgramText(_name, _shared(), context.read<SettingsController>().unit);
 
   Future<void> _shareText() {
     final sharer = context.read<FileSharer>();
     final text = _text();
     final origin = _origin();
-    return _run(() => sharer.shareText(text, subject: widget.folder, origin: origin), tr('Shared.'));
+    return _run(() => sharer.shareText(text, subject: _name, origin: origin), tr('Shared.'));
   }
 
   Future<void> _shareFiles() {
@@ -391,7 +354,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
     return _run(() async {
       final written = await files.writeAll(shared);
       return sharer.shareFiles(written,
-          mimeType: SharedRoutine.mimeType, subject: widget.folder, origin: _origin());
+          mimeType: SharedRoutine.mimeType, subject: _name, origin: _origin());
     }, tr('Shared.'));
   }
 
@@ -424,15 +387,14 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('Share {0}', [widget.folder]),
+            Text(tr('Share {0}', [_name]),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              _isProgram
-                  ? tr('Send its days as one message or as files. The person who gets them adds them in {0} from Settings › Backup & data › Add a shared routine, and can run them as a program of their own.', [AppInfo.name])
-                  : tr('Send its routines as one message or as files. The person who gets them adds them in {0} from Settings › Backup & data › Add a shared routine, into a folder called {1}.', [AppInfo.name, widget.folder]),
+              tr('Send its days as one message or as files. The person who gets them adds them in {0} from '
+                  'Settings › Backup & data › Add a shared day, and can run them as a program of their own.', [AppInfo.name]),
               style: context.secondaryText,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -529,7 +491,7 @@ class _ShareProProgramSheetState extends State<_ShareProProgramSheet> {
   String? _error;
 
   /// The note: what to start, and where.
-  static String note(String program) => tr('I\'m training with {0} in {1}. To start it too: Routines › Create › Starter plan › {2}.', [program, AppInfo.name, program]);
+  static String note(String program) => tr('I\'m training with {0} in {1}. To start it too: Programs › Create › Starter plan › {2}.', [program, AppInfo.name, program]);
 
   Future<void> _share() async {
     final box = _button.currentContext?.findRenderObject() as RenderBox?;
@@ -557,7 +519,8 @@ class _ShareProProgramSheetState extends State<_ShareProProgramSheet> {
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 4),
               Text(
-                tr('{0} is one of {1}\'s advanced programs, so its days don\'t go as routines. Send a note telling them where to start it.', [widget.name, AppInfo.name]),
+                tr('{0} is one of {1}\'s advanced programs, so its days aren\'t sent one by one. Send a note '
+                   'telling them where to start it.', [widget.name, AppInfo.name]),
                 style: context.secondaryText,
               ),
               const SizedBox(height: AppSpacing.md),
@@ -718,7 +681,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         text = utf8.decode(picked.bytes);
       } on FormatException {
         _plans = const [];
-        _error = tr('This file isn\'t a shared routine.');
+        _error = tr('This file isn\'t a shared day.');
         return;
       }
       _text.clear();
@@ -841,15 +804,15 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
             setState(() {
               _busy = false;
               _error = plans.length == 1
-                  ? tr('Couldn\'t add the routine. Try again.')
-                  : tr('Couldn\'t add the routines. Try again.');
+                  ? tr('Couldn\'t add the day. Try again.')
+                  : tr('Couldn\'t add the days. Try again.');
             });
           }
           return;
         }
         // Some are in: what was added stays, and says so.
         nav.pop();
-        say(tr('Added {0} of {1}. Couldn\'t add {2}.', [plural(added.length, 'routine'), plans.length, plan.routine.name]));
+        say(tr('Added {0} of {1}. Couldn\'t add {2}.', [plural(added.length, 'day'), plans.length, plan.routine.name]));
         return;
       }
     }
@@ -868,7 +831,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         say(tr('Added {0}. Up next follows its days.', [program.name]));
       } catch (e) {
         debugPrint('Shared program not made: $e');
-        say(tr('Added {0}, but couldn\'t make them a program.', [plural(added.length, 'routine')]));
+        say(tr('Added {0}, but couldn\'t make them a program.', [plural(added.length, 'day')]));
       }
       return;
     }
@@ -888,13 +851,13 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
       }
     }
     nav.pop();
-    final what = added.length == 1 ? added.single.name : plural(added.length, 'routine');
+    final what = added.length == 1 ? added.single.name : plural(added.length, 'day');
     if (shared != null && into == null) {
       say(added.length == 1
           ? tr('Added {0}, but couldn\'t put it in {1}.', [what, shared])
           : tr('Added {0}, but couldn\'t put them in {1}.', [what, shared]));
     } else {
-      say(into == null ? tr('Added {0} to your routines.', [what]) : tr('Added {0} to {1}.', [what, into]));
+      say(into == null ? tr('Added {0} to My workouts.', [what]) : tr('Added {0} to {1}.', [what, into]));
     }
   }
 
@@ -919,7 +882,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('Add a shared routine'), style: Theme.of(context).textTheme.titleLarge),
+            Text(tr('Add a shared day'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(tr('Paste the message you were sent, or choose the {0} file.', [SharedRoutine.extension]),
                 style: context.secondaryText),
@@ -931,7 +894,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
               autocorrect: false,
               enableSuggestions: false,
               keyboardType: TextInputType.multiline,
-              decoration: InputDecoration(labelText: tr('Shared routine')),
+              decoration: InputDecoration(labelText: tr('Shared day')),
               onChanged: _read,
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -962,7 +925,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
             ],
             if (plans.length > 1) ...[
               const SizedBox(height: AppSpacing.lg),
-              Text(plural(plans.length, 'routine'),
+              Text(plural(plans.length, 'day'),
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               for (final each in plans)
                 ListTile(
@@ -1032,7 +995,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
                 subtitle: Text(
                     running == null
                         ? tr('{0}, with Up next following its days.', [program.name])
-                        : tr('Ends {0}; its routines stay.', [running.name]),
+                        : tr('Ends {0}; its days stay.', [running.name]),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 value: asProgram,
                 onChanged: _busy ? null : (v) => setState(() => _asProgram = v),
@@ -1054,7 +1017,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
             ],
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(
-              label: plans.length > 1 ? tr('Add {0}', [plural(plans.length, 'routine')]) : tr('Add routine'),
+              label: plans.length > 1 ? tr('Add {0}', [plural(plans.length, 'day')]) : tr('Add day'),
               icon: Icons.playlist_add_rounded,
               loading: _busy,
               onPressed: plans.isEmpty || _busy ? null : _add,

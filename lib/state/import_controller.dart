@@ -199,7 +199,7 @@ class ImportController extends ChangeNotifier {
             _error = tr('This is an {0} backup, not a workout export.', [AppInfo.name]);
           case OpenedFileKind.routine:
             _misfiled = (kind: OpenedFileKind.routine, doc: doc);
-            _error = tr('This is a shared routine, not a workout export.');
+            _error = tr('This is a shared day, not a workout export.');
           case OpenedFileKind.workoutCsv || OpenedFileKind.other:
         }
       }

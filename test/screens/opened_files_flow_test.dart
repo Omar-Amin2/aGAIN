@@ -1,5 +1,5 @@
 // A `.wtroutine` or `.wtbackup` opened from Files or a chat app (P7):
-// AppGate's `OpenedFileHandler` opens a routine in "Add a shared routine"
+// AppGate's `OpenedFileHandler` opens a routine in "Add a shared day"
 // and a backup on Back up and restore (only once nothing covers the first
 // route: never under a workout), and names anything else. The last test
 // goes through `PlatformOpenedFiles` on a fake `workout_tracker/open_file`
@@ -53,9 +53,9 @@ Future<Uint8List> _backupOf(WidgetTester tester, AppHarness app) async {
 }
 
 Future<void> _addRoutine(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Add routine'));
+  await tester.ensureVisible(find.text('Add day'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Add routine'));
+  await tester.tap(find.text('Add day'));
   await tester.pumpAndSettle();
 }
 
@@ -71,7 +71,7 @@ void main() {
     expect(app.routines.routines, isEmpty);
 
     await _addRoutine(tester);
-    expect(find.text('Added Back Day to your routines.'), findsOneWidget);
+    expect(find.text('Added Back Day to My workouts.'), findsOneWidget);
     expect(app.routines.routines.single.name, 'Back Day');
   });
 
@@ -181,7 +181,7 @@ void main() {
     }
 
     await expectSaid(files.at('photo.jpg', [0xff, 0xd8, 0xff, 0xe0]),
-        'AGAIN opens shared routines (.wtroutine), backups (.wtbackup) and Strong or Hevy exports (.csv). '
+        'AGAIN opens shared days (.wtroutine), backups (.wtbackup) and Strong or Hevy exports (.csv). '
         'photo.jpg is none of these.');
     await expectSaid(const OpenedFile(name: 'huge.wtbackup', error: OpenedFileError.tooLarge),
         'huge.wtbackup is too big to open.');
@@ -194,8 +194,8 @@ void main() {
     files.readError = null;
     files.open(files.at('c.wtroutine', utf8.encode('not a routine')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Add a shared routine'), findsWidgets);
-    expect(find.text('Add routine'), findsOneWidget);
+    expect(find.textContaining('Add a shared day'), findsWidgets);
+    expect(find.text('Add day'), findsOneWidget);
     expect(app.routines.routines, isEmpty);
     expect(find.byType(BackupScreen), findsNothing);
   });
@@ -263,7 +263,7 @@ void main() {
     expect(find.text('Push.wtroutine is too big to open.'), findsOneWidget);
     expect(files.reads, isEmpty);
     expect(files.discarded, [zip, big]);
-    expect(find.text('Add routine'), findsNothing);
+    expect(find.text('Add day'), findsNothing);
   });
 
   testWidgets('through the platform channel: the launch file, then one sent while running',

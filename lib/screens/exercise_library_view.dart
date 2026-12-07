@@ -34,8 +34,8 @@ import '../widgets/undo_snack.dart';
 import 'exercise_detail_screen.dart';
 import '../l10n/l10n.dart';
 
-/// The exercise library: the Exercises tab (`ExercisesScreen`), and the body
-/// of [ExerciseLibraryScreen].
+/// The exercise library: the body of [ExerciseLibraryScreen], to browse
+/// (the Programs header's Exercises) or to pick.
 ///
 /// A [SearchBar] (synonyms, stems and the lifter's own history rank the
 /// results: `ExerciseSearch`), Hevy's two filters (muscle and equipment)
@@ -92,8 +92,7 @@ class ExerciseLibraryView extends StatefulWidget {
   /// Space after the last row, e.g. to clear a floating tab bar.
   final double bottomPadding;
 
-  /// The list's controller, when its owner scrolls it (the Exercises tab:
-  /// a re-tap of the tab, iOS's tap on the status bar); else its own.
+  /// The list's controller, when its owner scrolls it; else its own.
   final ScrollController? scrollController;
 
   /// How many recently done exercises lead the browse page.

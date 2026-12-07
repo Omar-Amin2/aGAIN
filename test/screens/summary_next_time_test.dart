@@ -251,8 +251,8 @@ void main() {
       await _scrollTo(tester, find.text('Targets updated: Lat Pulldown 30 kg'));
       expect(_target(app.routines, _press), 40, reason: "the old exercise's target isn't moved");
 
-      await _scrollTo(tester, find.text('Update routine'));
-      await tester.tap(find.text('Update routine'));
+      await _scrollTo(tester, find.text('Update day'));
+      await tester.tap(find.text('Update day'));
       await tester.pumpAndSettle();
       final items = app.routines.itemsFor(_routine.id);
       expect([for (final i in items) i.exerciseId], [_squat, _pulldown]);
@@ -296,8 +296,8 @@ void main() {
         (tester) async {
       final app = await switchedAfterASet(tester);
       expect(listed('Back Squat'), findsOneWidget);
-      await _scrollTo(tester, find.text('Keep routine as is'));
-      await tester.tap(find.text('Keep routine as is'));
+      await _scrollTo(tester, find.text('Keep day as is'));
+      await tester.tap(find.text('Keep day as is'));
       await tester.pumpAndSettle();
       expect(listed('Leg Press'), findsOneWidget, reason: 'the routine kept it');
       expect(listed('Back Squat'), findsNothing);
@@ -319,8 +319,8 @@ void main() {
       await _scrollTo(tester, find.textContaining('Replace Leg Press with Back Squat'));
       await tester.tap(find.textContaining('Replace Leg Press with Back Squat'));
       await tester.pumpAndSettle();
-      await _scrollTo(tester, find.text('Update routine'));
-      await tester.tap(find.text('Update routine'));
+      await _scrollTo(tester, find.text('Update day'));
+      await tester.tap(find.text('Update day'));
       await tester.pumpAndSettle();
       final items = app.routines.itemsFor(_routine.id);
       expect([for (final i in items) i.exerciseId], [_press, _pulldown]);
@@ -333,12 +333,12 @@ void main() {
         (tester) async {
       final app = await switchedAfterASet(tester);
       await _scrollTo(tester, find.text('Targets updated: Lat Pulldown 30 kg'));
-      await _scrollTo(tester, find.text('Update routine'));
-      await tester.tap(find.text('Update routine'));
+      await _scrollTo(tester, find.text('Update day'));
+      await tester.tap(find.text('Update day'));
       await tester.pumpAndSettle();
       expect([for (final i in app.routines.itemsFor(_routine.id)) i.exerciseId], [_squat, _pulldown]);
 
-      final undo = find.bySemanticsLabel('Undo the routine update');
+      final undo = find.bySemanticsLabel('Undo the day update');
       await _scrollTo(tester, undo);
       await tester.tap(undo);
       await tester.pumpAndSettle();
@@ -361,13 +361,13 @@ void main() {
       await app.routines.save(_routine, [_item(_press, 0)]);
       final id = await _workout(app, {_press: _x3(40, 10), _curl: _x3(10, 12)});
       await _open(tester, id);
-      await _scrollTo(tester, find.text('Update routine'));
-      await tester.tap(find.text('Update routine'));
+      await _scrollTo(tester, find.text('Update day'));
+      await tester.tap(find.text('Update day'));
       await tester.pumpAndSettle();
       expect([for (final i in app.routines.itemsFor(_routine.id)) i.exerciseId], [_press, _curl]);
       final press = app.routines.itemsFor(_routine.id).first.toMap();
 
-      final undo = find.bySemanticsLabel('Undo the routine update');
+      final undo = find.bySemanticsLabel('Undo the day update');
       await _scrollTo(tester, undo);
       await tester.tap(undo);
       await tester.pumpAndSettle();
@@ -426,7 +426,7 @@ void main() {
       final id = await _workout(app, {_bench: _x3(62.5, 5)});
       await _open(tester, id);
 
-      expect(find.text('Want weight suggestions on your own routines?'), findsOneWidget);
+      expect(find.text('Want weight suggestions on your own days?'), findsOneWidget);
       expect(find.text('Next time'), findsNothing, reason: 'no suggestions on their own routine yet');
       expect(app.training.suggestOwnRoutinesAsked, isTrue, reason: 'asked by showing it');
       expect(app.training.suggestOwnRoutines, isNull);
@@ -434,11 +434,11 @@ void main() {
       await tester.tap(find.text('Turn on'));
       await tester.pumpAndSettle();
       expect(app.training.suggestOwnRoutines, isTrue);
-      expect(find.text('Suggestions are on for your own routines.'), findsOneWidget);
+      expect(find.text('Suggestions are on for your own days.'), findsOneWidget);
       expect(find.text('Change in Training settings'), findsOneWidget);
       // The link is under the words, not beside them (owner, 25 Oct: beside,
       // it left the words a few letters a line).
-      final words = tester.getRect(find.text('Suggestions are on for your own routines.'));
+      final words = tester.getRect(find.text('Suggestions are on for your own days.'));
       final link = tester.getRect(find.text('Change in Training settings'));
       expect(link.top, greaterThanOrEqualTo(words.bottom), reason: 'under');
       expect(words.height, lessThan(3 * 24), reason: 'at most two lines on a phone');
@@ -459,7 +459,7 @@ void main() {
       await tester.tap(find.text('No thanks'));
       await tester.pumpAndSettle();
       expect(app.training.suggestOwnRoutines, isFalse);
-      expect(find.text('No suggestions on your own routines.'), findsOneWidget);
+      expect(find.text('No suggestions on your own days.'), findsOneWidget);
       expect(find.text('Next time'), findsNothing);
       // Where to change it is one tap away.
       await tester.tap(find.text('Change in Training settings'));
@@ -615,7 +615,7 @@ void main() {
           findsOneWidget);
       expect(
           find.text('Intermediate adds rep ranges, RPE, rest per exercise, set types and strength charts. '
-              "Your routines and history don't change."),
+              "Your programs and history don't change."),
           findsOneWidget);
       expect(app.training.levelUpCount(ExperienceLevel.beginner), 1);
       expect(app.training.levelUpLastShownAt, isNotNull);

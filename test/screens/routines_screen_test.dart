@@ -66,10 +66,10 @@ void main() {
     final menu = createSheet;
     expect(find.descendant(of: menu, matching: find.text('Create')), findsOneWidget);
     final rows = [
-      ('Program', 'Routines that take turns on Home, in order'),
+      ('Program', 'Days that take turns on Home, in order'),
       ('Day', 'Exercises and sets, in My workouts'),
       ('Starter plan', 'A ready-made program to begin with'),
-      ('Plan with AI', 'Claude, ChatGPT or another AI plans your routines'),
+      ('Plan with AI', 'Claude, ChatGPT or another AI plans your programs'),
       ('Shared day', 'One someone sent you'),
     ];
     for (final (label, detail) in rows) {
@@ -111,26 +111,25 @@ void main() {
     await tester.pumpAndSettle();
 
     await create('Shared day');
-    expect(find.text('Add a shared routine'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Shared routine'), findsOneWidget);
+    expect(find.text('Add a shared day'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Shared day'), findsOneWidget);
   });
 
   testWidgets('the page has nothing else that makes things: no ⋯, no folder icon, no "New program" or '
-      '"New routine" headings, no "Add a shared routine" link', (tester) async {
+      '"New routine" headings, no "Add a shared day" link', (tester) async {
     final app = await pumpApp(tester);
     await savePushPullLegs(app);
     await app.routines.endProgram((await _ownProgram(app)).id);
     await openRoutinesTab(tester);
     expect(find.byTooltip('Routines menu'), findsNothing);
     expect(find.byTooltip('New folder'), findsNothing);
-    for (final text in ['New program', 'New day', 'Add a shared routine', 'Make a program']) {
+    for (final text in ['New program', 'New day', 'Add a shared day', 'Make a program']) {
       expect(find.text(text, skipOffstage: false), findsNothing, reason: text);
     }
     // No heading over the programs: the tab and the page say Programs
     // (owner, 5 Dec). The lifter's routines are in My workouts, one of them.
     expect(find.descendant(of: find.byType(ScreenHeader), matching: find.text('Programs')), findsOneWidget);
     expect(find.descendant(of: find.byKey(RoutinesScreen.listKey), matching: find.text('Programs')), findsNothing);
-    expect(find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false), findsNothing);
     // The per-item ⋯ stay: they act on that item.
     expect(inCard('Legs', find.byTooltip('More')), findsOneWidget);
     expect(find.byTooltip('Split options'), findsOneWidget);
@@ -154,7 +153,7 @@ void main() {
     final app = await pumpApp(tester);
     await openRoutinesTab(tester);
     // With no routine yet, the empty tab has no link of its own for it.
-    expect(find.text('Add a shared routine'), findsNothing);
+    expect(find.text('Add a shared day'), findsNothing);
     await app.routines.save(Routine(id: 'r', name: 'Push', createdAt: DateTime(2026)), [
       const RoutineExercise(id: 'i', routineId: 'r', exerciseId: 'seed-bench-press', targetSets: 3,
           targetReps: 5, targetWeight: 60, orderInRoutine: 0),
@@ -178,29 +177,27 @@ void main() {
     await tester.pumpAndSettle();
 
     // Under the cards: nothing (UX round 2); Create has it.
-    expect(find.text('Add a shared routine', skipOffstage: false), findsNothing);
+    expect(find.text('Add a shared day', skipOffstage: false), findsNothing);
     await tester.tap(fab);
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: createSheet, matching: find.text('Shared day')));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, 'Shared routine'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Shared day'), findsOneWidget);
   });
 
   group('programs only (owner, 4 Dec): with none, Programs says how to start one', () {
     final programsHeading = find.byKey(RoutinesScreen.programsHeadingKey, skipOffstage: false);
-    final routinesHeading = find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false);
 
     testWidgets('a new install: Programs, with Create a program and Browse starter plans, each doing its '
         'job; no Routines group', (tester) async {
       await pumpApp(tester);
       await openRoutinesTab(tester);
       expect(programsHeading, findsOneWidget);
-      expect(routinesHeading, findsNothing);
       expect(find.text(emptyRoutinesLine), findsNothing);
       expect(find.widgetWithText(OutlinedButton, 'Create a routine'), findsNothing);
       expect(find.text('None yet. A program is routines that take turns on Home, in order.'), findsNothing,
           reason: 'Programs has its two buttons and no line (22 Oct)');
-      expect(find.text('No routines yet'), findsNothing, reason: 'no second, separate empty state');
+      expect(find.text('No programs yet'), findsNothing, reason: 'no second, separate empty state');
 
       await tester.tap(find.widgetWithText(OutlinedButton, 'Create a program'));
       await tester.pumpAndSettle();
@@ -218,7 +215,6 @@ void main() {
       final app = await pumpApp(tester);
       await savePushPullLegs(app);
       await openRoutinesTab(tester);
-      expect(routinesHeading, findsNothing);
       expect(find.widgetWithText(OutlinedButton, 'Create a program'), findsNothing,
           reason: 'Programs has one: its buttons go');
       expect(programHeader('My workouts', 3), findsOneWidget);

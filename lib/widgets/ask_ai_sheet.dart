@@ -69,7 +69,8 @@ class _AskAiPanelState extends State<AskAiPanel> {
       SharedRoutine.decodeAll(text);
     } on RoutineShareException catch (e) {
       setState(() => _error = e.noRoutine
-          ? tr('That\'s not the plan yet. Answer the AI\'s questions there. When it writes your routines in a code box, copy that whole answer.')
+          ? tr('That\'s not the plan yet. Answer the AI\'s questions there. When it writes your days in a '
+               'code box, copy that whole answer.')
           : e.tooNew
               ? e.text
               : tr('The AI\'s plan has a mistake the app can\'t read. Ask it to write the code again, as the prompt shows.'));
@@ -112,10 +113,11 @@ class _AskAiPanelState extends State<AskAiPanel> {
       children: [
         Text(tr('Works with any chat AI, such as ChatGPT, Claude or Gemini. Nothing to sign up for.'), style: context.secondaryText),
         const SizedBox(height: AppSpacing.lg),
-        step(1, tr('Copy the prompt'), tr('It tells the AI how to write routines this app reads, and which exercises you have.')),
+        step(1, tr('Copy the prompt'), tr('It tells the AI how to write days this app reads, and which exercises you have.')),
         step(2, tr('Paste it into your AI chat'), tr('Say what you want: your goal, days a week, equipment. It asks about anything missing.')),
         step(3, tr('When it writes the plan, copy its whole answer'),
-            tr('Its first replies are usually questions. Come back with the one that has the routines; you see every routine before anything is added.')),
+            tr('Its first replies are usually questions. Come back with the one that has the days; you '
+               'see every day before anything is added.')),
         GlassButton(
           label: _copied ? tr('Copy the prompt again') : tr('Copy the prompt'),
           icon: _copied ? Icons.check_rounded : Icons.copy_rounded,

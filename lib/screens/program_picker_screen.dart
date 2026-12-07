@@ -198,7 +198,7 @@ class _PlanTile extends StatelessWidget {
         (proOnly && !isPro);
     final facts =
         '${template.level.label} · ${placeLabel(template.equipment)} · '
-        '${plural(template.days.length, 'routine')}';
+        '${plural(template.days.length, 'day')}';
     final library = context.read<LibraryStore>();
     final names = [
       for (final i in template.days.first.items) ?library.find(i.exerciseId)?.displayName,

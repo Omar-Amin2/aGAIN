@@ -8,10 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 
@@ -136,7 +138,7 @@ void main() {
     /// feedback, UX round 2); no Folder since folders became programs
     /// (owner, 4 Dec), Program first and Day for Routine (owner, 5 Dec).
     const createRows = {
-      'Program': 'Routines that take turns on Home, in order',
+      'Program': 'Days that take turns on Home, in order',
       'Day': 'Exercises and sets, in My workouts',
       'Starter plan': 'A ready-made program to begin with',
       'Shared day': 'One someone sent you',
@@ -158,9 +160,15 @@ void main() {
           of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.add));
       expect(add, findsOneWidget);
       expect(find.byTooltip('Create a program or day'), findsOneWidget);
-      // The one control in the header (UX round 2): no ⋯, no folder icon.
-      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
-          findsOneWidget);
+      // The header's controls (UX round 2): no ⋯, no folder icon; the
+      // library's Exercises, then the "+" (owner, 5 Dec).
+      expect(
+          [
+            for (final b in tester.widgetList<GlassIconButton>(
+                find.descendant(of: find.byType(ScreenHeader), matching: find.byType(GlassIconButton))))
+              b.tooltip
+          ],
+          ['Exercises', 'Create a program or day']);
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.folder_badge_plus)),
           findsNothing);
       expect(find.byTooltip('Routines menu'), findsNothing);
@@ -175,10 +183,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(menu, findsNothing);
 
-      await tester.tap(find.text('Exercises'));
+      // The library, from the header's Exercises (owner, 5 Dec): its app
+      // bar's + makes a new exercise.
+      await tester.tap(find.byKey(RoutinesScreen.exercisesKey));
       await tester.pumpAndSettle();
       expect(find.byTooltip('New exercise'), findsOneWidget);
-      await tester.tap(add);
+      await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(TextFormField, 'Name'), findsOneWidget, reason: 'the new-exercise sheet');
       // Made, it opens on its How to, as on Android.
@@ -198,9 +208,14 @@ void main() {
       expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
       expect(find.byTooltip('Create a program or day'), findsOneWidget);
       // The floating button is the page's one "+" (UX round 2: the ⋯ and
-      // the folder icon went into Create).
-      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
-          findsNothing);
+      // the folder icon went into Create); the header has only Exercises.
+      expect(
+          [
+            for (final b in tester.widgetList<GlassIconButton>(
+                find.descendant(of: find.byType(ScreenHeader), matching: find.byType(GlassIconButton))))
+              b.tooltip
+          ],
+          ['Exercises']);
       expect(find.byTooltip('Routines menu'), findsNothing);
       expect(find.byTooltip('New folder'), findsNothing);
       await tester.tap(find.byType(FloatingActionButton));
@@ -212,11 +227,12 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Exercises'));
+      // The library's + is its app bar's, on Android too: a page over the
+      // tabs, with no floating button.
+      await tester.tap(find.byKey(RoutinesScreen.exercisesKey));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(FloatingActionButton, 'New exercise'), findsOneWidget);
-      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
-          findsNothing);
+      expect(find.byKey(ExerciseLibraryScreen.createKey), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
     });
 
     testWidgets('debugIsIOS alone hides the floating button', (tester) async {
@@ -232,7 +248,6 @@ void main() {
     expect(tabIcons(tester), [
       CupertinoIcons.house_fill,
       CupertinoIcons.list_bullet,
-      CupertinoIcons.book,
       CupertinoIcons.chart_bar_alt_fill,
     ]);
   }, variant: ios);
@@ -242,7 +257,6 @@ void main() {
     expect(tabIcons(tester), [
       Icons.home_rounded,
       Icons.list_alt_outlined,
-      Icons.menu_book_outlined,
       Icons.insights_outlined,
     ]);
   });

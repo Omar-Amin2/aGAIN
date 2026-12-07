@@ -67,7 +67,8 @@ class CloudConsentPanel extends StatelessWidget {
             _Point(
               icon: Icons.fitness_center_rounded,
               text:
-                  tr('Backup stores your workouts and sets, routines and programs, custom exercises, your notes and settings on exercises, and goals, plus your name, your email and a random id for each phone.'),
+                  tr('Backup stores your workouts and sets, programs, custom exercises, your notes and settings '
+                     'on exercises, and goals, plus your name, your email and a random id for each phone.'),
             ),
             const SizedBox(height: AppSpacing.md),
             _Point(

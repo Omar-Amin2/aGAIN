@@ -722,7 +722,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                   if (_savedAs == null)
                     Expanded(
                       child: GlassButton(
-                        label: tr('Save as routine'),
+                        label: tr('Save as a day'),
                         icon: Icons.bookmark_add_outlined,
                         expand: true,
                         onPressed: () async {

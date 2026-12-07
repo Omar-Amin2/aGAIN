@@ -8,14 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
-import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 Future<AppHarness> openLibrary(WidgetTester tester, {String? level}) async {
   final app = await pumpApp(tester, librarySeed: bundledLibrary, prefs: {'training.level': ?level});
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Exercises')));
-  await tester.pumpAndSettle();
+  await openExercises(tester);
   return app;
 }
 

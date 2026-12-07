@@ -23,6 +23,20 @@ class CoachSendMemory extends ChangeNotifier {
   static String importKeyFor(String linkId) => 'coach.import.$linkId';
   static String pendingImportKeyFor(String linkId) => 'coach.import.pending.$linkId';
 
+  static const clientFoldersKey = 'coach.clientFolders';
+
+  /// The names of the folders ("For Mona") the coach's days for a client are
+  /// made in. They are the client's, not the coach's own training, so the
+  /// Programs tab leaves them out.
+  Set<String> get clientFolders => {...?_prefs.getStringList(clientFoldersKey)};
+
+  Future<void> keepClientFolder(String name) async {
+    final all = clientFolders;
+    if (!all.add(name)) return;
+    await _prefs.setStringList(clientFoldersKey, all.toList());
+    notifyListeners();
+  }
+
   /// Null when nothing was sent from this phone, or it can't be read.
   ({String name, int? daysPerWeek, List<String> dayIds})? lastSent(String linkId) => _read(keyFor(linkId));
 

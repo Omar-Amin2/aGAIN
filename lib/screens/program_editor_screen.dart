@@ -373,6 +373,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     if (made == null || before.contains(made.id) || _days.contains(made.id)) return;
     if (_sending) {
       try {
+        await context.read<SettingsController>().coachSent.keepClientFolder(_clientFolder(store));
         await store.moveToFolder([made.id], _clientFolder(store));
       } catch (e) {
         debugPrint('Day not filed for the client: $e');
