@@ -6,7 +6,11 @@ import '../services/upsell_policy.dart';
 enum AppTab {
   home(UpsellPlace.home),
   routines(UpsellPlace.routines),
-  progress(null);
+  progress(null),
+
+  /// A coach's clients: the 4th tab, shown only while they have one, and
+  /// last, so the others keep their places. No upsell there.
+  clients(null);
 
   const AppTab(this.upsellPlace);
 

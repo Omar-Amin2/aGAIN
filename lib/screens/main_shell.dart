@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../state/coach_streams.dart';
 import '../state/live_workout.dart';
 import '../state/pro_controller.dart';
 import '../state/app_tab.dart';
@@ -16,6 +17,7 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/settings_button.dart';
 import '../widgets/workout_bar.dart';
 import '../widgets/sync_widgets.dart';
+import 'coach/clients_screen.dart';
 import 'home_screen.dart';
 import 'progress_screen.dart';
 import 'routines_screen.dart';
@@ -57,6 +59,10 @@ export '../state/app_tab.dart';
 /// store again (a renewal or refund made elsewhere) and lets it show a
 /// billing problem. Never while a workout, or any other screen, is open over
 /// the tabs (a minimised workout counts), and never on History or Measures.
+///
+/// A coach with at least one client has a 4th tab, Clients
+/// ([AppTab.clients]); it goes with their last client, and Home shows if it
+/// was the tab open.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -87,6 +93,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
+  var _clientsOpened = false;
   late final _progress = ProgressTabController(context.read<SettingsController>().progressSegment);
 
   /// Built once: the shell's rebuilds (a page switched) rebuild none of its
@@ -177,11 +184,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   // Cupertino glyphs on iOS, Material elsewhere; Progress has Trends'
   // chart. No badge on Progress for an unfinished workout: the workout bar
   // above the tabs says so on every tab (UX round 2).
-  static List<NavItem> _items() => [
+  static List<NavItem> _items({required bool clients}) => [
         NavItem(AppIcons.home, AppIcons.homeSelected, tr('Home')),
         // Programs (owner, 5 Dec: Routines went); the same icon.
         NavItem(AppIcons.routines, AppIcons.routinesSelected, tr('Programs')),
         NavItem(AppIcons.trends, AppIcons.trendsSelected, tr('Progress')),
+        if (clients) NavItem(AppIcons.clients, AppIcons.clientsSelected, tr('Clients')),
       ];
 
   void _select(int i) {
@@ -196,12 +204,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final rail = context.useNavRail;
-    final items = _items();
+    final coaching = context.select<List<ClientSummary>?, bool>((c) => c != null && c.isNotEmpty);
+    // The tab shown left the bar (the last client removed, or signed out).
+    if (!coaching && _index == AppTab.clients.index) _index = AppTab.home.index;
+    // Built the first time it shows: its rows read each client's week.
+    _clientsOpened = coaching && (_clientsOpened || _index == AppTab.clients.index);
+    final items = _items(clients: coaching);
     // In [AppTab] order.
     final tabs = [
       const HomeScreen(),
       const RoutinesScreen(),
       _progressTab,
+      if (_clientsOpened) const ClientsScreen(tab: true) else const SizedBox.shrink(),
     ];
     // Back on another tab goes to Home first (see the class doc).
     return PopScope(

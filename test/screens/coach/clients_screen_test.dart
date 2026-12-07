@@ -20,6 +20,7 @@ import 'package:workout_tracker/services/push/push_messaging.dart';
 import 'package:workout_tracker/state/coach_streams.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/contact_buttons.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/profile_avatar.dart';
 
 import '../../cloud/client_data_test.dart' show pushed;
@@ -49,7 +50,34 @@ final _code = RegExp(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$');
 /// The OS prompts shown so far.
 List<String> _asks(FakePushMessaging push) => push.log.where((e) => e == 'requestPermission').toList();
 
+Finder _barTab(String label) => find.descendant(of: find.byType(GlassNavBar), matching: find.text(label));
+
 void main() {
+  testWidgets('a coach gets Clients as a 4th tab once they have a client, and loses it with the last', (tester) async {
+    final r = await CoachRig.open(tester);
+    expect(_barTab('Clients'), findsNothing);
+
+    await r.client('mona', name: 'Mona');
+    await tester.pumpAndSettle();
+    expect(tester.widget<GlassNavBar>(find.byType(GlassNavBar)).items.length, 4);
+    await tester.tap(_barTab('Clients'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ClientsScreen), findsOneWidget);
+    expect(find.text('Mona'), findsOneWidget);
+    expect(find.byTooltip('Invite a client'), findsOneWidget);
+
+    // Removing the last one takes the tab away: back on Home.
+    await tester.tap(find.byTooltip('More for Mona'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove').last);
+    await tester.pumpAndSettle();
+    expect(_barTab('Clients'), findsNothing);
+    expect(find.byType(ClientsScreen), findsNothing);
+    expect(tester.widget<GlassNavBar>(find.byType(GlassNavBar)).index, 0);
+  });
+
   testWidgets('empty shows "Invite your first client"', (tester) async {
     await CoachRig.open(tester);
     await _open(tester);

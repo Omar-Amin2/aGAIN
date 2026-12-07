@@ -615,7 +615,7 @@ void main() {
           findsOneWidget);
       expect(
           find.text('Intermediate adds rep ranges, RPE, rest per exercise, set types and strength charts. '
-              "Your routines and history don't change."),
+              "Your programs and history don't change."),
           findsOneWidget);
       expect(app.training.levelUpCount(ExperienceLevel.beginner), 1);
       expect(app.training.levelUpLastShownAt, isNotNull);
