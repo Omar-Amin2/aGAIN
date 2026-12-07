@@ -22,7 +22,7 @@ class HistoryScreen extends StatefulWidget {
       ? null
       : tr('{0} workout{1} logged', [history.sessions.length, history.sessions.length == 1 ? '' : 's']);
 
-  /// History's header actions. Past-workout logging lives in the calendar.
+  /// History's header action: Recently Deleted, when there is something to restore.
   static List<Widget> actionsOf(BuildContext context, HistoryStore history) => [
         if (history.recentlyDeleted.isNotEmpty)
           GlassIconButton(

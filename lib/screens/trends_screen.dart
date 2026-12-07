@@ -41,6 +41,7 @@ import '../widgets/common.dart';
 import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/interactive_line_chart.dart';
 import '../widgets/lift_picker.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/muscle_pictogram.dart';
@@ -798,15 +799,25 @@ class _Parts {
     final spoken = shown.isEmpty
         ? null
         : tr('Estimated one-rep max for {0} over {1} in {2}: from {3} to {4}', [name, plural(shown.length, 'workout'), range.spoken, unit.format(shown.first.value), unit.format(shown.last.value)]);
-    Widget chart(bool fill) => RangedSparkLine(
-          dates: [for (final pt in shown) pt.date],
-          values: [for (final pt in shown) unit.fromKg(pt.value)],
-          range: range,
-          now: now,
-          formatDate: _shortDate,
-          semanticLabel: spoken,
-          emptyText: progression.isEmpty ? null : tr('No workouts with it in {0}.', [range.spoken]),
-          fill: fill,
+    Widget chart() => SizedBox(
+          height: (238 +
+                  122 *
+                      (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 1))
+              .toDouble(),
+          child: InteractiveLineChart(
+            dates: [for (final pt in shown) pt.date],
+            values: [for (final pt in shown) unit.fromKg(pt.value)],
+            rangeStart: range.start(now) ?? (shown.isEmpty ? now : shown.first.date),
+            rangeEnd: now,
+            metric: tr('Estimated 1RM'),
+            formatDate: _shortDate,
+            formatTooltipDate: (date) => DateFormat.yMMMd().format(date),
+            formatValue: (value) => '${formatNumber(value)} ${unit.label}',
+            formatAxisValue: (value, interval) => '${formatLineChartNumber(value, interval)} ${unit.label}',
+            interactionHint: tr('Tap a point to see its value.'),
+            semanticLabel: spoken,
+            emptyText: progression.isEmpty ? null : tr('No workouts with it in {0}.', [range.spoken]),
+          ),
         );
     return _section(
       title: tr('Estimated 1RM progression'),
@@ -821,8 +832,13 @@ class _Parts {
             onSelected: onSelect,
           ),
           const SizedBox(height: AppSpacing.lg),
+          Text(
+            tr('Estimated maximum weight you could lift for one repetition.'),
+            style: context.secondaryText,
+          ),
+          const SizedBox(height: AppSpacing.sm),
           // Filling, the chart grows with the card it is paired with.
-          if (fill) Expanded(child: chart(true)) else chart(false),
+          if (fill) Expanded(child: chart()) else chart(),
           const SizedBox(height: AppSpacing.sm),
           Text(
             _progressCaption(progression, shown, range),

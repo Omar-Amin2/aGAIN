@@ -116,9 +116,9 @@ WorkoutHooks _hooks(BuildContext context) {
 /// that workout's sets of it, and its PREVIOUS column and prefill come from
 /// them.
 ///
-/// With [loggedFor] (History's calendar, "Log a past workout", H19) it is
-/// saved on that past day when it is finished
+/// With [loggedFor] a workout is saved against an earlier calendar date
 /// (`ActiveSessionController.loggedFor`): freeform, or [routine]'s (F58).
+/// The history viewer itself does not start this flow.
 /// A routine's past workout has no progression plans: they are worked out
 /// from today and the newest history (a return from a break, a later
 /// workout's step), not that day's; it fills in from the routine's targets

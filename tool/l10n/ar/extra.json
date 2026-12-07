@@ -1758,7 +1758,6 @@
   "Go to Programs": "اذهب إلى البرامج",
   "Hidden. Starter plans stay in Programs › Create.": "أُخفيت البطاقة. الخطط الجاهزة باقية في البرامج › إنشاء.",
   "Let's build your first program": "لنبنِ أول برنامج لك",
-  "Start one of your programs and Up next shows its next day. Any day starts from Programs.": "ابدأ أحد برامجك وسيعرض \"التالي\" يومه التالي. يمكنك بدء أي يوم من البرامج.",
   "No programs yet": "لا برامج بعد",
   "Make a program of your go-to workouts and start each day in one tap.": "اصنع برنامجًا من تمارينك المعتادة وابدأ كل يوم منه بضغطة واحدة.",
   "{0} · day {1} of {2}": "{0} · اليوم {1} من {2}",
@@ -1857,5 +1856,10 @@
   "Workouts and programs": "التمارين والبرامج",
   "Plan me a 3-day full-body program in {0}.": "خطّط لي برنامجًا لكامل الجسم لثلاثة أيام في {0}.",
   "Claude, ChatGPT or another AI plans your programs": "يخطط Claude أو ChatGPT أو ذكاء اصطناعي آخر برامجك",
-  "\"{0}\" already holds your days. Pick another name.": "\"{0}\" يضم أيامك بالفعل. اختر اسمًا آخر."
+  "\"{0}\" already holds your days. Pick another name.": "\"{0}\" يضم أيامك بالفعل. اختر اسمًا آخر.",
+  "No workouts logged on this day.": "لا توجد تمارين مسجلة في هذا اليوم.",
+  "No workout logged yet today.": "لم يُسجّل تمرين اليوم بعد.",
+  "Estimated 1RM": "أقصى تكرار تقديري",
+  "Tap a point to see its value.": "اضغط على نقطة لرؤية قيمتها.",
+  "Estimated maximum weight you could lift for one repetition.": "أقصى وزن يمكنك رفعه لتكرار واحد (تقديري)."
 }

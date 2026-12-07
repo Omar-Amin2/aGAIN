@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
-import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/utils/date_grouping.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
@@ -55,8 +55,11 @@ void main() {
   setUpAll(loadAppFonts);
 
   testWidgets(
-    'empty History still shows the calendar and its in-calendar logging action', (tester) async {
-      await pumpApp(tester);
+    'empty History stays a history viewer and selecting an empty day starts nothing', (tester) async {
+      final semantics = tester.ensureSemantics();
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, size: const Size(360, 640));
       MainShell.openProgress(
         tester.element(
           find
@@ -72,21 +75,33 @@ void main() {
 
       expect(find.byType(HistoryCalendar), findsOneWidget);
       expect(find.text('No workouts yet'), findsOneWidget);
-      expect(find.text('Tap a date to log a workout'), findsOneWidget);
-      expect(
-        find.byTooltip('Choose an earlier date'),
-        findsOneWidget,
-        reason: 'older dates remain reachable from the calendar',
-      );
-      expect(
-        find.text('Log a past workout'), findsNothing,
-        reason: 'the yellow action only appears after selecting a date',
-      );
+      expect(find.text('Tap a date to log a workout'), findsNothing);
+      expect(find.byTooltip('Choose an earlier date'), findsNothing);
+      expect(find.text('Log a past workout'), findsNothing);
       expect(
         find.text('Create a routine'),
         findsNothing,
         reason: 'routine creation stays in the Routines section',
       );
+      final yesterday = _today.subtract(const Duration(days: 1));
+      await tester.ensureVisible(_day(yesterday));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(_day(yesterday)),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      expect(tester.getSize(_day(yesterday)).width, greaterThanOrEqualTo(48));
+      for (final guideline in [androidTapTargetGuideline, labeledTapTargetGuideline]) {
+        await expectLater(tester, meetsGuideline(guideline));
+      }
+      await tester.tap(_day(yesterday));
+      await tester.pumpAndSettle();
+      expect(find.text('No workouts logged on this day.'), findsOneWidget);
+      expect(find.text('Log a past workout'), findsNothing);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(find.text('Freeform workout'), findsNothing);
+      semantics.dispose();
     },
   );
 
@@ -306,41 +321,7 @@ void main() {
     expect(
       find.text('Log a past workout'),
       findsNothing,
-      reason: 'there is no standalone action outside a selected date sheet',
+      reason: 'workout creation is no longer part of History',
     );
 });
-
-  testWidgets(
-    'choose an earlier date opens the existing picker and carries that date into logging',
-    (tester) async {
-      final app = await pumpApp(tester);
-      await app.routines.save(testRoutine, testRoutineItems);
-      await _openCalendar(tester, app);
-      await tester.tap(find.byTooltip('Choose an earlier date'));
-      await tester.pumpAndSettle();
-      expect(find.byType(DatePickerDialog), findsOneWidget);
-      final picker = tester.widget<DatePickerDialog>(
-        find.byType(DatePickerDialog),
-      );
-      expect(picker.lastDate, DateUtils.dateOnly(DateTime.now()));
-      await tester.tap(find.byTooltip('Switch to input'));
-      await tester.pumpAndSettle();
-      final older = DateTime(_today.year - 1, 1, 15);
-      await tester.enterText(
-        find.byType(TextField).last,
-        DateFormat.yMd().format(older),
-      );
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Freeform workout'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen))
-            .controller
-            .loggedFor,
-        older,
-      );
-    },
-  );
 }

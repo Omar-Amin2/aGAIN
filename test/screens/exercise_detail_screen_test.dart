@@ -196,6 +196,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Tab, 'Lifts'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Personal records'));
+      await tester.ensureVisible(find.text('Back Squat').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Back Squat').last);
       await tester.pumpAndSettle();
       expect(find.byType(ExerciseDetailScreen), findsOneWidget);

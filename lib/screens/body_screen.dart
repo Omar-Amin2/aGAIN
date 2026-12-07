@@ -21,6 +21,7 @@ import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/interactive_line_chart.dart';
 import '../widgets/inbody_scans_card.dart';
 import '../widgets/measurement_sheet.dart';
 import 'nutrition_screen.dart';
@@ -436,34 +437,28 @@ class _ChartCard extends StatelessWidget {
                     textAlign: TextAlign.center, style: context.secondaryText),
               ),
             )
-          else ...[
-            SparkLine(
+          else
+            InteractiveLineChart(
+              dates: [for (final m in shown) m.measuredAt],
               values: [for (final m in shown) kind.toDisplay(m.value, unit)],
-              positions: _positions(shown, from, now),
+              rangeStart: from ?? shown.first.measuredAt,
+              rangeEnd: now,
+              metric: kind.label,
+              formatDate: _short,
+              formatTooltipDate: (date) => DateFormat.yMMMd().format(date),
+              formatValue: (value) => kind.format(kind.fromDisplay(value, unit), unit),
+              formatAxisValue: (value, interval) =>
+                  '${formatLineChartNumber(value, interval)}${kind.displayUnit(unit).isEmpty ? '' : ' ${kind.displayUnit(unit)}'}',
+              interactionHint: tr('Tap a point to see its value.'),
               semanticLabel: _spoken(shown),
+              emptyText: tr('No {0} entries in {1}.', [name, range.spoken]),
             ),
-            const SizedBox(height: AppSpacing.xs),
-            ExcludeSemantics(
-              child: Row(
-                children: [
-                  Text(_short(from ?? shown.first.measuredAt), style: Theme.of(context).textTheme.bodySmall),
-                  const Spacer(),
-                  Text(_short(now), style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
-            ),
-          ],
           const SizedBox(height: AppSpacing.md),
           ChartRangeControl(selected: range, onChanged: onRange, place: UpsellPlace.measures),
         ],
       ),
     );
   }
-
-  /// Each entry's place across the chart: by date, from the range's start
-  /// (the first entry for All) to today.
-  List<double> _positions(List<BodyMeasurement> shown, DateTime? from, DateTime now) =>
-      chartPositions([for (final m in shown) m.measuredAt], from: from, now: now);
 
   /// "−1.3 kg since Aug 19", "First entry in the last 4 months", or the
   /// latest entry's age when none is in range.
