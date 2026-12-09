@@ -375,8 +375,14 @@ class _EnterCodeDialogState extends State<_EnterCodeDialog> {
       ],
     ),
     actions: [
-      AdaptiveTextButton.dialogAction(label: tr('Cancel'), onPressed: () => Navigator.of(context).pop()),
-      AdaptiveTextButton.dialogAction(label: tr('Continue'), isDefaultAction: true, onPressed: _submit),
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(tr('Cancel'), style: TextStyle(color: context.palette.textSecondary)),
+      ),
+      TextButton(
+        onPressed: _submit,
+        child: Text(tr('Continue'), style: const TextStyle(fontWeight: FontWeight.w700)),
+      ),
     ],
   );
 }

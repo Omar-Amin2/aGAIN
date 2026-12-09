@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -37,6 +38,9 @@ class _InviteSheetState extends State<InviteSheet> {
   late final CoachController _controller;
   CoachInvite? _invite;
   final _share = GlobalKey();
+  bool _copied = false;
+  Timer? _copiedTimer;
+  static const _copiedFor = Duration(seconds: 2);
 
   @override
   void initState() {
@@ -50,6 +54,7 @@ class _InviteSheetState extends State<InviteSheet> {
 
   @override
   void dispose() {
+    _copiedTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -88,11 +93,16 @@ class _InviteSheetState extends State<InviteSheet> {
   }
 
   Future<void> _copy(CoachInvite i) async {
-    final messenger = ScaffoldMessenger.of(context);
     await Clipboard.setData(ClipboardData(text: _message(i)));
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(tr('Copied'))));
+    if (!mounted) return;
+    HapticFeedback.lightImpact();
+    unawaited(SemanticsService.sendAnnouncement(View.of(context), tr('Copied'), Directionality.of(context)));
+    // A snackbar would sit behind the modal sheet; show confirmation on the button.
+    setState(() => _copied = true);
+    _copiedTimer?.cancel();
+    _copiedTimer = Timer(_copiedFor, () {
+      if (mounted) setState(() => _copied = false);
+    });
   }
 
   @override
@@ -181,7 +191,13 @@ class _InviteSheetState extends State<InviteSheet> {
         wrap: true,
       ),
       const SizedBox(height: AppSpacing.sm),
-      GlassButton(label: tr('Copy'), icon: Icons.copy_rounded, expand: true, onPressed: () => _copy(invite)),
+      GlassButton(
+        label: _copied ? tr('Copied') : tr('Copy'),
+        icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
+        color: _copied ? p.successText : null,
+        expand: true,
+        onPressed: () => _copy(invite),
+      ),
       const SizedBox(height: AppSpacing.md),
       // After the buttons: at large text this is the part that scrolls away.
       Text(

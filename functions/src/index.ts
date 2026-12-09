@@ -22,6 +22,8 @@ import { cleanUpCoachData } from './coach/links.ts';
 import { type MediaDeps, unshareLink } from './coach/photos.ts';
 import { type PushDeps, type SendResult, toFcm } from './coach/push.ts';
 import { GeminiPlanReader } from './coach/gemini.ts';
+import { cleanUpFormCheckUsage, handleFormCheck } from './form/check.ts';
+import { GeminiFormReviewer } from './form/gemini.ts';
 import { handleImport, pdfPageCount } from './coach/import.ts';
 import { importPrompt } from './coach/import_prompt.ts';
 import { handle as handleCoach } from './coach/server.ts';
@@ -66,6 +68,8 @@ export const deleteUserData = functions
       },
       // Its coach links end, and its invites and profile go.
       cleanUpCoachData: (uid) => cleanUpCoachData(new FirestoreStore(db), uid),
+      // Its form-check usage counter goes too.
+      cleanUpFormCheckUsage: (uid) => cleanUpFormCheckUsage(new FirestoreStore(db), uid),
     });
   });
 
@@ -184,6 +188,9 @@ const geminiKey = defineSecret('GEMINI_API_KEY');
 /** The model that reads an imported PDF, set in functions/.env. Empty (the default) keeps imports off. */
 const importModel = defineString('IMPORT_MODEL', { default: '' });
 
+/** The model that reviews exercise form clips, set in functions/.env. Empty keeps form check off. */
+const formCheckModel = defineString('FORM_CHECK_MODEL', { default: '' });
+
 /**
  * A coach's PDF read by AI into a program (src/coach/import.ts): POST
  * /api/coach/import, rewritten by Hosting ahead of /api/coach/**. Its own
@@ -219,6 +226,49 @@ export const coachImport = onRequest(
         library: loadLibrary(),
         now: () => Date.now(),
         pageCount: pdfPageCount,
+        verifyIdToken: async (token) => {
+          try {
+            return (await getAuth().verifyIdToken(token)).uid;
+          } catch {
+            return null;
+          }
+        },
+      },
+    );
+    res.status(out.status).set(out.headers).send(out.body);
+  },
+);
+
+/**
+ * AI exercise form critique (src/form/check.ts): POST /api/form/check.
+ * One request per instance, 1 GiB for inline base64 MP4s up to 12 MB.
+ */
+export const formCheck = onRequest(
+  {
+    region: 'europe-west1',
+    cors: false,
+    maxInstances: 5,
+    concurrency: 1,
+    memory: '1GiB',
+    timeoutSeconds: 120,
+    secrets: [geminiKey],
+  },
+  async (req, res) => {
+    const model = formCheckModel.value();
+    const out = await handleFormCheck(
+      {
+        method: req.method,
+        path: req.path,
+        query: Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, typeof v === 'string' ? v : undefined])),
+        headers: Object.fromEntries(
+          Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v]),
+        ),
+        body: req.rawBody?.toString('utf8') ?? '',
+      },
+      {
+        store: new FirestoreStore(getFirestore()),
+        reviewer: model === '' ? null : new GeminiFormReviewer({ apiKey: geminiKey.value(), model, fetch }),
+        now: () => Date.now(),
         verifyIdToken: async (token) => {
           try {
             return (await getAuth().verifyIdToken(token)).uid;

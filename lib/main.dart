@@ -37,6 +37,8 @@ import 'services/cloud/coach_access.dart';
 import 'services/cloud/firestore_sync_remote.dart';
 import 'services/cloud/avatar_storage.dart';
 import 'services/cloud/coach_api.dart';
+import 'services/cloud/form_check_api.dart';
+import 'services/cloud/mcp_pairing.dart';
 import 'services/cloud/coach_events.dart';
 import 'services/cloud/coach_links.dart';
 import 'services/cloud/checkin_requests.dart';
@@ -55,6 +57,7 @@ import 'services/demo_service.dart';
 import 'services/document_picker.dart';
 import 'services/export/csv_export_service.dart';
 import 'services/file_sharer.dart';
+import 'services/form_video_service.dart';
 import 'services/import/import_service.dart';
 import 'services/install_marker.dart';
 import 'services/legacy_auth_migration.dart';
@@ -503,6 +506,8 @@ List<SingleChildWidget> appProviders({
   PublicProfiles? profiles,
   AvatarStorage? avatars,
   CoachApi? coachApi,
+  FormCheckApi? formCheckApi,
+  FormVideoService? formVideos,
   CoachLinks? coachLinks,
   CoachPrograms? coachPrograms,
   CheckinRequests? checkinRequests,
@@ -530,6 +535,15 @@ List<SingleChildWidget> appProviders({
       Provider<AvatarStorage>.value(value: avatars ?? FakeAvatarStorage(Directory.systemTemp)),
       // The coach routes, on the account's ID token; tests give one on a mock client.
       Provider<CoachApi>.value(value: coachApi ?? CoachApi(idToken: account.idToken)),
+      Provider<FormCheckApi>.value(
+        value: formCheckApi ??
+            FormCheckApi(
+              idToken: FormCheckApi.defaultOrigin == McpConnect.origin
+                  ? account.idToken
+                  : () async => (await account.idToken()) ?? 'dev',
+            ),
+      ),
+      Provider<FormVideoService>.value(value: formVideos ?? FormVideoService()),
       // `coachLinks`; in memory unless one is given.
       Provider<CoachLinks>.value(value: coachLinks ?? FakeCoachLinks()),
       // The programs coaches send and the coach's templates; in memory unless given.

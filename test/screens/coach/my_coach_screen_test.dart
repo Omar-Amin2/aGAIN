@@ -282,7 +282,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Accept'), findsOneWidget);
     expect(find.text('Karim'), findsWidgets);
-  });
+  }, variant: TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
   testWidgets('Settings has a Coach row only while the switch is on', (tester) async {
     final r = await CoachRig.open(tester);

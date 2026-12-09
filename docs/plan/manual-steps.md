@@ -2776,3 +2776,57 @@ list is the order to do it all in. All commands use `-P workout-tracker-csen1114
 
 **I. Plan 5, when there is usage for it**
 - [ ] Run its pre-flight and build it (subagent-driven, as plans 1–4). Rule first on the five points the plan's author raised: videos written straight to Firestore (not synced); retention extras (60 days unopened, 7 days after unpin, cleared on link end); `coaches/{uid}.videoBytes`; "By Friday" on a Saturday-start week; comment rules that don't check the author.
+
+## AI Exercise Form Critique (Slice 1, 9 Dec)
+
+Source: `functions/src/form/check.ts`, `functions/src/form/gemini.ts`, `functions/src/form/prompt.ts`, `firebase.json`, `functions/.env.workout-tracker-csen1114`.
+
+**What changes in Firebase (`workout-tracker-csen1114`):**
+- [ ] **Cloud Function (`functions:formCheck`):** New 2nd-gen `onRequest` function in `europe-west1` (Node 22, `1GiB` memory, `timeoutSeconds: 120`, `concurrency: 1`, `maxInstances: 5`), using existing secret `GEMINI_API_KEY` and `FORM_CHECK_MODEL=gemini-2.5-flash,gemini-3.5-flash` from `functions/.env.workout-tracker-csen1114`.
+- [ ] **Firebase Hosting (`hosting`):** Adds `/api/form/check` → `formCheck` (`europe-west1`) rewrite to both `againgym` and `workout-tracker-csen1114` sites in `firebase.json`.
+- [ ] **Untouched:** Firestore rules/indexes, Cloud Storage, and existing functions (`mcp`, `coach`, `coachImport`, `deleteUserData`, triggers) are not modified when deploying `--only functions:formCheck,hosting`.
+
+**Limits & guardrails to avoid charges:**
+- **Spark vs. Blaze:** Firebase Cloud Functions require the **Blaze** plan (Spark rejects all function deploys).
+- **Code-enforced caps (Slice 1):**
+  - `maxInstances: 5` and `concurrency: 1` (at most 5 concurrent requests across all users).
+  - `timeoutSeconds: 120`, `modelDeadlineMs: 50_000`, `tryMs: 25_000`.
+  - Pre-Gemini request validation: Firebase ID token required (`401 signedOut`), valid MP4 `ftyp` header (`400 notAVideo`), `<= 12 MB` (`413 videoTooLarge`), `<= 30 s` (`400 videoTooLong`).
+  - Instant kill switch: set `FORM_CHECK_MODEL=` (empty) in `functions/.env.workout-tracker-csen1114` and redeploy (`503 formCheckOff`).
+- **Gemini Free Tier (`GEMINI_API_KEY`):** Calls Google AI Studio (`generativelanguage.googleapis.com`) directly via `fetch` (zero Vertex AI billing). Keep `GEMINI_API_KEY` on an unbilled Google AI Studio project so rate limits return `429` rather than charges.
+- **Blaze free monthly allowances & hidden-cost check:**
+  - Cloud Functions free tier: `2,000,000` invocations/mo, `400,000` GB-s/mo, `200,000` CPU-s/mo, `5 GB` egress/mo. Hosting free tier: `10 GB` storage, `360 MB/day` transfer.
+  - **Artifact Registry (`0.5 GB` free/mo):** Cloud Functions v2 deploys store Docker build images in Artifact Registry (`europe-west1`, `gcf-artifacts`). Delete old image versions in Google Cloud Console → Artifact Registry (or set a cleanup policy) so storage stays under `0.5 GB` (excess is ~\$0.10/GB/mo).
+  - **Billing safety:** Set a \$1 budget alert in Google Cloud Console → Billing → Budgets & alerts before testing.
+- **Slice 2 planned per-user quota (not active yet in Slice 1):** `5/day` and `30/month` (UTC) per `uid` in `form_check_usage/{uid}`.
+
+**Deploy & verify (without global Firebase CLI install, `npx` works via Node 22):**
+- [ ] `npx firebase-tools login`
+- [ ] Ensure `GEMINI_API_KEY` exists in Firebase Secrets (`npx firebase-tools functions:secrets:access GEMINI_API_KEY -P workout-tracker-csen1114`, or `secrets:set` if missing).
+- [ ] `npx firebase-tools deploy --only functions:formCheck,hosting -P workout-tracker-csen1114`
+- [ ] Verify rewrite: `curl -i -X POST https://againgym.web.app/api/form/check` → `401 {"error":"signedOut"}`.
+
+**Local testing without pushing to Firebase (\$0, no Blaze plan or IAM permissions needed):**
+- **How it works:** `functions/src/form/dev.ts` runs `handleFormCheck` locally on `0.0.0.0:8788` using your own Google AI Studio Free Tier `GEMINI_API_KEY` and `FORM_CHECK_MODEL` from `functions/.env.workout-tracker-csen1114`. In the Flutter app, `--dart-define=FORM_CHECK_ORIGIN=...` overrides `FormCheckApi.defaultOrigin` (omitting it falls back to `https://againgym.web.app` with real Firebase Auth required). Debug Android builds allow local `http://` via `android/app/src/debug/AndroidManifest.xml` (`usesCleartextTraffic="true"`).
+- **1. Start the local server (Terminal 1, PowerShell):**
+  ```powershell
+  $env:GEMINI_API_KEY="<your-ai-studio-key>"
+  npm.cmd --prefix functions run form:dev
+  ```
+  (Note: if `npm` is blocked by PowerShell script policy, use `npm.cmd` or `node --experimental-strip-types functions/src/form/dev.ts`.)
+- **2. Launch the app against the local server (Terminal 2):**
+  - **Android emulator:**
+    ```powershell
+    flutter run --dart-define=FORM_CHECK_ORIGIN=http://10.0.2.2:8788
+    ```
+  - **Android physical phone over USB (`adb reverse`):**
+    ```powershell
+    adb reverse tcp:8788 tcp:8788
+    flutter run --dart-define=FORM_CHECK_ORIGIN=http://localhost:8788
+    ```
+  - **Physical phone on the same Wi-Fi:** use the LAN URL printed by `form:dev`:
+    ```powershell
+    flutter run --dart-define=FORM_CHECK_ORIGIN=http://<YOUR_PC_LAN_IP>:8788
+    ```
+- **3. Test in the app:** Drag-and-drop or copy a 5–25s `.mp4` clip onto the emulator/phone, open any exercise → **How to** → **Check my form** → **Pick video from library**.
+- **4. Stop when done:** Press `q` in the `flutter run` terminal and `Ctrl+C` in the `form:dev` terminal. Never commit your `GEMINI_API_KEY` into any file.

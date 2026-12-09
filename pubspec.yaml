@@ -106,6 +106,7 @@ dependencies:
   # Exactly 16.7.0: its Firebase iOS SDK (12.19.0) is firebase_remote_config
   # 6.7.0's and firebase_storage 13.6.0's.
   firebase_messaging: 16.7.0
+  video_compress_next: ^0.1.2
 
 dev_dependencies:
   flutter_test:

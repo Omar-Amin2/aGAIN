@@ -83,6 +83,13 @@
           }
         },
         {
+          "source": "/api/form/check",
+          "function": {
+            "functionId": "formCheck",
+            "region": "europe-west1"
+          }
+        },
+        {
           "source": "/api/coach/**",
           "function": {
             "functionId": "coach",
@@ -177,6 +184,13 @@
           "source": "/api/coach/import",
           "function": {
             "functionId": "coachImport",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/api/form/check",
+          "function": {
+            "functionId": "formCheck",
             "region": "europe-west1"
           }
         },

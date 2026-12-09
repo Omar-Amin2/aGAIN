@@ -20,6 +20,7 @@ import 'screens/coach/coach_program_screen.dart';
 import 'screens/coach/my_coach_screen.dart';
 import 'screens/exercise_detail_screen.dart';
 import 'screens/exercise_library_screen.dart';
+import 'screens/form_check_screen.dart';
 import 'screens/nutrition_screen.dart';
 import 'screens/onboarding/onboarding_question_page.dart';
 import 'screens/onboarding/plan_preview_page.dart';
@@ -98,6 +99,7 @@ abstract final class AppRoutes {
   /// An exercise's records, history and how-to (hevy-reference H18,
   /// logging.md §18.2).
   static const exerciseDetail = '/exercise';
+  static const formCheck = '/form-check';
   static const routineBuilder = '/routine-builder';
   static const programEditor = '/program-editor';
 
@@ -163,6 +165,7 @@ abstract final class AppRoutes {
       );
     },
     exerciseDetail: (context) => ExerciseDetailScreen.fromArguments(_arguments(context)),
+    formCheck: (context) => FormCheckScreen.fromArguments(_arguments(context)),
     // The builder reads its routine once, in initState, so it gets it here
     // rather than looking the arguments up itself.
     routineBuilder: (context) {

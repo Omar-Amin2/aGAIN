@@ -230,8 +230,9 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Details for Back Squat'));
       await tester.pumpAndSettle();
       expect(_tabShown(tester), ExerciseDetailTab.howTo);
-      expect(find.text('Machine photo'), findsOneWidget);
       expect(find.text('Notes'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Machine photo'), 200, scrollable: _list);
+      expect(find.text('Machine photo'), findsOneWidget);
     });
 
     testWidgets("History's workout sheet: a heading opens its exercise on Summary; from that exercise's page, "
@@ -809,6 +810,8 @@ void main() {
       await _open(tester, app, 'seed-bicep-curl', tab: ExerciseDetailTab.howTo);
       await tester.scrollUntilVisible(find.text('Weight is per dumbbell'), 300,
           scrollable: _list);
+      await tester.ensureVisible(find.text('Weight is per dumbbell'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Weight is per dumbbell'));
       await tester.pumpAndSettle();
       final stored = (await ExerciseRepository(app.db.db).getAll()).singleWhere((e) => e.id == 'seed-bicep-curl');

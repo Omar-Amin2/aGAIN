@@ -57,6 +57,7 @@ import '../widgets/volume_context.dart';
 import '../utils/date_grouping.dart' show clockTime;
 import '../l10n/l10n.dart';
 import 'settings_screen.dart' show SettingsGroup, SettingsScreen;
+import 'form_check_screen.dart';
 
 /// The exercise detail's tabs (hevy-reference H18).
 enum ExerciseDetailTab {
@@ -1462,6 +1463,13 @@ class _HowToTabState extends State<_HowToTab> {
               style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
         ],
+        GlassButton(
+          label: tr('Check my form'),
+          icon: Icons.videocam_outlined,
+          expand: true,
+          onPressed: () => FormCheckScreen.open(context, exercise),
+        ),
+        const SizedBox(height: AppSpacing.md),
         _SideSection(
           exercise: exercise,
           onChanged: (unilateral, side) => _saveSide(unilateral: unilateral, side: side),

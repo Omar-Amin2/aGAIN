@@ -15,7 +15,7 @@ import '../../l10n/l10n.dart';
 /// exercise" is the roadmap's "Switch exercise" (§4.9); [superset] is "Add
 /// to superset" and [leaveSuperset] "Remove from superset" (hevy-reference
 /// §2.10, P7). [howTo] is "More tips"' "See how it's done".
-enum ExerciseMenuChoice { howTo, reorder, replace, superset, leaveSuperset, addWarmups, notes, sides, unit, addBelow, remove }
+enum ExerciseMenuChoice { howTo, checkForm, reorder, replace, superset, leaveSuperset, addWarmups, notes, sides, unit, addBelow, remove }
 
 /// The card's ⋮ sheet for [item]: Reorder exercises, Replace exercise (at
 /// any time, roadmap §4.9, but on a card that already handed its sets to
@@ -86,6 +86,7 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
               if (switchUnitTo != null)
                 row(ExerciseMenuChoice.unit, Icons.swap_horiz_rounded,
                     tr('Use {0} for this exercise', [switchUnitTo == WeightUnit.kg ? 'kg' : 'lb'])),
+              row(ExerciseMenuChoice.checkForm, Icons.videocam_outlined, tr('Check my form')),
               row(ExerciseMenuChoice.addBelow, Icons.playlist_add_rounded, tr('Add exercise below')),
               row(ExerciseMenuChoice.remove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
             ],

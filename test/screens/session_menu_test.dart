@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/form_check_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
@@ -321,6 +322,21 @@ void main() {
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(s.app.library.find('seed-back-squat')!.isUnilateral, isFalse);
+      expect(find.text('Log set 1'), findsOneWidget);
+    });
+
+    testWidgets('Check my form opens FormCheckScreen and keeps the workout running', (tester) async {
+      await pumpSession(tester);
+      await openMenu(tester, 'Back Squat');
+      await tester.tap(find.text('Check my form'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FormCheckScreen), findsOneWidget);
+      expect(find.text('Back Squat'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveSessionScreen), findsOneWidget);
       expect(find.text('Log set 1'), findsOneWidget);
     });
 
