@@ -64,6 +64,7 @@ void restartOnboarding(BuildContext context) {
 Future<void> skipOnboarding(BuildContext context, [Map<String, Object> answers = const {}]) async {
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
+  final screenReader = MediaQuery.accessibleNavigationOf(context);
   final settings = context.read<SettingsController>();
   final training = context.read<TrainingProfile>();
   final locale = View.of(context).platformDispatcher.locale;
@@ -93,6 +94,10 @@ Future<void> skipOnboarding(BuildContext context, [Map<String, Object> answers =
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text(tr('You\'re on {0}. Change features any time in Settings › Workout.', [level.label])),
+      duration: const Duration(seconds: 8),
+      // A snack bar with an action otherwise stays until it is swiped away,
+      // over Start workout and a workout's Log; a screen reader keeps it.
+      persist: screenReader,
       action: SnackBarAction(
         label: tr('Change'),
         onPressed: () {

@@ -143,6 +143,9 @@ class _SyncFeedbackState extends State<SyncFeedback> {
         content: Text(text),
         action: action,
         duration: Duration(seconds: action == null ? 4 : 10),
+        // Gone after that even with an action, so it never sits over the
+        // buttons at the bottom; a screen reader keeps it until used.
+        persist: action != null && MediaQuery.accessibleNavigationOf(context),
       ));
   }
 

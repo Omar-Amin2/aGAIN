@@ -321,6 +321,10 @@ void main() {
       expect(app.training.level, depth == 0 ? ExperienceLevel.intermediate : ExperienceLevel.beginner,
           reason: 'Skip at $depth');
       expect(find.text(said), depth == 0 ? findsOneWidget : findsNothing, reason: 'Skip at $depth');
+      // It leaves by itself: it covers the buttons at the bottom of the screen.
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.text(said), findsNothing, reason: 'gone after a while, Skip at $depth');
       if (depth >= 2) expect(app.training.daysPerWeek, 4);
       if (depth >= 3) expect(app.training.equipment, EquipmentAccess.none);
       expect(app.routines.routines, isEmpty);
