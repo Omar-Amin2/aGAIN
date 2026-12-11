@@ -83,6 +83,7 @@ test('a failed delete is reported, not swallowed (the trigger retries)', async (
 
 import { MemoryStore } from '../src/mcp/store.ts';
 import { cleanUpCoachData } from '../src/coach/links.ts';
+import { cleanUpFormCheckUsage } from '../src/form/check.ts';
 
 function coachWorld() {
   const store = new MemoryStore(() => 1000);
@@ -188,4 +189,16 @@ test('coach data goes even when a delete above failed', async () => {
     /firestore unavailable/,
   );
   assert.equal(store.docs.has('profiles/coach1'), false);
+});
+
+test('deleting a user deletes their form_check_usage doc and nothing else', async () => {
+  const store = new MemoryStore(() => 1000);
+  store.docs.set('form_check_usage/u1', { day: '2026-12-09', dayCount: 2, month: '2026-12', monthCount: 5 });
+  store.docs.set('form_check_usage/u2', { day: '2026-12-09', dayCount: 1, month: '2026-12', monthCount: 1 });
+  await cleanUpUser('u1', {
+    recursiveDelete: async () => {},
+    cleanUpFormCheckUsage: (uid) => cleanUpFormCheckUsage(store, uid),
+  }, () => {});
+  assert.equal(store.docs.has('form_check_usage/u1'), false);
+  assert.equal(store.docs.has('form_check_usage/u2'), true);
 });

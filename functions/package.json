@@ -10,7 +10,8 @@
   "scripts": {
     "build": "node scripts/copy-library.mjs && tsc",
     "test": "node --experimental-strip-types --test test/*.test.ts",
-    "mcp:dev": "node --experimental-strip-types src/mcp/dev.ts"
+    "mcp:dev": "node --experimental-strip-types src/mcp/dev.ts",
+    "form:dev": "node --experimental-strip-types src/form/dev.ts"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",

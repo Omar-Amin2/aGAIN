@@ -38,6 +38,8 @@ import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/db/sqlite_sync_store.dart';
 import 'package:workout_tracker/services/cloud/avatar_storage.dart';
 import 'package:workout_tracker/services/cloud/coach_api.dart';
+import 'package:workout_tracker/services/cloud/form_check_api.dart';
+import 'package:workout_tracker/services/form_video_service.dart';
 import 'package:workout_tracker/services/cloud/coach_events.dart';
 import 'package:workout_tracker/services/cloud/coach_links.dart';
 import 'package:workout_tracker/services/cloud/checkin_requests.dart';
@@ -897,6 +899,8 @@ Future<AppHarness> pumpApp(
   PublicProfiles? profiles,
   AvatarStorage? avatars,
   CoachApi? coachApi,
+  FormCheckApi? formCheckApi,
+  FormVideoService? formVideos,
   CoachLinks? coachLinks,
   CoachPrograms? coachPrograms,
   CheckinRequests? checkinRequests,
@@ -1138,6 +1142,8 @@ Future<AppHarness> pumpApp(
       profiles: profiles,
       avatars: avatars,
       coachApi: coachApi,
+      formCheckApi: formCheckApi,
+      formVideos: formVideos,
       coachLinks: links,
       coachPrograms: coachPrograms,
       checkinRequests: checkinRequests,

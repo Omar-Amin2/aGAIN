@@ -469,6 +469,11 @@ void main() {
 
       expect(copied, contains(code));
       expect(find.text('Copied'), findsOneWidget);
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Copied'), findsNothing);
+      expect(find.text('Copy'), findsOneWidget);
       await tester.pumpAndSettle();
     });
 

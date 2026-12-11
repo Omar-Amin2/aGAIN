@@ -15,6 +15,7 @@ import '../../models/experience_level.dart';
 import '../../models/feature.dart';
 import '../../models/routine_exercise.dart';
 import '../../models/set_type.dart';
+import '../../screens/form_check_screen.dart';
 import '../../services/demo_service.dart';
 import '../../services/pr_service.dart';
 import '../../services/progression_service.dart' show FirstTimeReason;
@@ -229,6 +230,8 @@ class SessionExerciseCard extends StatelessWidget {
     switch (choice) {
       case ExerciseMenuChoice.howTo:
         await showExerciseDetails(context, item.exercise);
+      case ExerciseMenuChoice.checkForm:
+        await FormCheckScreen.open(context, exercise);
       case ExerciseMenuChoice.reorder:
         await showReorderExercises(context, c);
       case ExerciseMenuChoice.replace:

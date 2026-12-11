@@ -24,6 +24,8 @@ export interface Deleter {
    * deletes their invites and profiles/{uid} (coach/links.ts).
    */
   cleanUpCoachData?(uid: string): Promise<void>;
+  /** Deletes [uid]'s form_check_usage/{uid} quota document (form/check.ts). */
+  cleanUpFormCheckUsage?(uid: string): Promise<void>;
 }
 
 /** Firestore's own limits on a document id; Firebase Auth uids fit them. */
@@ -71,6 +73,10 @@ export async function cleanUpUser(
       if (deleter.cleanUpCoachData) {
         await deleter.cleanUpCoachData(uid);
         log(`Ended the coach links of ${uid} and deleted its invites and profile`);
+      }
+      if (deleter.cleanUpFormCheckUsage) {
+        await deleter.cleanUpFormCheckUsage(uid);
+        log(`Deleted form check usage for ${uid}`);
       }
     } finally {
       await revoke(uid, deleter, log);
