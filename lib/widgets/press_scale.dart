@@ -54,11 +54,11 @@ class _PressScaleState extends State<PressScale> with SingleTickerProviderStateM
       onPointerCancel: _up,
       child: AnimatedBuilder(
         animation: _c,
-        builder: (context, child) {
-          final t = _c.value;
-          if (t == 1) return child!;
-          return Transform.scale(scale: widget.scale + (1 - widget.scale) * t, child: child);
-        },
+        // Always the same Transform, at rest too (scale 1): adding or taking
+        // it away would move [child] in the tree, rebuilding it from scratch
+        // under the finger and losing the tap.
+        builder: (context, child) =>
+            Transform.scale(scale: widget.scale + (1 - widget.scale) * _c.value, child: child),
         child: widget.child,
       ),
     );
