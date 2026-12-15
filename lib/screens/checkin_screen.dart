@@ -66,6 +66,7 @@ class CheckinScreen extends StatefulWidget {
   static const typeKey = ValueKey('checkin.inbody.type');
   static ValueKey<String> takeKey(PhotoPose pose) => ValueKey('checkin.take.${pose.name}');
   static ValueKey<String> pickKey(PhotoPose pose) => ValueKey('checkin.pick.${pose.name}');
+  static ValueKey<String> libraryKey(PhotoPose pose) => ValueKey('checkin.library.${pose.name}');
   static const shootKey = ValueKey('checkin.pose.shoot');
 
   /// The most characters of a note (the rules' too).
@@ -216,6 +217,31 @@ class _CheckinScreenState extends State<CheckinScreen> {
       if (mounted) await explainPhotoFailure(context, e.failure);
     } catch (e) {
       debugPrint('Check-in: adding a photo failed: $e');
+      if (mounted) showSnack(context, tr("Couldn't add the photo. Try again."));
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  /// A photo from the phone's library (a shot taken earlier, or one the lifter
+  /// was sent), added to the Progress photos gallery tagged as [_take]'s is.
+  /// It is dated now, like the check-in it joins.
+  Future<void> _choose(PhotoPose pose) async {
+    final draft = _draft;
+    if (draft == null || _adding) return;
+    final store = context.read<ProgressPhotoStore>();
+    final photos = context.read<PhotoService>();
+    setState(() => _adding = true);
+    try {
+      final shot = await photos.chooseProgressPhoto();
+      if (shot == null || !mounted) return;
+      final added = await store.add([shot.path], takenAt: clock.now(), checkinId: draft.checkinId, pose: pose);
+      if (!mounted) return;
+      await _place(store, pose, added.single.id);
+    } on PhotoException catch (e) {
+      if (mounted) await explainPhotoFailure(context, e.failure);
+    } catch (e) {
+      debugPrint('Check-in: adding a library photo failed: $e');
       if (mounted) showSnack(context, tr("Couldn't add the photo. Try again."));
     } finally {
       if (mounted) setState(() => _adding = false);
@@ -466,6 +492,7 @@ class _CheckinScreenState extends State<CheckinScreen> {
                   photo: photos[pose],
                   onTake: enabled ? () => _take(pose) : null,
                   onPick: enabled ? () => _pick(pose) : null,
+                  onChoose: enabled ? () => _choose(pose) : null,
                 ),
                 if (pose != PhotoPose.values.last) const SizedBox(height: AppSpacing.md),
               ],
@@ -509,11 +536,11 @@ class _CheckinScreenState extends State<CheckinScreen> {
 
 /// One pose: its photo, or "No back photo", with Take and From your photos.
 class _PoseRow extends StatelessWidget {
-  const _PoseRow({required this.pose, required this.photo, required this.onTake, required this.onPick});
+  const _PoseRow({required this.pose, required this.photo, required this.onTake, required this.onPick, required this.onChoose});
 
   final PhotoPose pose;
   final ProgressPhoto? photo;
-  final VoidCallback? onTake, onPick;
+  final VoidCallback? onTake, onPick, onChoose;
 
   String get _none => poseMissing(pose);
 
@@ -559,6 +586,12 @@ class _PoseRow extends StatelessWidget {
               label: tr('From your photos'),
               icon: Icons.photo_library_outlined,
               onPressed: onPick,
+            ),
+            GlassButton(
+              key: CheckinScreen.libraryKey(pose),
+              label: tr('Choose from library'),
+              icon: Icons.photo_outlined,
+              onPressed: onChoose,
             ),
           ],
         ),

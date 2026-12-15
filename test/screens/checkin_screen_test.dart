@@ -165,6 +165,21 @@ void main() {
     expect(_sendOn(tester), isTrue, reason: 'one pose fills the photos part');
   });
 
+  testWidgets('each pose can take its photo from the phone library, as the camera does', (tester) async {
+    final r = await _open(tester, {CheckinPart.photos});
+    for (final pose in PhotoPose.values) {
+      expect(find.byKey(CheckinScreen.libraryKey(pose)), findsOneWidget);
+    }
+    await _tap(tester, find.byKey(CheckinScreen.libraryKey(PhotoPose.side)));
+
+    final photo = r.app.progressPhotos.photos.single;
+    expect(photo.pose, PhotoPose.side);
+    expect(photo.checkinId, _draft(r)!.checkinId);
+    expect(_draft(r)!.photoIds, {PhotoPose.side: photo.id});
+    expect(find.text('No side photo'), findsNothing);
+    expect(find.text('No front photo'), findsOneWidget);
+  });
+
   testWidgets("taking a pose again clears the replaced photo's tags", (tester) async {
     final r = await _open(tester, {CheckinPart.photos});
     await _tap(tester, find.byKey(CheckinScreen.takeKey(PhotoPose.front)));
