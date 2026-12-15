@@ -45,7 +45,7 @@ bool inBodyScanUsable(ProController p) => p.salesOpen && p.isPro;
 /// opens the Pro screen, except [forCheckin]: a check-in a coach asked for
 /// is free (coach-4), its body fat % included. Returns the scan saved; null
 /// when they backed out.
-Future<InBodyScan?> scanInBodySheet(BuildContext context, {bool forCheckin = false}) async {
+Future<InBodyScan?> scanInBodySheet(BuildContext context, {bool forCheckin = false, double? initialWeightKg}) async {
   if (!forCheckin && !inBodyScanUsable(context.read<ProController>())) {
     await ProGate.open(context, from: UpsellPlace.measures);
     return null;
@@ -84,14 +84,20 @@ Future<InBodyScan?> scanInBodySheet(BuildContext context, {bool forCheckin = fal
   final (lines, reading, failure) = read;
   return Navigator.of(context).push<InBodyScan>(adaptiveFullscreenRoute(
     builder: (_) => InBodyScanScreen.read(
-        photoPath: path, lines: lines, reading: reading, failure: failure, forCheckin: forCheckin),
+        photoPath: path,
+        lines: lines,
+        reading: reading,
+        failure: failure,
+        forCheckin: forCheckin,
+        initialWeightKg: initialWeightKg),
   ));
 }
 
 /// "Type in a scan" (free): the check screen with nothing read; [forCheckin]
-/// as [scanInBodySheet]'s.
-Future<InBodyScan?> typeInBodyScan(BuildContext context, {bool forCheckin = false}) => Navigator.of(context)
-    .push<InBodyScan>(adaptiveFullscreenRoute(builder: (_) => InBodyScanScreen.typed(forCheckin: forCheckin)));
+/// and [initialWeightKg] as [scanInBodySheet]'s.
+Future<InBodyScan?> typeInBodyScan(BuildContext context, {bool forCheckin = false, double? initialWeightKg}) =>
+    Navigator.of(context).push<InBodyScan>(adaptiveFullscreenRoute(
+        builder: (_) => InBodyScanScreen.typed(forCheckin: forCheckin, initialWeightKg: initialWeightKg)));
 
 /// Corrects or deletes a saved scan.
 Future<void> editInBodyScan(BuildContext context, InBodyScan scan) => Navigator.of(context)
@@ -141,9 +147,10 @@ class InBodyScanScreen extends StatefulWidget {
     required this.reading,
     this.failure,
     this.forCheckin = false,
+    this.initialWeightKg,
   }) : editing = null;
 
-  const InBodyScanScreen.typed({super.key, this.forCheckin = false})
+  const InBodyScanScreen.typed({super.key, this.forCheckin = false, this.initialWeightKg})
       : photoPath = null,
         lines = null,
         reading = null,
@@ -155,6 +162,7 @@ class InBodyScanScreen extends StatefulWidget {
         lines = null,
         reading = null,
         failure = null,
+        initialWeightKg = null,
         forCheckin = false;
 
   /// The photo just taken or chosen.
@@ -170,6 +178,10 @@ class InBodyScanScreen extends StatefulWidget {
 
   /// Saved for a coach's check-in: body fat % is free here.
   final bool forCheckin;
+
+  /// A weight already typed on the check-in, for the weight row when the
+  /// sheet gave none: the lifter doesn't enter it twice.
+  final double? initialWeightKg;
 
   bool get isRead => photoPath != null;
 
@@ -195,7 +207,9 @@ class _InBodyScanScreenState extends State<InBodyScanScreen> {
       widget.editing?.values[MeasurementKind.bodyFat] == null;
 
   String _initial(MeasurementKind k) {
-    final v = widget.editing?.valueOf(k) ?? widget.reading?.values[k];
+    final v = widget.editing?.valueOf(k) ??
+        widget.reading?.values[k] ??
+        (k == MeasurementKind.weight ? widget.initialWeightKg : null);
     return v == null ? '' : formatNumber(k.toDisplay(v, _unit));
   }
 

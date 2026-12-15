@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/checkin.dart';
 import 'package:workout_tracker/models/public_profile.dart';
 import 'package:workout_tracker/screens/checkin_screen.dart';
@@ -306,6 +307,39 @@ void main() {
     final scanId = _draft(r)!.scanId!;
     expect(r.app.body.scan(scanId)!.values.map((k, m) => MapEntry(k.dbName, m.value)), {'bodyFat': 18});
     expect(_sendOn(tester), isTrue);
+  });
+
+  testWidgets("a weight typed on the check-in is already in the InBody scan's weight row", (tester) async {
+    final r = await _open(tester, {CheckinPart.inbody, CheckinPart.weight});
+    await tester.enterText(find.byKey(CheckinScreen.weightKey), '81.5');
+    await tester.pump();
+    await _tap(tester, find.byKey(CheckinScreen.typeKey));
+
+    expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Body weight')).controller!.text, '81.5');
+    await _tap(tester, find.text('Save scan'));
+    expect(r.app.body.scan(_draft(r)!.scanId!)!.values[MeasurementKind.weight]!.value, 81.5);
+    expect(_draft(r)!.weightKg, 81.5);
+  });
+
+  testWidgets("the InBody scan's weight fills the check-in's weight box: entered once", (tester) async {
+    final r = await _open(tester, {CheckinPart.inbody, CheckinPart.weight});
+    await _tap(tester, find.byKey(CheckinScreen.typeKey));
+    await tester.enterText(find.widgetWithText(TextField, 'Body weight'), '79.2');
+    await _tap(tester, find.text('Save scan'));
+
+    expect(find.byType(CheckinScreen), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(CheckinScreen.weightKey)).controller!.text, '79.2');
+    expect(_draft(r)!.weightKg, 79.2);
+    expect(_sendOn(tester), isTrue, reason: 'both parts are filled, the weight typed once');
+  });
+
+  testWidgets("a scan's weight is not copied into a check-in that did not ask for one", (tester) async {
+    final r = await _open(tester, {CheckinPart.inbody});
+    await _tap(tester, find.byKey(CheckinScreen.typeKey));
+    await tester.enterText(find.widgetWithText(TextField, 'Body weight'), '79.2');
+    await _tap(tester, find.text('Save scan'));
+
+    expect(_draft(r)!.weightKg, isNull);
   });
 
   // Coach-4 final review I2: a phone that isn't the backed-up one, without

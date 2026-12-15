@@ -191,10 +191,22 @@ class _CheckinScreenState extends State<CheckinScreen> {
 
   void _noteChanged(String text) => _change((d) => d.copyWith(note: () => text.trim().isEmpty ? null : text));
 
-  Future<void> _inBody({required bool scan}) async {
-    final saved = scan ? await scanInBodySheet(context, forCheckin: true) : await typeInBodyScan(context, forCheckin: true);
+  Future<void> _inBody({required bool scan, required bool asksWeight}) async {
+    // A weight typed here is already in the scan's weight row, and the
+    // scan's weight fills this one: it is entered once.
+    final typed = _draft?.weightKg;
+    final saved = scan
+        ? await scanInBodySheet(context, forCheckin: true, initialWeightKg: typed)
+        : await typeInBodyScan(context, forCheckin: true, initialWeightKg: typed);
     if (saved == null || !mounted) return;
-    _change((d) => d.copyWith(scanId: () => saved.id));
+    final weight = saved.valueOf(MeasurementKind.weight);
+    if (weight != null && asksWeight) {
+      _weight.text = formatNumber(MeasurementKind.weight.toDisplay(weight, _unit));
+      _weightError = null;
+      _change((d) => d.copyWith(scanId: () => saved.id, weightKg: () => weight));
+    } else {
+      _change((d) => d.copyWith(scanId: () => saved.id));
+    }
   }
 
   /// The pose sheet, with its outline, then the camera; the new photo goes
@@ -465,13 +477,13 @@ class _CheckinScreenState extends State<CheckinScreen> {
                     key: CheckinScreen.scanKey,
                     label: tr('Scan a sheet'),
                     icon: Icons.document_scanner_outlined,
-                    onPressed: enabled ? () => _inBody(scan: true) : null,
+                    onPressed: enabled ? () => _inBody(scan: true, asksWeight: parts.contains(CheckinPart.weight)) : null,
                   ),
                   GlassButton(
                     key: CheckinScreen.typeKey,
                     label: tr('Type it in'),
                     icon: Icons.keyboard_outlined,
-                    onPressed: enabled ? () => _inBody(scan: false) : null,
+                    onPressed: enabled ? () => _inBody(scan: false, asksWeight: parts.contains(CheckinPart.weight)) : null,
                   ),
                 ],
               ),
