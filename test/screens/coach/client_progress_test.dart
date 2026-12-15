@@ -13,6 +13,7 @@ import 'package:workout_tracker/services/cloud/sync_schema.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/charts.dart';
+import 'package:workout_tracker/widgets/interactive_line_chart.dart';
 
 import '../../cloud/client_data_test.dart' show pushed;
 import '../../support/harness.dart' show FakeClock;
@@ -89,7 +90,7 @@ Future<void> _open(WidgetTester tester, String tab) async {
   await tester.pumpAndSettle();
 }
 
-List<double> _chartValues(WidgetTester tester) => tester.widget<RangedSparkLine>(find.byType(RangedSparkLine)).values;
+List<double> _chartValues(WidgetTester tester) => tester.widget<InteractiveLineChart>(find.byType(InteractiveLineChart)).values;
 
 void main() {
   testWidgets('records list the top lift by e1RM from 100 kg × 2', (tester) async {
@@ -131,7 +132,7 @@ void main() {
       await _open(tester, 'Progress');
 
       expect(find.text('No records yet.'), findsOneWidget);
-      expect(find.byType(RangedSparkLine), findsNothing);
+      expect(find.byType(InteractiveLineChart), findsNothing);
     });
   });
 
@@ -177,7 +178,9 @@ void main() {
       expect(find.text('Skeletal muscle 32.1 kg (+0.4)'), findsOneWidget);
       expect(find.text('Body weight 80 kg (−1)'), findsOneWidget);
       expect(find.text('BMI 24'), findsOneWidget);
-      expect(find.byType(RangedSparkLine), findsOneWidget);
+      expect(find.byType(InteractiveLineChart), findsOneWidget);
+      expect(find.text('Tap a point to see its value.'), findsOneWidget,
+          reason: 'the coach can tap each point, as the lifter can');
     });
   });
 

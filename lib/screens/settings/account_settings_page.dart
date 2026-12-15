@@ -23,7 +23,6 @@ import '../../state/settings_controller.dart';
 import '../../state/sync_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/layout.dart';
 import '../../utils/units.dart';
 import '../../utils/validators.dart';
 import '../../widgets/buttons.dart';
@@ -701,7 +700,6 @@ class _IdentityCard extends StatelessWidget {
 
     return GlassPanel(
       padding: EdgeInsets.zero,
-      contentMaxWidth: kFormMaxWidth,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -1015,7 +1013,6 @@ class _PersonalDetailsSectionState extends State<_PersonalDetailsSection> {
       children: [
         SectionLabel(tr('About you')),
         GlassPanel(
-          contentMaxWidth: kFormMaxWidth,
           padding: EdgeInsets.zero,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

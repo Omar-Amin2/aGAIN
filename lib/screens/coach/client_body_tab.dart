@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
@@ -15,6 +16,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/units.dart' show LengthUnit, WeightUnit;
 import '../../widgets/charts.dart';
+import '../../widgets/interactive_line_chart.dart';
 import 'chart_date.dart';
 
 /// A client's body data, when they share it ([CoachLink.shareBody]): the
@@ -139,13 +141,19 @@ class _ClientBodyTabState extends State<ClientBodyTab> {
     final now = clock.now();
     final range = ChartRange.fourMonths.includes(weight.last.measuredAt, now) ? ChartRange.fourMonths : ChartRange.all;
     final shown = [for (final m in weight) if (range.includes(m.measuredAt, now)) m];
-    return RangedSparkLine(
+    const kind = MeasurementKind.weight;
+    return InteractiveLineChart(
       dates: [for (final m in shown) m.measuredAt],
-      values: [for (final m in shown) MeasurementKind.weight.toDisplay(m.value, unit)],
-      range: range,
-      now: now,
+      values: [for (final m in shown) kind.toDisplay(m.value, unit)],
+      rangeStart: range.start(now) ?? (shown.isEmpty ? now : shown.first.measuredAt),
+      rangeEnd: now,
+      metric: kind.label,
       formatDate: chartDate,
-      semanticLabel: tr('Body weight {0}', [MeasurementKind.weight.format(weight.last.value, unit)]),
+      formatTooltipDate: (date) => DateFormat.yMMMd().format(date),
+      formatValue: (value) => kind.format(kind.fromDisplay(value, unit), unit),
+      formatAxisValue: (value, interval) => '${formatLineChartNumber(value, interval)} ${kind.displayUnit(unit)}',
+      interactionHint: tr('Tap a point to see its value.'),
+      semanticLabel: tr('Body weight {0}', [kind.format(weight.last.value, unit)]),
     );
   }
 }

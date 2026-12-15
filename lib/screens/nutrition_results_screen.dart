@@ -62,6 +62,7 @@ class NutritionResultsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     return GlassScaffold(
+      maxWidth: kFormMaxWidth,
       appBar: AppBar(title: Text(tr('Your daily targets'))),
       // Not a lazy list: Done and Edit details stay built below the fold.
       body: SingleChildScrollView(
@@ -80,7 +81,6 @@ class NutritionResultsScreen extends StatelessWidget {
             ),
             SectionLabel(tr('How these were worked out')),
             GlassPanel(
-              contentMaxWidth: kFormMaxWidth,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

@@ -536,6 +536,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
         if (didPop && widget.onboarding) context.read<NutritionProfile>().markOffered();
       },
       child: GlassScaffold(
+        maxWidth: kFormMaxWidth,
         appBar: AppBar(
           title: Text(tr('Nutrition targets')),
           actions: [if (widget.onboarding) TextButton(onPressed: _saving ? null : _skip, child: Text(tr('Skip')))],
@@ -587,7 +588,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     SectionLabel(tr('About you')),
                     if (widget.onboarding)
                       GlassPanel(
-                        contentMaxWidth: kFormMaxWidth,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -666,7 +666,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       ),
                     SectionLabel(tr('How active are you?')),
                     GlassPanel(
-                      contentMaxWidth: kFormMaxWidth,
                       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
                       child: RadioGroup<ActivityLevel>(
                         groupValue: _activity,
@@ -685,7 +684,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     ),
                     SectionLabel(tr('Your goal')),
                     GlassPanel(
-                      contentMaxWidth: kFormMaxWidth,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -812,7 +810,6 @@ class _SyncedBodyStatsBanner extends StatelessWidget {
     final title = Text(tr('Body stats'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5));
     final edit = AdaptiveTextButton(label: tr('Edit in Account'), onPressed: onEditAccount);
     return GlassPanel(
-      contentMaxWidth: kFormMaxWidth,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

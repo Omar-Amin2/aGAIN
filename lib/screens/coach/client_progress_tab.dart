@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
@@ -13,6 +14,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/interactive_line_chart.dart';
 import '../../widgets/lift_picker.dart';
 import 'chart_date.dart';
 
@@ -129,13 +131,18 @@ class _ClientProgressTabState extends State<ClientProgressTab> {
         ? ChartRange.fourMonths
         : ChartRange.all;
     final shown = [for (final pt in series) if (range.includes(pt.date, now)) pt];
-    return RangedSparkLine(
+    return InteractiveLineChart(
       key: ValueKey(series.length * 31 + (series.isEmpty ? 0 : series.last.date.millisecondsSinceEpoch)),
       dates: [for (final pt in shown) pt.date],
       values: [for (final pt in shown) unit.fromKg(pt.value)],
-      range: range,
-      now: now,
+      rangeStart: range.start(now) ?? (shown.isEmpty ? now : shown.first.date),
+      rangeEnd: now,
+      metric: tr('Estimated 1RM'),
       formatDate: chartDate,
+      formatTooltipDate: (date) => DateFormat.yMMMd().format(date),
+      formatValue: (value) => '${formatNumber(value)} ${unit.label}',
+      formatAxisValue: (value, interval) => '${formatLineChartNumber(value, interval)} ${unit.label}',
+      interactionHint: tr('Tap a point to see its value.'),
       semanticLabel: shown.isEmpty
           ? null
           : tr('Estimated one-rep max over {0}: from {1} to {2}', [

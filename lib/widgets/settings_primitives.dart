@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../theme/layout.dart';
 import 'glass.dart';
 
 /// A Settings page's chrome: the [AppBar] every pushed screen has.
@@ -12,7 +13,7 @@ class SettingsPageScaffold extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => GlassScaffold(appBar: AppBar(title: Text(title)), body: child);
+  Widget build(BuildContext context) => GlassScaffold(maxWidth: kFormMaxWidth, appBar: AppBar(title: Text(title)), body: child);
 }
 
 /// Canonical Settings row used across the Hub and subscreens.
