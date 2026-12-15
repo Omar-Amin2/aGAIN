@@ -12,7 +12,6 @@ import 'package:workout_tracker/screens/coach/client_screen.dart';
 import 'package:workout_tracker/services/cloud/sync_schema.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/utils/units.dart';
-import 'package:workout_tracker/widgets/charts.dart';
 import 'package:workout_tracker/widgets/interactive_line_chart.dart';
 
 import '../../cloud/client_data_test.dart' show pushed;

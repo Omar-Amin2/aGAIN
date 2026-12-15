@@ -1,9 +1,30 @@
-# workout_tracker
+# AGAIN (workout_tracker)
 
-CSEN 1114 Phase 2: Flutter workout tracker (iOS + Android), fully offline. An
-optional account backs up to Firebase; nothing needs it.
+CSEN1114 Mobile Application Development, GUC, Winter 2026. A Flutter workout tracker for
+iOS and Android. Logging is offline-first (SQLite on the phone). An optional account backs
+up and syncs to Firebase, and a lifter can link to a personal trainer who sees their
+progress, sends programs and asks for check-ins. The technical report is
+[`docs/report/technical-report.md`](docs/report/technical-report.md) (PDF beside it).
+
+## What it covers
+
+| Course requirement | Where in the app |
+|---|---|
+| UI/UX, responsive layouts | Plate-room design system, phone and tablet layouts (`lib/theme/layout.dart`), English and Arabic (RTL) |
+| Firebase Auth, profiles | Email, Google and Apple sign-in; profile name and avatar (Settings › Account) |
+| Firestore, Storage, REST API | Backup and sync, coaching data, progress photos; the app's own REST API in `functions/` |
+| Provider and StreamProvider | `lib/main.dart` (`appProviders`); live coaching streams in `lib/state/coach_streams.dart` |
+| Navigation, protected routes | `lib/app_routes.dart`, `lib/widgets/route_guard.dart` |
+| AI | Form check (Gemini), coach PDF import (Gemini), InBody scan (on-device text recognition) |
+| Camera, gallery, extra capability | Progress photos and form-check video (camera or gallery); QR code scanning for coach invites |
+| Push notifications (FCM) | Coaching events open the relevant screen when tapped |
+| Local persistence | SQLite, Hive, SharedPreferences |
+| Two-account workflow | Coach and client: invite, link, program, workout, check-in |
 
 ## Run
+
+Requirements: Flutter 3.47 or newer (Dart SDK ^3.8), Xcode for iOS (deployment target 15.0)
+or the Android SDK.
 
 ```bash
 flutter pub get
@@ -11,38 +32,59 @@ flutter test
 flutter run
 ```
 
-Firebase needs no setup to run: the generated config is committed
+The app runs with no setup and no account. The Firebase config is committed
 (`lib/firebase_options.dart`, `android/app/google-services.json`,
-`ios/Runner/GoogleService-Info.plist`, project `workout-tracker-csen1114`). Its API keys
-identify the project and aren't secrets; access is controlled by `firestore.rules`.
-Firebase starts in the background at launch without being waited for (it needs no
-network to start). If it can't start (a missing or broken config, or no answer within
-10 s), the app runs as before and Back up & sync says backup isn't available. Widget
-tests never start it: the harness uses fakes for the account and the store.
+`ios/Runner/GoogleService-Info.plist`, project `workout-tracker-csen1114`). Those API keys
+identify the project and are not secrets: access is controlled by `firestore.rules` and
+`storage.rules`. Firebase starts in the background without holding up launch; if it cannot
+start, the app runs as before and Back up & sync says backup is not available.
 
-- Pro billing: without a RevenueCat key the build uses a test store that charges nothing
-  (and sells nothing in release builds). Real keys are public SDK keys passed at build
-  time, never committed: `--dart-define=REVENUECAT_ANDROID_KEY=goog_…` /
-  `REVENUECAT_IOS_KEY=appl_…`, or both at once from the git-ignored `config/billing.json`
-  (copy `config/billing.example.json`) with `--dart-define-from-file=config/billing.json`.
-  `docs/plan/store-setup.md` sets up the stores and RevenueCat.
-  `--dart-define=BILLING_TEST_COUNTRY=EG` shows the test store's Egyptian prices.
-- Security-rule tests (Firestore emulator; needs the Firebase CLI, Node 20+ and Java 21+):
-  `npm --prefix tool/firestore_rules_test ci`, then
-  `npm --prefix tool/firestore_rules_test run test:emulator`.
-- Publishing: `docs/release/publish-checklist.md` is the one list of what's left before
-  the app is public on both stores (who does what, the archive and export commands).
-- Config, rules or app ids changing: `docs/plan/manual-steps.md` (Firebase) lists the
-  steps; `test/cloud/firebase_config_test.dart` fails until the files agree.
+- **Demo data:** `flutter run --dart-define=DEMO_DATA=true` seeds 8 weeks of workouts on an
+  empty install.
+- **Billing:** without a RevenueCat key the build uses a test store that charges nothing.
+  Real keys are public SDK keys passed at build time and never committed:
+  `--dart-define-from-file=config/billing.json` (copy `config/billing.example.json`; the
+  real file is git-ignored). A release build that sells nothing uses
+  `--dart-define=PRO_SALES=off`. See `docs/plan/store-setup.md`.
+- **Cloud Functions** (`functions/`, Node 22): `npm --prefix functions ci`, then
+  `npm --prefix functions test`. The Gemini model IDs are in
+  `functions/.env.workout-tracker-csen1114`; the Gemini API key is a secret set on the
+  deployed functions and is not in the repository.
 
-Xcode 27 note: `flutter build ios --simulator` fails on Flutter 3.32 because of a
-`lipo -verify_arch` change. `flutter run -d <simulator>` works because it builds
-the active architecture only. The iOS deployment target is 15.0 (the Xcode 27 minimum).
+## Testing
 
-The iOS host uses the UIScene lifecycle (`ios/Runner/SceneDelegate.swift`, scene manifest
-in `Info.plist`, engine created in `AppDelegate.swift`). Apps built with the iOS 27 SDK
-without it are terminated at launch on a real device (the simulator doesn't enforce this).
-Flutter 3.38+ generates this itself; on 3.32 it's hand-written.
+```bash
+flutter analyze
+flutter test                         # widget, unit and database tests
+tool/check.sh                        # analyze, then the whole test suite
+npm --prefix functions test          # Cloud Functions tests
+npm --prefix tool/firestore_rules_test ci
+npm --prefix tool/firestore_rules_test run test:emulator   # security rules (Firebase CLI, Node 20+, Java 21+)
+```
+
+Widget tests run the real app against in-memory fakes for the account, Firestore, push,
+billing and the clock (`test/support/harness.dart`), so they need no network or Firebase.
+
+## Trying the two-account workflow (coach and client)
+
+Coaching is off for an account until it is switched on: Remote Config `coach_enabled` for
+everyone, or a `coach_access/{uid}` document for one account (both set in the Firebase
+console; the app cannot write them). With it on:
+
+1. Phone A and phone B (two simulators or devices) each sign in with a different account
+   (Settings › Back up & sync).
+2. On A: Settings › Account › **Be a Coach**, then Clients › invite. It shows a code and a QR.
+3. On B: Settings › Account › **Be a Client**, then enter or scan the code and accept.
+4. A can now send B a program, ask for a check-in, and see B's finished workouts, progress
+   and (if B shares it) body data. B gets push notifications that open the right screen.
+
+## Platform notes
+
+The iOS host uses the UIScene lifecycle (`ios/Runner/SceneDelegate.swift`, scene manifest in
+`Info.plist`, engine created in `AppDelegate.swift`); apps built with the iOS 27 SDK
+without it are terminated at launch on a real device. Config, rules or app ids changing:
+`docs/plan/manual-steps.md` lists the Firebase steps, and `test/cloud/firebase_config_test.dart`
+fails until the files agree. Publishing is in `docs/release/publish-checklist.md`.
 
 ## Structure
 
@@ -60,16 +102,17 @@ lib/
                  rest timer, the optional account, Pro)
   theme/         AppPalette theme object + presets, type and spacing tokens
   widgets/       Glass panels, buttons, nav bar, barbell loadout, charts
-  screens/       The course's numbered screens, plus Account (Back up & sync), Pro and the free promise
+  screens/       All screens: Home, Programs, Progress, workout, Settings, Account, Coach, Pro
   utils/         Units (kg/lb), validators, history grouping
-test/            DB constraints, repositories, stats, session logging, widget test
+functions/       Cloud Functions (TypeScript): coach API, PDF import, form check, push triggers, MCP
+test/            Database, repositories, stats, sessions, widgets, screens, coach flows
 ```
 
 ## Data
 
 SQLite with `PRAGMA foreign_keys = ON` plus CHECK constraints (no negative reps or
 weight, RPE 1-10, 1RM goals must reference an exercise). IDs are UUID strings and
-timestamps are epoch ms, so rows map 1:1 onto Firestore documents in Phase 4.
+timestamps are epoch ms, so rows map 1:1 onto Firestore documents.
 Repositories read one table per query and never JOIN.
 
 - Deleting a routine cascades its items; past sessions keep their data (`routine_id` becomes NULL).
@@ -110,7 +153,7 @@ lists; tablets get a glass side rail, two-pane Home and Settings, and card grids
 and tablets rotate; this is decided from the real window size, so foldables and
 split-screen work. Dialogs and spinners use Cupertino on iOS and Material on
 Android; Android gets predictive back and edge-to-edge system bars; text size
-follows the system setting up to 130%. Screenshots: `docs/responsive-devices.png`.
+follows the system setting up to 200%. Screenshots: `docs/responsive-devices.png`.
 
 Keyboard: tap outside a field to close it; on iOS a Done bar sits above the number
 pad (which has no return key).
@@ -135,7 +178,7 @@ of workouts on an empty install, for "Alex Demo" at the Intermediate level.
 
 ## Exercise library
 
-866 exercises from [free-exercise-db](https://github.com/yuhonas/free-exercise-db)
+871 exercises from [free-exercise-db](https://github.com/yuhonas/free-exercise-db)
 (public domain, The Unlicense) are bundled in `assets/data/exercises.json`
 (~810 KB: names, instructions, photo paths, level, mechanic and category),
 generated by `python3 tool/import_exercises.py tool/data/fedb.json`. Each demo has two photos (start
@@ -151,11 +194,11 @@ straight to Home; your name, for the greeting, is in Settings. An install from a
 older build (which had a local sign-up) opens on Home as before: the signed-in name,
 the default rest and all the data carry over (`LegacyAuthMigration`). The training
 profile (`lib/state/training_profile.dart`, prefs under `training.*`) records that
-you are past Welcome, your level (Intermediate until P5 asks) and the rest defaults.
+you are past Welcome, your level and the rest defaults.
 
-Settings › Back up & sync is the optional account: Google or email (Firebase Auth), with
+Settings › Back up & sync is the optional account: Google, Apple or email (Firebase Auth), with
 consent asked before anything leaves the phone, and the data kept in Firestore in the EU
-(`eur3`) under `users/{uid}`, which only that user can read or write. Signing out keeps
+(`eur3`) under `users/{uid}`, which only that user can read or write (the coaching documents are in the technical report). Signing out keeps
 the phone's workouts, and the account can be deleted in the app. Settings › Pro shows what
 Pro adds and the free promise; nothing about Pro appears at launch, in a workout, in
 History or in onboarding. While signed in with the consent given, the phone backs up and
@@ -163,8 +206,3 @@ syncs on its own (`lib/state/sync_controller.dart`): on returning to the app, on
 it, when the network comes back, every 10 minutes, a moment after each set and at once on
 Finish. Logging never waits on the network, and Settings › Back up & sync says where
 backup stands ("Backed up · just now", "2 changes waiting, will back up when online").
-
-## Not in Phase 2
-
-Light theme, languages, full settings persistence and chart polish (Phase 3);
-two-way sync and AI features (Phase 4 and later).

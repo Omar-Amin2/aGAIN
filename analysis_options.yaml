@@ -14,6 +14,9 @@ analyzer:
     - ios/**
     # A dev tool with its own pubspec (analyzer package): `cd tool/l10n && dart analyze`.
     - tool/l10n/**
+    # Device tests that predate the Settings redesign (they look for the removed
+    # Training row); they need a device, and the widget tests in test/ cover the flows.
+    - integration_test/**
 include: package:flutter_lints/flutter.yaml
 
 linter:
