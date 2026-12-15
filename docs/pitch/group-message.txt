@@ -1,0 +1,48 @@
+*AGAIN demo, today 1:45 PM*
+5 min pitch + 15 min live demo. Everything runs on my laptop: an iPhone (the client) and an iPad (the coach) on the projector. You just come up and tap. Sample data is already loaded.
+
+*0:00 George: the workout* (iPhone)
+- Home: week, streak, muscles this week
+- Turn the laptop's Wi-Fi off > Start workout > Start a day > Push Day > log 2 sets, rest timer > Finish
+- Say: "It works with no internet. It saves on the phone first and syncs later."
+- Turn Wi-Fi back on
+
+*2:00 Mohamed: programs* (iPhone)
+- Programs tab: open a program, show its days
+- Add a day or an exercise from the library, search once
+- Show "Plan with AI"
+- Say: "Plans are yours to build, or an AI can draft one."
+
+*3:45 Abdullah: progress* (iPhone)
+- Progress > History: calendar, open one workout
+- Trends: charts, tap a point
+- Measures: body weight chart
+- Say: "Every set you log turns into history and charts."
+
+*5:30 Abdel: account and AI* (iPhone)
+- Settings > Account: profile and photo. Close and reopen the app: still signed in
+- Account > Manage subscription: scroll to the plans (monthly, yearly, lifetime). Don't press Continue
+- Settings: units, language (show Arabic, then switch back to English)
+- An exercise > Check my form > pick one of the two videos in Photos > show the AI feedback. If it errors, try once more, then move on (free AI tier)
+- Say: "Firebase Auth keeps you signed in, Pro is an in-app subscription through RevenueCat, and Gemini reviews your form."
+
+*7:30 Omar: coach and client* (iPad = coach, iPhone = client)
+- Coach invites with a code, client accepts and chooses what to share
+- Coach sends a program, client starts it and logs a set
+- Coach sees it, with a notification
+- Coach imports a plan from a PDF and the AI turns it into days
+- Coach asks for an InBody, client scans the sheet, coach reviews it
+- Client ends coaching and the coach loses access
+
+*14:30 Wrap-up* (Omar)
+- One closing line, then questions
+
+*5-min pitch: Abdelrahman* (I'll send you the slides and notes)
+
+*Everyone, before we present*
+- Open your part in the app on your own phone and go through it once. Tell me if anything looks wrong
+
+*Rules*
+- Don't sign out
+- If something breaks, keep talking and move to the next point
+- Likely question for everyone: state management? "Provider: ChangeNotifier for actions, StreamProvider for live data."
