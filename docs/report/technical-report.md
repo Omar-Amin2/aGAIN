@@ -1,7 +1,7 @@
 # AGAIN: Technical Report
 
 **CSEN1114 Mobile Application Development, Winter 2026 · Project deliverable (due 15 December)**
-**Team:** Omar Amin · [add the other group members]
+**Team:** Omar Ahmed Fawzy, Abdelrahman Nagi, George Amgad, Abdullah Essam, Mohamed Sherif
 
 AGAIN is a Flutter workout tracker for iOS and Android. A lifter logs workouts offline on the phone. An optional account backs the data up to Firebase. A lifter can also link to a personal trainer who sees their progress, sends programs and asks for check-ins. This report covers the architecture, the data model, the API integrations, the AI features and the main design decisions. Section 8 lists where to find each claim in the repository.
 
