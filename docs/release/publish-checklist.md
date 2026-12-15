@@ -315,6 +315,9 @@ in), then `firebase use workout-tracker-csen1114`.
 - Check on each build: the Pro screen never says "Test store", "Pro isn't on sale yet" or "This
   build can't sell Pro: it was built without …"; from the founders date the Lifetime row says
   "Founders price until …".
+  13 Dec: **1.0.1 (17)** (AI form check, programs, new Home and workout screens;
+  `docs/release/testflight-17.txt`): iOS Shorebird release uploaded by *Claude* on Omar's
+  go-ahead, approved by beta review and **in Public testers**. Android 17 not built.
 
 ### 5. The store side still open, then device QA
 

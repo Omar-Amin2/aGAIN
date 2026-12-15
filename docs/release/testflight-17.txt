@@ -1,0 +1,9 @@
+AGAIN 1.0.1 (17). New since 16:
+- AI form check: record or pick a clip of a set and get notes on your form.
+- Programs: your routines are now days inside programs, and Up next follows the program you're running. Exercises moved to a button in Programs.
+- Redesigned Home, workout screen and History, with an effort slider and a bigger rest timer.
+- Separate unit settings, gym units, and tidier Settings and account screens.
+- InBody scan reads tilted photos and finds more values.
+- Coaches: Clients gets its own tab while you have a client.
+- Fixed: buttons that needed two taps.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.
